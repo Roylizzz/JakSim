@@ -49,7 +49,31 @@ export function northGateKit(ctx, M, lettering, helipad) {
     }
     portal.doors(0,-3.6,4.86,4.5,4);
     portal.block(metal,0,-4.85,4.68,6,.19,3.45);
-    lettering(front,0,-3.3,12.5,-1,'IDX',1.4,.17,graphite,fid,{embed:.08});
+    // Split the granite crest, back the exchange name and articulate the
+    // illuminated return to the east of the globe (no second corner LED).
+    for(const sign of [-1,1]){
+      portal.block(stone,sign*2.1,-.12,23.15,3.74,.82,6.78);
+      portal.block(pale,sign*2.1,-.12,23.93,3.8,.18,6.85);
+    }
+    portal.block(stone,0,-3.66,11.11,9.2,1.08,.45);
+    portal.block(metal,0,-3.48,14.35,4.48,.19,.5);
+    lettering(front,0,-3.3,12.35,-1,'IDX',1.68,.22,graphite,fid,{embed:.08});
+    for(const u of [19.33,26.26]){
+      portal.block(stone,u,-.12,.04,.94,20.65,1.29);
+      portal.block(pale,u,-.12,20.68,1.04,.19,1.40);
+    }
+    portal.block(gloss,22.8,.09,.16,6.54,16.41,.55);
+    for(const y of [5.54,9.74,13.91]) portal.block(stone,22.8,-.21,y,6.44,.86,.4);
+    for(const u of [21.66,23.94]) portal.block(graphite,u,-.24,.22,.14,16.32,.19);
+    // Ground-level glazing below the western LED, with a sheltered return.
+    portal.block(gloss,-25.44,1.94,.15,13.48,5.46,11.14);
+    for(const u of [-21.6,-25.4,-29.2]) portal.block(stone,u,-3.72,.12,.56,5.61,.39);
+    for(const u of [-34.33,-38.48]) portal.post(stone,u,5.08,-.05,5.68,.52);
+    for(const u of [-17.8,17.8]){
+      portal.post(graphite,u,-5.51,.21,3.86,.091);
+      portal.block(graphite,u,-5.51,4.01,1.52,.13,.34);
+      for(const s of [-1,1]) portal.block(pale,u+s*.42,-5.51,3.94,.61,.085,.31);
+    }
     lettering(front,0,-3.87,11.35,-1,'INDONESIA STOCK EXCHANGE',.5,.15,graphite,fid,{embed:.07,carrierMat:pale});
 
     // East arrival is perpendicular to the NW portal. The outer canopy is
@@ -59,6 +83,13 @@ export function northGateKit(ctx, M, lettering, helipad) {
     b.doors(0,-.11,22,5.15,10);
     b.block(pale,0,-5.0,5.36,27,.69,11.9);
     b.block(metal,0,-5.35,6.04,27.2,.13,11.45);
+    // Eastern portal: recessed illuminated coffers between the four beams.
+    // The loading lane remains open below the cantilever.
+    for(const v of [-2.75,-5.57,-8.39]){
+      b.block(metal,0,v,5.25,26.97,.14,.21);
+      for(const u of [-7.8,0,7.8]) b.block(warm,u,v-.87,5.32,.66,.055,.66);
+    }
+    for(const u of [-11.7,11.7]) b.block(stone,u,-5.8,6.15,.31,.24,10.3);
     for(const u of [-10.4,-5.2,5.2,10.4]) {
       b.post(pale,u,-4.0,-.09,5.49,.41);
       b.post(stone,u,-4.0,-.09,.77,.48);

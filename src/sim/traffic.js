@@ -868,7 +868,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
     'semiCab', 'semiTrailer',
     'bus', 'busR', 'busJoint', 'busDouble', 'busCoach', 'busSingle',
     'moto', 'motoOjol', 'motoPillion', 'motoMaxi', 'motoSport', 'motoCargo',
-    'bajaj', 'bajajOrg', 'mikro', 'angkot'
+    'bajaj', 'bajajOrg', 'mikro', 'angkot', 'motoParked'
   ];
   const VEH_CAP = CFG.mobileLite ? 3600 : 15500;
   const VMESH_IDX = new Map(VMESH_KEYS.map((k, idx) => [k, idx]));
@@ -1547,6 +1547,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       : (t === 'truckDump' || t === 'truckSampah') ? Math.ceil(CFG.traffic.truck * 0.24)
       : t === 'truckFire' ? Math.max(16, Math.ceil(CFG.traffic.truck * 0.14))
       : (t === 'busDouble' || t === 'busCoach' || t === 'busSingle') ? Math.ceil(coachMax * 0.65)
+      : t === 'motoParked' ? parkExtra * 2
       : t === 'motoOjol' ? Math.ceil(CFG.traffic.moto * 0.38) + parkExtra
       : t === 'motoPillion' ? Math.ceil(CFG.traffic.moto * 0.34) + 36
       : t === 'moto' ? Math.ceil(CFG.traffic.moto * 0.32) + parkExtra
@@ -4107,7 +4108,6 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       if (_parkGrid.size && CAM.cur.zoom >= 0.9) {
         const px0 = Math.floor((VIEW.x0 - 20) / 240), px1 = Math.floor((VIEW.x1 + 20) / 240);
         const pz0 = Math.floor((VIEW.z0 - 20) / 240), pz1 = Math.floor((VIEW.z1 + 20) / 240);
-        const hasRainNow = (ENV.anyRain || 0) > 0.02;
         const ojolFrac = CITY_SCHED.ojolK ?? 0.85;
         S.set(1, 1, 1);
         for (let gx = px0; gx <= px1; gx++) {
@@ -4118,17 +4118,15 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
               const p = cell[ci];
               if (p.x < VIEW.x0 - 8 || p.x > VIEW.x1 + 8 || p.z < VIEW.z0 - 8 || p.z > VIEW.z1 + 8) continue;
               if (p.isOjolStand && ((ci * 0.6180339) % 1) > ojolFrac) continue;
-              const vKey = VMESH[p.kind] ? p.kind : 'car';
+              // Parking anchors only. A bike stopped in traffic still has its rider.
+              const vKey = p.kind?.startsWith('moto') ? 'motoParked' : VMESH[p.kind] ? p.kind : 'car';
               const im = VMESH[vKey];
               const idx = counts[vKey] || 0;
               if (!im || idx >= im.instanceMatrix.count) continue;
               Q.setFromAxisAngle(Y, p.yaw || 0);
               M.compose(Pv.set(p.x, p.y ?? 0.12, p.z), Q, S);
               im.setMatrixAt(idx, M);
-              const drawCol = (vKey === 'motoOjol' && hasRainNow && rainAtSafe(p.x, p.z) > 0.20)
-                ? OJOL_RAIN_COL
-                : _parkCol.setRGB(p.r ?? 0.75, p.g ?? 0.76, p.b ?? 0.78);
-              im.setColorAt(idx, drawCol);
+              im.setColorAt(idx, _parkCol.setRGB(p.r ?? 0.75, p.g ?? 0.76, p.b ?? 0.78));
               /* Parked vehicles use aBrake = -1.0 sentinel -> ignition-off (ZERO glowing headlights/taillights all night!) */
               im.geometry.attributes.aBrake.array[idx] = -1.0;
               im.geometry.attributes.aVehId.array[idx] = Math.abs(Math.sin(p.x * 12.9898 + p.z * 78.233)) % 1;

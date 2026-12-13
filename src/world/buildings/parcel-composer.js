@@ -270,6 +270,9 @@ export function solveParcelFrame(B, parcelStore, roadNearFallback, ctx = null) {
   const roadClearM = frontClearM;
   publicStripM = Math.min(publicStripM, roadClearM);
   frontClearM = roadClearM - publicStripM;
+  const retail = B.r?.retail;
+  const bounded = Number.isFinite(retail?.apronM);
+  if (bounded) frontClearM = Math.max(0, Math.min(frontClearM, retail.apronM));
 
   const a = ring[fk], b = ring[(fk + 1) % nPts];
   const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
@@ -378,9 +381,14 @@ export function solveParcelFrame(B, parcelStore, roadNearFallback, ctx = null) {
     }
   }
 
-  const vehicleAccess = frontAccess === FRONT_ACCESS.VEHICLE;
+  const vehicleAccess = frontAccess === FRONT_ACCESS.VEHICLE && (!bounded ||
+    (retail.street?.access === 'vehicle-capable' && frontClearM > 0));
   const trustedStreetFront = roadClass > 0 && frontAccess !== FRONT_ACCESS.NONE && frontConfidence >= FRONT_CONFIDENCE_MIN_STREET;
   const frontLedger = new ParcelOccupancyLedger(l, frontClearM);
+  if (bounded) {
+    frontLedger.accepts = (u0,u1,o0,o1) => u0 >= 0 && u1 <= l && u0 < u1 &&
+      o0 >= 0 && o0 < o1 && o1 <= Math.min(maxOAt(u0),maxOAt(u1));
+  }
   if (!vehicleAccess) {
     frontLedger.deny(VEHICLE_LEDGER_KINDS);
     if (sec) sec.ledger.deny(VEHICLE_LEDGER_KINDS);
@@ -425,7 +433,7 @@ export function solveParcelFrame(B, parcelStore, roadNearFallback, ctx = null) {
     civicKind, districtId, junctionDistM, rearClearM: rear ? rear.clearM : Math.max(0, recRearClearM),
     compoundRole, isJunctionCorner, hasCompoundYard, ownsFullApron,
     frontRunPrev, frontRunNext, inFrontRun, publicStripM, roadClearM, frontAccess, frontConfidence,
-    vehicleAccess, trustedStreetFront,
+    vehicleAccess, trustedStreetFront, retail,
     inferredTyp, inferredTypName, inferredLu, inferredLuName,
     clusterStyle, typSource, luSource, resTierCode, resTier,
     isCommercialStreet, isResidentialBlock,
@@ -655,9 +663,9 @@ export function emitCommercialParcel(frame, opts, bld) {
   }
 
   // Reserve vehicular curb cut corridor + emit roadside drain grate and curb markings
-  const cutU0 = cutCenter - cutW * 0.5;
-  const cutU1 = cutCenter + cutW * 0.5;
-  ledger.reserveForce(cutU0, cutU1, Math.max(1.9, apronD - 1.75), apronD, 'curb_cut');
+  const cutU0 = frame.vehicleAccess === false ? null : cutCenter - cutW * 0.5;
+  const cutU1 = frame.vehicleAccess === false ? null : cutCenter + cutW * 0.5;
+  if (cutU0 !== null) ledger.reserveForce(cutU0, cutU1, Math.max(0, apronD - 1.75), apronD, 'curb_cut');
   const drainO = (frame.roadClass >= 2 && frame.roadClass <= 5 && frame.frontClearM > 3.6)
     ? Math.min(apronD, Math.max(1.4, frame.frontClearM - 2.15))
     : apronD;
@@ -837,7 +845,7 @@ export function emitCommercialParcel(frame, opts, bld) {
 
   // 6) Car Parking Bays (ONLY when apronD >= 5.0m and wide enough, checked strictly against `pf.ledger`!)
   let carZoneEndU = 0;
-  if (apronD >= 5.0 && l >= 7.8) {
+  if (frame.vehicleAccess !== false && apronD >= 5.0 && l >= 7.8) {
     const bayW = 2.45;
     const bayO0 = Math.min(apronD - 4.75, 1.85);
     const bayO1 = bayO0 + 4.25;
@@ -1084,7 +1092,7 @@ export function emitRukoStripParcel(frame, hs, bld, regOpts = null) {
   }
 
   // Boulevard ruko complex (apronD >= 5.1m): add painted car bays + parked MPVs cleanly in free ledger slots
-  if (apronD >= 5.1 && frame.l >= 6.0) {
+  if (frame.vehicleAccess !== false && apronD >= 5.1 && frame.l >= 6.0) {
     const bayW = 2.6;
     const nB = Math.min(4, Math.floor((frame.l - 0.6) / bayW));
     const o0 = apronD - 4.45, o1 = apronD - 0.65;
@@ -1098,7 +1106,7 @@ export function emitRukoStripParcel(frame, hs, bld, regOpts = null) {
         bld.addPrim('parkedCar', cx, frame.mh, cz, frame.ang + (hs(433 + bi) < 0.5 ? 0 : Math.PI), 0.92, 0.92, 0.92, carCol);
       }
     }
-  } else if (!placedRukoMotoShelter && apronD >= 2.35 && frame.l >= 5.0 && pMoto && hs(445) < pMoto) {
+  } else if (frame.vehicleAccess !== false && !placedRukoMotoShelter && apronD >= 2.35 && frame.l >= 5.0 && pMoto && hs(445) < pMoto) {
     // High-density angled scooter bays along student/arterial Kyai Tapa ruko aprons
     const nM = Math.min(3, Math.max(1, Math.floor(frame.l / 5.2)));
     for (let mi = 0; mi < nM; mi++) {

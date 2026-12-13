@@ -96,13 +96,17 @@ export function initStreetLots(ctx) {
   const yard = (l, fr, L, seed, { cars = 2, bikes = 4, kerb = true } = {}) => {
     const { edge, front, yard: yd } = L, put = (m, g) => LMK.put(m, g, -1), dw = Math.min(5, l.w * 0.4);
     put(pave, box(fr, 0, 0, -0.15, l.w, 0.36, l.d));
-    const reach = Math.max(0, l.gap - 0.2); put(asph, box(fr, l.w * 0.14, edge + reach / 2 - 0.2, -0.15, dw, 0.42, reach + 0.4));
     if (yd < 3) { for (const s of [-1, 1]) pot(...fr.P(L.su + s * (L.sw / 2 - 0.5), front + 0.5), 0.21, seed); return; }
     put(asph, box(fr, 0, (front + edge) / 2 + 0.2, -0.15, l.w - 1.4, 0.38, yd - 1.6));
     const bays = Math.floor((l.w - 3) / 2.6);
     for (let i = 0; i <= bays; i++) put(kerbW, box(fr, -l.w / 2 + 1.5 + i * 2.6, front + 1.2 + Math.min(4.4, yd - 1.8) / 2, 0.05, 0.1, 0.205, Math.min(4.4, yd - 1.8)));
-    for (let i = 0; i < Math.min(cars, bays); i++) if (yd > 6.2) car(...fr.P(-l.w / 2 + 2.8 + ((i * 2 + seed) % bays) * 2.6, front + 3.5), Math.atan2(fr.v[1], fr.v[0]), 0.23, seed + i);
-    if (yd > 15) { for (let i = 0; i < Math.min(5, bays - 1); i++) if ((i + seed) % 3) car(...fr.P(l.w / 2 - 2.6 - i * 2.6, front + yd * 0.5 + 2.2), Math.atan2(fr.v[1], fr.v[0]), 0.23, seed + i + 2); }
+    const motoDepth = bikes && yd > 3.4 ? 3.6 : 0;
+    if (yd >= 7 + motoDepth) for (let i = 0, parked = 0; i < bays && parked < cars; i++) {
+      const u = -l.w / 2 + 2.8 + ((i + seed) % bays) * 2.6;
+      if (Math.abs(u - L.su) < 2.6 || Math.abs(u - l.w * 0.14) < dw / 2 + 1.3) continue;
+      car(...fr.P(u, front + 3.8), Math.atan2(fr.v[1], fr.v[0]), 0.23, seed + i);
+      parked++;
+    }
     if (yd > 8) for (const s of [-1, 1]) bed(fr, s * (l.w / 2 - 0.65), front + yd * 0.55, 0.22, 0.8, yd * 0.45, seed + 2, false);
     const mu = Math.min(L.su + L.sw / 2 - bikes * 0.85, l.w / 2 - bikes * 0.85 - 0.4); if (yd > 3.4 && bikes) moto(...fr.P(mu, front + (yd > 6.2 ? yd - 2.2 : 1.9)), fr.a, bikes);
     if (kerb) for (let u = -l.w / 2 + 0.5; u < l.w / 2; u += 1) if (Math.abs(u - l.w * 0.14) > dw / 2 + 0.4) put(Math.round(u) % 2 ? kerbW : black, box(fr, u, edge - 0.15, -0.15, 0.96, 0.6, 0.25));
@@ -154,10 +158,13 @@ export function initStreetLots(ctx) {
     },
   };
 
+  let built = 0;
   for (const l of STREET_LOTS) {
+    if (!ctx.streetLotOwners?.has(l.id)) continue;
     const b = ctx.getB?.(l.id); if (ctx.getB && !b) continue;
     const fr = outFrame(l.x, l.z, l.nx, l.nz), L = lotLayout(l), seed = lotSeed(l.id);
     build[l.kind](l, fr, L, seed, b?.fid ?? -1);
+    built++;
     const X = [-1, 1].flatMap(s => [-1, 1].map(t => fr.P(s * l.w / 2, t * l.d / 2)));
     (ctx.CUSTOM_STERILE_RECTS ||= []).push([Math.min(...X.map(p => p[0])), Math.max(...X.map(p => p[0])), Math.min(...X.map(p => p[1])), Math.max(...X.map(p => p[1]))]);
   }
@@ -165,5 +172,5 @@ export function initStreetLots(ctx) {
     const [brand, wide] = k.split('|'), mat = mkOfficialLogoMat(ctx, brand, { mode: 'fascia', bg: bg[brand], wPx: wide ? 512 : 384, hPx: wide ? 160 : 256 }), m = new THREE.Mesh(mergeGeometries(gs), mat);
     m.matrixAutoUpdate = false; m.updateMatrix(); m.userData.staticFreeze = true; m.userData.noSplit = true; m.receiveShadow = true; scene.add(m);
   }
-  window.__streetLots = { count: STREET_LOTS.length, real: STREET_LOTS.filter(l => l.real).length };
+  window.__streetLots = { count: built, real: built, candidates: STREET_LOTS.length };
 }

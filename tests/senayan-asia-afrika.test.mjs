@@ -350,7 +350,7 @@ test('all 12 rebuilt Senayan landmarks & Jl. Asia Afrika corridor emit >2500 par
     let curId = '';
     const ctx = {
       renderer: { capabilities: { getMaxAnisotropy: () => 4 } },
-      LK: { frame, hip: () => new THREE.BoxGeometry(1, 1, 1), safeInset, hollowParapet, hipOBB: () => new THREE.BoxGeometry(1, 1, 1), polyLimasan, offR: safeInset },
+      LK: { frame, box, cyl, ext, hip: () => new THREE.BoxGeometry(1, 1, 1), safeInset, hollowParapet, hipOBB: () => new THREE.BoxGeometry(1, 1, 1), polyLimasan, offR: safeInset },
       LMK: {
         put(_mat, g, fid) {
           session.record(g, { id: `sen_${session.parts.length}`, fid, role: 'building' });

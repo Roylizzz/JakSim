@@ -3,6 +3,9 @@ import {
   INFERRED_LU_NAME,
   RES_TIER_NAME,
 } from './civic-taxonomy.js';
+import {
+  EVIDENCE_MAGIC, EVIDENCE_VERSION, EVIDENCE_HEADER_BYTES, EVIDENCE_STRIDE, unpackEvidence,
+} from './evidence-codes.js';
 
 /**
  * Async loader & O(1) typed lookup for precompiled Jakarta urban graph & parcel metadata
@@ -120,6 +123,19 @@ export class ParcelStore {
     }
   }
 
+  /** Attach the JKE1 evidence sidecar (same record order as JKP7). Invalid or mismatched sidecars are rejected. */
+  attachEvidence(arrayBuffer) {
+    const dv = new DataView(arrayBuffer);
+    if (arrayBuffer.byteLength < EVIDENCE_HEADER_BYTES) throw new Error('Truncated parcels-evidence header');
+    const magic = dv.getUint32(0, true), ver = dv.getUint16(4, true), stride = dv.getUint16(6, true), count = dv.getUint32(8, true);
+    if (magic !== EVIDENCE_MAGIC || ver !== EVIDENCE_VERSION || stride !== EVIDENCE_STRIDE || count !== this.count
+      || arrayBuffer.byteLength < EVIDENCE_HEADER_BYTES + count * stride) {
+      throw new Error(`Invalid parcels-evidence (magic=0x${magic.toString(16)}, ver=${ver}, stride=${stride}, count=${count}/${this.count})`);
+    }
+    this.ev = dv;
+    return this;
+  }
+
   getString(idx) {
     return (idx > 0 && idx < this.roadNames.length) ? (this.roadNames[idx] || '') : '';
   }
@@ -218,6 +234,11 @@ export class ParcelStore {
     out.hasOvertureHeight = (ef & 8) !== 0;
     out.hasOvertureLu = (ef & 16) !== 0;
     out.placeDensityTier = (ef >> 5) & 7;
+    if (this.ev) {
+      unpackEvidence(this.ev, EVIDENCE_HEADER_BYTES + ((off - PARCEL_HEADER_BYTES) / this.stride) * EVIDENCE_STRIDE, out);
+    } else {
+      out.rdtrIdx = 0; out.rdtrKb = -1; out.fidelityTier = -1; out.rdtrJoin = 0; out.resReason = 0;
+    }
     return out;
   }
 }
@@ -241,12 +262,24 @@ export async function loadParcelAssets(baseUrl = './', pool = null, opts = {}) {
 
     const versionTag = String(meta.generatedAt || meta.osmTimestamp || meta.version || PARCEL_VERSION);
     const decodeRaw = (url) => pool ? pool.decode(url, 'raw', versionTag, 'parcels') : fetchGunzip(url);
+    const evP = meta.parcels.evidence
+      ? decodeRaw(`${base}compiled/parcels-evidence${suffix}.bin.gz`).catch(err => err)
+      : null;
     const [pBuf, tBuf] = await Promise.all([
       decodeRaw(`${base}compiled/parcels${suffix}.bin.gz`),
       decodeRaw(`${base}compiled/site-trim${suffix}.bin.gz`),
     ]);
 
     const store = new ParcelStore(pBuf, meta.parcels.count, meta.parcels.stride || PARCEL_STRIDE);
+    if (evP) {
+      try {
+        const evBuf = await evP;
+        if (evBuf instanceof Error) throw evBuf;
+        store.attachEvidence(evBuf);
+      } catch (err) {
+        console.warn('[JakSim parcel-loader] Evidence sidecar unavailable:', err?.message || err);
+      }
+    }
     const W = meta.siteTrim.w || meta.siteTrim.size || 512;
     const H = meta.siteTrim.h || meta.siteTrim.size || 512;
     const planeLen = W * H * 4;

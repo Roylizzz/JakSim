@@ -54,6 +54,18 @@ export function planGarden(roads, blds, lots = [], byId = () => null, K = cleara
   }
   // Keep existing indices stable elsewhere: the local replacement must not
   // re-seed benches, flower species or lamps across the rest of SCBD.
+  // Mandiri's two landings must remain open. Filter AFTER generating
+  // candidates: deleting a seed earlier would move gardens elsewhere.
+  if (byId('w656621435')) {
+    const clear = ([x,z]) => {
+      const dx=x+2194.75, dz=z-4446.5;
+      const u=.846*dx-.533*dz, v=.533*dx+.846*dz;
+      return !(u>-42&&u<-19&&v>34&&v<53.5 || u>-21&&u<11&&v>-24&&v<1);
+    };
+    for (const group of [parterres,trees]) {
+      for(let i=group.length-1;i>=0;i--)if(!clear(group[i]))group.splice(i,1);
+    }
+  }
   if (!byId('w228375706')) return { beds, trees, parterres, monuments };
   const elsewhere = ([x,z]) => !parkVerge(x,z);
   return {

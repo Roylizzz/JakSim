@@ -12,7 +12,7 @@ export const THAMRIN_PRECINCT_NO_TREE_RECTS = Object.freeze([
   [-458, -304, 117, 172],
   // 2) Hotel Sari Pacific Jakarta arrival valet forecourt & circular fountain island
   [-456, -422, 212, 268],
-  // 3) Gedung Jaya West valet parking & 24h McDonald's ojol rider staging yard
+  // 3) Gedung Jaya west parking and adjacent canal
   [-574, -540, 285, 346],
   // 4) Air Mancur Thamrin & Patung Kuda Arjuna Wijaya monument pools & plaza
   [-542, -488, -424, -304],
@@ -21,6 +21,8 @@ export const THAMRIN_PRECINCT_NO_TREE_RECTS = Object.freeze([
   // 6) Kebon Kacang / Jl. K.H. Wahid Hasyim commercial parking courts & SDN Kebon Kacang 05 upacara courtyard
   [-748, -636, 308, 370],
   [-618, -582, 415, 442],
+  // Only the Anjungan steps. Planter vegetation is supplied by the landmark.
+  [-469.1, -451.2, 405.8, 449.2],
 ]);
 
 export const THAMRIN_PLAZA_ANCHORS = Object.freeze([
@@ -31,7 +33,7 @@ export const THAMRIN_PLAZA_ANCHORS = Object.freeze([
   { label: 'Thamrin 10 Live-Music Stage', x: -410.0, z: 161.0, minClr: 6.0 },
   { label: 'Thamrin 10 East Rear Valet Lot', x: -330.0, z: 148.0, minClr: 12.0 },
   { label: 'Sari Pacific Valet Fountain Island', x: -443.0, z: 238.0, minClr: 4.0 },
-  { label: 'Gedung Jaya West Valet & Ojol Court', x: -556.0, z: 314.0, minClr: 5.0 },
+  { label: 'Gedung Jaya West Parking', x: -560.6, z: 314.0, minClr: 5.0 },
   { label: 'Bank Indonesia South Botanical Park East Lawn', x: -575.0, z: -112.0, minClr: 12.0 },
   { label: 'Bank Indonesia South Botanical Park West Lawn', x: -645.0, z: -100.0, minClr: 14.0 },
   { label: 'Air Mancur Thamrin Central Plume', x: -515.3, z: -330.4, minClr: 12.0 },

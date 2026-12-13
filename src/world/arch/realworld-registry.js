@@ -102,15 +102,15 @@ export const EXTRA_BRAND_DEFS = Object.freeze([
   { id: 69,  re: /\bj\.?co\b|jco\s*donut/i,           kit: 'mall_fnb',       c1: [0.34, 0.20, 0.14], c2: [0.92, 0.46, 0.14], c3: [0.96, 0.93, 0.88] },
   { id: 70,  re: /marugame/i,                         kit: 'mall_fnb',       c1: [0.84, 0.14, 0.16], c2: [0.96, 0.95, 0.92], c3: [0.22, 0.18, 0.15] },
   { id: 71,  re: /\buniqlo\b/i,                       kit: 'mall_flagship',  c1: [0.88, 0.08, 0.12], c2: [0.96, 0.96, 0.96], c3: [0.16, 0.17, 0.19] },
-  { id: 72,  re: /\bh\s*&\s*m\b|\bhm\b/i,             kit: 'mall_flagship',  c1: [0.86, 0.10, 0.14], c2: [0.96, 0.96, 0.96], c3: [0.18, 0.19, 0.21] },
+  { id: 72,  re: /\bh\s*&\s*m\b/i,             kit: 'mall_flagship',  c1: [0.86, 0.10, 0.14], c2: [0.96, 0.96, 0.96], c3: [0.18, 0.19, 0.21] },
   { id: 73,  re: /\bsogo\b/i,                         kit: 'mall_flagship',  c1: [0.16, 0.17, 0.20], c2: [0.88, 0.72, 0.30], c3: [0.96, 0.95, 0.92] },
   { id: 74,  re: /\bseibu\b/i,                        kit: 'mall_flagship',  c1: [0.14, 0.16, 0.20], c2: [0.94, 0.93, 0.90], c3: [0.78, 0.64, 0.28] },
   { id: 75,  re: /\bmatahari\b/i,                     kit: 'mall_flagship',  c1: [0.84, 0.12, 0.14], c2: [0.96, 0.95, 0.94], c3: [0.20, 0.22, 0.25] },
   { id: 76,  re: /grand\s*lucky/i,                    kit: 'mall_flagship',  c1: [0.10, 0.44, 0.24], c2: [0.96, 0.80, 0.14], c3: [0.96, 0.96, 0.95] },
   { id: 77,  re: /optik\s*melawai/i,                  kit: 'mall_flagship',  c1: [0.10, 0.26, 0.56], c2: [0.96, 0.96, 0.96], c3: [0.86, 0.16, 0.18] },
   { id: 78,  re: /electronic\s*city/i,                kit: 'mall_flagship',  c1: [0.08, 0.32, 0.70], c2: [0.96, 0.78, 0.10], c3: [0.96, 0.96, 0.96] },
-  { id: 79,  re: /\bbtn\b|bank\s*tabungan/i,          kit: 'bank_branch',    c1: [0.06, 0.30, 0.64], c2: [0.95, 0.96, 0.97], c3: [0.94, 0.74, 0.10] },
-  { id: 80,  re: /\bbsi\b|bank\s*syariah/i,           kit: 'bank_branch',    c1: [0.00, 0.56, 0.54], c2: [0.95, 0.96, 0.96], c3: [0.94, 0.68, 0.12] },
+  { id: 79,  re: /\bbtn\b|bank\s*tabungan\s*negara/i,          kit: 'bank_branch',    c1: [0.06, 0.30, 0.64], c2: [0.95, 0.96, 0.97], c3: [0.94, 0.74, 0.10] },
+  { id: 80,  re: /\bbsi\b|bank\s*syariah\s*indonesia/i,           kit: 'bank_branch',    c1: [0.00, 0.56, 0.54], c2: [0.95, 0.96, 0.96], c3: [0.94, 0.68, 0.12] },
   { id: 81,  re: /cimb\s*niaga|\bcimb\b/i,            kit: 'bank_branch',    c1: [0.76, 0.08, 0.12], c2: [0.96, 0.96, 0.95], c3: [0.20, 0.21, 0.23] },
   { id: 82,  re: /pertamina/i,                        kit: 'spbu_brand',     c1: [0.84, 0.14, 0.14], c2: [0.06, 0.38, 0.74], c3: [0.14, 0.62, 0.28] },
   { id: 83,  re: /\bshell\b/i,                        kit: 'spbu_brand',     c1: [0.96, 0.80, 0.08], c2: [0.84, 0.12, 0.14], c3: [0.96, 0.96, 0.94] },
@@ -368,7 +368,7 @@ export function resolveMultiTenantHub(effectiveName = '', opts = {}) {
   }
   /* An unlisted mall keeps a plaza shopfront strip of street trades: a cinema or a national chain is drawn only where a listed hub says so. */
   const isMallName = /\b(mall|mal|plaza|square|trade\s*center|itc|galleria|department\s*store|shopping)\b/i.test(n);
-  if (isMallName) return { id: 'jakarta_mall_unlisted', cinema: null, tenants: [62, 30, 59, 61, 58, 60], inferred: true };
+  if (isMallName) return { id: 'jakarta_mall_unlisted', cinema: null, tenants: [59, 30, 61, 25, 60, 27], inferred: true };
   return null;
 }
 

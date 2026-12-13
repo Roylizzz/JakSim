@@ -290,6 +290,10 @@ def main():
     water_polys = []
     canonical_ids = set()
     canonical_core_by_id = {rec['id']: rec for rec in canon['records'] if rec.get('zoneFlags', {}).get('core')}
+    park = canonical_core_by_id.get('w628537709')
+    monas = canon_polygon(park) if park and park['kind'] == 'area' else None
+    if monas is None or monas.is_empty:
+        raise ValueError('Missing canonical Taman Monas boundary w628537709')
     waterway_tunnel_ids = sorted(rec['id'] for rec in canon['records'] if rec['kind'] == 'waterway' and rec.get('zoneFlags', {}).get('core') and rec['attrs'].get('tunnel'))
     for rec in canon['records']:
         if not rec.get('zoneFlags', {}).get('core'):
@@ -434,8 +438,10 @@ def main():
             add_rejection(cand, 'degenerate_or_too_small', {'area': round(cand['area'], 3)})
             continue
         cx, cz = geom.centroid.x, geom.centroid.y
-        if -380.0 <= cx <= 380.0 and -380.0 <= cz <= 380.0:
-            add_rejection(cand, 'monas_park_exclusion')
+        # The projection origin is south of Monas. Test the quantized footprint,
+        # including edge crossings, not an origin-relative box or centroid.
+        if monas.intersects(geom) and (overlap := monas.intersection(geom).area) > 0:
+            add_rejection(cand, 'monas_park_exclusion', {'owner': park['id'], 'intersectionArea': round(overlap, 3)})
             continue
         zone = next((name for name, bb in compound_exclusions if bbox_contains(bb, cx, cz)), None)
         if zone:

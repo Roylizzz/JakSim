@@ -1,5 +1,4 @@
-/* Picks real OSM buildings that become free-standing shops and eateries, and writes src/data/street-lots.js.
-   Named buildings keep their own brand (verified). The rest are unnamed roadside buildings (inferred brand). */
+/* Candidates only. The atlas compiler checks host identity and footprint fit. */
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -15,14 +14,11 @@ const placeName = id => (PLACE_PINS[id] && PLACE_PINS[id][0]) || (ENR[id] && (EN
 const pts = a => { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i] / 2, a[i + 1] / 2]); return o; };
 const inPoly = (W, x, z) => { let c = false; for (let i = 0, j = W.length - 1; i < W.length; j = i++) { const [xi, zi] = W[i], [xj, zj] = W[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
 const area = W => Math.abs(W.reduce((s, p, i) => { const q = W[(i + 1) % W.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
-const hash = id => { let h = 2166136261; for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 100003) / 100003; };
 
 /* Ids already built by hand anywhere in the source */
 const curated = new Set();
 (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (p.endsWith('.js') && e.name !== 'street-lots.js') for (const m of fs.readFileSync(p, 'utf8').matchAll(/['"]((?:w|r|ov_)[0-9a-f]{5,})['"]/g)) curated.add(m[1]); } })(path.join(ROOT, 'src'));
 
-/* Districts whose ground is dressed by hand */
-const DRESSED = [[-1100, 560, -1985, 620], [-4330, -3190, -1978, -1545], [-4330, -3440, -1060, -100], [-2560, -1540, 4380, 5200], [-3650, -2450, 2200, 5300], [-700, 300, 620, 2700]];
 const CELL = 40, blds = REC.filter(r => r.k === 'b').map(r => ({ id: r.id, n: r.n, pn: placeName(r.id), t: r.t, h: r.h, W: pts(r.r[0]) }));
 const all = blds.concat(OV.map(o => ({ id: o.id, W: pts(o.r[0]) })));
 const put = (g, x0, x1, z0, z1, v) => { for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const k = i + ',' + j; (g.get(k) || g.set(k, []).get(k)).push(v); } };
@@ -33,9 +29,6 @@ for (const r of REC.filter(r => r.k === 'r' && !r.y && !/footway|steps|path|pede
   const P = pts(Array.isArray(r.p[0]) ? r.p[0] : r.p);
   for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]]; put(RG, Math.min(a[0], b[0]) - 34, Math.max(a[0], b[0]) + 34, Math.min(a[1], b[1]) - 34, Math.max(a[1], b[1]) + 34, { a, b, w: (r.w || 4) / 2, c: r.c }); }
 }
-const UP = new Map();
-for (const r of REC.filter(r => r.k === 'r' && r.y && r.c !== 'footway')) { const P = pts(Array.isArray(r.p[0]) ? r.p[0] : r.p); for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]]; put(UP, Math.min(a[0], b[0]) - 24, Math.max(a[0], b[0]) + 24, Math.min(a[1], b[1]) - 24, Math.max(a[1], b[1]) + 24, { a, b, w: (r.w || 4) / 2 }); } }
-const underDeck = (x, z) => at(UP, x, z).some(s => { const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1], t = Math.max(0, Math.min(1, ((x - s.a[0]) * dx + (z - s.a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - s.a[0] - t * dx, z - s.a[1] - t * dz) - s.w < 22; });
 const road = (x, z) => { let d = 99, c = ''; for (const s of at(RG, x, z)) { const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1], t = Math.max(0, Math.min(1, ((x - s.a[0]) * dx + (z - s.a[1]) * dz) / (dx * dx + dz * dz || 1))), q = Math.hypot(x - s.a[0] - t * dx, z - s.a[1] - t * dz) - s.w; if (q < d) { d = q; c = s.c; } } return { d, c }; };
 const hit = (x, z, self) => at(BG, x, z).some(b => b.id !== self && inPoly(b.W, x, z));
 
@@ -72,20 +65,7 @@ for (const b of blds) {
   const m = NAMED.find(([re]) => re.test(b.n || b.pn || '')); if (!m || curated.has(b.id) || b.h > 9) continue;
   const f = front(b, 4); if (f && f.w < 40 && f.d < 40) add(b, f, m[1], m[2], true);
 }
-const far = (x, z, d, test) => !lots.some(l => test(l) && Math.hypot(l.x - x, l.z - z) < d);
-const MAIN = [['mini', 'indomaret'], ['mini', 'alfamart'], ['cafe', 'kopi-kenangan'], ['cafe', 'janji-jiwa'], ['padang', ''], ['cafe', 'tomoro'], ['mini', 'alfamidi'], ['cafe', 'fore'], ['cafe', 'indie'], ['warteg', '']];
-const SIDE = [['mini', 'alfamart'], ['cafe', 'kopi-kenangan'], ['warteg', ''], ['mini', 'indomaret'], ['cafe', 'fore'], ['padang', ''], ['cafe', 'janji-jiwa'], ['cafe', 'indie'], ['cafe', 'tomoro']];
-const pool = blds.filter(b => !b.n && !b.pn && (!b.t || /commercial|retail|restaurant|cafe|convenience/.test(b.t)) && b.h <= 12 && !curated.has(b.id)).map(b => ({ b, A: area(b.W), k: hash(b.id) })).filter(q => q.A > 150 && q.A < 820).sort((p, q) => p.k - q.k);
-for (const pass of [true, false]) for (const { b } of pool) {
-  if (lots.length >= 190) break;
-  const f = front(b, 10.5); if (!f || f.fill < 0.84 || f.w > 36 || f.d < 12.5 || f.d > 38 || underDeck(f.x + f.n[0] * f.d / 2, f.z + f.n[1] * f.d / 2)) continue;
-  if (DRESSED.some(r => f.x > r[0] && f.x < r[1] && f.z > r[2] && f.z < r[3])) continue;
-  const main = /primary|secondary|tertiary|trunk/.test(f.c), side = /residential|unclassified|living/.test(f.c);
-  if (!(pass ? main : side) || !far(f.x, f.z, main ? 70 : 150, () => true)) continue;
-  const list = main ? MAIN : SIDE, start = Math.floor(hash(b.id + 'b') * list.length);
-  for (let i = 0; i < list.length; i++) { const [kind, brand] = list[(start + i) % list.length]; if (kind === 'warteg' && f.w * f.d > 320) continue; if (far(f.x, f.z, 420, l => l.kind === kind && l.brand === brand)) { add(b, f, kind, brand, false); break; } }
-}
 lots.sort((a, b) => a.id < b.id ? -1 : 1);
-fs.writeFileSync(path.join(ROOT, 'src/data/street-lots.js'), `/* Generated by scripts/plan-street-lots.mjs. real: brand named in OSM; otherwise the brand is inferred. */\nexport const STREET_LOTS = [\n${lots.map(l => '  ' + JSON.stringify(l)).join(',\n')},\n];\n`);
+fs.writeFileSync(path.join(ROOT, 'src/data/street-lots.js'), `/* Generated by scripts/plan-street-lots.mjs. Named candidates, not verified layouts. */\nexport const STREET_LOTS = [\n${lots.map(l => '  ' + JSON.stringify(l)).join(',\n')},\n];\n`);
 const count = {}; for (const l of lots) count[l.kind + ' ' + l.brand + (l.real ? ' real' : '')] = (count[l.kind + ' ' + l.brand + (l.real ? ' real' : '')] || 0) + 1;
 console.log(lots.length, count);

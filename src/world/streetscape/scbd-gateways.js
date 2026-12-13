@@ -112,6 +112,9 @@ export function scbdFinish(r,cls,loop) {
   if (r.y || r.underpass || cls>7) return cls;
   if (r.id==='w652553885' && r.c==='trunk' && r.o && loop.cuts.has('w652553883')) return cls+48;
   if(unlined.has(r.id) || r._semCovered) return cls+56;
+  if(r.c==='footway' && r.w===2 && !r.ly && !r.tn &&
+    (r.id==='w998288836'||r.id==='w1263520676'||r.id==='w1263520677'||r.id==='w1263520678'))
+    return cls+72; // Istora Mandiri: main Sudirman walk, C, D and accessible lift spur
   if((r.id==='w1263520690'||r.id==='w1263553273') && r.c==='cycleway' && r.w===2.2) return cls+64;
   return cls;
 }

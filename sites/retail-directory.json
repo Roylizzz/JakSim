@@ -1,0 +1,20 @@
+{
+  "checked": "2026-12-13",
+  "locator": "https://www.mcdonalds.co.id/location",
+  "branches": [
+    {"branch":"Plaza Sentral","lat":-6.217448,"lon":106.816539,"host":"w120834555","format":"podium"},
+    {"branch":"Senayan Trade Center","lat":-6.227717,"lon":106.798398,"driveThru":true},
+    {"branch":"Pasar Festival","lat":-6.220825,"lon":106.832675,"host":"w125585295","format":"mall"},
+    {"branch":"Cideng","lat":-6.173397,"lon":106.811111,"host":"w492911535","format":"standalone","driveThru":true},
+    {"branch":"Gambir-Jakarta","lat":-6.176667,"lon":106.830783,"host":"w201183532","format":"station"},
+    {"branch":"PalMerah","lat":-6.207331,"lon":106.791094,"driveThru":true},
+    {"branch":"Sultan Hassanudin Blok M","lat":-6.24215838,"lon":106.8021101,"review":"Pin inside w539176977, adjacent to named footprint w539176976"},
+    {"branch":"Menara Tendean","lat":-6.2397603,"lon":106.8277574},
+    {"branch":"Thamrin Jaya","lat":-6.1862167,"lon":106.8228528,"host":"w155111929","format":"podium","driveThru":true,"match":"curated"}
+  ],
+  "directory": [
+    {"host":"w974882100","name":"Starbucks Reserve","wing":"West Mall","floor":"Ground","source":"https://www.grand-indonesia.com/starbucks-reserve"},
+    {"host":"w974882100","name":"Starbucks Coffee","wing":"East Mall","floor":"3","source":"https://www.grand-indonesia.com/starbucks-coffee"},
+    {"host":"w974882100","name":"KFC","wing":"West Mall","floor":"5","zone":"Foodprint","source":"https://www.grand-indonesia.com/kfc"}
+  ]
+}

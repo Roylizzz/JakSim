@@ -65,9 +65,10 @@ test('SCBD towers choose separate office utility roofs and occupied residential 
   assert.match(sem, /PROSPERITY TOWER/);
   assert.match(sem, /EQUITY TOWER/);
   assert.doesNotMatch(sem, /Math\.random\(/);
-  assert.match(mq, /createJakartaUrbanProps/);
-  assert.match(mq, /putRoofMepYard/);
-  assert.match(mq, /put3DTextOnRing/);
+  const mandiri = src("scbd-mandiri.js");
+  assert.match(mq, /mandiriTower\(/);
+  assert.match(mq, /buildLouveredMepYard\(/);
+  assert.match(mandiri, /put3DText\(/);
 });
 
 test('SCBD Wave 2 architectural 3D signage, rooftop gardens, Sudirman gate arch, APILL/RPPJ & unbuilt OSM parcels are wired cleanly', () => {

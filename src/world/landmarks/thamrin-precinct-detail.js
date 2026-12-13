@@ -780,28 +780,19 @@ export function initThamrinPrecinctDetail(ctx) {
     }
   }
 
-  /* 6C) GEDUNG JAYA WEST VALET & 24H MCDONALD'S OJOL STAGING COURT (`x:-572..-542, z:286..344`, Alex Image 1!) */
+  // 6C. The west parking court is separated from Gedung Jaya by w28934575.
+  // Share the corridor EV apron; no extra slab or rider shelter over the canal.
   {
-    LMK.put(matHerring,  box(frame(-556.0, 315.0, 0), 0, 0, 0.08, 28.0, 0.10, 56.0), -1);
-    LMK.put(matAndesite, box(frame(-570.2, 315.0, 0), 0, 0, 0.14, 0.45, 0.24, 56.0), -1);
-    for (let vi = 0; vi < 8; vi++) {
-      const vz = 292.0 + vi * 6.2;
-      LMK.put(matWhiteClean, box(frame(-563.0, vz - 1.6, 0), 0, 0, 0.18, 5.2, 0.02, 0.10), -1);
-      if (vi !== 3) putParkedCar(-563.0, vz, 0.0, vi, 0.18, -1);
+    const west = frame(-565,316.5,0);
+    LMK.put(matAndesite, box(west,8.72,0,.14,.42,.19,53), -1);
+    for (let i=0;i<=8;i++) {
+      const z = 313+i*3.12;
+      LMK.put(matWhiteClean, box(west,4.4,z-316.5,.14,5.3,.02,.1), -1);
+      if (i<8 && i!==3 && i!==5) putParkedCar(-560.6,z+1.56,0,i,.14,-1);
     }
-    /* Covered Ojol (Grab/Gojek) Delivery Rider Shelter & Security Pos Satpam for 24h McDonald's Thamrin Jaya! */
-    const fOjl = frame(-548.5, 336.0, 0);
-    LMK.put(matAndesite,  box(fOjl, 0, 0, 0.14, 6.2, 0.18, 10.5), -1);
-    LMK.put(matEmerald,   box(fOjl, 0, 0, 2.85, 6.4, 0.24, 10.8), -1);
-    LMK.put(lbGlow,       box(fOjl, 0, 0, 2.74, 5.4, 0.08, 9.6), -1);
-    for (const [du, dv] of [[-2.7, -4.6], [2.7, -4.6], [-2.7, 4.6], [2.7, 4.6]]) {
-      LMK.put(matDarkSlate, cyl(...fOjl.P(du, dv), 0.30, 2.58, 0.08, 0.08, 6), -1);
-    }
-    putBench(-548.5, 334.0, Math.PI * 0.5, 0.30, -1);
-    putBench(-548.5, 338.0, Math.PI * 0.5, 0.30, -1);
-    for (const [tx, tz] of [[-568, 290], [-568, 316], [-568, 340], [-546, 292]]) {
-      pushTree(tx, tz, 11, 0.92, 0.80);
-      putShrub(tx + 1.2, tz, 1.6, 0.95, 1.6, Math.round(tz), 0.22);
+    for (const z of [293,316,340]) {
+      pushTree(-572.1,z,11,.84,.8);
+      putShrub(-571.1,z,1.6,.95,1.6,z,.14);
     }
   }
 

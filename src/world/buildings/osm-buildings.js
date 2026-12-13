@@ -1588,13 +1588,7 @@ const PETOJO_CURATION = {
   window.__kyaiTapaHydrate = hydrateKyaiTapaCorridor(REC, { placeInfill: placeKyaiTapaLot, pts2, centroid, Qd });
   window.__sudirmanGatsuHydrate = hydrateSudirmanGatsuCorridor(REC, { pts2, centroid, Qd });
   window.__kmTdHydrate = hydrateKemanggisanTanjungDuren(REC, { placeInfill, pts2, centroid, Qd });
-  /* Jl. H. Agus Salim (Jl. Sabang) & Jl. K.H. Wahid Hasyim Thamrin-back retail brand grammar hydrator:
-     stamps verified culinary & chain brands onto real low/mid-rise ruko & commercial lots flanking Thamrin! */
-  const SABANG_BRANDS = [
-    'Alfamart', 'Indomaret Point', 'Starbucks', 'Kopi Kenangan', 'Janji Jiwa',
-    'RM Padang Sederhana', 'Fore Coffee', 'Warteg Kharisma Bahari', 'Indomaret', 'McDonald\'s', 'KFC',
-  ];
-  let sbCount = 0;
+  // Sabang and Wahid Hasyim specify architectural rhythm, not occupants.
   for (const r of REC.b) {
     if (r._skipOverlap || r.lm || (r.h || 7) > 15.5) continue;
     const rg = pts2(r.r?.[0] || []);
@@ -1607,15 +1601,11 @@ const PETOJO_CURATION = {
       r.region = 'sudirman_gatsu';
       r.subzone = inSabang ? 'SG-5' : 'SG-3';
       r.sgKit = inSabang ? 'senopati_boutique' : 'sudirman_office_arcade';
-      if (!r.n && (sbCount % 2 === 0)) {
-        r.brandHint = SABANG_BRANDS[(sbCount >> 1) % SABANG_BRANDS.length];
-      }
-      sbCount++;
     }
   }
 }
 const STREET_LOT_KIND = new Map(STREET_LOTS.map(l => [l.id, l]));
-const STREET_LOT_NAME = { alfamart: 'Alfamart', alfamidi: 'Alfamidi', indomaret: 'Indomaret', 'kopi-kenangan': 'Kopi Kenangan', 'janji-jiwa': 'Janji Jiwa', fore: 'Fore Coffee', tomoro: 'Tomoro Coffee', cafe: 'Kedai Kopi', padang: 'Rumah Makan Padang', warteg: 'Warteg' };
+ctx.streetLotOwners = new Set();
 const PART_PARENT_IDS = new Set(REC.p.map(p => p.pid).filter(Boolean));
 for (const r of REC.p) {
   const cur = NOTABLE_LANDMARK_CURATION[r.id] || PETOJO_CURATION[r.id];
@@ -1640,7 +1630,12 @@ for (const r of REC.b) { if (r.n === 'Menara BCA' || r.n === 'Kempinski Private 
   if (PETOJO_CURATION[r.id]) { const p = PETOJO_CURATION[r.id], pv = inferCuratedProvenance(p); r.n = p.n; r.h = p.h; if (p.mh) r.mh = p.mh; if (p.rf !== undefined) r.rf = p.rf; r.st = p.st; r.t = p.t; r.hs = pv.hs; r.heightSource = pv.heightSource; r.hNote = p.note; if (p.own) r.lm = { kind: 'own', note: p.note }; continue; }
   if (r.id === 'w760400332') { r.lm = { kind: 'own', note: 'Kanopi SPBU dibangun modul SPBU.' }; continue; }
   if (r.id === 'w498714763') { r.n = 'SOL Collective Space'; r.h = 8.4; r.hs = 2; r.heightSource = 'curated_bespoke_estimate'; r.lm = { kind: 'own', note: 'Subform dan Emilia Bar Italiano, SCBD Lot 17A; letak gedung diperkirakan.' }; continue; }
-  if (STREET_LOT_KIND.has(r.id)) { const l = STREET_LOT_KIND.get(r.id); if (!r.n) r.n = STREET_LOT_NAME[l.brand] || STREET_LOT_NAME[l.kind]; r.h = 5; r.hs = 2; r.heightSource = 'curated_bespoke_estimate'; r.mh = 0; r.lm = { kind: 'own', note: l.real ? 'Gerai berdiri sendiri (OpenStreetMap).' : 'Gerai berdiri sendiri; merek diperkirakan.' }; continue; }
+  if (r.retail?.format === 'street-lot' && STREET_LOT_KIND.get(r.id)?.real && !r.lm) {
+    if (!r.n) r.n = r.retail.name;
+    r.lm = { kind: 'own', note: 'Nama terpetakan, tata letak simulasi.' };
+    ctx.streetLotOwners.add(r.id);
+    continue;
+  }
   if (r.id === 'w122152278') { r.n = 'Menara Mahkamah Agung RI'; r.h = 52; r.hs = 2; r.heightSource = 'curated_levels_estimate'; r.lm = { kind: 'own', maTower: true, note: 'Gedung Menara Mahkamah Agung RI (15 lantai): menara neoklasik modern berpilaster marmer putih, kaca perunggu & mahkota kornis klasik.' }; continue; }
   if (r.id === 'w748910293' || r.id === 'w1233838806') { r.lm = { kind: 'own', note: r.id === 'w748910293' ? 'Amfiteater Terbuka Lapangan Banteng.' : 'Gerbang Pasar Baru (1820).' }; continue; }
   if (ISTANA_WING_IDS.has(r.id)) { if (!r.n) r.n = ISTANA_WING_NAMES[r.id]; r.lm = { kind: 'own', istWing: true, note: 'Kompleks Istana Kepresidenan & Mahkamah Agung RI: paviliun neoklasik kolonial putih beratap terakota.' }; continue; }
@@ -1879,8 +1874,12 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
     window.__zone = { counts: nz, groups: grp.size }; return { at, lab, CS }; })();
   const RETAIL_CHAIN_RE = /alfamart|alfamidi|indomaret|starbucks|mcdonald|\bmcd\b|\bkfc\b|kopi kenangan|janji jiwa|fore coffee|kopi tuku|kopi nako|anomali|tanamera|bakoel|monsieur spoon|hokben|hoka hoka bento|burger king|gacoan|bakmi gm|sederhana|pagi sore|chatime|haus!|solaria|richeese|mixue|lawson|familymart|apotek|kimia farma|ahass|bengkel|holland bakery|warteg|subway|pizza hut|j\.?co|marugame|pegadaian|\bbca\b|mandiri|\bbri\b|\bbni\b|\bbtn\b|\bbsi\b|cimb/i;
   const zoneTyp = (r, typ, A, district = '') => {
-    const effN = r.n || r._parcelPlaceName || '';
-    if (!r.lm && (r.h || 7) <= 16.5 && A <= 2000 && (RETAIL_CHAIN_RE.test(effN) || RETAIL_CHAIN_RE.test(r.brandHint || ''))) {
+    if (r.siteRole === 'ancillary') {
+      r.st = 3;
+      return 'ancillary';
+    }
+    const effN = r.retail?.name || r.n || r._parcelPlaceName || '';
+    if (!r.lm && !r.retail?.interior && (r.retail?.name || ((r.h || 7) <= 16.5 && A <= 2000 && RETAIL_CHAIN_RE.test(effN)))) {
       r.rf = 0;
       if (r.st === 0 || r.st === 6) r.st = 3;
       return 'komersial';
@@ -1932,19 +1931,14 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
           const sm = a.A < b.A ? a : b, lg = a.A < b.A ? b : a;
           let inCnt = 0; for (const [px, pz] of sm.rg) if (inRing(px, pz, lg.rg)) inCnt++;
           const cenIn = inRing(sm.c[0], sm.c[1], lg.rg), ratio = inCnt / sm.rg.length;
-          if (!cenIn && ratio < 0.45) {
-            /* Partial-overlap same-height anti-Z-fight stagger (kills coplanar roof flicker on touching/overlapping OSM wings!) */
-            if (inCnt >= 1 && Math.abs(sm.r.h - lg.r.h) < 0.38) sm.r.h += 0.44;
-            continue;
-          }
+          if (!cenIn && ratio < 0.45) continue;
+          if (sm.r.mh >= lg.r.h || lg.r.mh >= sm.r.h) continue;
           if (lg.custom && (cenIn || ratio >= 0.45)) { sm.r._skipOverlap = true; nBuriedSkip++; continue; }
           if (sm.r.h > lg.r.h + 1.5 && sm.A < lg.A * 0.82 && (cenIn || ratio >= 0.5)) {
             const liftY = Math.max(sm.r.mh || 0, lg.r.h - 0.15);
             if (liftY < sm.r.h - 2.5) { sm.r.mh = liftY; sm.r._onPodium = true; nPodLift++; }
           } else if (sm.r.h <= lg.r.h + 0.5 && cenIn && ratio >= 0.5) {
             sm.r._skipOverlap = true; nBuriedSkip++;
-          } else if (Math.abs(sm.r.h - lg.r.h) < 0.38) {
-            sm.r.h += 0.44;
           }
         }
       }
@@ -2155,7 +2149,7 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
     if (r._skipOverlap) continue;
     const rings = r._rings ? r._rings.slice() : orient(r.r.map(pts2));
     let c = r._c || centroid(rings[0]);
-    if (!r.lm && !r.hp && (r.h || 6) <= 14 && (r.mh || 0) === 0 && rings.length === 1 && !/train_station|transportation|bridge|roof/.test(r.t || '')) {
+    if (!r.siteClip && !r.lm && !r.hp && (r.h || 6) <= 14 && (r.mh || 0) === 0 && rings.length === 1 && !/train_station|transportation|bridge|roof/.test(r.t || '')) {
       const roadFix = pushRingClearOfRoads(rings[0], c, r.id);
       if (roadFix.collapsed) continue;
       if (roadFix.trimmed) {
@@ -2341,7 +2335,7 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
     const worship = !r.lm && (/^(mosque|church|cathedral)$/.test(r.t || '') || /^(masjid|gereja|mushol)/i.test(String(r.n || '')));
     if (worship) r.rf = 0; /* kubah, tajug, dan menara lonceng dipasang emitCivicMacro di atas dak */
     let mass = null, massRise = 0;
-    if (single && mh === 0 && !r.n && !r.lm && !isJacket && !worship && !r._onPodium && !r._parcelPlaceName && !r._parcelIsBespoke && !ctx.CFG?.mobileLite
+    if (single && mh === 0 && !r.siteRole && !r.retail && !r.n && !r.lm && !isJacket && !worship && !r._onPodium && !r._parcelPlaceName && !r._parcelIsBespoke && !ctx.CFG?.mobileLite
       && !/school|kindergarten|university|college|hospital|government|townhall|embassy|military|public|civic|station|roof|garage/.test(t0)) {
       const o = ARCH.obb(rings[0]), fe = (r._parcelFrontConf || 0) >= 0.45 && r._parcelFrontEdge < rings[0].length ? r._parcelFrontEdge : -1;
       let frontDir = null;

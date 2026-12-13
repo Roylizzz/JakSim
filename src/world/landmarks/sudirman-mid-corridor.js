@@ -1308,39 +1308,7 @@ export function initSudirmanMidCorridor(ctx) {
       }
     }
 
-    /* B) DUAL-SIDE MRT SETIABUDI ASTRA ESCALATOR CANOPIES (VERIFIED SV Aug 2024: MidPlaza 2 west & Plaza Marein east!) */
-    const mrtPairs = [
-      [-694.0, 2786.0, 0.42, 'MRT Setiabudi Astra (Barat · MidPlaza)'],
-      [-606.0, 2756.0, 0.42, 'MRT Setiabudi Astra (Timur · Plaza Marein)'],
-    ];
-    for (const [mx0, mz0, myaw, mlbl] of mrtPairs) {
-      let px = mx0, pz = mz0;
-      const nx = -Math.sin(myaw), nz = Math.cos(myaw);
-      if (roadIdx.minGroundEdgeClearance(px, pz) < 1.8 || hitsLocalBld(px, pz, 1.5)) {
-        for (const d of [4, -4, 8, -8, 12, -12]) {
-          const tx = mx0 + nx * d, tz = mz0 + nz * d;
-          if (roadIdx.minGroundEdgeClearance(tx, tz) >= 1.8 && !hitsLocalBld(tx, tz, 1.5)) { px = tx; pz = tz; break; }
-        }
-      }
-      if (roadIdx.minGroundEdgeClearance(px, pz) < 1.2 || hitsLocalBld(px, pz, 1.0)) continue;
-      const frM = frame(px, pz, myaw);
-      LMK.put(M.graniteLt,  box(frM, 0, 0, PLINTH_EMBED_Y, 13.4, 0.55, 5.2), fidEnv);
-      LMK.put(M.steelDk,    box(frM, 0, 0, 0.36, 11.4, 1.15, 4.0), fidEnv);
-      LMK.put(M.glass78,    box(frM, 0, 0, 1.40, 10.6, 2.35, 3.6), fidEnv);
-      for (const du of [-5.2, 0, 5.2]) for (const dv of [-1.85, 1.85]) {
-        LMK.put(M.steelDk, box(frM, du, dv, 0.20, 0.24, 3.85, 0.24), fidEnv);
-      }
-      /* Diagonal steel-truss & laminated glass canopy roof */
-      const gCan = new THREE.BoxGeometry(13.2, 0.34, 5.4);
-      gCan.rotateX(-0.08); gCan.rotateY(frM.ry); gCan.translate(px, 4.05, pz);
-      LMK.put(M.silverAlum, gCan, fidEnv);
-      LMK.put(M.mrtBlue,    box(frM, 0, 0, 3.72, 12.6, 0.28, 5.0), fidEnv);
-      LMK.put(M.mrtTeal,    box(frM, 0, 0, 4.18, 12.2, 0.14, 4.6), fidEnv);
-      LMK.put(M.warmLed,    box(frM, 0, 0, 3.58, 10.4, 0.12, 2.8), fidEnv);
-      /* Black-and-white MRT Jakarta 'M' entrance totem */
-      LMK.put(M.steelDk, box(frM, 7.2, 0, PLINTH_EMBED_Y, 0.85, 4.5, 0.42), fidEnv);
-      mountLogoOnFrame(ctx, frM, 0, 2.58, 3.88, 5.0, 1.20, 0, LG.mrt, { mat: M.mrtBlue, depth: 0.22, fid: fidEnv, label: mlbl });
-    }
+    /* B) MRT Setiabudi Astra portals: mrt-portals.js (OSM thresholds A-D + lifts). */
 
     /* C) VERIFIED FOREST-GREEN STEEL WARREN-TRUSS JPO SUDIRMAN (Menara Astra <-> Indofood Tower, SV May 2025!)
           Spans cleanly at yDeck = 6.2 m across Jl. Sudirman with side ASTRA corporate banners & road-clear piers! */

@@ -1,6 +1,7 @@
 import { prasastiSurroundings } from './prasasti-surroundings.js';
 import * as THREE from 'three';
 import { put3DText } from './text-3d.js';
+import { pointInPoly, distToPolyline } from './monas-park-plan.js';
 
 /**
  * Curated superblock architecture & urban environment across all outer quadrants ringing Kawasan Monas:
@@ -75,6 +76,24 @@ export const MONAS_RING_OUTER_BLOCKS_CURATION = {
   w655904973:  { n: 'Gedung Layanan & Penghubung Komdigi–Kemenhub', h: 12.0, st: 3, t: 'government_office', own: true, note: 'Bangunan layanan panjang 3 lantai antara Kemenkomdigi & Kemenhub ber-pita kaca gelap & parapet putih.' },
   w1544856686: { n: 'Masjid Rihlatul Jannah · Budi Kemuliaan', h: 8.5, st: 3, t: 'mosque', own: true, note: 'Masjid Rihlatul Jannah (koridor Budi Kemuliaan–Merdeka Barat): masjid berkubah hijau zamrud, dinding putih-krem, & kubah pendamping.' },
 };
+
+export function gambirBays(parcel, roads, obstacles) {
+  if (!roads || !parcel?.length) return [];
+  const outline=[...parcel,parcel[0]], bays=[];
+  // The northern court serves DAMRI. Leave a continuous central aisle
+  // between the two southern rows and keep the station threshold empty.
+  for (const [x,start,end,step,bus] of [[285,-818,-778,6,true],[285,-748,-716,3.3,false],
+    [288,-688,-642,3.3,false],[309,-687,-627,3.3,false],[327,-680,-621,3.3,false]]) {
+    const half=bus?5.65:2.65, depth=bus?1.7:1.38, radius=Math.hypot(half,depth);
+    for (let z=start;z<=end;z+=step) {
+      if (!pointInPoly(x,z,parcel) || distToPolyline(x,z,outline)<radius) continue;
+      if (roads.findGroundRoadAtFootprint(x,z,1,0,half,depth,.35,true)) continue;
+      if (obstacles.some(p=>pointInPoly(x,z,p) || distToPolyline(x,z,p)<radius)) continue;
+      bays.push({x,z,bus,half,depth});
+    }
+  }
+  return bays;
+}
 
 export function initMonasRingOuterBlocks(ctx) {
   const { frame, hollowParapet, polyLimasan } = ctx.LK;
@@ -1336,48 +1355,53 @@ export function initMonasRingOuterBlocks(ctx) {
     }
   }
 
-  /* 7B) STASIUN GAMBIR WEST CONCOURSE & DAMRI BUS YARD (OSM w1160588289: x[266..365], z[-863..-593])
-         Fills the entire north-to-south station concourse with Damri airport coaches, Blue Bird taxis,
-         passenger bays, landscaped islands, pedestrian canopies & bright twin LED high-mast poles! */
+  // Ground already owns w1160588289. A rectangular overlay used to cover
+  // both the station's northern end and its mapped service roads.
   {
-    LMK.put(matAsph, new THREE.BoxGeometry(58.0, 0.32, 232.0).translate(306.0, -0.02, -728.0), -1);
-    /* 4 Landscaped island strips breaking up the tarmac desert */
-    for (const iz of [-818, -764, -692, -642]) {
-      LMK.put(monasMarble, new THREE.BoxGeometry(46.0, 0.36, 3.0).translate(304.0, 0.04, iz), -1);
-      LMK.put(matLawn,     new THREE.BoxGeometry(44.2, 0.40, 2.1).translate(304.0, 0.06, iz), -1);
-      for (const tx of [288, 304, 320]) {
-        if (ctx.state.EXTRA_TREES) ctx.state.EXTRA_TREES.push([tx, iz, 3, 0.82, 0.95, 2]);
+    const plot=REC.a.find(r=>r.id==='w1160588289');
+    const obstacles=[];
+    for (const r of REC.b) {
+      const p=r.r?.[0], q=ctx.Qd;
+      if (!p || p[0]*q<235 || p[0]*q>395 || p[1]*q< -890 || p[1]*q> -560) continue;
+      const ring=pts2(p);
+      obstacles.push([...ring,ring[0]]);
+    }
+    const bays=gambirBays(plot && pts2(plot.r[0]),ctx.roadIntel,obstacles);
+    for (const [i,{x,z,bus,half,depth}] of bays.entries()) {
+      LMK.put(matWhite,box(frame(x,z,0),0,-depth,.105,2*half,.025,.09),-1);
+      if (i%5!==2) putVehicle(x,z,0,bus?matCarBlu:carPalette[i%carPalette.length],.12,bus);
+    }
+    const station=ctx.state.GAMBIR;
+    if (station) {
+      const wall=pickFacingEdge(station.rings[0],...station.c,-1,0,80);
+      if (wall) {
+        const fid=station.id, f=frame(wall.mx,wall.mz,Math.atan2(-wall.ox,wall.oz));
+        const part=(m,...args)=>LMK.put(m,box(f,...args),fid);
+        part(matTrav,0,.14,4.7,42,.98,.36);
+        part(matEmerald,0,.24,5.68,42,1.52,.53);
+        const [sx,sz]=f.P(0,.505);
+        put3DText(LMK,matWhite,'STASIUN GAMBIR',sx,5.91,sz,...f.v,.93,.14,fid,.16,.04);
+        for (let i=-3;i<=3;i++) {
+          const u=i*6.5;
+          part(matDarkGls,u,.05,.18,6.26,4.5,.14);
+          for (const j of [-2,-1,0,1,2]) part(matAlu,u+j*1.05,.14,.18,.065,4.5,.08);
+          part(lbGlow,u,1.26,4.27,4.2,.07,.14);
+        }
+        for (let i=-3.5;i<=3.5;i++) {
+          const u=i*6.5;
+          LMK.put(matGreen,cyl(...f.P(u,.3),-.15,7.55,.37,.35,12),fid);
+          part(matEmerald,u,1.45,4.37,.18,.25,2.9);
+        }
+        for (let i=0;i<9;i++) {
+          const v=(i+.5)/3, slope=Math.atan((1.5-v)*.55);
+          const [x,z]=f.P(0,v);
+          LMK.put(matAlu,new THREE.BoxGeometry(46,.13,.336/Math.cos(slope))
+            .rotateX(-slope).rotateY(f.ry).translate(x,5.23-.275*(v-1.5)**2,z),fid);
+        }
+        part(matEmerald,0,2.98,4.33,46,.33,.14);
+        part(matYellow,0,2.38,.15,45,.022,.32);
+        part(monasPlazaMat,0,1.5,-.15,46,.30,3);
       }
-    }
-    /* Damri airport coaches lined up in north & south bays */
-    for (let bz = -804; bz <= -774; bz += 10.0) {
-      putVehicle(292.0, bz, 0, matCarBlu, 0.16, true);
-    }
-    for (let bz = -680; bz <= -652; bz += 10.0) {
-      putVehicle(292.0, bz, 0, (Math.round(bz) % 20 === 0) ? matCarBlu : matWhite, 0.16, true);
-    }
-    /* Blue Bird taxi & drop-off car queues spanning full z = -842..-618 */
-    let gi = 0;
-    for (let gz = -840; gz <= -620; gz += 7.4) {
-      if (Math.abs(gz + 818) < 4 || Math.abs(gz + 764) < 4 || Math.abs(gz + 692) < 4 || Math.abs(gz + 642) < 4) continue;
-      if ((gi % 4) !== 3) {
-        putVehicle(322.0, gz, 0, (gi % 2 === 0) ? matCarBlu : carPalette[gi % carPalette.length], 0.16, false);
-      }
-      if ((gi % 3) !== 1 && (gz < -822 || (gz > -758 && gz < -698) || gz > -636)) {
-        putVehicle(292.0, gz, Math.PI * 0.5, carPalette[(gi + 1) % carPalette.length], 0.16, false);
-      }
-      gi++;
-    }
-    /* High-mast LED floodlights running full length of Gambir West Yard + illuminated covered passenger walkway along west entry! */
-    LMK.put(matEmerald, new THREE.BoxGeometry(5.6, 0.24, 128.0).translate(329.0, 3.65, -772.0), -1);
-    LMK.put(lbGlow,     new THREE.BoxGeometry(3.8, 0.08, 124.0).translate(329.0, 3.50, -772.0), -1);
-    for (let pz = -832; pz <= -712; pz += 12.0) {
-      LMK.put(matWhite, cyl(326.6, pz, 0.12, 3.55, 0.14, 0.12, 6), -1);
-      LMK.put(matWhite, cyl(331.4, pz, 0.12, 3.55, 0.14, 0.12, 6), -1);
-    }
-    for (let lz = -842; lz <= -614; lz += 28.5) {
-      putStreetLamp(284.0, lz, 0, true, 8.2);
-      putStreetLamp(326.0, lz, 0, true, 8.2);
     }
   }
 

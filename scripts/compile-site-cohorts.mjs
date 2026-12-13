@@ -25,6 +25,7 @@ const profiles = Object.keys(FRONTAGES);
 
 // A group describes a construction rhythm, not a legal property or a tenant.
 export function routeSite(r,p,ambiguous = false) {
+  if (r.siteRole || r.siteClip || r.retail) return 'protected';
   if (p.isBespokeOwned || p.isCuratedIdentity) return 'protected';
   if (ambiguous || r.mp || !/^w\d+$/.test(r.id) || r.r.length !== 1 || r.mh) return 'complex';
   if (p.civicKind || p.groupKind === G.CIVIC_COMPOUND) return 'civic';

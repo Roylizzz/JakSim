@@ -317,8 +317,13 @@ findings.push(...checkWorldDeterminism(fileMap));
   if (!sf.includes('flightClear') || !sf.includes('CUSTOM_NO_STAIR_BOXES')) {
     findings.push(`[JPO-STAIR-GUARD] src/world/streetscape/street-furniture.js must validate full JPO flight clearance against buildings and custom canopies`);
   }
-  if (!tc.includes('dressThamrinSide') || !tc.includes('CUSTOM_NO_STAIR_BOXES')) {
-    findings.push(`[THAMRIN-REALM] src/world/landmarks/thamrin-corridor.js must populate Thamrin boulevard promenades, trees, and MRT stair exclusion boxes`);
+  // Sarinah landings now belong to the JPO, not duplicate MRT portals.
+  const verge = fs.readFileSync('src/world/streetscape/thamrin-verge.js', 'utf8');
+  if (!tc.includes('thamrinVerge(ctx)') || !tc.includes('verge.plan()') || !tc.includes('verge.aprons') ||
+      !tc.includes('EXTRA_TREES.push') || !sf.includes('isThamrinPromenade(') ||
+      !rd.includes('sarinahBridge(') || !rd.includes('prepareThamrinFrontage(') ||
+      !verge.includes('thamrinFrontage?.reserved(') || !verge.includes('reserved(x,pz,pad)')) {
+    findings.push(`[THAMRIN-REALM] Thamrin promenade must use the reserved frontage plan, tree queue and Sarinah JPO landings`);
   }
 }
 

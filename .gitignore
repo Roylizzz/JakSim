@@ -30,7 +30,9 @@ __pycache__/
 *.pyc
 
 # Legacy / raw OSM source data (runtime bundle lives in public/data/jakpus.json.gz)
-/data/
+/data/*
+# RDTR zoning snapshot is a compile input (scripts/fetch-rdtr.mjs), so it is versioned
+!/data/rdtr/
 /jakpus_osm.json.gz
 /jakpus_osm_detail.json.gz
 

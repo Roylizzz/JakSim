@@ -1,3 +1,4 @@
+import { buildSarinahAnjungan } from './sarinah-anjungan.js';
 import * as THREE from 'three';
 import { pointInRing, distToRingBoundary } from '../arch/tectonic-kernel.js';
 import { pickEdgeFacing } from './official-logos.js';
@@ -1880,54 +1881,17 @@ export function initThamrinCfdShowcase(ctx) {
   {
     const fidUp = addFeat('m', { id: 'thamrin_cfd_3d_upgrades', n: 'Kompleks Thamrin · 3D Signage & Amphitheater', t: 'commercial', h: 12 }, [-492, 1050], 16);
 
-    /* 6A) SARINAH 2022 AMPHITHEATER PUBLIC PLAZA + TRUE 3D RED `SARINAH` LETTERS (1:1 Photo #1 top!) */
-    const rSarPod = REC.b.find(b => b.id === 'w97550317');
-    const rSarTow = REC.b.find(b => b.id === 'w1514023978');
-    if (rSarPod) {
-      const sRing = orient(rSarPod.r.map(pts2))[0];
-      const sc = centroid(sRing);
-      const eWest = pickEdgeFacing(edges, sRing, sc[0], sc[1], -1, 0, 14);
-      if (eWest) {
-        const fAmph = frame(eWest.mx + eWest.ox * 5.8, eWest.mz + eWest.oz * 5.8, Math.atan2(-eWest.ox, eWest.oz));
-        /* Sweeping terraced wooden-and-stone 2022 Sarinah Public Amphitheater Steps facing Thamrin CFD boulevard! */
-        for (let st = 0; st < 6; st++) {
-          LMK.put(st % 2 ? matTcWood : matTcGranite, box(fAmph, 0, 5.2 - st * 1.15, 0.16 + st * 0.42, 34.0 - st * 1.4, 0.44, 1.25), fidUp);
-        }
-        /* Standing bold 3D red `SARINAH` plaza sculpture on Thamrin forecourt + rooftop canopy 3D red `SARINAH`! */
-        const [spX, spZ] = fAmph.P(0, 7.6);
-        put3DStandingSign(LMK, mat3dRed, matTcWhite, 'SARINAH', spX, 0.22, spZ, eWest.ox, eWest.oz, 2.35, 0.56, fidUp, { track: 0.18, railH: 0.34 });
-        put3DStandingSign(LMK, mat3dRed, matTcWhite, 'SARINAH', eWest.mx + eWest.ox * 2.8, 7.62, eWest.mz + eWest.oz * 2.8, eWest.ox, eWest.oz, 2.65, 0.54, fidUp, { track: 0.18 });
-      }
-    }
-    if (rSarTow) {
-      const tRing = orient(rSarTow.r.map(pts2))[0];
-      const tc = centroid(tRing);
-      put3DTextOnRing(LMK, edges, mat3dRed, 'SARINAH', tRing, tc[0], tc[1], -1,  0, 46.5, 3.8, 0.58, fidUp, { minL: 14, maxFrac: 0.68, wallOff: 0.25 });
-      put3DTextOnRing(LMK, edges, mat3dRed, 'SARINAH', tRing, tc[0], tc[1],  0, -1, 46.5, 3.4, 0.54, fidUp, { minL: 14, maxFrac: 0.68, wallOff: 0.25 });
-      put3DTextOnRing(LMK, edges, mat3dRed, 'SARINAH', tRing, tc[0], tc[1],  0,  1, 46.5, 3.4, 0.54, fidUp, { minL: 14, maxFrac: 0.68, wallOff: 0.25 });
-      /* Crisp rooftop mechanical penthouse & cooling units atop Sarinah 1962 tower (Photo #1 top-center!) */
-      LMK.put(matTcWhite, box(frame(tc[0], tc[1], 0), 0, 0, 53.5, 22.0, 2.8, 16.0), fidUp);
-      LMK.put(matTcDark,  box(frame(tc[0], tc[1], 0), 0, 0, 56.3, 19.5, 0.24, 13.8), fidUp);
-      for (const dx of [-13, 13]) LMK.put(matTcAlu, cyl(tc[0] + dx, tc[1], 53.5, 2.2, 2.4, 2.2, 12), fidUp);
+    /* 6A) Photo-backed west steps and seating, with a single physical script
+       sign. The podium owns its canopy and the tower owns its mechanical roof. */
+    if (REC.b.some(b => b.id === 'w97550317')) {
+      buildSarinahAnjungan(ctx,fidUp,{
+        paver:matTcGranite,stone:matTcDark,wood:matTcWood,
+        rail:matTcAlu,soil:matTcLawn,red:mat3dRed,
+      });
     }
 
-    /* 6B) SINAR MAS LAND PLAZA TOWER 2 (w120691249): Iconic Circular Rooftop Helipad (Photo #1!) + 3D `SINAR MAS` Letters */
-    const rSm = REC.b.find(b => b.id === 'w120691249');
-    if (rSm) {
-      const smRing = orient(rSm.r.map(pts2))[0];
-      const smc = centroid(smRing);
-      /* Circular raised green-grey concrete helipad pad clearly visible on Photo #1 bottom-center! */
-      LMK.put(matTcGranite, cyl(smc[0], smc[1], 136.8, 0.65, 13.5, 13.8, 24), fidUp);
-      LMK.put(matTcLawn,    cyl(smc[0], smc[1], 137.4, 0.18, 12.2, 12.2, 24), fidUp);
-      LMK.put(matTcWhite,   new THREE.TorusGeometry(9.8, 0.35, 6, 24).rotateX(Math.PI * 0.5).translate(smc[0], 137.62, smc[1]), fidUp);
-      LMK.put(matTcWhite,   box(frame(smc[0], smc[1], 0), -2.4, 0, 137.55, 1.1, 0.20, 7.6), fidUp);
-      LMK.put(matTcWhite,   box(frame(smc[0], smc[1], 0),  2.4, 0, 137.55, 1.1, 0.20, 7.6), fidUp);
-      LMK.put(matTcWhite,   box(frame(smc[0], smc[1], 0),  0.0, 0, 137.55, 5.2, 0.20, 1.1), fidUp);
-      const smCrown = smRing.map(p => [smc[0] + (p[0] - smc[0]) * 0.94, smc[1] + (p[1] - smc[1]) * 0.94]);
-      put3DTextOnRing(LMK, edges, mat3dRed, 'SINAR MAS', smCrown, smc[0], smc[1], -1,  0, 127.0, 3.6, 0.58, fidUp, { minL: 10, maxFrac: 0.72, wallOff: 0.06, embed: 0.36 });
-      put3DTextOnRing(LMK, edges, mat3dRed, 'SINAR MAS', smCrown, smc[0], smc[1],  0, -1, 127.0, 3.6, 0.58, fidUp, { minL: 10, maxFrac: 0.72, wallOff: 0.06, embed: 0.36 });
-      put3DTextOnRing(LMK, edges, mat3dRed, 'SINAR MAS', smCrown, smc[0], smc[1],  0,  1, 127.0, 3.6, 0.58, fidUp, { minL: 10, maxFrac: 0.72, wallOff: 0.06, embed: 0.36 });
-    }
+    /* 6B) Plaza BII's helipad and sign are part of the w120691249 tower
+       assembly in thamrin-corridor, not this independent CFD overlay. */
 
     /* 6C) The Plaza Office Tower rooftop crown (208 m green-and-white H helipad, chiller yards, BMU & 3D `ThePlaza`)
            is owned and built flush inside katedral-istiqlal-hi.js (zero duplicate sloped crown burying the helipad!). */
@@ -2112,7 +2076,7 @@ export function initThamrinCfdShowcase(ctx) {
     addCfdPromenade(-521.5, 1560.0,  9.5, 225.0,  1); // Menara BCA -> Thamrin Plaza -> UOB Plaza
 
     /* 7B) Crisp White CFD Zebra Crossings Spanning Jl. M.H. Thamrin at Every Protocol Junction! */
-    for (const zCross of [536, 765, 995, 1185, 1345, 1590, 1745]) {
+    for (const zCross of [995, 1185, 1345, 1590, 1745]) {
       const fZ = frame(-492.0, zCross, 0);
       for (let sx = -20.0; sx <= 20.0; sx += 2.2) {
         if (Math.abs(sx) < 2.2) continue; // preserve central TransJakarta median divider!
@@ -2135,7 +2099,6 @@ export function initThamrinCfdShowcase(ctx) {
 
     /* 7D) Car Free Day (CFD) Community Activity Canopies, Hydration Booths, Bike Racks & Stage Aprons! */
     for (const [tx, tz, ang, count] of [
-      [-455.5, 422.0, 0, 3],   // Sarinah CFD Front Promenade tents
       [-454.0, 1178.0, 0, 3],  // Bundaran HI NE CFD Hydration & Aerobic tents
       [-523.5, 1490.0, 0, 2],  // Menara BCA / Grand Indonesia CFD community booths
     ]) {

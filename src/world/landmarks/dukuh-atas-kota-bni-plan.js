@@ -130,17 +130,7 @@ export const DUKUH_ATAS_KOTA_BNI_CURATION = Object.freeze({
     note: 'Setiabudi SkyGarden Summer Tower (40 lantai, 145,6 m): menara sudut barat laut putih-hijau-sage menghadap Waduk Setiabudi Barat & Stasiun LRT Dukuh Atas (VERIFIED photo + SAT z18.0).',
   },
 
-  /* --- MRT Dukuh Atas BNI Escalator Entrance Pavilions (Replaces bare grey roofs w494142758/767!) --- */
-  w494142758: {
-    n: 'Pintu Masuk MRT Dukuh Atas BNI (Timur)',
-    h: 4.5, st: 5, t: 'transportation', own: true,
-    note: 'Paviliun eskalator pintu masuk Stasiun MRT Dukuh Atas BNI sisi timur Jl. Sudirman: kanopi baja-kaca miring modern beraksen biru tua & hijau MRT Jakarta.',
-  },
-  w494142767: {
-    n: 'Pintu Masuk MRT Dukuh Atas BNI (Barat)',
-    h: 4.5, st: 5, t: 'transportation', own: true,
-    note: 'Paviliun eskalator pintu masuk Stasiun MRT Dukuh Atas BNI sisi barat Jl. Sudirman: kanopi baja-kaca miring modern beraksen biru tua & hijau MRT Jakarta.',
-  },
+  /* MRT Dukuh Atas BNI entrance roofs w494142758/767: MRT_PORTAL_SHELL_CURATION (mrt-portals-plan.js). */
 
   /* --- Jalan Weleri Menteng Residences (Fixes OSM Road-Overlap Bug!) --- */
   w481716037: {

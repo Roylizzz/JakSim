@@ -153,11 +153,12 @@ test('pickCommercialBrand & pickRukoBrand refuse random national franchises on i
   assert.equal(pickCommercialBrand('', 0.12, 12, 8, 220, 0, '', obsMeta), null, 'obstructed frontage must not spawn random franchise');
   assert.equal(pickRukoBrand('', 0.12, 'ruko', obsMeta), null, 'obstructed ruko wall must not spawn random brand fascia');
 
-  // Positive proofs: explicit OSM name still matches, and arterial commercial lot still gets a brand
+  // A use tag is not a business name.
   assert.ok(pickCommercialBrand('Indomaret Menteng', 0.99, 12, 8, 220, 0, '', resMeta), 'explicit OSM brand name must always be honored');
   const artMeta = { district: 'benhil_setiabudi', roadClass: 4, trustedStreetFront: true, vehicleAccess: true, isCommercialStreet: true, isResidentialBlock: false };
   assert.equal(pickCommercialBrand('', 0.12, 14, 8, 260, 0, '', artMeta), null, 'an unnamed arterial lot gets no invented franchise; ruko trades fill it');
-  assert.equal(pickCommercialBrand('', 0.12, 14, 8, 260, 0, 'bank', artMeta)?.kit, 'bank_branch', 'a lot tagged bank still gets a bank branch');
+  assert.equal(pickCommercialBrand('', 0.12, 14, 8, 260, 0, 'bank', artMeta), null);
+  assert.equal(pickCommercialBrand('Bank BCA', 0.12, 14, 8, 260, 0, 'bank', artMeta)?.kit, 'bank_branch');
 });
 
 test('buildSurfAndHeight uses frontEdge normal to distinguish front driveway paving from rear residential lawn', () => {

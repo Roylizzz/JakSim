@@ -35,6 +35,22 @@ and extend **away** from their approach, leaving the through-walk intact.
   beside the exchange, not the private forecourt. Retain a break in
   automatic GBK furnishings and tree scatter across doors and lift aprons.
 
+## Stair head wayfinding (reviewed 2026-12-13)
+
+* [Gate B, frontal photograph](https://cdn-strapi.prod.99iddev.net/assets/Gerbang_masuk_Stasiun_MRT_Istora_Mandiri_8ec7a76a5d.jpg)
+  shows the yellow letter on the passenger’s left, red station symbol
+  and name in the centre, white operator monogram on the right, with
+  a raised grille beneath. [The IDX-side view](https://kfmap.asia/storage/media/1210/conversions/533a6f82-8b4f-4221-a01f-d837a0b5d8ad-md.webp)
+  and [architect’s exterior](https://www.ong-ong.com/projects/civic/jmrt-istora-mandiri-station-indonesia/)
+  show raking end posts, inset glazing and a narrow dark fascia.
+  This is a shared typology for A–D, not an exact per-door survey.
+* [MRT Jakarta’s route map, p.100](https://jakartamrt.co.id/sites/default/files/2025-05/Book%20-%20MRT%20Jakarta%20-%20AR%202024%20-%20250502.pdf#page=100)
+  assigns **M 09** to Istora Mandiri. The tiny symbol in the photographs
+  is not legible as a number. The model uses the round route badge
+  convention from the [Jakarta wayfinding guide, p.97](https://itdp-indonesia.org/wp-content/uploads/2022/01/20211109-Guideline-Wayfinding-Jakarta.pdf#page=97).
+  It does not assert a station entrance numbered 109, a current
+  advertising campaign or a confirmed bicycle ramp on a given stair.
+
 Run `node --test tests/istora-arrival.test.mjs` to rebuild the envelopes
 against raw and filleted ground lines. Inspect A through the AB lift at
 (−2156,4298), C through the CD lift at (−2125,4346), and D by Northway at

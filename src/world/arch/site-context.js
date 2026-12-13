@@ -284,6 +284,7 @@ export function getBuildingSiteContext(ctx, idOrRec, opts = {}) {
       claimApron,
     },
     realWorld: {
+      retail: r.retail || null,
       effectiveName: String(r.n || src.placeName || ''),
       civic: resolveRealWorldCivic(String(r.n || src.placeName || ''), civicKind),
       multiTenantHub: resolveMultiTenantHub(String(r.n || src.placeName || ''), {

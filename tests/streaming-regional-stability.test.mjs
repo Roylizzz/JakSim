@@ -119,7 +119,8 @@ test('near detail rises once over 300 ms, including when the frame has no stream
 
 test('sync path animates too, while reduced motion and distant prefetch mount at full height',()=>{
   const s=denseStreamer();
-  s.update(105,105,1,false,720);
+  // Under concurrent builds even an empty bake can yield at the frame budget.
+  for (let i=0;i<10 && !s.active.has('0,0');i++) s.update(105,105,1,false,720);
   assert.equal(s.active.get('0,0').group.scale.y,.02);
   for (const key of ['3,0','1,0']) {
     s.ctx.REDUCED=key==='1,0';

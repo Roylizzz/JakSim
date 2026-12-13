@@ -82,7 +82,7 @@ test('Thamrin precinct modules ban Math.random(), add zero literal patch() keys,
   assert.match(holiday, /putHollowParapet\(matTjBlue,/, 'Holiday Inn retains the open blue edge crown');
   assert.match(holiday, /addTowerRooftopMEP\(/, 'Holiday Inn retains the roof terrace assembly');
 
-  assert.equal(THAMRIN_PRECINCT_NO_TREE_RECTS.length, 7);
+  assert.equal(THAMRIN_PRECINCT_NO_TREE_RECTS.length, 8);
   for (const rc of THAMRIN_PRECINCT_NO_TREE_RECTS) {
     assert.ok(rc.length === 4 && rc[0] < rc[1] && rc[2] < rc[3], `Invalid no-tree rect ${JSON.stringify(rc)}`);
   }

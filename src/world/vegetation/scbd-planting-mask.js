@@ -90,6 +90,7 @@ export function scbdPlantingMask(ctx) {
     // in BOTH the boot tree pass and the late street garden pass.
     if (pacificArrivalReserve(x,z,1.85)) return true;
     if (istora.reserved(x,z,2.4)) return true;
+    if (ctx.sudirmanFrontage?.reserved(x,z,1.25)) return true;
     // Lot 6: preserve the public walk, service spur and the outside gardens
     // beside Pacific Place. The authored palms do not use random scatter.
     if (x >= -2030 && x <= -1891 && z >= 4670 && z < 4680) return true;
@@ -109,6 +110,14 @@ export function scbdPlantingMask(ctx) {
       if (z>=4797.6 && z<=4815 && Math.abs(x+1644.5-(z-4806.25)*9/16.5)<1.07) return true;
       const reach=-(x+1715.25)*.473-(z-4791)*.881;
       if (reach>=0 && reach<=3.28 && Math.abs((x+1715.25)*.881-(z-4791)*.473)<8.36) return true;
+    }
+    // S. Widjojo / Sequis Center: only the parcel-side island between
+    // the drives and the chamfer landing. Leave the Sudirman verge public.
+    if (x > -2370 && x < -2325 && z > 4484 && z < 4533) {
+      const dx=x+2316.993, dz=z-4541.327;
+      const u=.85273*dx-.52236*dz, v=.52236*dx+.85273*dz;
+      if (u>=-19 && u<=2.2 && v>=-61.58 && v<=-42.3) return true;
+      if (u>=-17 && u<=-2 && v>=-37.6 && v<=-24) return true;
     }
     if (x < -2360 || x > -1885 || z < 4677 || z > 5196) return false;
     if (frontage(x,z) || habitat(x,z)) return true;

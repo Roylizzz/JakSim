@@ -492,7 +492,17 @@ const GROUND_FRAG = {
         } else c = srgb(mix(vec3(0.39,0.33,0.25),vec3(0.56,0.48,0.36),_rdN));
       }
       if (isBus > 0.5) c = srgb(mix(vec3(0.42,0.24,0.22), vec3(0.50,0.30,0.27), _rdN));
-      if (isFoot > 0.5 && finish > 7.5) {
+      if (isFoot > 0.5 && finish > 8.5) {
+        // Sudirman: ashlar set to the tangent. Integrate the 30 cm
+        // tactile guide into the host ribbon, not a coincident decal.
+        vec2 grid = abs(fract(vec2(al,ac)*vec2(1.25,2.0))-0.5);
+        float joint = smoothstep(0.46,0.5,max(grid.x,grid.y)) * detR;
+        float lineDist = abs(ac-wR*0.5);
+        float guide = (1.0-smoothstep(0.125,0.15+acFw*0.5,lineDist)) * detW;
+        float ribs = cos(83.7758*lineDist) * (1.0-smoothstep(0.012,0.035,acFw));
+        c = mix(srgb(mix(vec3(0.55,0.54,0.50),vec3(0.68,0.67,0.64),_rdN))*(1.0-0.24*joint),
+                srgb(vec3(0.86,0.66,0.25))*(1.0-0.13*ribs),guide);
+      } else if (isFoot > 0.5 && finish > 7.5) {
         // Two asphalt cycle tracks on Sudirman. The OSM ribbons exist,
         // so do not stack separate bikes, road slabs or curbs on top.
         float line = 1.0 - smoothstep(0.035,0.05 + acFw,abs(min(ac,wR-ac) - 0.14));

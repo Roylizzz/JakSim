@@ -52,7 +52,8 @@ test('pedestrian-only frontage vetoes every vehicle reservation through the ledg
     assert.equal(gang.ledger.tryReserve(1, 3, 1, 3, kind), false, `${kind} must be vetoed on a gang`);
     assert.equal(new ParcelOccupancyLedger(10, 6).tryReserve(1, 3, 1, 3, kind), true, `${kind} is legal by default`);
   }
-  assert.equal(gang.ledger.tryReserve(1, 3, 1, 3, 'moto_bay'), true, 'motorbikes still fit a gang');
+  assert.equal(gang.ledger.tryReserve(1, 3, 1, 3, 'moto_bay'), false, 'physical fit does not prove motor access');
+  assert.equal(gang.ledger.tryReserve(1, 3, 1, 3, 'door_corridor'), true);
   assert.equal(street.ledger.tryReserve(1, 3, 1, 3, 'car_bay'), true);
 });
 

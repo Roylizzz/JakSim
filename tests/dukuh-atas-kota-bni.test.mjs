@@ -37,10 +37,10 @@ function loadExtract() {
   return { Q, pts2, bMap, pList, aList, rList };
 }
 
-test('Dukuh Atas & Kota BNI curation owns all 27 verified footprints present in jakpus.json.gz', () => {
+test('Dukuh Atas & Kota BNI curation owns all 25 verified footprints present in jakpus.json.gz', () => {
   const { bMap, pList } = loadExtract();
   const ids = Object.keys(DUKUH_ATAS_KOTA_BNI_CURATION);
-  assert.equal(ids.length, 27);
+  assert.equal(ids.length, 25); // entrance roofs w494142758/767 moved to the MRT portal kit
   for (const id of ids) {
     assert.ok(bMap.has(id), `Curated footprint ${id} missing from jakpus.json.gz`);
     assert.equal(DUKUH_ATAS_KOTA_BNI_CURATION[id].own, true, `${id} must declare own: true`);
@@ -69,7 +69,7 @@ test('JPM Dukuh Atas clears road/canal elevation and Jl. Weleri houses sit stric
   assert.ok(DUKUH_ATAS_ENV_PLAN.landbankGrove.length >= 25);
 });
 
-test('Dukuh Atas & Kota BNI Stage-1 runtime proof: zero ReferenceError, zero null material, zero NaN vertices across all 27 footprints', () => {
+test('Dukuh Atas & Kota BNI Stage-1 runtime proof: zero ReferenceError, zero null material, zero NaN vertices across all 25 footprints', () => {
   const { pts2, bMap, pList, aList, rList } = loadExtract();
   const orient = (rings) => rings.map(rg => {
     let a = 0;
@@ -189,7 +189,7 @@ test('Dukuh Atas & Kota BNI Stage-1 runtime proof: zero ReferenceError, zero nul
   };
 
   initDukuhAtasKotaBni(ctx);
-  assert.equal(dets.size, 35, 'All 27 curated Dukuh Atas + 8 Kota BNI auxiliary footprints must register builders');
+  assert.equal(dets.size, 33, 'All 25 curated Dukuh Atas + 8 Kota BNI auxiliary footprints must register builders');
   for (const pid of DUKUH_ATAS_SKIP_PART_IDS) {
     assert.ok(LMSKIP.has(pid), `Part ${pid} must be registered in LMSKIP`);
   }

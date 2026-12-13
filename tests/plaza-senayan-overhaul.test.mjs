@@ -215,7 +215,7 @@ test('Plaza Senayan, Gedung Parkir Selatan, Arcadia & Precinct Corridors achieve
       CUSTOM_NO_TREE_RECTS: [],
       CUSTOM_STERILE_RECTS: [],
       state: { EXTRA_TREES: [], JAKSEL_FOUNTAINS: [] },
-      LK: { frame, hip, safeInset, hollowParapet, hipOBB: () => box(frame(0, 0, 0), 0, 0, 0, 1, 1, 1), polyLimasan, offR: (r) => r },
+      LK: { frame, box, cyl, ext, hip, safeInset, hollowParapet, hipOBB: () => box(frame(0, 0, 0), 0, 0, 0, 1, 1, 1), polyLimasan, offR: (r) => r },
       addDet(id, fn) {
         if (!targetIds.has(id)) return;
         const b = blds.get(id);

@@ -16,6 +16,16 @@ test('vehicle indexing preserves every triangle and shader attribute bit for bit
       g.setAttribute(name, new BufferAttribute(data, size));
     }
   });
+  for (const [parked, moving] of [[models.motoParked, models.moto], [models._motoParkedBox, models._motoBox]]) {
+    parked.computeBoundingBox();
+    moving.computeBoundingBox();
+    assert.ok(parked.boundingBox.max.y < 1.35 && moving.boundingBox.max.y > 1.65);
+    assert.ok(Math.abs(parked.boundingBox.min.y) < .01);
+    const pos = parked.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      if (pos.getX(i) < .42) assert.ok(pos.getY(i) < 1, 'seat must be empty at both zoom levels');
+    }
+  }
   let before = 0, after = 0, bytes = 0, packed = 0;
   const size = g => Object.values(g.attributes).reduce((n,a) => n + a.array.byteLength, g.index?.array.byteLength || 0);
   for (const [name,g] of Object.entries(models)) {

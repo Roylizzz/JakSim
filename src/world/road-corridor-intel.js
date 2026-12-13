@@ -802,6 +802,7 @@ export function createRoadCorridorIndex(roads, opts = {}) {
     traceRoadIsland,
     roadCount: normalized.length,
     groundSegmentCount: groundSegments.length,
+    forEachGroundSegment: visit => groundSegments.forEach(visit),
     jpoSegmentCount: jpoSegments.length,
     getRoad: (id) => byId.get(id) || null,
     queryGroundRoad,

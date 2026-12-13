@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mkCutoutWordmarkMat, mkOfficialLogoMat, mountLogoFlushOnRing, mountLogoOnFrame } from './official-logos.js';
 import { registerParcelExclusion } from '../arch/parcel-ledger.js';
-import { createJakartaUrbanProps } from './jakarta-urban-props.js';
-import { mk3DChannelMat, put3DText, put3DTextOnRing } from './text-3d.js';
+import { mandiriTower } from './scbd-mandiri.js';
+import { mk3DChannelMat, put3DText } from './text-3d.js';
 import { buildLouveredMepYard, buildBmuAndRoofSafety } from './tectonic-grammar.js';
 
 /**
@@ -97,8 +97,8 @@ export const SEMANGGI_QUADRANT_CURATION = {
   w120840857:  { n: 'The Tower (Gatot Subroto)', h: 211, st: 2, t: 'office', own: true, note: 'Menara perkantoran 50 lantai (211 m) berkaca biru-perak berpotongan modern di Jl. Gatot Subroto.' },
   w484672660:  { n: 'The Newton 2 (Ciputra World 2)', h: 147, st: 2, t: 'apartments', own: true, note: 'Menara apartemen modern 40 lantai berbingkai putih-kaca di koridor Karet Semanggi.' },
   w482128635:  { n: 'Menara Mulia (Gatot Subroto)', h: 116, st: 2, t: 'office', own: true, note: 'Menara perkantoran kembar berfasad kaca perak-biru & granit di Jl. Gatot Subroto.' },
-  w113880139:  { n: 'Menara Mandiri 1 (Bapindo Plaza)', h: 124, st: 2, t: 'office', own: true, note: 'Menara kembar Bank Mandiri berkaca biru-navy & mahkota emas di Jl. Jend. Sudirman.' },
-  w656621434:  { n: 'Menara Mandiri 2 (Bapindo Plaza)', h: 124, st: 2, t: 'office', own: true, note: 'Menara kembar selatan Menara Mandiri berfasad granit perak & kaca biru gelap.' },
+  w113880139:  { n: 'Menara Mandiri 1 (Bapindo Plaza)', h: 124, st: 2, t: 'office', own: true, note: 'Menara timur Plaza Bapindo, granit dan kaca reflektif dengan mahkota kaca segi delapan berundak.' },
+  w656621434:  { n: 'Menara Mandiri 2 (Bapindo Plaza)', h: 124, st: 2, t: 'office', own: true, note: 'Menara barat Plaza Bapindo, terhubung lobi bersama dan bermahkota kaca segi delapan berundak.' },
   /* Perimeter Semanggi commercial & institutional annexes (preventing generic placeholder extrusions bordering the interchange!) */
   w481949841:  { n: 'Gedung Penunjang Wisma GKBI Barat', h: 40, st: 2, t: 'office', own: true, note: 'Sayap perkantoran bertingkat di sisi barat Wisma GKBI menghadap Simpang Semanggi.' },
   w481949843:  { n: 'Gedung Perkantoran Semanggi Utara B', h: 28, st: 2, t: 'office', own: true, note: 'Gedung perkantoran modernis sisi utara Tol Dalam Kota Semanggi.' },
@@ -302,7 +302,6 @@ export function initSemanggiQuadrant(ctx) {
   });
   const logoSiloam   = mkOfficialLogoMat(ctx, 'siloam',       { mode: 'fascia', bg: '#f4f8fc', accent: '#1876bc', wPx: 512, hPx: 160, padX: 0.06, padY: 0.10 });
   const logoAryaduta = mkOfficialLogoMat(ctx, 'aryaduta',     { mode: 'fascia', bg: '#1a1612', accent: '#d6b268', wPx: 512, hPx: 160, padX: 0.06, padY: 0.10 });
-  const logoMandiri  = mkOfficialLogoMat(ctx, 'mandiri',      { mode: 'fascia', bg: '#0c2c58', accent: '#f2b824', invertDarkToWhite: true, wPx: 512, hPx: 150, padX: 0.08, padY: 0.12 });
 
   const hollowRim = (ring, y0, y1, oSc = 0.96, iSc = 0.88) => hollowParapet(ring, y0, y1, 0.0, Math.max(1.1, (oSc - iSc) * 18));
 
@@ -1837,52 +1836,14 @@ export function initSemanggiQuadrant(ctx) {
     }
   });
 
-  const matMan3DBlue = mk3DChannelMat(patch, rep, 'man3DB', 0x08387c, 'vec3(0.42, 0.88, 1.55)', { dayGlow: 0.18, nightGlow: 1.55 });
-  const matMan3DGold = mk3DChannelMat(patch, rep, 'man3DG', 0xf4bc24, 'vec3(1.58, 1.20, 0.32)', { dayGlow: 0.22, nightGlow: 1.65 });
-  for (const [id, isNorth] of [['w113880139', true], ['w656621434', false]]) {
-    /* MENARA MANDIRI 1 & 2 (124 m — iconic navy-glass & champagne-crown twin towers with open recessed podium glazing & full roofscape MEP/BMU!) */
-    addDet(id, ({ fid, cx, cz, ring }) => {
-      const H = 124;
-      const mqProps = createJakartaUrbanProps(ctx);
-      const rfM = rectFrameOf(ring);
-      /* Open recessed lobby colonnade podium (eliminates solid buried-glass silver block!) */
-      LMK.put(matAndesite,   ext([ring], -0.15, 1.35), fid);
-      LMK.put(matPoldaBlueG, ext([safeInset(ring, 0.65)], 1.35, 16.0), fid);
-      LMK.put(matSilver,     ext([scaleR(ring, 0.98)], 14.6, 16.4), fid);
-      for (const e of edges(ring, 8)) {
-        const nP = Math.max(3, Math.floor(e.l / 6.2));
-        for (let k = 0; k <= nP; k++) LMK.put(matSilver, box(e.fr, (k / nP) * e.l, -0.22, 1.35, 0.72, 13.6, 0.78), fid);
-      }
-      LMK.put(matPoldaBlueG, ext([scaleR(ring, 0.92)], 16.0, H - 5.0), fid);
-      for (let y = 22.0; y <= H - 7.0; y += 8.0) LMK.put(matSilver, ext([scaleR(ring, 0.938)], y, y + 0.65), fid);
-      LMK.put(w1Champ,   hollowRim(ring, H - 5.2, H + 2.2, 0.95, 0.86), fid);
-      LMK.put(matRoofDk, ext([scaleR(ring, 0.86)], H - 1.5, H + 0.6), fid);
-      /* Full rooftop screened chiller yard + BMU maintenance track (eliminates bare empty dark-grey roof slabs!) */
-      const rbM = safeRoofBox(scaleR(ring, 0.84), { margin: 1.4, maxW: 24.0, maxD: 16.0 });
-      if (rbM && rbM.pw >= 8 && rbM.pd >= 6) {
-        mqProps.putRoofMepYard(rbM.cx, rbM.cz, rbM.ang, H + 0.64, rbM.pw * 0.86, rbM.pd * 0.84, { screenMat: w1Champ, screenH: 2.8, fid });
-        mqProps.putRoofMaintenanceWalkway(rbM.cx, rbM.cz, rbM.ang, H + 0.62, rbM.pw + 3.4, rbM.pd + 3.2, { withBmuArm: true, fid });
-      }
-      LMK.put(spireM, cyl(cx + Math.cos(rfM.a) * 6.0, cz + Math.sin(rfM.a) * 6.0, H + 2.4, 8.5, 0.14, 0.04, 6), fid);
-      /* Bold TRUE 3D extruded "mandiri" crown lettering + golden wave ribbon mounted flush on full-scale outer crown ring (all 4 faces, BOTH towers!) */
-      for (const [dx, dz] of [[-0.54, -0.84], [0.54, 0.84], [-0.84, 0.54], [0.84, -0.54]]) {
-        const mM = put3DTextOnRing(LMK, edges, matMan3DBlue, 'mandiri', ring, cx, cz, dx, dz, H - 4.3, 4.1, 0.68, fid, {
-          wallOff: 0.18, embed: 0.22, track: 0.10,
-        });
-        if (mM) {
-          const angW = Math.atan2(-mM.ox, mM.oz);
-          const fRib = frame(mM.wx + mM.ox * 0.02, mM.wz + mM.oz * 0.02, angW);
-          LMK.put(matHospWht,   box(fRib, 0, 0, H - 4.90, mM.wOut + 2.6, 6.2, 0.50), fid);
-          LMK.put(matMan3DGold, box(fRib, 0, 0, H + 0.25, mM.wOut + 1.8, 0.86, 0.72), fid);
-        }
-      }
-      if (isNorth) {
-        mountLogoFlushOnRing(ctx, scaleR(ring, 0.985), cx, cz, -0.54, -0.84, 15.2, 14.0, 3.2, logoMandiri, {
-          backing: { mat: matDark, depth: 0.36, fid }, label: 'Menara Mandiri SCBD North',
-        });
-      }
-    });
-  }
+  const mandiriMats = {
+    glass:matHospBluG, smoke:matPoldaBlueG, granite:matHospGrey, stone:matAndesite, metal:matSilver, roof:matRoofDk,
+    white:mk3DChannelMat(patch, rep, 'man3DW', 0xf7f9fc, 'vec3(1.1,1.2,1.32)',{dayGlow:.17,nightGlow:1.28}),
+    gold:mk3DChannelMat(patch, rep, 'man3DG', 0xffba12, 'vec3(1.58,1.07,.13)',{dayGlow:.15,nightGlow:1.54}),
+    light:mk3DChannelMat(patch, rep, 'manCornice', 0xa1c7da, 'vec3(.025,.42,1.28)',{dayGlow:.015,nightGlow:1.45}),
+  };
+  addDet('w113880139', site=>mandiriTower(ctx,site,mandiriMats,false));
+  addDet('w656621434', site=>mandiriTower(ctx,site,mandiriMats,true));
 
   /* =========================================================================
      4B) PERIMETER SEMANGGI CURATED BUILDINGS (ZERO GENERIC PLACEHOLDER BOXES!)

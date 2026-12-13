@@ -33,6 +33,7 @@ import {
 } from '../arch/realworld-registry.js';
 import { build3DChannelTextGeo } from '../landmarks/text-3d.js';
 import { MAT_ROLE } from '../arch/material-roles.js';
+import { TENANT_PROV, TENANT_PROV_NAME } from './evidence-codes.js';
 
 /**
  * Photo-verified Jakarta Retail, Cafe, Kuliner, Standalone QSR (McD / KFC),
@@ -61,29 +62,29 @@ export const JKT_BRANDS = [
   { id: 1,  re: /indomaret.*point|point coffee/i, kit: 'indomaret_pt', c1: [0.06, 0.34, 0.72], c2: [0.95, 0.78, 0.10], c3: [0.10, 0.54, 0.28] },
   { id: 2,  re: /alfamart/i,             kit: 'alfamart',      c1: [0.85, 0.12, 0.14], c2: [0.96, 0.80, 0.10], c3: [0.06, 0.32, 0.70] },
   { id: 3,  re: /alfamidi/i,             kit: 'alfamart',      c1: [0.78, 0.10, 0.14], c2: [0.95, 0.95, 0.94], c3: [0.95, 0.76, 0.12] },
-  { id: 4,  re: /kenangan/i,             kit: 'kopi_kenangan', c1: [0.43, 0.30, 0.25], c2: [0.91, 0.88, 0.81], c3: [0.86, 0.18, 0.20] },
+  { id: 4,  re: /\bkopi kenangan\b/i,    kit: 'kopi_kenangan', c1: [0.43, 0.30, 0.25], c2: [0.91, 0.88, 0.81], c3: [0.86, 0.18, 0.20] },
   { id: 5,  re: /janji jiwa|jiwa toast/i,kit: 'janji_jiwa',    c1: [0.13, 0.14, 0.16], c2: [0.92, 0.92, 0.90], c3: [0.48, 0.34, 0.22] },
   { id: 6,  re: /\bfore\b|fore coffee/i, kit: 'fore_coffee',   c1: [0.95, 0.95, 0.92], c2: [0.10, 0.42, 0.25], c3: [0.42, 0.26, 0.16] },
-  { id: 7,  re: /tuku|\bkopi\b(?!.*kenangan|.*starbucks)/i, kit: 'kopi_tuku', c1: [0.94, 0.93, 0.90], c2: [0.74, 0.38, 0.22], c3: [0.22, 0.24, 0.26] },
-  { id: 8,  re: /mcdonald|mcd|mccafe/i,  kit: 'mcdonalds',     c1: [0.98, 0.78, 0.12], c2: [0.84, 0.14, 0.14], c3: [0.14, 0.20, 0.18] },
-  { id: 9,  re: /\bkfc\b|kentucky/i,     kit: 'kfc',           c1: [0.80, 0.08, 0.14], c2: [0.94, 0.94, 0.92], c3: [0.22, 0.23, 0.26] },
+  { id: 7,  re: /\btuku\b/i,             kit: 'kopi_tuku',     c1: [0.94, 0.93, 0.90], c2: [0.74, 0.38, 0.22], c3: [0.22, 0.24, 0.26] },
+  { id: 8,  re: /\b(mcdonalds?|mcd|mccafe)\b/i, kit: 'mcdonalds', c1: [0.98, 0.78, 0.12], c2: [0.84, 0.14, 0.14], c3: [0.14, 0.20, 0.18] },
+  { id: 9,  re: /\bkfc\b|kentucky fried chicken/i, kit: 'kfc', c1: [0.80, 0.08, 0.14], c2: [0.94, 0.94, 0.92], c3: [0.22, 0.23, 0.26] },
   { id: 10, re: /mixue/i,                kit: 'mixue',         c1: [0.88, 0.12, 0.14], c2: [0.96, 0.96, 0.96], c3: [0.96, 0.76, 0.76] },
   { id: 11, re: /lawson/i,               kit: 'modern_mini',   c1: [0.07, 0.30, 0.68], c2: [0.95, 0.96, 0.98], c3: [0.84, 0.18, 0.24] },
   { id: 12, re: /familymart|family mart/i,kit:'modern_mini',   c1: [0.08, 0.56, 0.30], c2: [0.96, 0.96, 0.96], c3: [0.08, 0.48, 0.80] },
   { id: 13, re: /warteg|bahari/i,        kit: 'warteg_bahari', c1: [0.22, 0.78, 0.12], c2: [0.92, 0.84, 0.26], c3: [0.84, 0.14, 0.14] },
-  { id: 14, re: /padang|sederhana|pagi sore|warung|bakmi/i, kit: 'sabang_padang', c1: [0.76, 0.12, 0.14], c2: [0.94, 0.78, 0.18], c3: [0.46, 0.30, 0.20] },
-  { id: 15, re: /apotek.*k-?24|\bk-?24\b|guardian|century/i, kit: 'apotek_k24', c1: [0.10, 0.56, 0.26], c2: [0.96, 0.96, 0.94], c3: [0.96, 0.80, 0.12] },
-  { id: 16, re: /holland|bakery/i,       kit: 'bakery_shop',   c1: [0.10, 0.26, 0.58], c2: [0.90, 0.72, 0.22], c3: [0.94, 0.90, 0.82] },
-  { id: 17, re: /\bjne\b|\btiki\b|\bj&t\b|\bpos\s*indonesia\b|\bkantor\s*pos\b/i, kit: 'courier_shop', c1: [0.08, 0.28, 0.64], c2: [0.84, 0.14, 0.16], c3: [0.95, 0.95, 0.96] },
+  { id: 14, re: /padang|sederhana|pagi sore|warung|bakmi(?!\s*gm)/i, kit: 'sabang_padang', c1: [0.76, 0.12, 0.14], c2: [0.94, 0.78, 0.18], c3: [0.46, 0.30, 0.20] },
+  { id: 15, re: /apotek.*k-?24|\bk-?24\b/i, kit: 'apotek_k24', c1: [0.10, 0.56, 0.26], c2: [0.96, 0.96, 0.94], c3: [0.96, 0.80, 0.12] },
+  { id: 16, re: /holland\s*bakery|\bholland\b/i,       kit: 'bakery_shop',   c1: [0.10, 0.26, 0.58], c2: [0.90, 0.72, 0.22], c3: [0.94, 0.90, 0.82] },
+  { id: 17, re: /\bjne\b/i, kit: 'courier_shop', c1: [0.08, 0.28, 0.64], c2: [0.84, 0.14, 0.16], c3: [0.95, 0.95, 0.96] },
   { id: 18, re: /bengkel|\btoko\s*ban\b|\bganti\s*ban\b|otomotif|\bservis\s*motor\b/i, kit: 'bengkel', c1: [0.08, 0.24, 0.48], c2: [0.94, 0.76, 0.12], c3: [0.46, 0.48, 0.50] },
   { id: 19, re: /gym|fitness|celebrity/i,kit: 'podium_tenant', c1: [0.18, 0.20, 0.22], c2: [0.86, 0.70, 0.24], c3: [0.92, 0.90, 0.86] },
   { id: 20, re: /\bbca\b|bank central asia/i, kit: 'bank_branch', c1: [0.00, 0.32, 0.61], c2: [0.94, 0.95, 0.97], c3: [0.06, 0.46, 0.82] },
-  { id: 21, re: /mandiri/i,              kit: 'bank_branch',   c1: [0.00, 0.24, 0.48], c2: [0.93, 0.94, 0.96], c3: [0.95, 0.72, 0.04] },
+  { id: 21, re: /bank\s*mandiri|\bmandiri\s*(kcp|kc|atm|digital\s*tower)\b|(plaza|menara|graha|wisma)\s*mandiri/i,              kit: 'bank_branch',   c1: [0.00, 0.24, 0.48], c2: [0.93, 0.94, 0.96], c3: [0.95, 0.72, 0.04] },
   { id: 22, re: /\bbri\b|bank rakyat/i,  kit: 'bank_branch',   c1: [0.00, 0.32, 0.61], c2: [0.94, 0.95, 0.96], c3: [0.95, 0.44, 0.12] },
   { id: 23, re: /\bbni\b|bank negara/i,  kit: 'bank_branch',   c1: [0.00, 0.40, 0.47], c2: [0.94, 0.95, 0.95], c3: [0.94, 0.35, 0.14] },
-  { id: 24, re: /kimia farma|apotek/i,   kit: 'apotek_k24',    c1: [0.08, 0.34, 0.66], c2: [0.96, 0.96, 0.95], c3: [0.94, 0.46, 0.10] },
+  { id: 24, re: /kimia\s*farma/i,   kit: 'apotek_k24',    c1: [0.08, 0.34, 0.66], c2: [0.96, 0.96, 0.95], c3: [0.94, 0.46, 0.10] },
   { id: 25, re: /laundry|binatu|cuci/i,  kit: 'laundry_shop',  c1: [0.10, 0.56, 0.84], c2: [0.95, 0.97, 0.99], c3: [0.96, 0.80, 0.16] },
-  { id: 26, re: /ahass|honda|yamaha|astra/i, kit: 'bengkel',   c1: [0.82, 0.10, 0.14], c2: [0.96, 0.96, 0.95], c3: [0.16, 0.17, 0.20] },
+  { id: 26, re: /ahass|astra\s*motor|honda\s*(motor|sepeda)/i, kit: 'bengkel',   c1: [0.82, 0.10, 0.14], c2: [0.96, 0.96, 0.95], c3: [0.16, 0.17, 0.20] },
   { id: 27, re: /madura|kelontong|sembako|agen/i, kit: 'warung_madura', c1: [0.94, 0.76, 0.10], c2: [0.12, 0.54, 0.24], c3: [0.84, 0.14, 0.14] },
   { id: 28, re: /\batm\b/i,              kit: 'bank_branch',   c1: [0.08, 0.28, 0.58], c2: [0.92, 0.94, 0.96], c3: [0.94, 0.74, 0.14] },
   { id: 29, re: /klinik|clinic|puskesmas|dokter|gigi/i, kit: 'apotek_k24', c1: [0.12, 0.54, 0.44], c2: [0.96, 0.96, 0.94], c3: [0.16, 0.42, 0.72] },
@@ -93,9 +94,9 @@ export const JKT_BRANDS = [
   { id: 32, re: /domino/i, kit: 'dominos', c1: [0.02, 0.36, 0.64], c2: [0.84, 0.12, 0.18], c3: [0.96, 0.96, 0.96] },
   { id: 33, re: /shell.*select|deli2go/i, kit: 'shell_select_store', c1: [0.98, 0.80, 0.08], c2: [0.86, 0.11, 0.13], c3: [0.96, 0.96, 0.94] },
   { id: 34, re: /plaza toyota|toyota/i, kit: 'automotive_showroom', c1: [0.82, 0.08, 0.12], c2: [0.94, 0.95, 0.96], c3: [0.20, 0.22, 0.25] },
-  { id: 35, re: /gadai|pegadaian/i, kit: 'gadai_shop', c1: [0.00, 0.48, 0.24], c2: [0.96, 0.78, 0.10], c3: [0.95, 0.96, 0.94] },
+  { id: 35, re: /pegadaian/i, kit: 'gadai_shop', c1: [0.00, 0.48, 0.24], c2: [0.96, 0.78, 0.10], c3: [0.95, 0.96, 0.94] },
   { id: 36, re: /upnormal|o good coffee|kopi_mahasiswa/i, kit: 'upnormal_cafe', c1: [0.16, 0.17, 0.19], c2: [0.90, 0.46, 0.12], c3: [0.94, 0.92, 0.86] },
-  { id: 37, re: /pos indonesia|pos_indonesia|\btiki\b/i, kit: 'courier_shop', c1: [0.92, 0.38, 0.10], c2: [0.12, 0.19, 0.34], c3: [0.96, 0.96, 0.94] },
+  { id: 37, re: /pos indonesia|pos_indonesia|\bkantor\s*pos\b/i, kit: 'courier_shop', c1: [0.92, 0.38, 0.10], c2: [0.12, 0.19, 0.34], c3: [0.96, 0.96, 0.94] },
   { id: 38, re: /apotek.*medika|usakti.*farma|sehat sejahtera|apotek_medika/i, kit: 'apotek_k24', c1: [0.06, 0.48, 0.36], c2: [0.96, 0.97, 0.96], c3: [0.94, 0.78, 0.14] },
   { id: 39, re: /leumart/i, kit: 'modern_mini', c1: [0.08, 0.34, 0.62], c2: [0.16, 0.66, 0.44], c3: [0.96, 0.96, 0.95] },
   // 40: Dedicated Starbucks Coffee kit (separated out of Kopi Tuku!) + 41..43 dedicated high-res street pylon faces
@@ -110,11 +111,11 @@ export const JKT_BRANDS = [
   { id: 47, re: /bakoel|batavia|cikini.*kopi|djournal/i, kit: 'heritage_cafe', c1: [0.18, 0.34, 0.24], c2: [0.92, 0.89, 0.81], c3: [0.50, 0.33, 0.19] },
   { id: 48, re: /monsieur spoon|union|paul|eric kayser|patisserie|bakery.*artisan/i, kit: 'artisan_bakery', c1: [0.14, 0.18, 0.26], c2: [0.93, 0.90, 0.84], c3: [0.78, 0.62, 0.30] },
   { id: 49, re: /hokben|hoka.*bento/i,          kit: 'hokben',          c1: [0.94, 0.50, 0.08], c2: [0.96, 0.82, 0.12], c3: [0.16, 0.18, 0.20] },
-  { id: 50, re: /burger king|\bbk\b/i,          kit: 'burger_king',     c1: [0.78, 0.14, 0.14], c2: [0.96, 0.68, 0.12], c3: [0.52, 0.26, 0.18] },
+  { id: 50, re: /burger\s*king/i,          kit: 'burger_king',     c1: [0.78, 0.14, 0.14], c2: [0.96, 0.68, 0.12], c3: [0.52, 0.26, 0.18] },
   { id: 51, re: /gacoan|mie gacoan/i,           kit: 'mie_gacoan',      c1: [0.10, 0.58, 0.86], c2: [0.88, 0.14, 0.46], c3: [0.18, 0.19, 0.22] },
-  { id: 52, re: /bakmi gm|bakmi/i,              kit: 'bakmi_gm',        c1: [0.06, 0.48, 0.30], c2: [0.95, 0.95, 0.93], c3: [0.94, 0.74, 0.14] },
+  { id: 52, re: /bakmi\s*gm/i,              kit: 'bakmi_gm',        c1: [0.06, 0.48, 0.30], c2: [0.95, 0.95, 0.93], c3: [0.94, 0.74, 0.14] },
   { id: 53, re: /sederhana|pagi sore|garuda.*padang|natrabu|padang.*sederhana/i, kit: 'padang_gonjong', c1: [0.06, 0.52, 0.26], c2: [0.94, 0.78, 0.16], c3: [0.80, 0.14, 0.14] },
-  { id: 54, re: /chatime|haus!|xiboba|koithe|boba/i, kit: 'boba_shop',  c1: [0.48, 0.14, 0.58], c2: [0.96, 0.94, 0.98], c3: [0.96, 0.74, 0.14] },
+  { id: 54, re: /chatime/i, kit: 'boba_shop',  c1: [0.48, 0.14, 0.58], c2: [0.96, 0.94, 0.98], c3: [0.96, 0.74, 0.14] },
   { id: 55, re: /solaria/i,                     kit: 'solaria_cafe',    c1: [0.46, 0.14, 0.36], c2: [0.94, 0.91, 0.86], c3: [0.64, 0.48, 0.24] },
   { id: 56, re: /richeese/i,                    kit: 'richeese',        c1: [0.84, 0.10, 0.12], c2: [0.96, 0.54, 0.10], c3: [0.14, 0.15, 0.17] },
   { id: 57, re: /kenangan.*rumah|kenangan.*heritage/i, kit: 'kopi_kenangan', c1: [0.46, 0.31, 0.24], c2: [0.92, 0.88, 0.80], c3: [0.86, 0.18, 0.20] },
@@ -129,45 +130,10 @@ export const JKT_BRANDS = [
   ...EXTRA_BRAND_DEFS,
 ];
 
-// Realistic Jakarta street retail distribution weighted across 31 ruko/neighborhood tenant types
-const RUKO_POOL = [
-  [0, 0.105], // Indomaret Standar
-  [1, 0.04],  // Indomaret Point
-  [2, 0.10],  // Alfamart
-  [3, 0.03],  // Alfamidi
-  [4, 0.06],  // Kopi Kenangan
-  [5, 0.05],  // Janji Jiwa
-  [6, 0.04],  // Fore Coffee
-  [40, 0.035],// Starbucks Coffee
-  [7, 0.025], // Kopi Tuku
-  [10, 0.04], // Mixue
-  [11, 0.03], // Lawson
-  [12, 0.03], // FamilyMart
-  [13, 0.06], // Warteg Kharisma Bahari
-  [14, 0.05], // RM Padang / Warung Sabang
-  [15, 0.04], // Apotek K-24
-  [16, 0.025],// Holland Bakery
-  [17, 0.025],// JNE Express
-  [18, 0.03], // Bengkel & Ban
-  [20, 0.02], // Bank BCA
-  [21, 0.02], // Bank Mandiri
-  [22, 0.02], // Bank BRI
-  [24, 0.02], // Kimia Farma
-  [25, 0.04], // Laundry Kiloan
-  [26, 0.025],// AHASS Honda Service
-  [27, 0.045],// Warung Madura 24 Jam
-  [30, 0.02], // Foto Copy & Print
-];
-
 const NON_RUKO_KITS = new Set(['mcdonalds', 'kfc', 'podium_tenant', 'cinema_marquee', 'civic_crest', 'spbu_brand']);
 
-/* Minimarkets and coffee chains trade from their own lots (street-lots.js); a drawn ruko unit goes to a street trade instead. */
-const LOT_KITS = new Set(['indomaret_std', 'indomaret_pt', 'alfamart', 'modern_mini', 'kopi_kenangan', 'janji_jiwa', 'fore_coffee', 'starbucks']);
-const RUKO_TRADES = [13, 14, 15, 16, 17, 18, 24, 25, 26, 27, 29, 30, 31, 35, 37, 52, 53, 58, 59, 60, 61, 62, 63];
-/* Chains that trade from a building or mall of their own: an inferred ruko unit never wears them. */
-const OWN_BUILDING_KITS = new Set(['mcdonalds', 'kfc', 'hokben', 'burger_king', 'mie_gacoan', 'kopi_nako', 'anomali_coffee', 'tanamera_coffee',
-  'heritage_cafe', 'artisan_bakery', 'richeese', 'solaria_cafe', 'dominos', 'mall_fnb', 'qsr_chain', 'mall_flagship', 'cinema_marquee',
-  'podium_tenant', 'civic_crest', 'spbu_brand', 'pylon_face', 'automotive_showroom', 'shell_select_store']);
+// Only generic trade signs can be chosen by district probabilities.
+const RUKO_TRADES = [59, 60, 61, 63];
 /* A building the map names after one of these chains is that chain's outlet, never a strip of ruko bays. */
 const CHAIN_OUTLET_KITS = new Set(['mcdonalds', 'kfc', 'starbucks', 'hokben', 'burger_king', 'mie_gacoan', 'kopi_nako', 'richeese', 'solaria_cafe',
   'mall_fnb', 'qsr_chain', 'anomali_coffee', 'tanamera_coffee', 'bakmi_gm']);
@@ -177,63 +143,75 @@ export function namedChainOutlet(name) {
   return b && CHAIN_OUTLET_KITS.has(b.kit) ? b : null;
 }
 export function rukoTenant(b, h) {
-  if (!b || (!LOT_KITS.has(b.kit) && !OWN_BUILDING_KITS.has(b.kit))) return b;
+  if (b && RUKO_TRADES.includes(b.id)) return b;
   return JKT_BRANDS[RUKO_TRADES[Math.floor(((h * 997) % 1) * RUKO_TRADES.length)]];
 }
 
-export function pickRukoBrand(rName, hVal, zone = 'mixed', regionMeta = null) {
-  const hint = regionMeta?.brandHint || '';
-  if (hint) {
-    const hitH = JKT_BRANDS.find(b => b.re.test(hint));
-    if (hitH && !NON_RUKO_KITS.has(hitH.kit)) return hitH;
-  }
+export { TENANT_PROV, TENANT_PROV_NAME };
+const _tenant = { brand: null, prov: TENANT_PROV.NONE };
+function tenantOf(brand, prov) {
+  _tenant.brand = brand || null;
+  _tenant.prov = brand ? prov : TENANT_PROV.NONE;
+  return _tenant;
+}
+
+function resolveRukoTenant(rName, hVal, zone, regionMeta) {
   if (rName) {
     const hit = JKT_BRANDS.find(b => b.re.test(rName));
-    if (hit && !NON_RUKO_KITS.has(hit.kit)) return hit;
+    if (hit && !NON_RUKO_KITS.has(hit.kit) && ![13,14,30].includes(hit.id)) return tenantOf(hit, regionMeta?.verified ? TENANT_PROV.VERIFIED : TENANT_PROV.NAMED);
+    return tenantOf(null, TENANT_PROV.NONE);
   }
+  if (regionMeta?.noSimulated || regionMeta?.namedPlace || regionMeta?.trustedStreetFront === false) return tenantOf(null, TENANT_PROV.NONE);
   if (regionMeta?.region === 'kyai_tapa' && regionMeta.subzone) {
     const bid = pickKyaiTapaBrandId(regionMeta.subzone, hVal);
-    return bid >= 0 ? rukoTenant(JKT_BRANDS[bid], hVal) : null;
+    return tenantOf(bid >= 0 ? rukoTenant(JKT_BRANDS[bid], hVal) : null, TENANT_PROV.SIMULATED);
   }
   if (regionMeta?.region === 'sudirman_gatsu' && regionMeta.subzone) {
     const bid = pickSudirmanGatsuBrandId(regionMeta.subzone, hVal);
-    return bid >= 0 ? rukoTenant(JKT_BRANDS[bid], hVal) : null;
+    return tenantOf(bid >= 0 ? rukoTenant(JKT_BRANDS[bid], hVal) : null, TENANT_PROV.SIMULATED);
   }
-  if (regionMeta?.trustedStreetFront === false) return null;
   let brandRate = zone === 'cbd' || zone === 'hub' ? 0.56 : zone === 'kampung' ? 0.30 : 0.46;
   if (regionMeta?.isResidentialBlock && !regionMeta?.isCommercialStreet && (regionMeta.roadClass || 0) <= 2) {
     brandRate = 0.14;
   } else if (regionMeta?.vehicleAccess === false) {
     brandRate = Math.min(brandRate, 0.20);
   }
-  if (hVal > brandRate) return null;
+  if (hVal > brandRate) return tenantOf(null, TENANT_PROV.NONE);
   const p = hVal / brandRate;
   if (regionMeta?.district) {
     const dBid = pickDistrictRukoBrandId(regionMeta.district, p);
-    if (dBid >= 0 && JKT_BRANDS[dBid]) return rukoTenant(JKT_BRANDS[dBid], hVal);
+    if (dBid >= 0 && JKT_BRANDS[dBid]) return tenantOf(rukoTenant(JKT_BRANDS[dBid], hVal), TENANT_PROV.SIMULATED);
   }
-  let acc = 0;
-  for (let i = 0; i < RUKO_POOL.length; i++) {
-    acc += RUKO_POOL[i][1];
-    if (p <= acc) return rukoTenant(JKT_BRANDS[RUKO_POOL[i][0]], hVal);
-  }
-  return rukoTenant(JKT_BRANDS[0], hVal);
+  return tenantOf(rukoTenant(null, hVal), TENANT_PROV.SIMULATED);
 }
 
-export function pickCommercialBrand(rName, hVal, l, H, A, mh = 0, t = '', regionMeta = null) {
-  if (mh > 0.5 || H > 18 || H < 3.4 || l < 4.5 || A > 2200) return null;
-  if (regionMeta?.brandHint) {
-    const hitH = JKT_BRANDS.find(b => b.re.test(regionMeta.brandHint));
-    if (hitH && hitH.kit !== 'civic_crest' && hitH.kit !== 'spbu_brand' && hitH.kit !== 'cinema_marquee') return hitH;
-  }
+/**
+ * Ruko tenant for one bay. Only a source name licenses a chain; a real place name with no
+ * chain match stays unbranded; district pools fill unknown frontages as `simulated`, never on Tier A hosts.
+ * Pass `out` to receive `out.provenance` (TENANT_PROV).
+ */
+export function pickRukoBrand(rName, hVal, zone = 'mixed', regionMeta = null, out = null) {
+  const t = resolveRukoTenant(rName, hVal, zone, regionMeta);
+  if (out) out.provenance = t.prov;
+  return t.brand;
+}
+
+
+export function pickCommercialBrand(rName, hVal, l, H, A, mh = 0, t = '', regionMeta = null, out = null) {
+  const r = resolveCommercialTenant(rName, hVal, l, H, A, mh, t, regionMeta);
+  if (out) out.provenance = r.prov;
+  return r.brand;
+}
+
+function resolveCommercialTenant(rName, hVal, l, H, A, mh, t, regionMeta) {
+  if (mh > 0.5 || H > 18 || H < 3.4 || l < 4.5 || A > 2200) return tenantOf(null, TENANT_PROV.NONE);
   if (rName) {
     const hit = JKT_BRANDS.find(b => b.re.test(rName));
-    if (hit && hit.kit !== 'civic_crest' && hit.kit !== 'spbu_brand' && hit.kit !== 'cinema_marquee') return hit;
+    if (hit && ![13,14,30].includes(hit.id) && hit.kit !== 'civic_crest' && hit.kit !== 'spbu_brand' && hit.kit !== 'cinema_marquee')
+      return tenantOf(hit, regionMeta?.verified ? TENANT_PROV.VERIFIED : TENANT_PROV.NAMED);
   }
-  if (/bank/i.test(t)) return JKT_BRANDS[20 + Math.floor(hVal * 4) % 4];
-  if (/clinic|pharmacy/i.test(t)) return hVal < 0.45 ? JKT_BRANDS[15] : hVal < 0.72 ? JKT_BRANDS[24] : JKT_BRANDS[29];
   /* No name, no chain: a McDonald's or a Starbucks is drawn only where the map names one. Unnamed shops go to the ruko trades. */
-  return null;
+  return tenantOf(null, TENANT_PROV.NONE);
 }
 
 function makeLocalEdgeFrameFromP(P, uCenter, mh, spanLen) {
@@ -1912,8 +1890,9 @@ export function emitStandaloneQSR(p) {
   }
 
   const reservePatio = (u0, u1, o0, o1, kind = 'qsr_patio') => {
+    if (kind.startsWith('drive_thru') && (!frame?.vehicleAccess || frame.retail?.street?.driveway !== 'mapped')) return false;
     if (!ledger) return true;
-    return ledger.tryReserve(u0, u1, o0, o1, kind, 0.10, new Set(['door_corridor']));
+    return ledger.tryReserve(u0, u1, o0, o1, kind, 0.10);
   };
 
   if (brand.kit === 'mcdonalds') {
@@ -2718,7 +2697,7 @@ export function emitMallMultiTenantStrip({
   // Ground-floor tenant bay arcade: recessed shop glazing + individual brand canopy + official logo fascia
   for (let i = 0; i < nBays; i++) {
     const bSlot = tenants[i % tenants.length];
-    const br = JKT_BRANDS[bSlot] || JKT_BRANDS[40];
+    const br = JKT_BRANDS[bSlot] || JKT_BRANDS[59];
     const uC = startU + (i + 0.5) * bayW;
     const isCafe = br.kit === 'starbucks' || br.kit === 'kopi_kenangan' || br.kit === 'mall_fnb' || br.kit === 'boba_shop' || br.kit === 'solaria_cafe';
     const isCenterEntry = Math.abs(uC - midU) < bayW * 0.55;
