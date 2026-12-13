@@ -116,7 +116,7 @@ export const SG_VERIFIED_BUILDINGS = {
   w107147947:  { n: 'Menara Global Gatot Subroto', t: 'office', st: 2 },
   w120840852:  { n: 'Telkom Landmark / Graha Merah Putih Gatsu', t: 'office', st: 2 },
   w484480413:  { n: 'K-Link Tower Gatot Subroto', t: 'office', st: 2 },
-  w1282469318: { n: 'Mercure Jakarta Gatot Subroto', t: 'hotel', st: 2 },
+  /* w1282469318 Mercure Jakarta Gatot Subroto: identity and shell owned by hotel-sites-plan.js. */
 };
 
 /**

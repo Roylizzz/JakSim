@@ -26,6 +26,15 @@ for (const name of ['world','world-canonical']) test(name+': Thamrin bays stay o
   assert(raw.some(b=>b.k==='b' && b.id==='w1226072558'));
   const ctx={Qd,pts2,inRing,ROADS,REC:{b:raw.filter(b=>b.k==='b')}};
   const plan=thamrinVerge(ctx), items=plan.plan(), counts={};
+  const cross=plan.wahidBays();
+  for (const side of [1,-1]) for(const west of [true,false]) {
+    const strip=cross.filter(b=>b.side===side && (b.x< -480)===west);
+    t.diagnostic(`${side} west=${west}: ${strip.length} bays`);
+    assert.ok(strip.some(b=>b.kind==='tree'));
+  }
+  for(const {x,z,halfX,halfZ} of cross)
+    for(const px of [x-halfX,x,x+halfX]) for(const pz of [z-halfZ,z,z+halfZ])
+      assert(!plan.road(px,pz) && !plan.building(px,pz) && !plan.reserved(px,pz));
   assert(items.length>110);
   assert.equal(plan.plan().length,items.length);
   for (const item of items) {

@@ -20,6 +20,7 @@ import { initRasunaBuildings } from './rasuna-buildings.js';
 import { initRasunaEpicentrum } from './rasuna-epicentrum.js';
 import { initJakselIconicVenues } from './jaksel-iconic-venues.js';
 import { initJakselEnvDetails } from '../streetscape/jaksel-env-details.js';
+import { initHotelSites } from './hotel-sites.js';
 
 export function getSouthLandmarkTasks(ctx) {
   ctx.CUSTOM_STERILE_RECTS ||= [];
@@ -45,6 +46,7 @@ export function getSouthLandmarkTasks(ctx) {
     ['sudirmanMidCorridor', () => initSudirmanMidCorridor(ctx)],
     ['sudirmanBenhilPrecinct', () => initSudirmanBenhilPrecinct(ctx)],
     ['semanggiQuadrant', () => initSemanggiQuadrant(ctx)],
+    ['hotelSitesSouth', () => initHotelSites(ctx, 'south')],
     ['jakartaNotableMalls', () => initJakartaNotableMalls(ctx)],
     ['satrioMalls', () => initSatrioMalls(ctx)],
     ['rasunaBuildings', () => initRasunaBuildings(ctx)],

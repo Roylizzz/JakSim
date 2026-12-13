@@ -37,7 +37,7 @@ export function thamrinVerge(ctx) {
     for (let i=1;i<pl.p.length;i++) {
       const a=pl.p[i-1], b=pl.p[i];
       const low=Math.min(a[1],b[1]), high=Math.max(a[1],b[1]);
-      if (low>990 || high< -300 || Math.min(a[0],b[0])> -402 || Math.max(a[0],b[0])< -650) continue;
+      if (low>990 || high< -300 || Math.min(a[0],b[0])> -300 || Math.max(a[0],b[0])< -650) continue;
       const hw=(r.w||3)*0.5, walk=pathTypes.has(r.c);
       const seg={a,b,hw,walk,route,low,high};
       for (let k=Math.floor((low-hw-4)/16);k<=Math.floor((high+hw+4)/16);k++) {
@@ -57,7 +57,7 @@ export function thamrinVerge(ctx) {
       const x=raw[i]*q, z=raw[i+1]*q;
       l=Math.min(x,l); r=Math.max(x,r); t=Math.min(z,t); d=Math.max(z,d);
     }
-    if (l< -401 && r> -650 && t<998 && d> -298) buildings.push({pts:ctx.pts2(raw),l,r,t,d});
+    if (l< -300 && r> -650 && t<998 && d> -298) buildings.push({pts:ctx.pts2(raw),l,r,t,d});
   }
   const road=(x,z,pad=0,driveOnly=false)=>at(z).some(s=>
     (!driveOnly || !s.walk) && near(x,z,s.a,s.b,s.hw+pad));
@@ -97,7 +97,7 @@ export function thamrinVerge(ctx) {
     }
     return {left,right,median:(innerL+innerR)/2,clear:innerR-innerL};
   }
-  const lights=(ctx.LAMPS||[]).filter(([x,z])=>x> -555 && x< -420 && inSection(z));
+  const lights=(ctx.LAMPS||[]).filter(([x,z])=>x> -650 && x< -300 && inSection(z));
   const placed=[], aprons=[];
   let built=false;
   // Bound a longitudinal footprint by a union of covering discs, including
@@ -164,5 +164,23 @@ export function thamrinVerge(ctx) {
     }
     return placed;
   }
-  return {profile,road,building,reserved,available,plan,aprons};
+  function wahidBays() {
+    const bays=[];
+    // Outer strips only. Break the rhythm at the crossing and service mouths.
+    const strips=[
+      [-451,-419,366.8,1],[-402,-329,368.6,1],
+      [-451,-432,396.3,-1],[-417,-382,396.1,-1],[-347,-309,392.9,-1],
+      [-607,-566,356.1,1],[-613,-609,380.1,-1],[-598,-590,380.1,-1],[-558,-550,378.2,-1],
+    ];
+    for(const [from,to,z,side] of strips) {
+      for(let x=from,i=0;x<=to;x+=5.6,i++) {
+        const kind=['tree','bench','bed','tree','bin','bed'][i%6];
+        const halfX=kind==='bin'?.6:1.25,halfZ=kind==='bench'?.48:.72;
+        if(!available(x,z,halfX,halfZ)) continue;
+        bays.push({x,z,side,kind,halfX,halfZ,idx:i});
+      }
+    }
+    return bays;
+  }
+  return {profile,road,building,reserved,available,plan,aprons,wahidBays};
 }

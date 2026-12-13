@@ -71,7 +71,7 @@ export const SCBD_ENV_CURATION = {
   w557560303: { n: 'K3 Mart · SCBD Park', h: 8.5, st: 2, t: 'commercial', own: true, note: 'OSM n4242555864. Portal toska dan kaca lantai atas.' },
   w557560305:  { n: 'SCBD Park Pavilion H', h: 7.5, st: 2, t: 'commercial', own: true, note: 'Paviliun kafe dua tingkat berkaca penuh di SCBD Park.' },
   w557560306: { n: 'Ramen 38 · SCBD Park', h: 6.5, st: 2, t: 'commercial', own: true, note: 'OSM n11565244218. Kisi kayu pada muka gelap.' },
-  w228375706:  { n: 'SCBD Park Lot 8 / SESA Organic Market', h: 10, st: 2, t: 'commercial', own: true, note: 'Pasar organik di sisi barat dan ruang rekreasi SCBD Park. Pembagian ruang dan tinggi atap merupakan estimasi.' },
+  w228375706:  { n: 'SCBD Park Lot 8 / SESA Organic Market / Reset Social Club', h: 10, st: 2, t: 'commercial', own: true, note: 'SESA di barat, lobi utama di utara, Reset Social Club di bagian selatan kompleks. Batas tenant, bahan fasad dan tinggi atap merupakan estimasi.' },
   w528667325: { n: 'Mr. Park · SCBD', h: 8.5, st: 2, t: 'commercial', own: true, note: 'OSM n7315487507, bangunan terpisah di jalan servis selatan. Nomor lot berbeda antarsumber.' },
   w528667345:  { n: '18 Parc Place SCBD - Tower A', h: 42, st: 2, t: 'office', own: true, note: 'Perkantoran Lot 18 dengan curtain wall menghadap Southway, grid beton ke sisi belakang, dan atap servis terang.' },
   w528667344:  { n: '18 Parc Place SCBD - Tower B', h: 42, st: 2, t: 'office', own: true, note: 'Menara perkantoran butik Tower B 18 Parc Place SCBD.' },
@@ -525,6 +525,7 @@ export function initScbdDistrictEnv(ctx, H) {
   });
 
   const lotMaterials = {
+    planting: matGreenTer, paving: stoneLM, cladding: matGlCream,
     wood: matWarmDeck, brick: matRedBrick, warm: matSoftEave, glass: matCafeGlass,
     roof: matGlCharcoal, metal: archSolidPBR(new THREE.MeshStandardMaterial({
       color: 0x415c53, roughness: 0.58, metalness: 0.26,
@@ -647,7 +648,7 @@ export function initScbdDistrictEnv(ctx, H) {
     addDet(id, data => parkShell(id, data, SCBD_ENV_CURATION[id].h));
   }
 
-  addDet('w228375706', b => buildLot8(ctx, H, lotMaterials, b));
+  addDet('w228375706', b => buildLot8(ctx, H, { ...lotMaterials, glass: matAshtaGlass }, b));
 
   addDet('w528667325', data => parkShell('w528667325', data, SCBD_ENV_CURATION.w528667325.h));
 

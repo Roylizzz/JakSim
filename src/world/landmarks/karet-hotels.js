@@ -9,9 +9,12 @@ import {
   SHANGRI_LA as SL, AYANA as AY, KARET_ROADS, KARET_TREES, KARET_NO_TREE_RECTS,
   offsetPolyline, samplePolyline, roadEdgeRun, ayanaCanopyColumns, colonnadeSections,
 } from './karet-hotels-plan.js';
+import { HOTEL_SITES_CURATION } from './hotel-sites-plan.js';
 
 /** Bespoke ownership for the Karet Tengsin hotel sites; evidence and positions live in karet-hotels-plan.js. */
 export const KARET_HOTELS_CURATION = {
+  /* Researched hotels outside Bundaran HI (hotel-sites.js); spread here so osm-buildings.js needs no new import. */
+  ...HOTEL_SITES_CURATION,
   w506865791: { n: 'Shangri-La Jakarta', h: 115, st: 3, t: 'hotel', own: true, note: 'Shangri-La Jakarta (Kota BNI, Jl. Jend. Sudirman Kav. 1): white slab tower with a punched window grid, stepped crown with gold 3D SHANGRI-LA lettering facing Jl. RM Margono.' },
   w334982527: { n: 'Shangri-La Jakarta Podium', h: 11.4, st: 3, t: 'hotel', own: true, note: 'Shangri-La podium: lobby, ballroom and three tennis courts on the roof; lagoon pool garden to the south.' },
   w655780514: { n: 'AYANA Midplaza Jakarta', h: 155, st: 3, t: 'hotel', own: true, note: 'AYANA Midplaza Jakarta (Jl. Jend. Sudirman Kav. 10-11): three cream residential wings around a blue glass bay, copper-banded round porte-cochere, granite AYANA monument with fountain at the Sudirman corner.' },

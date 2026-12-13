@@ -1,7 +1,8 @@
 import { parkVehicle } from '../../sim/parked-cars.js';
 import * as THREE from 'three';
 import { mkOfficialLogoMat, mountLogoOnFrame, mountLogoFlushOnRing, pickEdgeFacing } from './official-logos.js';
-import { put3DText } from './text-3d.js';
+import { mk3DChannelMat, put3DText } from './text-3d.js';
+import { theaterEntrance } from './wahid-hasyim.js';
 import { PLINTH_EMBED_Y, tubeBetween } from '../arch/tectonic-kernel.js';
 
 /**
@@ -227,7 +228,7 @@ export function initThamrinPrecinctDetail(ctx) {
       for (let s = 1.2; s < e.l - 1.0; s += 1.45) {
         LMK.put(matWalnut, box(e.fr, s, -0.32 * outS, 7.8, 0.28, H - 8.6, 0.58), fid);
       }
-      /* Bold stepped light-grey architectural corner framing piers (`step_94_shot_2`!) */
+      if (mz > 355) continue; // The entrance owns both stepped returns.
       LMK.put(matCream, box(e.fr, 2.2, -0.42 * outS, 1.2, 4.4, H - 1.2, 0.86), fid);
       LMK.put(matCream, box(e.fr, e.l - 2.2, -0.42 * outS, 1.2, 4.4, H - 1.2, 0.86), fid);
     }
@@ -244,34 +245,11 @@ export function initThamrinPrecinctDetail(ctx) {
       LMK.put(matDarkSlate, box(fDt, obDt.L * 0.08 + ai * 3.6, -2.5, yPlat + 1.65, 2.2, 0.25, 3.6), fid);
     }
 
-    /* Prominent South Wahid Hasyim Cinema XXI Entrance Canopy, TRUE 3D Gold `DJAKARTA THEATER` + Official `xxi.png` Marquee (PROUD OF LOUVERS -> ZERO SLICING!) */
-    const eS = pickEdgeFacing(edges, ring, cx, cz, 0, 1, 14);
-    if (eS) {
-      const fS = frame(eS.mx + eS.ox * 2.2, eS.mz + eS.oz * 2.2, Math.atan2(-eS.ox, eS.oz));
-      LMK.put(matDarkSlate, box(fS, -10.0, 0, 5.4, 28.0, 0.75, 5.2), fid);
-      LMK.put(lbGlow,       box(fS, -10.0, 0, 5.24, 26.2, 0.12, 4.2), fid);
-      for (const du of [-22, -10, 2]) LMK.put(matDarkSlate, cyl(...fS.P(du, 2.0), PLINTH_EMBED_Y, 5.55, 0.28, 0.26, 8), fid);
-      /* TRUE 3D Gold `DJAKARTA THEATER` + Official `xxi.png` glowing golden fascia mounted cleanly proud of walnut louvers (`dv = -1.22`!) */
-      const [tx, tz] = fS.P(-16.0, -1.32);
-      put3DText(LMK, goldM, 'DJAKARTA THEATER', tx, 15.8, tz, eS.ox, eS.oz, 1.35, 0.24, fid, 0.12, 0.14);
-      const sXxi2 = mkOfficialLogoMat(ctx, 'xxi', {
-        mode: 'badge-text', title: 'CINEMA XXI', sub: 'THE PREMIERE · DJAKARTA THEATER',
-        bg: '#16181e', fg: '#f4c83c', accent: '#c99b2e', badgeFrac: 0.28, wPx: 1024, hPx: 256,
-        glowCol: 'vec3(1.28, 1.04, 0.38)', nightGain: 2.35, dayGlow: 0.32,
-      });
-      mountLogoOnFrame(ctx, fS, 14.0, -1.24, 13.8, 16.0, 3.8, 0, sXxi2, { mat: matDarkSlate, depth: 0.48, fid, label: 'DjakartaTheater_XXI_S' });
-      const sPs = mkOfficialLogoMat(ctx, null, {
-        mode: 'cutout', wPx: 768, hPx: 240, glowCol: 'vec3(0.45, 0.82, 1.45)', nightGain: 1.95, dayGlow: 0.32,
-        extraDraw: (c, w, h) => {
-          c.fillStyle = '#0e4c92'; c.fillRect(0, 0, w, h);
-          c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-          c.font = '900 56px "Helvetica Neue", Arial, sans-serif';
-          c.fillText('PLANET SPORTS', w * 0.5, h * 0.52);
-        },
-      });
-      mountLogoOnFrame(ctx, fS, -12.0, -1.24, 11.4, 11.6, 2.8, 0, sPs, { mat: matDarkSlate, depth: 0.42, fid, label: 'DjakartaTheater_PlanetSports' });
-    }
-    if (fid >= 0 && FT[fid]) Object.assign(FT[fid], { top: H + 5, hTxt: '21 m (Djakarta Theater XXI)', hSrc: 'Djakarta Theater XXI (verifikasi foto Des 2024): kisi kayu vertikal walnut, bingkai beton berundak, huruf timbul emas 3D DJAKARTA THEATER, & Cinema XXI.' });
+    const marquee=mk3DChannelMat(ctx.patch,ctx.rep,'xxi',0xf6bc45,'vec3(1.24,0.77,0.18)',{dayGlow:.35,nightGlow:1.7});
+    theaterEntrance(ctx,{ring,fid},{stone:matWarmStone,white:matCream,dark:matDarkSlate,metal:matAluSilver,
+      blue:matCobalt,red:matCrimson,orange:matOrange,glass:matWarmG,leaf:matLeafL,gold:marquee,light:lbGlow});
+    if (fid >= 0 && FT[fid]) Object.assign(FT[fid], {top:H+5,hTxt:'Djakarta Theater XXI',
+      hSrc:'Jl. M.H. Thamrin 9, The Ballroom di lantai dua. Fasad Wahid Hasyim berdasarkan foto Desember 2024, dimensi estimasi.'});
   });
 
   /* ==========================================================================

@@ -73,7 +73,7 @@ export const SPATIAL_REGIONS = Object.freeze([
     bundle: 'south',
     bbox: Object.freeze([-2660, 2560, 980, 6820]),
     cx: -1650, cz: 4850, r: 2350,
-    tasks: Object.freeze(['semanggiQuadrant', 'scbdSemanggi', 'scbdOuterDistrict', 'scbdGarden', 'sudirmanKuninganGatsu', 'satrioMalls']),
+    tasks: Object.freeze(['semanggiQuadrant', 'scbdSemanggi', 'scbdOuterDistrict', 'scbdGarden', 'sudirmanKuninganGatsu', 'satrioMalls', 'hotelSitesSouth']),
   }),
   Object.freeze({
     id: 'south_rasuna_epicentrum',

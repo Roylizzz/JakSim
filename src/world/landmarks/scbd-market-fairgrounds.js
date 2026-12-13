@@ -120,7 +120,7 @@ export function buildFairgrounds(ctx, H, M, { fid, ring }, northTenant) {
  * VERIFIED: SESA west (n12467064586), commercial + recreation at Lot 8.
  * INFERRED: working subdivisions within one legacy outline, roof levels, shared
  * entrance opposite the north promenade, shutter bays on the south service lane.
- * Exact gym/club tenancy by bay unknown; no invented brands on the other doors.
+ * See docs/research/scbd-lot8.md. Exact club boundaries unknown.
  */
 
 export function lot8Plan(ring) {
@@ -132,9 +132,9 @@ export function lot8Plan(ring) {
   const { u0, u1, v0, v1 } = site;
   // Leave a service reveal beside the adjoining w528667325 south-west corner.
   const wings = [
-    { role: 'market', left: u0 + 2.2, right: walk - 6.4, front: v0 + 1.55, back: v1 - 1.85, h: 7.1 },
-    { role: 'link', left: walk - 6.4, right: walk + 6.4, front: v0 + 4.5, back: v1 - 4.3, h: 5.85 },
-    { role: 'hall', left: walk + 6.4, right: u1 - 1.72, front: v0 + 1.64, back: v1 - 1.6, h: 8.55 },
+    { role: 'market', left: u0 + 3.85, right: walk - 6.4, front: v0 + 3.85, back: v1 - 2.65, h: 7.1 },
+    { role: 'link', left: walk - 6.4, right: walk + 6.4, front: v0 + 6.8, back: v1 - 4.3, h: 5.85 },
+    { role: 'hall', left: walk + 6.4, right: u1 - 5.9, front: v0 + 4.1, back: v1 - 2.65, h: 8.55 },
   ];
   return { site, walk, sesa, wings };
 }
@@ -157,7 +157,7 @@ export function buildLot8(ctx, H, M, { fid, ring }) {
     const { role, left, right, front, back, h } = wing;
     const w = right - left, u = (left + right) / 2;
     const isLink = role === 'link', isMarket = role === 'market';
-    const fascia = isLink ? M.wood : isMarket ? steel : M.brick;
+    const fascia = isLink ? M.wood : isMarket ? steel : M.cladding;
     const outline = LK.rect(base, left + 0.05, right - 0.05, front, back);
     put(M.glass, ext([LK.rect(base, left + (isMarket ? 0.78 : 0.02),
       right - (role === 'hall' ? 0.78 : 0.02), front + 0.78, back - 0.63)], 0.17, 4.41));
@@ -183,7 +183,7 @@ export function buildLot8(ctx, H, M, { fid, ring }) {
         member(steel, n, x + bay / 2, -0.69, 0.22, 0.11, 3.52, 0.22);
         if (!isMarket) {
           member(steel, n, x + bay / 2, 0.04, 5.03, bay - 0.6, 2.3, 0.15);
-          for (let j = 0; j < 3; j++) member(M.brick, n, x + bay / 2, 0.2, 5.39 + j * 0.69, bay - 0.46, 0.19, 0.32);
+          for (let j = 1; j < 9; j++) member(M.wood, n, x + j*bay/9, 0.23, 4.88, .16, 2.62, .39);
         }
       }
     }
@@ -197,24 +197,30 @@ export function buildLot8(ctx, H, M, { fid, ring }) {
       for (const side of [-1, 1]) member(ivory, s, x + 2.29 * side, 0.82, 0.15, 0.22, 0.98, 0.24);
     }
 
-    // Distinct inset roof fields supported by the plate below. The east
-    // recreation hall has two high bays with narrow daylight strips; the
-    // west market a lower metal roof and a screened service recess.
-    const gap = isMarket ? 3.7 : 1.3;
-    const stop = back - (isMarket ? 9.9 : 3.4);
-    const mid = left + w * (isMarket ? 0.62 : 0.5);
-    const d = stop - front - 2.1, v = stop - d / 2;
-    for (const [a, b] of [[left + 2.1, mid - gap / 2], [mid + gap / 2, right - 2.1]]) {
-      const span = b - a, x = (a + b) / 2;
-      const rise = isMarket ? (a < mid ? 0.64 : 0.33) : 1.0;
-      member(steel, base, x, v, h - 0.04, span, rise, d);
-      member(isMarket ? M.metal : M.roof, base, x, v, h + rise - 0.08, span + 0.18, 0.21, d + 0.18);
-      for (let q = a + 2.4; q < b - 0.8; q += 3.22) {
-        member(isMarket ? M.roof : matAndesite, base, q, v, h + rise + 0.11, 0.1, 0.085, d - 0.36);
-      }
-      if (!isMarket) {
-        member(steel, base, x, v, h + 1.1, 2.12, 0.29, d - 4.4);
-        member(M.metal, base, x, v, h + 1.36, 1.82, 0.12, d - 4.74);
+    // The long pale eastern strip runs past both transverse roof breaks.
+    // Its smaller return and central wells are not two mirrored sheds.
+    const field = (a,b,c,d,rise,skin) => {
+      const x=(a+b)/2,z=(c+d)/2;
+      member(steel,base,x,z,h-.04,b-a,rise,d-c);
+      member(skin,base,x,z,h+rise-.08,b-a+.18,.18,d-c+.18);
+      for(let q=a+1.3;q<b-.5;q+=2.22)
+        member(matAndesite,base,q,z,h+rise+.095,.073,.055,d-c-.2);
+    };
+    const l=left+1.18,r=right-1.18,t=front+1.18,b=back-1.18;
+    if(isMarket) {
+      field(l,r,t,-1.6,.68,M.metal);
+      field(l,r,.2,b-8.35,.54,M.metal);
+    } else {
+      field(r-11,r,t,b,.81,silver);
+      field(l,l+15,t,-5,.94,M.metal);
+      field(l+16,r-12.3,t,-5,.64,matAndesite);
+      field(l,r-12.3,-4.15,4.75,.5,M.roof);
+      field(l,l+21,5.6,b,1.05,M.metal);
+      field(l+22,r-12.3,5.6,b,.78,matAndesite);
+      for(let j=0;j<9;j++) {
+        const z=t+3+j*5.7;
+        member(steel,base,r-11.68,z,h-.02,.88,.31,1.63);
+        member(ivory,base,r-11.68,z,h+.29,.73,.46,1.38);
       }
     }
     if (isMarket) {
@@ -235,10 +241,16 @@ export function buildLot8(ctx, H, M, { fid, ring }) {
   // The west recessed shutter wall switches to glass at the market doorway.
   for (const sign of [-1, 1]) {
     for (let j = 0; j < 5; j++) {
-      const u = sign * (7.7 + j * 4.96);
+      const u = sign * (7.7 + j * 4.76);
       member(M.wood, west, u, -0.29, 0.17, 0.32, 4.28, 1.08);
       member(steel, east, u, -0.26, 0.17, 0.41, 4.32, 1.22);
-      member(M.brick, east, u, 0.2, 4.37, 0.38, 4.32, 0.49);
+      member(steel, east, u, 0.2, 4.37, 0.25, 4.32, 0.49);
+      if(j<4) {
+        const mid=u+sign*2.38;
+        member(steel,east,mid,.035,5.12,4.49,2.46,.12);
+        for(let k=0;k<6;k++) member(silver,east,mid,.18,5.26+k*.4,4.44,.095,.28);
+        member(silver,east,mid,-.66,.185,.085,3.99,.21);
+      }
     }
     member(steel, west, sign * 6.2, 0.55, 0.17, 0.43, 3.95, 0.42);
     member(steel, porch, sign * 5.95, 1.4, 0.18, 0.47, 4.24, 0.52);
@@ -252,8 +264,12 @@ export function buildLot8(ctx, H, M, { fid, ring }) {
     member(steel, door, 0, -0.59, 3.32, 5.56, 0.19, 0.52);
     member(steel, door, 0, -0.68, 0.19, 0.14, 3.24, 0.23);
   }
-  member(steel, east, 0, 0.43, 3.68, 13.2, 0.41, 2.52);
-  member(M.wood, east, 0, 1.63, 3.74, 13.22, 0.42, 0.18);
+  member(steel, east, 0, 1.22, 3.68, 13.2, 0.41, 4.23);
+  member(M.wood, east, 0, 3.29, 3.74, 13.22, 0.42, 0.18);
+  member(M.warm,east,0,3.02,3.59,12.8,.1,.14);
+  member(M.metal,east,0,.21,4.22,13.25,3.96,.58);
+  for(let j=-12;j<=12;j++) member(M.wood,east,j*.5,.6,4.27,.134,3.86,.35);
+  for(const x of [-5.92,5.92]) member(steel,east,x,2.8,.18,.22,3.58,.22);
   member(M.wood, porch, 0, 1.45, 3.99, 12.65, 0.35, 4.55);
   member(steel, porch, 0, 3.59, 4.1, 12.62, 1.62, 0.42);
   putFrame3DText(porch, 0, 3.82, 4.43, 1, 'SCBD PARK', 0.99, 0.15, mat3DWhite, fid);
@@ -262,4 +278,40 @@ export function buildLot8(ctx, H, M, { fid, ring }) {
   for (let i = -17; i <= 17; i++) member(M.roof, west, i * 0.6, 2.38, 4.15, 0.155, 2, 0.12);
   putFrame3DText(west, 0, 2.48, 4.64, 1, 'SESA', 1.18, 0.19, mat3DWhite, fid);
   member(M.warm, west, 0, 2.03, 3.79, 15.2, 0.11, 0.14);
+
+  // Work in each door's frame, keeping one clear central approach and a
+  // continuous passage behind the planters. No assets across the service way.
+  function arrival(f,depth,width) {
+    member(M.paving,f,0,depth/2-.4,.184,width,.032,depth+.8);
+    for(let i=0;i<6;i++) member(ivory,f,0,depth*(i+.5)/6,.216,width-.1,.009,.052);
+    for(const sign of [-1,1]) {
+      for(const u of [3.48,4.32]) {
+        put(steel,ctx.cyl(...f.P(sign*u,depth-.39),.21,.79,.075,.075,8));
+        put(M.warm,ctx.cyl(...f.P(sign*u,depth-.39),.92,.07,.081,.081,8));
+      }
+      member(steel,f,sign*(width/2-.18),depth/2,.216,.22,.02,depth);
+    }
+  }
+  arrival(east,5.1,12.4);
+  arrival(porch,6.03,10.8);
+  arrival(west,2.67,11.8);
+  function planter(f,u,v,length) {
+    member(matAndesite,f,u,v,.18,length,.48,1.08);
+    member(M.planting,f,u,v,.66,length-.16,.46,.91);
+    for(let i=0;i<Math.floor(length);i++)
+      put(M.planting,ctx.cyl(...f.P(u-length/2+i+.54,v),1.1,.19+i%3*.08,.43,.24,7));
+    member(M.wood,f,u,v+.7,.59,length-.1,.095,.44);
+    for(const side of [-1,1]) member(steel,f,u+side*(length/2-.42),v+.7,.18,.12,.42,.38);
+  }
+  for(const side of [-1,1]) {
+    for(const d of [10.8,20.5]) planter(east,side*d,3.91,5.8);
+    for(const d of [10,22]) planter(porch,side*d,4.98,4.2);
+    planter(west,side*12.6,1.91,4.4);
+    for(const d of [7.2,15.48,25.1]) {
+      const [x,z]=east.P(side*d,4.17);
+      put(steel,ctx.cyl(x,z,.18,2.95,.08,.057,7));
+      put(M.warm,ctx.cyl(x,z,3.13,.39,.16,.15,8));
+      put(steel,ctx.cyl(x,z,3.52,.075,.19,.18,8));
+    }
+  }
 }

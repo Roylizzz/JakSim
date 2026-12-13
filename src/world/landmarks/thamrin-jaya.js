@@ -171,6 +171,10 @@ export function buildThamrinJaya(ctx, site, m) {
     }
   }
   m.parapet(m.bronze,ring,H-.24,H+.52,fid,.26);
+  for(const side of [false,true]) {
+    const [x,z]=side?f.P(.13,-24):f.P(-6,.32);
+    put3DText(LMK,m.rib,'JAYA',x,H-1.85,z,...(side?f.u:f.v),1.34,.08,fid,.085,.045,{carrierMat:m.alu});
+  }
   m.roof(ring,cx,cz,H-.12,fid,{pentH:3.8,pentMat:m.bronze,antenna:true});
 
   // Stepped glazing below the office plate. The southeast corner is genuinely
