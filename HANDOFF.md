@@ -130,3 +130,6 @@ Status: implementasi selesai, menunggu gate final untuk commit.
 - Sibling tests pura/paspampres/dinkes 11/11 hijau, canonical+gapfill 9/9 hijau.
 - Visual terverifikasi headless: phantom hilang, strip kebaca parkir+kanopi+pohon, pura kebaca.
 - BUG TERBUKA (pre-existing repo, BUKAN lane ini): parkVehicle anchors dari modul landmark tidak pernah sampai ke WORLD_ANCHORS runtime browser (SCBD juga 0, total 3815 semua street-parking). Kendaraan fleet strip tidak muncul karena itu. Investigasi terpotong: central modules jalan live di browser (stage1-central runLandmarkBatch), jadi penyebabnya bukan bake-vs-live; curiga ctx berbeda atau clearing downstream. Lane tersendiri disarankan.
+
+## [Devin | Vercel stale-cohorts root cause fix | released] 2026-12-14
+No locks. `scripts/compile-parcels.mjs` + `compile-site-cohorts.mjs`: cohort/artifact digests now hash the DECOMPRESSED payload of compiled artifacts, not raw gzip bytes. Root cause of Vercel `bind: stale` failure: Node changed zlib output between 26.12 and 26.15 (proven: same input, same level, different bytes), so fresh compiles on Vercel hashed differently despite bit-identical content. Verified end-to-end: recompile of both atlases with Node 26.15 passes `compile:sites --check`. Do not revert to byte-hashing; gzip bytes are not a stable identity across build machines.
