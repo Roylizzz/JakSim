@@ -85,6 +85,8 @@ const hasGapfillFile = fs.existsSync(GAPFILL_PATH);
 const hasRdtrFile = fs.existsSync(RDTR_PATH);
 const ifStale = process.argv.includes('--if-stale');
 const digest = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+// Output artifacts are recompressed on every build machine; gzip bytes vary across Node/zlib versions, so artifact identity must hash the decompressed payload.
+const digestData = file => crypto.createHash('sha256').update(zlib.gunzipSync(fs.readFileSync(file))).digest('hex');
 
 const jakpusGz = fs.readFileSync(DATA_PATH);
 const hash = crypto.createHash('sha256').update(jakpusGz);
@@ -110,7 +112,7 @@ if (ifStale && fs.existsSync(META_PATH)) {
       prev.sha256 === sha256 &&
       prev.parcels?.collisions === 0 &&
       prev.parcels?.stride === RECORD_STRIDE &&
-      [PARCELS_PATH, EVIDENCE_PATH, TRIM_PATH, WORLD_PATH, COVERAGE_PATH, AUDIT_PATH].every(f => fs.existsSync(f) && prev.outputs?.[f] === digest(f))
+      [PARCELS_PATH, EVIDENCE_PATH, TRIM_PATH, WORLD_PATH, COVERAGE_PATH, AUDIT_PATH].every(f => fs.existsSync(f) && prev.outputs?.[f] === digestData(f))
     ) {
       console.log('[compile-parcels] Up-to-date (sha256 match), skipping.');
       process.exit(0);
@@ -2177,7 +2179,7 @@ const trimMeta = compileSiteTrimSheet();
 fs.writeFileSync(META_PATH, JSON.stringify({
   version: VERSION,
   sha256,
-  outputs: Object.fromEntries([PARCELS_PATH, EVIDENCE_PATH, TRIM_PATH, WORLD_PATH, COVERAGE_PATH, AUDIT_PATH].map(f => [f, digest(f)])),
+  outputs: Object.fromEntries([PARCELS_PATH, EVIDENCE_PATH, TRIM_PATH, WORLD_PATH, COVERAGE_PATH, AUDIT_PATH].map(f => [f, digestData(f)])),
   ts: RAW[0]?.ts || null,
   parcels: parcelMeta,
   siteTrim: trimMeta,
