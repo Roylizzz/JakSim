@@ -64,6 +64,19 @@ export const Y_TABLE = 0.37;
 export const Y_KERB = 0.42;
 export const Y_EDGE = 0.30;
 
+/* Lapangan Olahraga Komdigi: two ochre hard courts on the grey paved court between the front block and the rear block.
+   Positions read off Google Maps satellite (Airbus/Maxar 2026) against the OSM blocks: INFERRED to about 1.5 m.
+   The paved court itself is a 44 x 58 m slab centred (-624, -945) with its top at 0.1455 m. */
+export const Y_COURT = 0.19;
+export const COURTS = [
+  { x: -624.3, z: -949.3, lx: 11.4, lz: 8.6, hoop: -1 },
+  { x: -618.3, z: -930.0, lx: 10.7, lz: 8.6, hoop: 1 },
+];
+/* Rear bus lot east of Kali Krukut, beside the OSM service lane w1040471292 (x ~ -701.5 .. -703 for z -936 .. -964.5, joined by the E-W lane w1040471290 at z -936).
+   Satellite shows a row of parked buses here; bus count, pad edge and yaw are INFERRED. */
+export const REAR_BUS_LOT = { x0: -710.5, x1: -705.0, z0: -961.5, z1: -938.0, buses: [[-708.2, -955.2], [-708.2, -943.6]] };
+export const COURT_PAVING = { x0: -646, x1: -602, z0: -974, z1: -916 };
+
 export const APRON = { z0: -964.5, z1: -912.4 };
 export const EAST_LAWN = { z0: -964.9, z1: -912.2 };
 export const SOUTH_POCKET = { z0: KOMDIGI_Z0, z1: -970.2 };

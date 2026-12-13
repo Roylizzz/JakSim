@@ -2310,6 +2310,7 @@ addDet('w156924651', ({ r, fid, ring, scaleR }) => {
     }
 { const postM = patch(new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.4, metalness: 0.3 }), 'post', hoverable), redM = patch(new THREE.MeshStandardMaterial({ color: 0xd8401c, roughness: 0.5 }), 'red', hoverable);
     const SKIP_AUTO_PITCH_IDS = new Set([
+      'w131572402', // swimming pool inside Mako Paspampres (paspampres-campus.js)
       'w119919344', 'w119772914', // Lapangan Sepak Bola DPR RI & Lapangan Tennis MPR Senayan (curated in jaksel-iconic-venues.js)
       'w403720905', 'w554816257', // GBK Hockey A & B
       'w403720841',               // SUGBK main pitch (goals + markings built by the r9474954 bowl in senayan-gbk-dpr.js)

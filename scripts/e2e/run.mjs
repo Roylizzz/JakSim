@@ -179,6 +179,15 @@ async function runOne(engineName, profileName, baseUrl, scenes) {
         stalls: { n: after.length, totalMs: after.reduce((a, g) => a + g[1], 0), worstMs: after.reduce((a, g) => Math.max(a, g[1]), 0) },
         heap: performance.memory ? { peakMB: Math.round(E.peak / 1048576), steadyMB: steady } : null,
         counts: { meshes, geometries: R.info.memory.geometries, textures: R.info.memory.textures, programs: R.info.programs.length, veh: d.VEH ? d.VEH.length : null, peds: d.PEDS ? d.PEDS.length : null },
+        resources: (() => {
+          const rows = performance.getEntriesByType('resource');
+          return {
+            count: rows.length,
+            transferBytes: rows.reduce((a, r) => a + (r.transferSize || 0), 0),
+            encodedBytes: rows.reduce((a, r) => a + (r.encodedBodySize || 0), 0),
+            cacheHitBytes: rows.reduce((a, r) => a + ((r.transferSize || 0) === 0 ? (r.encodedBodySize || 0) : 0), 0),
+          };
+        })(),
         pageErrors: E.errs.slice(0, 8), ctxLost: E.ctxLost,
       };
     }));
@@ -198,6 +207,33 @@ async function runOne(engineName, profileName, baseUrl, scenes) {
       await page.evaluate(() => window.__dio.renderer.getContext().getExtension('WEBGL_lose_context')?.loseContext());
       await sleep(4000);
       res.ctxLossTest = await page.evaluate(u => ({ navigatedTo: location.href !== u ? location.search : null, banner: !!document.getElementById('jaksim-gl-recover'), lost: window.__dio ? window.__dio.renderer.getContext().isContextLost() : null }), url0).catch(e => ({ error: String(e.message).slice(0, 160) }));
+    }
+    if (opt('warm', false)) {
+      const tw0 = Date.now();
+      await page.reload({ waitUntil: 'commit', timeout: 60000 });
+      await page.waitForFunction(() => !!window.__bootProfile || (document.getElementById('err') && document.getElementById('err').textContent), null, { timeout: 180000, polling: 250 });
+      const warmBootError = await page.evaluate(() => document.getElementById('err')?.textContent || null);
+      if (warmBootError) throw new Error(`warm boot error: ${warmBootError}`);
+      const warmHydrated = await page.waitForFunction(() => window.__bootProfile.hydratedMs, null, { timeout: hydrateTimeout, polling: 500 }).then(() => true, () => false);
+      await sleep(1200);
+      res.warm = await page.evaluate(() => {
+        const resources = performance.getEntriesByType('resource');
+        const byteStats = rows => ({
+          count: rows.length,
+          transferBytes: rows.reduce((a, r) => a + (r.transferSize || 0), 0),
+          encodedBytes: rows.reduce((a, r) => a + (r.encodedBodySize || 0), 0),
+          cacheHitBytes: rows.reduce((a, r) => a + ((r.transferSize || 0) === 0 ? (r.encodedBodySize || 0) : 0), 0),
+        });
+        return {
+          loaderMs: window.__bootProfile.totalMs,
+          hydratedMs: window.__bootProfile.hydratedMs || null,
+          heapPeakMB: performance.memory ? Math.round((window.__e2e?.peak || 0) / 1048576) : null,
+          heapNowMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null,
+          resources: byteStats(resources),
+        };
+      });
+      res.warm.hydrated = warmHydrated;
+      res.warm.loaderWallMs = Date.now() - tw0;
     }
     res.ok = !!res.hydrated && res.firstRender.std > 6;
   } catch (e) {

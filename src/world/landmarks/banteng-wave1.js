@@ -484,6 +484,12 @@ const lbWhite = patch(new THREE.MeshStandardMaterial({ color: 0xddd3c0, roughnes
       if (!byId) { byId = ctx._recBById = new Map(); for (let i = 0; i < REC.b.length; i++) if (!byId.has(REC.b[i].id)) byId.set(REC.b[i].id, REC.b[i]); }
       let r = byId.get(id);
       if (!r) { r = REC.b.find(b => b.id === id); if (r) byId.set(id, r); }
+      if (!r) {
+        let byPartId = ctx._recPById;
+        if (!byPartId) { byPartId = ctx._recPById = new Map(); for (let i = 0; i < REC.p.length; i++) if (!byPartId.has(REC.p[i].id) && !byId.has(REC.p[i].id)) byPartId.set(REC.p[i].id, REC.p[i]); }
+        r = byPartId.get(id) || REC.p.find(b => b.id === id && !byId.has(id));
+        if (r) byPartId.set(id, r);
+      }
       if (!r) return null;
       const baseRing = orient(r.r.map(pts2))[0];
       /* KRITIS: pakai r.topRing (badan menara inset aktual dari REC.b) & pusat OBB sejati o.P((u0+u1)/2,(v0+v1)/2) — NOL melayang! */
@@ -497,7 +503,14 @@ const lbWhite = patch(new THREE.MeshStandardMaterial({ color: 0xddd3c0, roughnes
         const c0 = centroid(rg);
         return rg.map(p => [c0[0] + (p[0] - c0[0]) * k, c0[1] + (p[1] - c0[1]) * k]);
       };
-      return { r, fid: BID.get(r.id) ?? -1, ring, baseRing, o, cx, cz, f: frame(cx, cz, o.a), scaleR };
+      let fid = BID.get(r.id);
+      if (fid == null && r.pid && BID.has(r.pid)) fid = BID.get(r.pid);
+      if (fid == null && typeof ctx.addFeat === 'function') {
+        fid = ctx.addFeat('b', Object.assign({ t: 'building_part' }, r, { hs: r.hs }), [cx, cz], (r.h || 0) + 4);
+        BID.set(r.id, fid);
+        if (r.hNote) FT[fid].hSrc = r.hNote;
+      }
+      return { r, fid: fid ?? -1, ring, baseRing, o, cx, cz, f: frame(cx, cz, o.a), scaleR };
     };
 
     /* 1) INDONESIA-1 NORTH (w851599145) & SOUTH (w851599144) — now own:true bespoke in thamrin-cfd-showcase.js! */

@@ -22,7 +22,7 @@ export const REALWORLD_ATLAS_MAX_SLOTS = REALWORLD_ATLAS_COLS * REALWORLD_ATLAS_
 
 /**
  * Extended brand & civic slot IDs (64..119) appended after JKT_BRANDS (0..63).
- * Future agents adding new brands/institutions should claim the next sequential ID >= 121: JKT_BRANDS is indexed by id.
+ * Future agents adding new brands/institutions should claim the next sequential ID >= 122: JKT_BRANDS is indexed by id.
  */
 export const EXTRA_BRAND_SLOTS = Object.freeze({
   // Cinemas (64..66)
@@ -152,11 +152,13 @@ export const EXTRA_BRAND_DEFS = Object.freeze([
   { id: 118, re: /\bcfc\b|california\s*fried/i,      kit: 'qsr_chain',      c1: [0.84, 0.12, 0.12], c2: [0.98, 0.82, 0.12], c3: [0.96, 0.96, 0.95] },
   { id: 119, re: /yoshinoya/i,                        kit: 'qsr_chain',      c1: [0.94, 0.42, 0.08], c2: [0.96, 0.95, 0.92], c3: [0.20, 0.16, 0.14] },
   { id: 120, re: /dunkin/i,                           kit: 'qsr_chain',      c1: [0.96, 0.95, 0.92], c2: [0.98, 0.42, 0.10], c3: [0.90, 0.20, 0.52] },
+  /* 121: Kementerian Komunikasi dan Digital, official 2024 logo (Kepmen 656/2024). VERIFIED asset from Wikimedia Commons, colours from the SVG. */
+  { id: 121, re: /komdigi|komunikasi\s*dan\s*digital|kominfo|komunikasi\s*dan\s*informatika/i, kit: 'civic_crest', c1: [0.0, 0.43, 0.69], c2: [0.0, 0.68, 0.90], c3: [0.96, 0.96, 0.95] },
 ]);
 
 /**
  * Authoritative Official PNG Hydration Map for the 16x16 Brand & Civic Atlas.
- * Each entry binds a cell index (`0..114`) to an authentic verified PNG in `public/logos/<logoId>.png`
+ * Each entry binds a cell index (`0..121`) to an authentic verified PNG in `public/logos/<logoId>.png`
  * plus authentic fascia backdrop stripes & clean typography tags so `buildJakartaBrandAtlas()` paints
  * REAL official logos into the 1-draw-call atlas instead of synthetic Canvas2D approximations!
  */
@@ -258,6 +260,7 @@ export const BRAND_ATLAS_LOGO_MAP = Object.freeze({
   112: { logoId: 'untar',              displayName: 'Universitas Tarumanagara', category: 'campus', bg: '#ffffff', accentTop: '#a81c22', accentBot: '#e2b628', padX: 0.16, padY: 0.08 },
   113: { logoId: 'binus',              displayName: 'BINUS University',    category: 'campus', bg: '#ffffff', accentTop: '#0090d4', accentBot: '#f28c1c', padX: 0.10, padY: 0.14 },
   114: { logoId: 'atma-jaya',          displayName: 'Unika Atma Jaya',     category: 'campus', bg: '#ffffff', accentTop: '#123c7e', accentBot: '#f29c1c', padX: 0.12, padY: 0.12 },
+  121: { logoId: 'komdigi',           displayName: 'Kementerian Komunikasi dan Digital', category: 'gov', bg: '#ffffff', accentTop: '#006db0', accentBot: '#edbc1b', padX: 0.14, padY: 0.08 },
 });
 
 /**
@@ -328,6 +331,7 @@ export function resolveRealWorldCivic(effectiveName = '', civicKind = CIVIC_KIND
   if (/\bmpr\s*ri\b|gedung\s*mpr/i.test(n))           return { atlasId: 108, logoId: 'mpr-ri',           institution: 'MPR RI',                       preset: 'ministry' };
   if (/kejaksaan\s*agung|kejagung/i.test(n))          return { atlasId: 109, logoId: 'kejagung',         institution: 'Kejaksaan Agung RI',           preset: 'ministry' };
   if (/\bbrin\b/i.test(n))                            return { atlasId: 110, logoId: 'brin',             institution: 'BRIN',                         preset: 'ministry' };
+  if (/komdigi|komunikasi\s*dan\s*digital|kominfo|komunikasi\s*dan\s*informatika/i.test(n)) return { atlasId: 121, logoId: 'komdigi', institution: 'Kementerian Komunikasi dan Digital', preset: 'ministry' };
   if (/trisakti/i.test(n))                            return { atlasId: 111, logoId: 'trisakti',         institution: 'Universitas Trisakti',         preset: 'campus' };
   if (/tarumanagara|\buntar\b/i.test(n))              return { atlasId: 112, logoId: 'untar',            institution: 'Universitas Tarumanagara',     preset: 'campus' };
   if (/binus|bina\s*nusantara/i.test(n))              return { atlasId: 113, logoId: 'binus',            institution: 'BINUS University',             preset: 'campus' };

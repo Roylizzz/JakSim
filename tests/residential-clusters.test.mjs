@@ -112,8 +112,8 @@ test('1. Compiled JKP7 parcels.bin.gz encodes townhouse clusters, komplek estate
   const ab = rawBuf.buffer.slice(rawBuf.byteOffset, rawBuf.byteOffset + rawBuf.byteLength);
   const store = new ParcelStore(ab, meta.parcels.count, meta.parcels.stride);
 
-  const rawOsm = JSON.parse(zlib.gunzipSync(fs.readFileSync('public/data/jakpus.json.gz')));
-  const bldgs = rawOsm.filter(r => r && r.k === 'b' && r.r?.[0]?.length >= 6);
+  const compiledWorld = JSON.parse(zlib.gunzipSync(fs.readFileSync('public/compiled/world.json.gz')));
+  const bldgs = compiledWorld.filter(r => r && r.k === 'b' && r.r?.[0]?.length >= 6);
   const rec = {};
 
   let nTownhouse = 0, nKomplek = 0, nPartyWall = 0, nFrontBitLeak = 0;

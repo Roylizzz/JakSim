@@ -374,6 +374,7 @@ export function initBlokmMblocSquareDetail(ctx, shared) {
       }
     }
     /* Historic Brick Chimney "Menara Peruri" (exact OSM w1488117802 @ -3096, 6331!) */
+    ctx.LMSKIP?.add('w1488117802');
     LMK.put(stoneLM, box(frame(-3096, 6331, 0), 0, 0, -0.15, 5.2, 2.4, 5.2), fid);
     LMK.put(matBrickRed, cyl(-3096, 6331, 2.2, 23.5, 1.75, 1.05, 12), fid);
     for (const yBand of [6.5, 12.5, 18.5, 24.6]) {

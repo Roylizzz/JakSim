@@ -1215,6 +1215,7 @@ const DRIVE_ANY = c => /^(primary|secondary|tertiary|residential|unclassified|bu
       });
       r.w = 3.4; r.ln = 1;
     }
+    if (!isUnderpass && r.tn) isUnderpass = true;
     if ((r.bk === 'fly' || (r.bk === 'semanggi1961' && SEMANGGI_CLOVER_META[r.id])) && pts.length >= 4) {
       pts = smoothCurvePts(pts, 0.20);
     } else if (!r.y && !isUnderpass && DRIVE_ANY(r.c) && pts.length >= 3) {
@@ -1258,6 +1259,9 @@ const DRIVE_ANY = c => /^(primary|secondary|tertiary|residential|unclassified|bu
           const mS = 1 - THREE.MathUtils.smoothstep(z, 546, 606);
           return THREE.MathUtils.lerp(y0, -4.2, mN * mS);
         };
+      } else {
+        const depth = Math.min(-3.2, r.y || -4.2);
+        yfn = () => depth;
       }
     } else if (yb) {
       if (r.bk === 'jpo') {
@@ -2776,7 +2780,7 @@ const DRIVE_ANY = c => /^(primary|secondary|tertiary|residential|unclassified|bu
       for (let gx = Math.floor((Math.min(ax, bx) - hw) / 24); gx <= Math.floor((Math.max(ax, bx) + hw) / 24); gx++)
         for (let gz = Math.floor((Math.min(az, bz) - hw) / 24); gz <= Math.floor((Math.max(az, bz) + hw) / 24); gz++) {
           const k = gx + ',' + gz; if (!RDG.has(k)) RDG.set(k, []); RDG.get(k).push([ax, az, bx, bz, hw]); } } }
-  for (const rl of REC.l) { if ((rl.y || 0) >= 3.2 || !rl.p) continue; const p = pts2(rl.p), hw = 3.2;
+  for (const rl of REC.l) { if ((rl.y || 0) >= 3.2 || (rl.y || 0) < -0.5 || rl.tn || !rl.p) continue; const p = pts2(rl.p), hw = 3.2;
     for (let i = 0; i < p.length - 1; i++) { const [ax, az] = p[i], [bx, bz] = p[i + 1];
       for (let gx = Math.floor((Math.min(ax, bx) - hw) / 24); gx <= Math.floor((Math.max(ax, bx) + hw) / 24); gx++)
         for (let gz = Math.floor((Math.min(az, bz) - hw) / 24); gz <= Math.floor((Math.max(az, bz) + hw) / 24); gz++) {
@@ -3204,6 +3208,10 @@ const RAILPL = [];
   let ri = 0;
   for (const r of REC.l) {
     const pl = new PL(pts2(r.p)); if (pl.L < 0.4) continue;
+    if (r.tn) {
+      RAILPL.push({ pl, y: r.y || -6, r, isTunnel: true });
+      continue;
+    }
     /* Jembatan kanal pendek Tanah Abang & Palmerah (y=8..9 tersambung ke rel y=0!) JANGAN melayang -> ubah jadi jembatan baja rendah rata rel! */
     const isLowCanalBr = ((r.y || 0) > 0 && (r.y || 0) < 8.5) || PALMERAH_CANAL_BR.has(r.id);
     if (isLowCanalBr) r.y = 0;
@@ -3394,7 +3402,7 @@ const RAILPL = [];
      ========================================================================= */
   if (ctx.WORLD_ANCHORS) {
     const jplList = ctx.WORLD_ANCHORS.railCrossings = [];
-    const gndRails = RAILPL.filter(rl => (rl.y || 0) < 4 && !rl.isMrt && !rl.isLrt);
+    const gndRails = RAILPL.filter(rl => (rl.y || 0) < 4 && !rl.isMrt && !rl.isLrt && !rl.isTunnel);
     const gndDrives = ROADS.filter(rd => !rd.r.y && !rd.r.underpass && (ROADCLS[rd.r.c]?.[1] || 0) >= 2 && rd.r.c !== 'service');
     const segCross2 = (a, b, c, d) => {
       const rx = b[0] - a[0], rz = b[1] - a[1], sx = d[0] - c[0], sz = d[1] - c[1];

@@ -188,13 +188,22 @@ export function downsampleBakeEntry(entry, stride = 1, kind = 'rgba8') {
   return { ...entry, w: dw, h: dh, data: dst };
 }
 
+function compiledAssetVariant(opts) {
+  if (opts.variant === 'canonical') return 'canonical';
+  if (typeof window === 'undefined') return '';
+  const params = new URLSearchParams(window.location.search);
+  return params.get('fusion') === 'canonical' || params.get('world') === 'canonical' ? 'canonical' : '';
+}
+
 export async function loadPrebakedAssets(baseUrl = './', pool = null, opts = {}) {
   const base = baseUrl.replace(/\/?$/, '/');
+  const variant = compiledAssetVariant(opts);
+  const suffix = variant ? '-' + variant : '';
   const mobileLite = !!opts.mobileLite;
   const mobileShader = !!opts.mobileShader;
   const ds = mobileLite ? Math.max(2, opts.bakeDownsample || 2) : 1;
   try {
-    const manRes = await fetch(`${base}compiled/manifest.json`);
+    const manRes = await fetch(`${base}compiled/manifest${suffix}.json`);
     if (!manRes.ok) return null;
     const manifest = await manRes.json();
     if (!manifest || (manifest.version !== 1 && manifest.version !== 2)) return null;
@@ -210,14 +219,14 @@ export async function loadPrebakedAssets(baseUrl = './', pool = null, opts = {})
     if (mobileLite) {
       // Sequential decode on mobile prevents concurrent gzip decompression buffers from spiking unified RAM!
       pbrBuf = await decodeRaw(`${base}compiled/pbr-bakes.bin.gz`);
-      windBuf = await decodeRaw(`${base}compiled/wind-8dir.bin.gz`);
-      coreBakes = hasCityBakes ? await decodeJkbk(`${base}compiled/core-bakes.bin.gz`) : null;
+      windBuf = await decodeRaw(`${base}compiled/wind-8dir${suffix}.bin.gz`);
+      coreBakes = hasCityBakes ? await decodeJkbk(`${base}compiled/core-bakes${suffix}.bin.gz`) : null;
     } else {
       const tasks = [
         decodeRaw(`${base}compiled/pbr-bakes.bin.gz`),
-        decodeRaw(`${base}compiled/wind-8dir.bin.gz`),
+        decodeRaw(`${base}compiled/wind-8dir${suffix}.bin.gz`),
       ];
-      if (hasCityBakes) tasks.push(decodeJkbk(`${base}compiled/core-bakes.bin.gz`));
+      if (hasCityBakes) tasks.push(decodeJkbk(`${base}compiled/core-bakes${suffix}.bin.gz`));
       [pbrBuf, windBuf, coreBakes] = await Promise.all(tasks);
     }
 
@@ -239,7 +248,7 @@ export async function loadPrebakedAssets(baseUrl = './', pool = null, opts = {})
     const loadSurfHeight = () => {
       if (!hasCityBakes) return Promise.resolve(null);
       if (!_surfPromise) {
-        _surfPromise = decodeJkbk(`${base}compiled/surf-height.bin.gz`).then(maps => {
+        _surfPromise = decodeJkbk(`${base}compiled/surf-height${suffix}.bin.gz`).then(maps => {
           if (!maps) return null;
           if (mobileLite && ds > 1) {
             const out = {};

@@ -2,19 +2,28 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { compileCityBakes } from './world-compiler/city-bakes.mjs';
 
-const DATA_PATH = 'public/data/jakpus.json.gz';
+const EXPANDED = process.argv.includes('--expanded');
+const CANONICAL = process.argv.includes('--canonical');
+const VARIANT = CANONICAL ? 'canonical' : EXPANDED ? 'expanded' : 'core';
+const variantFile = (base, ext) => VARIANT === 'core' ? `${base}.${ext}` : `${base}-${VARIANT}.${ext}`;
+if (EXPANDED) execFileSync(process.execPath, ['scripts/compile-fusion-expansion.mjs'], { stdio: 'inherit' });
+execFileSync(process.execPath, ['scripts/compile-parcels.mjs', '--if-stale'].concat(EXPANDED ? ['--expanded'] : []).concat(CANONICAL ? ['--canonical'] : []), { stdio: 'inherit' });
+const DATA_PATH = path.join('public/compiled', variantFile('world', 'json.gz'));
 const OUT_DIR = 'public/compiled';
-const MANIFEST_PATH = path.join(OUT_DIR, 'manifest.json');
+const MANIFEST_PATH = path.join(OUT_DIR, variantFile('manifest', 'json'));
+const PARCELS_META_PATH = path.join(OUT_DIR, variantFile('parcels-meta', 'json'));
+const WIND_PATH = variantFile('wind-8dir', 'bin.gz');
 const VERSION = 2;
 
 const jakpusGz = fs.readFileSync(DATA_PATH);
 const hash = crypto.createHash('sha256').update(jakpusGz);
 for (const srcFile of [
   'public/data/jakarta-dem.json',
-  'public/data/overture-gapfill.json.gz',
-  'public/compiled/parcels-meta.json',
+  'public/data/jakarta-jaksel-dem.json',
+  PARCELS_META_PATH,
   'scripts/compile-world.mjs',
   'scripts/world-compiler/city-bakes.mjs',
   'src/core/jkbk-format.js',
@@ -31,9 +40,9 @@ if (process.argv.includes('--if-stale') && fs.existsSync(MANIFEST_PATH)) {
       prev.version === VERSION &&
       prev.sha256 === sha256 &&
       fs.existsSync(path.join(OUT_DIR, 'pbr-bakes.bin.gz')) &&
-      fs.existsSync(path.join(OUT_DIR, 'wind-8dir.bin.gz')) &&
-      fs.existsSync(path.join(OUT_DIR, 'core-bakes.bin.gz')) &&
-      fs.existsSync(path.join(OUT_DIR, 'surf-height.bin.gz'))
+      fs.existsSync(path.join(OUT_DIR, WIND_PATH)) &&
+      fs.existsSync(path.join(OUT_DIR, variantFile('core-bakes', 'bin.gz'))) &&
+      fs.existsSync(path.join(OUT_DIR, variantFile('surf-height', 'bin.gz')))
     ) {
       console.log('[compile-world] Up-to-date, skipping.');
       process.exit(0);
@@ -288,21 +297,19 @@ function bakeWind8Dir(RAW) {
   }
 
   const gz = zlib.gzipSync(outAll, { level: 9 });
-  fs.writeFileSync(path.join(OUT_DIR, 'wind-8dir.bin.gz'), gz);
-  console.log(`[compile-world] wind-8dir.bin.gz (${GW}x${GH}x${ND}): ${(gz.length / 1024).toFixed(1)} KB (${Math.round(performance.now() - t0)} ms)`);
+  fs.writeFileSync(path.join(OUT_DIR, WIND_PATH), gz);
+  console.log(`[compile-world] ${WIND_PATH} (${GW}x${GH}x${ND}): ${(gz.length / 1024).toFixed(1)} KB (${Math.round(performance.now() - t0)} ms)`);
   return { gw: GW, gh: GH, nd: ND, ts: META.ts };
 }
 
 bakePbrTextures();
 const RAW = JSON.parse(zlib.gunzipSync(jakpusGz).toString());
-if (fs.existsSync('public/data/overture-gapfill.json.gz')) {
-  const gf = JSON.parse(zlib.gunzipSync(fs.readFileSync('public/data/overture-gapfill.json.gz')).toString('utf8'));
-  if (Array.isArray(gf?.buildings) && gf.buildings.length) {
-    for (let i = 0; i < gf.buildings.length; i++) RAW.push(gf.buildings[i]);
-  }
-}
 const windMeta = bakeWind8Dir(RAW);
-const cityBakesMeta = compileCityBakes(RAW, OUT_DIR);
+const cityBakesMeta = compileCityBakes(RAW, OUT_DIR, {
+  parcelFile: variantFile('parcels', 'bin.gz'),
+  coreFile: variantFile('core-bakes', 'bin.gz'),
+  surfFile: variantFile('surf-height', 'bin.gz'),
+});
 fs.writeFileSync(MANIFEST_PATH, JSON.stringify({
   version: VERSION,
   sha256,

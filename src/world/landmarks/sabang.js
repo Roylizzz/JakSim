@@ -15,6 +15,19 @@ export function initSabang(ctx) {
   const tarp = solid(0x2f6f9f, 'jbTarp', 0.7), wood = solid(0x6f4a30, 'jbWood', 0.8), red = solid(0xb32227, 'maRed', 0.6);
 
   for (const [id, d] of Object.entries(SB.MIDRISE)) addDet(id, b => {
+    if (id === 'w495324477') {
+      /* Oria Hotel: canonical building:parts partition the parcel into the exact 35 m 8-floor tower
+         (w1416868055) and the exact 11 m 3-floor annex (w1416868056) with zero horizontal overlap.
+         Model both real volumes instead of one uniform underestimated shell. */
+      const tower = ctx.getB?.('w1416868055'), annex = ctx.getB?.('w1416868056');
+      if (tower && annex) {
+        ctx.LMSKIP?.add('w1416868055');
+        ctx.LMSKIP?.add('w1416868056');
+        KIT.midrise(tower, { ...d, H: 35, fl: 8 });
+        KIT.midrise(annex, { ...d, H: 11, fl: 3, sign: null, blade: null, noEntrance: true, noForecourt: true });
+        return;
+      }
+    }
     KIT.midrise(b, d);
     if (d.roof === 'park') for (let u = b.o.u0 + 4; u < b.o.u1 - 3; u += 2.9) for (const v of [b.o.v0 + 5, b.o.v1 - 5]) { const [x, z] = b.o.P(u, v); if (Math.round(u) % 4) car(x, z, Math.atan2(b.o.v[1], b.o.v[0]), d.H + 0.08, 0); }
   });

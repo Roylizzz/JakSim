@@ -12,6 +12,7 @@ Run via: `uv run --with duckdb python3 scripts/fetch-overture-enrichment.py`
 """
 
 import gzip
+import hashlib
 import json
 import math
 import os
@@ -173,11 +174,15 @@ def normalize_osm_source_id(sources):
 
 def main():
     force = "--force" in sys.argv
+    fingerprint = hashlib.sha256()
+    for path in (DATA_PATH, __file__):
+        with open(path, "rb") as source:
+            fingerprint.update(source.read())
     if not force and os.path.exists(OUT_PATH) and os.path.getsize(OUT_PATH) > 10000:
         try:
             with gzip.open(OUT_PATH, "rt", encoding="utf-8") as f:
                 prev = json.load(f)
-            if prev.get("meta", {}).get("release") == OVERTURE_RELEASE and prev.get("meta", {}).get("placesJoined", 0) >= 5000:
+            if prev.get("meta", {}).get("inputSHA256") == fingerprint.hexdigest() and prev.get("meta", {}).get("placesJoined", 0) >= 5000:
                 print(f"[fetch-overture] Cached {OUT_PATH} is up-to-date ({prev['meta']}), skipping (use --force to refresh).")
                 return
         except Exception:
@@ -395,7 +400,7 @@ def main():
             by_id[bid] = ent
         buildings_joined += 1
 
-        if bh is not None and math.isfinite(float(bh)) and 2.5 <= float(bh) <= 380.0:
+        if bh is not None and math.isfinite(float(bh)) and 2.5 <= float(bh) <= 500.0:
             h_val = round(float(bh), 1)
             if "h" not in ent or h_val > ent["h"]:
                 ent["h"] = h_val
@@ -473,6 +478,7 @@ def main():
     payload = {
         "meta": {
             "release": OVERTURE_RELEASE,
+            "inputSHA256": fingerprint.hexdigest(),
             "placesRaw": len(places_rows),
             "placesJoined": places_joined,
             "uniqueBuildingsEnriched": len(sorted_by_id),

@@ -133,7 +133,7 @@ test('Round-2 Polish Contracts: opaque optical inner water, boosted Silaban geys
   assert.doesNotMatch(outerSrc, /putZebraCross\(262\.0, -1240\.0/, 'Orphan off-road crosswalk at (262, -1240) must remain purged');
   assert.match(gndSrc, /a\.r\.id === 'w692558957'\s*\?\s*\(terrain\.mode === 'flat' \? 0\.18 : 0\.06\)/, 'w692558957 water surface must sit at +0.06 m above ground slab so west/SW edge is 100% full water');
   assert.match(katSrc, /const pondY = \(ctx\.terrain && ctx\.terrain\.mode === 'flat'\) \? 0\.18 : 0\.06;/, 'Air Mancur fountain datum must sync 1:1 with w692558957 +0.06 m water surface');
-  assert.match(bldSrc, /!r\.lm && !r\.isq && !r\.hp && !r\.mon && r\.hs !== 0 && r\.hs !== 2 && r\.hs !== 3 && pr\.hasOvertureHeight/, 'Overture height enrichment must never overwrite Istiqlal/curated/multi-part landmark heights');
+  assert.match(bldSrc, /!r\.lm && !r\.isq && !r\.hp && !r\.mon && !heightLocked && pr\.hasOvertureHeight/, 'Overture height enrichment must never overwrite Istiqlal/curated/multi-part landmark heights');
   assert.match(bldSrc, /const domeY = r\.isq \? ISQ\.ringTop : r\.h;/, 'Masjid Istiqlal Ø45 m main dome must anchor cleanly at ISQ.ringTop (33.4 m)');
 });
 

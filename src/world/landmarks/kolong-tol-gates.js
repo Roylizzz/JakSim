@@ -61,7 +61,7 @@ export function initKolongTolAndGates(ctx, shared) {
     for (let i = 0; i < p.length - 1; i++) addSeg(gndGrid, p[i], p[i + 1], hw);
   }
   for (const rl of (RAILPL || [])) {
-    if ((rl.y || 0) > 1.2 || !rl.pl?.p) continue;
+    if ((rl.y || 0) > 1.2 || (rl.y || 0) < -0.5 || rl.isTunnel || !rl.pl?.p) continue;
     const p = rl.pl.p;
     for (let i = 0; i < p.length - 1; i++) addSeg(railGrid, p[i], p[i + 1], 4.2);
   }

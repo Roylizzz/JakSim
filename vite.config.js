@@ -76,6 +76,9 @@ const jaksimBannerPlugin = {
 };
 
 export default defineConfig({
+  define: {
+    __WORLD_REVISION__: JSON.stringify(JSON.parse(fs.readFileSync('public/compiled/parcels-meta.json')).outputs['public/compiled/world.json.gz']),
+  },
   base: '/',
   publicDir: 'public',
   plugins: [jaksimCurationSplitPlugin, jaksimBannerPlugin],

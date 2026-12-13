@@ -91,14 +91,16 @@ export function midriseKit(ctx, C) {
     crown(b, o, put, q.wall);
     /* Entrance: canopy on posts, lit soffit, doors and planters */
     const { f, l } = fe, cw = Math.min(10, l * 0.45);
-    put(q.trim, box(f, 0, 1.7, gf - 0.9, cw, 0.45, 3.4)); put(lampLM, box(f, 0, 1.7, gf - 1, cw - 1, 0.1, 2.4)); for (const s of [-1, 1]) { put(q.accent, box(f, s * (cw / 2 - 0.4), 3, -0.1, 0.4, gf - 0.8, 0.4)); pot(...f.P(s * (cw / 2 + 0.6), 1), 0.15, s + 1); }
-    put(g, box(f, 0, -0.5, 0.5, 3.2, 2.6, 0.1)); put(iron, box(f, 0, -0.44, 0.5, 0.08, 2.6, 0.08));
-    for (const s of [-1, 1]) for (let i = 0; i < 2; i++) { const u = s * (cw / 2 + 2.2 + i * 3.4); if (Math.abs(u) < l / 2 - 1.4) put(M[['red', 'green', 'blue', 'orange'][(Math.round(l) + i) % 4]], box(f, u, 0.7, gf - 1.5, 2.6, 0.12, 1.3)); }
+    if (!o.noEntrance) {
+      put(q.trim, box(f, 0, 1.7, gf - 0.9, cw, 0.45, 3.4)); put(lampLM, box(f, 0, 1.7, gf - 1, cw - 1, 0.1, 2.4)); for (const s of [-1, 1]) { put(q.accent, box(f, s * (cw / 2 - 0.4), 3, -0.1, 0.4, gf - 0.8, 0.4)); pot(...f.P(s * (cw / 2 + 0.6), 1), 0.15, s + 1); }
+      put(g, box(f, 0, -0.5, 0.5, 3.2, 2.6, 0.1)); put(iron, box(f, 0, -0.44, 0.5, 0.08, 2.6, 0.08));
+      for (const s of [-1, 1]) for (let i = 0; i < 2; i++) { const u = s * (cw / 2 + 2.2 + i * 3.4); if (Math.abs(u) < l / 2 - 1.4) put(M[['red', 'green', 'blue', 'orange'][(Math.round(l) + i) % 4]], box(f, u, 0.7, gf - 1.5, 2.6, 0.12, 1.3)); }
+    }
     /* Name on the fascia or crown, and a lit blade at the corner */
     if (o.logo) { const h = Math.min(2.4, l * 0.14), w = h * 2.5, y = H - h * 0.9 - 0.3; put(white, box(f, 0, 0.35, y - h / 2 - 0.1, w + 0.4, h + 0.2, 0.3)); logo(f, 0, 0.53, y, w, h, o.logo); logo(f, 0, 3.45, gf - 0.65, 2, 0.8, o.logo); }
     if (o.sign) { const h = Math.min(H > 20 ? 1.5 : 1.0, l * 0.72 / measure3DText(o.sign, 1, 0.1)), w = measure3DText(o.sign, h, 0.1); const y = o.logo ? gf + 0.4 : H - 0.3; put(M[o.signBg] || dark, box(f, 0, 0.35, y - 0.35, w + 1.2, h + 0.7, 0.3)); text(o.t === 'gold' ? tGold : o.t === 'red' ? tRed : tWhite, o.sign, f, 0, 0.52, y, h, fid, 0.12, 0.1); }
     if (o.blade) { const s = l / 2 - 0.5; put(M[o.blade] || M.blue, box(f, s, 0.9, gf + 1, 0.35, Math.min(9, H - gf - 2), 1.4)); put(lampLM, box(f, s, 0.9, gf + 0.9, 0.4, 0.1, 1.5)); }
-    forecourt(ring, o.face);
+    if (!o.noForecourt) forecourt(ring, o.face);
   };
 
   /* Walk-up flats: gallery floors, stair towers, laundry and a brown gable */

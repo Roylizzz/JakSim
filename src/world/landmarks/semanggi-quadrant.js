@@ -110,10 +110,11 @@ export const SEMANGGI_QUADRANT_CURATION = {
 export function initSemanggiQuadrant(ctx) {
   const { frame, safeInset, hollowParapet, polyLimasan, hip, edges, tris, safeRoofBox } = ctx.LK;
   const {
-    LMK, LMK_DETAIL, addDet, addFeat, archGlassPBR, archSolidPBR, areaR, box, cyl, ext,
+    LMK, LMK_DETAIL, LMSKIP, addDet, addFeat, archGlassPBR, archSolidPBR, areaR, box, cyl, ext,
     hoverable, matAndesite, matCyanGlass, matTerra, matWhiteClean, orient,
     patch, pts2, rep, scene, spireM, stoneLM, w1Bronze, w1Champ, w1PO, woodLM,
   } = ctx;
+  LMSKIP?.add('w482128634'); // Menara Mulia tower volume is rebuilt as the twin-shaft bespoke assembly on parent w482128635
 
   /* Exact edge-aligned orthogonal frame (length²-weighted mod-90° angle — ZERO PCA skew on squares or L-shapes!) */
   const rectFrameOf = (ring, prefDir = null) => {

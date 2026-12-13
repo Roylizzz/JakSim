@@ -75,8 +75,8 @@ test('compiled JKP7 parcels.bin.gz decodes via ParcelStore with full urban graph
   assert.equal(store.roadNames.length - 1, meta.parcels.roadNames);
   assert.equal(store.getRoadName(0), '');
 
-  const rawOsm = JSON.parse(zlib.gunzipSync(fs.readFileSync('public/data/jakpus.json.gz')));
-  const bldgs = rawOsm.filter(r => r && r.k === 'b' && r.r?.[0]?.length >= 6);
+  const compiledWorld = JSON.parse(zlib.gunzipSync(fs.readFileSync('public/compiled/world.json.gz')));
+  const bldgs = compiledWorld.filter(r => r && r.k === 'b' && r.r?.[0]?.length >= 6);
   const out = {};
   let namedRoadHits = 0;
   let rukoEndcaps = 0, rukoMids = 0;
@@ -125,7 +125,7 @@ test('compiled JKP7 parcels.bin.gz decodes via ParcelStore with full urban graph
 
   // Verify solveParcelFrame hydrates JKP3 fields cleanly
   assert.ok(sampleB, 'expected at least one named-street POLISI building in OSM data');
-  const q = rawOsm[0].q;
+  const q = compiledWorld[0].q;
   const flat = sampleB.r[0];
   const ring = [];
   for (let k = 0; k < flat.length; k += 2) ring.push([flat[k] * q, flat[k + 1] * q]);

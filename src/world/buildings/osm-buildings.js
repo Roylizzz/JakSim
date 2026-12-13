@@ -522,6 +522,30 @@ const LANDMARKS = [
   { re: /^Gedung Joang 45$/, kind: 'portico', face: 'auto', cols: 6, note: 'Eks Hotel Schomper (kolonial). Serambi berkolom: interpretasi.' },
   { re: /^Kantor Pos Besar$/, h: 22.5, hs: 3, kind: 'own', note: 'Gedung Pos Ibukota / Kantor Pos Besar Jakarta 10000 (Jl. Lapangan Banteng Utara No. 1): gedung oktagonal modern-tropis 5 lantai bermahkota fasia aluminium perak kantilever, jendela busur segmental, kanopi GEDUNG POS IBUKOTA, pylon POS INDONESIA, & Patung Pak Pos bersepeda.' },
 ];
+const curatedHeightSource = hs => hs === 3 ? 'curated_bespoke_override' : hs === 1 ? 'curated_levels_estimate' : 'curated_bespoke_estimate';
+/* Honest evidence-based default for curation entries without explicit hs/heightSource: a floor count in the
+   note matching h ≈ N × 3.5 m is a levels-derived estimate (hs=1); a meter citation backed by a source hint keeps
+   override provenance (hs=3); anything else is an unprovenanced curatorial estimate (hs=2) and must not claim
+   override certainty. Underclaiming is the honest failure mode; explicit per-entry provenance always wins. */
+const FLOOR_COUNT_RE = /(\d{1,2})\s*(?:lantai|lt\b|floors?|storey?s?)/i;
+const METER_CITE_RE = /(\d{2,3}(?:[.,]\d+)?)\s*m\b/;
+const CURATED_SRC_RE = /wikipedia|emporis|skyscraper|ctbuh|kompas|detik|antara|tempo|setiapgedung|resmi|official|developer|press|tribun|cnnindonesia|agoda|verified|fix bug osm|fix osm/i;
+const inferCuratedProvenance = cur => {
+  if (cur.hs !== undefined || cur.heightSource) return { hs: cur.hs ?? 3, heightSource: cur.heightSource || curatedHeightSource(cur.hs) };
+  const note = cur.note || '', h = cur.h;
+  if (Number.isFinite(h) && h >= 12) {
+    const fl = note.match(FLOOR_COUNT_RE);
+    if (fl) {
+      const n = parseInt(fl[1], 10);
+      if (n >= 2 && Math.abs(n * 3.5 - h) <= 2.0) return { hs: 1, heightSource: 'curated_levels_estimate' };
+    }
+    const mCite = note.match(METER_CITE_RE);
+    if (mCite && Math.abs(parseFloat(mCite[1].replace(',', '.')) - h) <= 1.5 && CURATED_SRC_RE.test(note)) {
+      return { hs: 3, heightSource: 'curated_bespoke_override' };
+    }
+  }
+  return { hs: 2, heightSource: 'curated_bespoke_estimate' };
+};
 const ISTANA_WING_NAMES = {
   w493600749: 'Kantor Presiden · Paviliun Barat', w493600750: 'Paviliun Penghubung Istana', w493600747: 'Paviliun Barat Istana Merdeka',
   w493602885: 'Sayap Selatan Wisma Negara', w493602901: 'Sayap Utara Wisma Negara', w493602881: 'Paviliun Barat Istana Negara',
@@ -546,12 +570,48 @@ const PETOJO_CURATION = {
   w501940769: { n: 'PT Realta Chakradarma', h: 16, st: 3, t: 'office', note: 'Kantor pusat PT Realta Chakradarma (Jl. Petojo Melintang No. 25A): gedung kantor IT independen 4–5 lantai berfasad krem-beige modern.' },
   w496643328: { n: 'SD Negeri Petojo Selatan 06', h: 7.5, st: 1, t: 'school', note: 'SDN Petojo Selatan 06 (Jl. Petojo Melintang): bangunan sekolah 2 lantai.' },
   /* Superblok Mako Paspampres (antara Jl. Kesehatan No. 33B & Jl. Tanah Abang II No. 6) & Pura Agung Wira Satya Bhuana */
+  w496643327: { n: 'SD Negeri Petojo Selatan 05 · TK Negeri Gambir 01', h: 10.5, st: 1, t: 'school', own: true, note: 'Sekolah di seberang Jl. Petojo Enclek XIV: sayap-sayap beratap limasan marun (citra satelit).' },
+  ov_288115ec5e: { n: 'Mako Paspampres · Rumah Beratap Limas Merah', h: 9.8, st: 1, t: 'government_office', own: true, note: 'Bangunan beratap limasan merah di utara Gedung Pelangi (citra satelit; tinggi perkiraan).' },
+  ov_c2b01b5f71: { n: 'Mako Paspampres · Bangunan Memanjang', h: 5.1, st: 1, t: 'government_office', own: true, note: 'Bangunan memanjang beratap putih (citra satelit; tinggi perkiraan).' },
+  ov_25d3beeb4c: { n: 'Mako Paspampres · Blok Dak Utara', h: 7.6, st: 1, t: 'government_office', own: true, note: 'Blok beratap dak abu di tepi Enclek XIV (citra satelit; tinggi perkiraan).' },
   w484269174: { n: 'Mako Paspampres · Aikido Tenchi Dojo & Gedung Utara', h: 13.5, st: 3, t: 'government_office', own: true, note: 'Aula dojo & gedung utara Mako Paspampres Jl. Kesehatan beratap pelana galvalume perak panjang.' },
   w484269175: { n: 'Mako Paspampres · Gedung Utama (Jl. Kesehatan)', h: 18, st: 3, t: 'government_office', own: true, note: 'Markas Komando Paspampres Grup B Jl. Kesehatan No. 33B: sayap kembar beratap perak mengapit sumur cahaya tengah & portiko lambang Paspampres.' },
-  w122152228: { n: 'Mako Paspampres · Apartemen & Helipad (Denkes)', h: 18, st: 3, t: 'government_office', own: true, note: 'Gedung 5 lantai Apartemen Paspampres & Denkes bermahkota helipad atap hijau H & lapangan basket.' },
-  w501876728: { n: 'Mako Paspampres · Gedung Komando Timur', h: 15, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres sisi timur bersebelahan dengan kolam renang terbuka.' },
+  w122152228: { n: 'Apartemen Paspampres', h: 18, st: 3, t: 'government_office', own: true, note: 'Apartemen 5 lantai berbalkon dengan parkir kolong di Jl. Kesehatan.' },
+  w501876728: { n: 'Mako Paspampres · Gedung Komando Timur', h: 15, st: 3, t: 'government_office', own: true, note: 'Blok panjang beratap datar di dalam Mako Paspampres.' },
   w313773153: { n: 'Mako Paspampres · Gedung Tengah', h: 14, st: 3, t: 'government_office', own: true, note: 'Gedung pembinaan & barak tengah Mako Paspampres beratap limasan hijau TNI.' },
-  w501876618: { n: 'Mako Paspampres · Gerbang Tanah Abang II', h: 8, st: 3, t: 'government_office', own: true, note: 'Kanopi seremonial & gerbang akses utama Mako Paspampres (Jl. Tanah Abang II No. 6).' },
+  w501876618: { n: 'Graha Setia Waspada · Mako Paspampres', h: 34, st: 3, t: 'government_office', own: true, note: 'Menara 10 lantai putih-biru berhelipad di Jl. Tanah Abang II (Street View Apr 2025); badan menara di luar footprint OSM, ditelusuri dari satelit.' },
+  w131572405: { n: 'Gedung Pelangi Paspampres', h: 7.6, st: 3, t: 'events_venue', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w131572404: { n: 'Masjid Kompleks Paspampres', h: 13, st: 3, t: 'mosque', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w313773152: { n: 'Mako Paspampres · Gedung Utara Lapangan', h: 10.5, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  ov_58951b6978: { n: 'Mako Paspampres · Gedung Kolam Renang', h: 7.4, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w501876759: { n: 'Mako Paspampres · Pos Servis', h: 3.6, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w501876594: { n: 'Gereja Kompleks Paspampres', h: 8.8, st: 3, t: 'church', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w501876669: { n: 'Mako Paspampres · Bangsal Barat', h: 3.8, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w501876715: { n: 'Mako Paspampres · Bangsal Barat', h: 3.8, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w501876683: { n: 'Mako Paspampres · Aula Putih', h: 6.4, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w501876671: { n: 'Mako Paspampres · Gudang', h: 4.2, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w501876763: { n: 'Mako Paspampres · Pos Dalam', h: 4, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  ov_63f70dcd3f: { n: 'Mako Paspampres · Ruang Utilitas', h: 3.4, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w496828073: { n: 'Yonwalprotneg Paspampres', h: 7, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w496828097: { n: 'Yonwalprotneg · Gedung Dalam', h: 7.4, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w501876627: { n: 'Mako Paspampres · Bangsal Parkir', h: 5.2, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  ov_61a73185a0: { n: 'ATM BRI & Mandiri Paspampres', h: 7.2, st: 3, t: 'bank', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w496828071: { n: 'Mako Paspampres · Gedung Tanah Abang II No. 19', h: 10.2, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w313773150: { n: 'Dronkavser Paspampres', h: 13.6, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w496828120: { n: 'Barak Siaga Paspampres', h: 7, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w496828143: { n: 'Mako Paspampres · Barak Timur Laut', h: 6.6, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w496828182: { n: 'Mess Wan TNI Paspampres', h: 9.8, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w496828088: { n: 'Mess Wan TNI Paspampres', h: 7, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w496828124: { n: 'Mako Paspampres · Barak Timur', h: 7, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w496828159: { n: 'Mako Paspampres · Barak Timur', h: 10, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w496828153: { n: 'Mako Paspampres · Barak Timur', h: 7, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w496828085: { n: 'Mako Paspampres · Barak Timur', h: 10, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w496828177: { n: 'Mako Paspampres · Gedung Timur', h: 10, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w496828072: { n: 'Mako Paspampres · Rumah Dinas', h: 7, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w501876692: { n: 'Graha Setia Waspada · Podium Barat', h: 17, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w501876681: { n: 'Graha Setia Waspada', h: 34, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w501876649: { n: 'Graha Setia Waspada', h: 34, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
+  w501876757: { n: 'Graha Setia Waspada', h: 5, st: 3, t: 'government_office', own: true, note: 'Kompleks Mako Paspampres, Petojo Selatan; bentuk dari satelit dan Street View.' },
   w1567013670:{ n: 'Pura Agung Wira Satya Bhuana · Kompleks Paspampres', h: 11.5, st: 3, t: 'temple', own: true, note: 'Pura Hindu Bali Pura Agung Wira Satya Bhuana di sudut Jl. Kesehatan × Jl. Petojo Melintang: Candi Bentar, Bale Kulkul, atap Meru 3 tingkat, & Padmasana.' },
   w496643326: { n: 'RS THT Bedah Prof. Nizar', h: 11, st: 3, t: 'hospital', note: 'Rumah Sakit THT Bedah Prof. Nizar (Jl. Kesehatan, Petojo Selatan): fasilitas medis 3 lantai.' },
   w494110659: { n: 'Grha Infracomm', h: 30, st: 3, t: 'office', note: 'Grha Infracomm (8 lantai, Jl. Tanah Abang II, Petojo Selatan).' },
@@ -746,7 +806,8 @@ const PETOJO_CURATION = {
   w500593024: { n: 'Gerbang Tol Tomang (PT Jasa Marga)', h: 9.8, st: 3, t: 'roof', own: true, note: 'Gerbang Tol Tomang (PT Jasa Marga, Ruas Tol Dalam Kota / Simpang Susun Tomang): kanopi bentang lebar bentuk-L melayang berfasi kuning-biru Jasa Marga, 5 gardu GTO otomatis berpulau beton chevron & palang pintu, apron beton rigid, lampu LED bawah kanopi, & papan nama GERBANG TOL TOMANG.' },
   w500590679: { n: 'Gerbang Tol Tomang · Kantor Operasional & Ruang Kontrol', h: 11.4, mh: 6.2, st: 3, t: 'office', own: true, note: 'Kantor Operasional & Ruang Kontrol Gerbang Tol Tomang (PT Jasa Marga): bangunan kontrol lantai 2 melayang di atas kanopi gerbang tol (OSM building:min_level=1, layer=1) berjendela pita panoramik, kisi peneduh aluminium, panel surya, & menara komunikasi tol.' },
   /* Koridor Jl. Kesehatan – Suryopranoto – Cideng – Simpang Susun Tomang (Gedung Perkantoran, Instansi DKI, & Menara Ikonik) */
-  w494063985: { n: 'Dinas Kesehatan Provinsi DKI Jakarta · AGD Dinkes', h: 28, st: 3, t: 'government_office', own: true, note: 'Kantor Dinas Kesehatan & AGD Provinsi DKI Jakarta (Jl. Kesehatan No. 10): fasad panel ACP putih-hijau zamrud, kanopi ambulans kaca-baja, & atap MEP beton terang.' },
+  w494063850: { n: 'Masjid Asy Syifa · Dinas Kesehatan DKI', h: 14, st: 3, t: 'mosque', own: true, note: 'Masjid kompleks Dinas Kesehatan DKI: lengkung runcing berkisi hijau, lis atap hijau, kubah, & menara sudut.' },
+  w494063985: { n: 'Dinas Kesehatan Provinsi DKI Jakarta · AGD Dinkes', h: 31, st: 3, t: 'government_office', own: true, note: 'Kantor Dinas Kesehatan & AGD Provinsi DKI Jakarta (Jl. Kesehatan No. 10): menara tengah batu putih berlambang DKI, pita jendela kaca hijau, kanopi drop-off, & gedung Pusat Krisis putih-hijau berhelipad.' },
   w122159970: { n: 'Wisma Barito Pacific · Tower A', h: 86, st: 3, t: 'office', note: 'Wisma Barito Pacific Tower A (Jl. Letjen S. Parman Kav. 62–63, Simpang Tomang): menara perkantoran modern.' },
   w122160058: { n: 'Hotel Twin Plaza Tomang', h: 88, st: 3, t: 'hotel', own: true, note: 'Hotel Twin Plaza (Jl. Letjen S. Parman Kav. 93–94, Simpang Susun Tomang): hotel klasik era 90-an 22 lantai berfasad batu krem-hangat, menara kembar & kornis klasik.' },
   w156924639: { n: 'Westmark Apartment Tomang', h: 105, st: 3, t: 'apartments', own: true, note: 'Westmark Apartment (30 lantai, tepat di samping Mall Taman Anggrek): menara bertingkat putih-abu modern dengan pita kaca fasilitas lantai tengah & pergola baja terbuka di atap.' },
@@ -1289,7 +1350,7 @@ const PETOJO_CURATION = {
   }
   const mainRoadSegs = [];
   for (const rd of ROADS) {
-    const p = rd.pl.p; if (!p || p.length < 2) continue;
+    const p = rd.pl.p; if (!p || p.length < 2 || rd.r.tn) continue;
     const isElev = !!rd.r.y;
     const hw = (rd.r.w || 6) * 0.5 + (isElev ? 5.2 : 3.4);
     const isMain = !isElev && /^(primary|secondary|tertiary)/.test(rd.r.c || '');
@@ -1304,6 +1365,7 @@ const PETOJO_CURATION = {
     }
   }
   for (const rl of RAILPL) {
+    if ((rl.y || 0) < -0.5 || rl.isTunnel) continue;
     const p = rl.pl.p; if (!p || p.length < 2) continue;
     const hw = 10.5;
     for (let i = 0; i < p.length - 1; i++) {
@@ -1317,7 +1379,7 @@ const PETOJO_CURATION = {
   /* Linear rivers/canals (e.g. w762066649 Banjir Kanal Barat, w1457060593 Kali Krukut) use r.p polylines, not r.r rings:
      guard full channel + 16.5 m waterfront embankment/promenade so procedural infill never invades canals or turap! */
   for (const w of (REC.w || [])) {
-    if (!w.p || w.p.length < 4) continue;
+    if (!w.p || w.p.length < 4 || w.tn) continue;
     const p = pts2(w.p);
     const hw = (w.w || 10) * 0.5 + 16.5;
     for (let i = 0; i < p.length - 1; i++) {
@@ -1494,17 +1556,36 @@ const PETOJO_CURATION = {
 }
 const STREET_LOT_KIND = new Map(STREET_LOTS.map(l => [l.id, l]));
 const STREET_LOT_NAME = { alfamart: 'Alfamart', alfamidi: 'Alfamidi', indomaret: 'Indomaret', 'kopi-kenangan': 'Kopi Kenangan', 'janji-jiwa': 'Janji Jiwa', fore: 'Fore Coffee', tomoro: 'Tomoro Coffee', cafe: 'Kedai Kopi', padang: 'Rumah Makan Padang', warteg: 'Warteg' };
+const PART_PARENT_IDS = new Set(REC.p.map(p => p.pid).filter(Boolean));
+for (const r of REC.p) {
+  const cur = NOTABLE_LANDMARK_CURATION[r.id] || PETOJO_CURATION[r.id];
+  if (!cur) continue;
+  const cprov = inferCuratedProvenance(cur);
+  r.n = cur.n; r.h = cur.h; if (cur.mh) r.mh = cur.mh; if (cur.rf !== undefined) r.rf = cur.rf; r.st = cur.st; r.t = cur.t; r.hs = cprov.hs; r.heightSource = cprov.heightSource; r.hNote = cur.note;
+  if (cur.own) r.lm = { kind: 'own', note: cur.note };
+}
 for (const r of REC.b) { if (r.n === 'Menara BCA' || r.n === 'Kempinski Private Apartment') r.st = 2; if (r.n === 'Wisma Nusantara' || r.n === 'Sarinah') r.st = 3;
   if (MONAS_PARK_CLEANUP_IDS.has(r.id)) { r._skipOverlap = true; continue; }
-  if (NOTABLE_LANDMARK_CURATION[r.id]) { const p = NOTABLE_LANDMARK_CURATION[r.id]; r.n = p.n; r.h = p.h; if (p.mh) r.mh = p.mh; r.st = p.st; r.t = p.t; r.hs = 2; r.hNote = p.note; if (p.own) r.lm = { kind: 'own', note: p.note }; continue; }
-  if (PETOJO_CURATION[r.id]) { const p = PETOJO_CURATION[r.id]; r.n = p.n; r.h = p.h; if (p.mh) r.mh = p.mh; if (p.rf !== undefined) r.rf = p.rf; r.st = p.st; r.t = p.t; r.hs = 2; r.hNote = p.note; if (p.own) r.lm = { kind: 'own', note: p.note }; continue; }
+  if (r.n === 'Hotel Indonesia Kempinski') { r.h = 52; r.hs = 3; r.heightSource = 'curated_bespoke_override'; r.hNote = 'Ramayana Wing 14 lantai 52 m, Ganesha Wing 8 lantai (Wikipedia/setiapgedung.id); lobi 2 lantai: asumsi.'; }
+  if (NOTABLE_LANDMARK_CURATION[r.id]) { const p = NOTABLE_LANDMARK_CURATION[r.id], pv = inferCuratedProvenance(p); r.n = p.n; r.h = p.h; if (p.mh) r.mh = p.mh; r.st = p.st; r.t = p.t; r.hs = pv.hs; r.heightSource = pv.heightSource; r.hNote = p.note; if (p.own) r.lm = { kind: 'own', note: p.note }; continue; }
+  if (PETOJO_CURATION[r.id]) { const p = PETOJO_CURATION[r.id], pv = inferCuratedProvenance(p); r.n = p.n; r.h = p.h; if (p.mh) r.mh = p.mh; if (p.rf !== undefined) r.rf = p.rf; r.st = p.st; r.t = p.t; r.hs = pv.hs; r.heightSource = pv.heightSource; r.hNote = p.note; if (p.own) r.lm = { kind: 'own', note: p.note }; continue; }
   if (r.id === 'w760400332') { r.lm = { kind: 'own', note: 'Kanopi SPBU dibangun modul SPBU.' }; continue; }
-  if (r.id === 'w498714763') { r.n = 'SOL Collective Space'; r.h = 8.4; r.lm = { kind: 'own', note: 'Subform dan Emilia Bar Italiano, SCBD Lot 17A; letak gedung diperkirakan.' }; continue; }
-  if (STREET_LOT_KIND.has(r.id)) { const l = STREET_LOT_KIND.get(r.id); if (!r.n) r.n = STREET_LOT_NAME[l.brand] || STREET_LOT_NAME[l.kind]; r.h = 5; r.mh = 0; r.lm = { kind: 'own', note: l.real ? 'Gerai berdiri sendiri (OpenStreetMap).' : 'Gerai berdiri sendiri; merek diperkirakan.' }; continue; }
-  if (r.id === 'w122152278') { r.n = 'Menara Mahkamah Agung RI'; r.h = 52; r.hs = 2; r.lm = { kind: 'own', maTower: true, note: 'Gedung Menara Mahkamah Agung RI (15 lantai): menara neoklasik modern berpilaster marmer putih, kaca perunggu & mahkota kornis klasik.' }; continue; }
+  if (r.id === 'w498714763') { r.n = 'SOL Collective Space'; r.h = 8.4; r.hs = 2; r.heightSource = 'curated_bespoke_estimate'; r.lm = { kind: 'own', note: 'Subform dan Emilia Bar Italiano, SCBD Lot 17A; letak gedung diperkirakan.' }; continue; }
+  if (STREET_LOT_KIND.has(r.id)) { const l = STREET_LOT_KIND.get(r.id); if (!r.n) r.n = STREET_LOT_NAME[l.brand] || STREET_LOT_NAME[l.kind]; r.h = 5; r.hs = 2; r.heightSource = 'curated_bespoke_estimate'; r.mh = 0; r.lm = { kind: 'own', note: l.real ? 'Gerai berdiri sendiri (OpenStreetMap).' : 'Gerai berdiri sendiri; merek diperkirakan.' }; continue; }
+  if (r.id === 'w122152278') { r.n = 'Menara Mahkamah Agung RI'; r.h = 52; r.hs = 2; r.heightSource = 'curated_levels_estimate'; r.lm = { kind: 'own', maTower: true, note: 'Gedung Menara Mahkamah Agung RI (15 lantai): menara neoklasik modern berpilaster marmer putih, kaca perunggu & mahkota kornis klasik.' }; continue; }
   if (r.id === 'w748910293' || r.id === 'w1233838806') { r.lm = { kind: 'own', note: r.id === 'w748910293' ? 'Amfiteater Terbuka Lapangan Banteng.' : 'Gerbang Pasar Baru (1820).' }; continue; }
   if (ISTANA_WING_IDS.has(r.id)) { if (!r.n) r.n = ISTANA_WING_NAMES[r.id]; r.lm = { kind: 'own', istWing: true, note: 'Kompleks Istana Kepresidenan & Mahkamah Agung RI: paviliun neoklasik kolonial putih beratap terakota.' }; continue; }
-  if (!r.n) continue; const L = LANDMARKS.find(l => l.re.test(r.n)); if (!L) continue; if (L.h) { r.h = L.h; r.hs = L.hs; } if (L.nodome) r.dome = null; if (L.kind === 'portico') { r.st = 3.2; if (!r.c) r.c = '#e6e1d5'; } if (L.kind) r.lm = L; else r.hNote = L.note; }
+  if (!r.n) continue; const L = LANDMARKS.find(l => l.re.test(r.n)); if (!L) continue; if (L.h) { r.h = L.h; r.hs = L.hs; r.heightSource = curatedHeightSource(L.hs); } if (L.nodome) r.dome = null; if (L.kind === 'portico') { r.st = 3.2; if (!r.c) r.c = '#e6e1d5'; } if (L.kind) r.lm = L; else r.hNote = L.note; }
+{
+  const bespokeOwnedShells = new Set(REC.b.filter(r => r.lm?.kind === 'own').map(r => r.id));
+  const parentOwnedParts = [];
+  for (const p of REC.p) {
+    if (!bespokeOwnedShells.has(p.pid)) continue;
+    p._bespokeParentOwned = true;
+    parentOwnedParts.push(p.id);
+  }
+  globalThis.__bespokeParentOwnedParts = { count: parentOwnedParts.length, ids: parentOwnedParts };
+}
 /* Guard sistemik kanopi OSM (19 record building=roof zona ekspansi Barat kehilangan flag rf=2 & mh):
    mencegah ekstrusi gedung pejal 2-6 lantai di atas jalan/service/footway. */
 for (const r of REC.b) {
@@ -1512,19 +1593,21 @@ for (const r of REC.b) {
     r.rf = 2;
     r.mh = Math.max(r.mh || 0, 3.8);
     r.h = Math.max(r.mh + 0.7, Math.min(r.h || 4.6, 4.8));
+    r.hs = 2;
+    r.heightSource = 'procedural_roof_canopy_repair';
   }
 }
 /* koreksi tinggi kompleks Bundaran HI dari sumber publik (setiapgedung.id, Wikipedia): GIST 13 lapis mal + parkir (barat lebih tinggi), jembatan 5 lantai
    di lantai 3–7 melintasi Jl. Teluk Betung, Plaza Indonesia 6 lantai ritel. Tinggi per lantai mal ±4,5 m = asumsi */
 { const HFIX = { 'Grand Indonesia West Mall': [0, 58, 'GIST barat: 13 lapis + parkir (setiapgedung.id). Tinggi lantai asumsi 4,5 m.'], 'Grand Indonesia East Mall': [0, 40, 'GIST timur mengelilingi sayap Ganesha HI (setiapgedung.id). Tinggi: asumsi.'],
     'Grand Indonesia Sky Bridge': [13, 36, 'Jembatan mal 5 lantai (lantai 3–7) di atas Jl. Teluk Betung (Polagroup, setiapgedung.id).'], 'Plaza Indonesia': [0, 33, 'Mal 6 lantai ritel, HOK 1990 (Wikipedia, setiapgedung.id). Tinggi lantai asumsi 5,5 m.'] };
-  for (const r of REC.b) if (r.id === 'w1514023978') { r.h = 16; r.hNote = 'Blok OSM di dalam tapak Sarinah: menara Sarinah dibangun dari tapak induk (74 m), blok ini diturunkan di bawah podium supaya tidak dobel.'; }
-  for (const r of [...REC.b, ...REC.p]) { const f = r.n && HFIX[r.n]; if (!f) continue; if (f[0]) r.mh = f[0]; r.h = f[1]; r.hs = 2; r.hNote = f[2]; } }
+  for (const r of REC.b) if (r.id === 'w1514023978') { r.h = 16; r.hs = 2; r.heightSource = 'curated_bespoke_estimate'; r.hNote = 'Blok OSM di dalam tapak Sarinah: menara Sarinah dibangun dari tapak induk (74 m), blok ini diturunkan di bawah podium supaya tidak dobel.'; }
+  for (const r of [...REC.b, ...REC.p]) { const f = r.n && HFIX[r.n]; if (!f) continue; if (f[0]) r.mh = f[0]; r.h = f[1]; r.hs = 3; r.heightSource = 'curated_bespoke_override'; r.hNote = f[2]; } }
 /* Istiqlal: kubah Ø45 m duduk presisi di atas dek podium atap bertingkat (33,4 m) di atas gedung induk travertine 30 m + mastaka bulan-bintang 17 m.
    Sebelumnya ringTop = 41,5 m membuat kubah melayang 11,5 m di atas atap 30 m! Kini duduk rapat 100% akurat sesuai foto udara asli. */
 const ISQ = { hall: 'w850564211', drum: 'w850564207', domePart: 'w850564210', hallH: 30, ringTop: 33.4 };
-for (const r of REC.b) if (r.id === 'r9627236') { r.h = ISQ.ringTop; r.isq = 1; }
-for (const p of REC.p) if (p.id === ISQ.hall) { p.h = ISQ.hallH; p.hs = 2; }
+for (const r of REC.b) if (r.id === 'r9627236') { r.h = ISQ.ringTop; r.hs = 2; r.heightSource = 'curated_bespoke_estimate'; r.isq = 1; }
+for (const p of REC.p) if (p.id === ISQ.hall) { p.h = ISQ.hallH; p.hs = 2; p.heightSource = 'curated_bespoke_estimate'; }
 
 /* ---------- SISTEM ARSITEKTUR PROSEDURAL ----------
    Tiap gedung OSM diklasifikasi ke tipologi (tag OSM → inferensi dari tinggi, luas, atap bila tag kosong), lalu dibangun dari komponen:
@@ -1648,8 +1731,14 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
         r._parcelPlaceName = pr.placeName || '';
         r._parcelIsBespoke = !!pr.isBespokeOwned;
         r._parcelPlaceDensity = pr.placeDensityTier | 0;
-        if (!r.lm && !r.isq && !r.hp && !r.mon && r.hs !== 0 && r.hs !== 2 && r.hs !== 3 && pr.hasOvertureHeight && pr.enrichedHeightM >= 3.0) {
+        const legacyHeightFill = !r.heightSource && r.hs === 1;
+        const legacyEstimateLock = !r.heightSource && r.hs === 2;
+        const provenanceLock = r.heightSource === 'exact_osm_height' || r.heightSource === 'verified_overture_height' || r.heightSource === 'overture_enrichment_height' || r.heightSource?.startsWith('curated_') || r.heightSource?.startsWith('procedural_');
+        const heightLocked = r.hs === 0 || r.hs === 3 || legacyEstimateLock || provenanceLock || PART_PARENT_IDS.has(r.id);
+        if (!r.lm && !r.isq && !r.hp && !r.mon && !heightLocked && pr.hasOvertureHeight && (r.heightSource || legacyHeightFill) && pr.enrichedHeightM >= 3.0) {
+          r._heightSourceBeforeOverture = r.heightSource || null;
           r.h = pr.enrichedHeightM;
+          r.heightSource = 'overture_enrichment_height';
           r._parcelHeightApplied = true;
         }
         if (!keepKmTdHouse && !r.lm && r.rf === 0 && r.st !== 2 && r.st !== 4) {

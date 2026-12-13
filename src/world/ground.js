@@ -7,7 +7,7 @@ import { attachCpuDropOnUpload, quantizeMobileGeometry } from './tile-stream-man
 
 export async function initGround(ctx) {
   const {
-    GB, Qd, REC, SD, SW, SX0, SX1, SZ0, SZ1, addFeat, areaR, buildingMat, centroid, hoverable, inRing, loaderSet, orient, patch, pts2, rep, scene, setMeta, tick0
+    GB, PL, Qd, REC, SD, SW, SX0, SX1, SZ0, SZ1, addFeat, areaR, buildingMat, centroid, hoverable, inRing, loaderSet, orient, patch, pts2, rep, scene, setMeta, tick0
   } = ctx;
 const preEnv = !/[?&]procedural=1/.test(location.search) ? ctx.PREBAKED?.cityBakes?.envSdf : null;
 const preTerrainDem = !/[?&]procedural=1/.test(location.search) ? ctx.PREBAKED?.cityBakes?.terrainDem : null;
@@ -1333,7 +1333,7 @@ const waterMat = patch(_waterRawMat, 'water4', sh => {
     let [k] = AREA_KIND[r.t] || [1, 0.08], y = ADEPTH.get(r) ?? 0.08;
     /* 'pf' (platform) hanya peron bila dekat rel (≤ 25 m dari garis rel OSM). Di Taman Monas & plaza, tag yang sama dipakai untuk pelataran pejalan
        kaki → dulu jadi pelat beige 0,9 m dengan bayangan tajam di tengah taman. Di luar rel: paving rata tanah (seperti 'pv') */
-    if (r.t === 'pf') { const c0 = centroid(rings[0]); let nearRail = false; for (const l of REC.l) { const P = l.p; for (let i = 0; i + 1 < P.length && !nearRail; i += 2) if (Math.hypot(P[i] * Qd - c0[0], P[i + 1] * Qd - c0[1]) < 25 + Math.sqrt(Math.abs(areaR(rings[0]))) / 2) nearRail = true; if (nearRail) break; } if (!nearRail) { k = 3; r.t = 'pv'; } else y = 0.9; }
+    if (r.t === 'pf') { const c0 = centroid(rings[0]); let nearRail = false; for (const l of REC.l) { if (l.tn || (l.y || 0) < -0.5) continue; const P = l.p; for (let i = 0; i + 1 < P.length && !nearRail; i += 2) if (Math.hypot(P[i] * Qd - c0[0], P[i + 1] * Qd - c0[1]) < 25 + Math.sqrt(Math.abs(areaR(rings[0]))) / 2) nearRail = true; if (nearRail) break; } if (!nearRail) { k = 3; r.t = 'pv'; } else y = 0.9; }
     if (r.t === 'pf') { const gb = new GB(); gb.meta = [id, 0, -1, 0]; gb.prism(rings, 0.2, y, 3, 1, 3); (B.pfw ||= new Buckets()).add('x', gb.build()); }
     let touchesRiver = false;
     if (terrain.mode !== 'flat' && k !== 1 && k !== 9 && k !== 7) {
@@ -1349,6 +1349,23 @@ const waterMat = patch(_waterRawMat, 'water4', sh => {
     const matLv = Math.min(ADLV.get(r) || 0, 1);
     (B[k + '|' + matLv] ||= new Buckets()).add(areaChunkKey, areaGeo); /* fisik Y sudah dipisah 18mm per level -> cukup 2 pita polygonOffset */
     if (k === 1 || k === 9) GREEN.push(rings); else NON_GREEN.push(rings);
+  }
+  for (const row of ctx.DX?.platform?.d || []) {
+    if (!row.p || row.p.length < 4) continue;
+    const pts = pts2(row.p), pl = new PL(pts);
+    if (pl.L < 1.0) continue;
+    const hw = Math.max(0.6, (row.w || 3) * 0.5), N = pl.normals(), left = [], right = [];
+    for (let i = 0; i < pl.p.length; i++) {
+      left.push([pl.p[i][0] + N[i][0] * hw, pl.p[i][1] + N[i][1] * hw]);
+      right.push([pl.p[i][0] - N[i][0] * hw, pl.p[i][1] - N[i][1] * hw]);
+    }
+    const rings = orient([left.concat(right.reverse())]);
+    if (!rings[0] || rings[0].length < 3 || Math.abs(areaR(rings[0])) < 2) continue;
+    const rec = { k: 'a', t: 'pf', id: row.id, n: row.ref ? 'Peron ' + row.ref : 'Peron', r: [] };
+    const id = addFeat('a', rec, centroid(rings[0]), 4);
+    const gb = new GB(); gb.meta = [id, 0, -1, 0]; gb.prism(rings, 0.2, 0.9, 3, 1, 3);
+    (B.pfw ||= new Buckets()).add('x', gb.build());
+    NON_GREEN.push(rings);
   }
   /* hamparan rumput hijau terawat Kompleks Istana Kepresidenan (6,8 ha) + Kompleks Mahkamah Agung RI di timurnya */
   { const ir = orient([ISTANA_BOUND]); (B[1] ||= new Buckets()).add(gndChunkKey(-367, -1550), subdividedFlatPoly(ir, 0.040, -1)); GREEN.push(ir); }

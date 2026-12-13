@@ -63,3 +63,35 @@ test('near-tied place cells do not trade residency on camera jitter or a tempora
   settle(s, 105, 105);
   assert.deepEqual([...s.active.keys()], ['0,0']);
 });
+
+test('late deferred part indexing invalidates baked cells so merged parts rebuild', () => {
+  const s = denseStreamer();
+  settle(s, 0, 0);
+  assert.equal(s.active.size, 4);
+  assert.ok(s.active.has('0,0'));
+  assert.equal(s.cells.get('0,0').list.length, 1);
+  const builtBefore = s.builtCount;
+  s.indexBuildings([{ c: [105, 105] }]);
+  assert.equal(s.cells.get('0,0').list.length, 2, 'merged list keeps the original and the deferred part');
+  assert.equal(s.active.has('0,0'), false, 'baked cell must be invalidated, not left permanently stale');
+  assert.equal(s.cells.get('0,0').version, 1);
+  assert.equal(s.invalidatedCount, 1);
+  assert.equal(s.evictedCount, 0, 'invalidation is not eviction churn');
+  settle(s, 105, 105);
+  assert.ok(s.active.has('0,0'), 'invalidated cell rebuilds when the camera returns');
+  assert.ok(s.builtCount > builtBefore);
+  assert.equal(s.cells.get('0,0').list.length, 2, 'rebuild emits the merged list');
+});
+
+test('repeat late indexing is idempotent per cell batch and does not lose earlier deferred parts', () => {
+  const s = denseStreamer();
+  settle(s, 0, 0);
+  s.indexBuildings([{ c: [100, 100] }, { c: [110, 110] }]);
+  assert.equal(s.cells.get('0,0').version, 1, 'one batch invalidates a cell once');
+  assert.equal(s.cells.get('0,0').list.length, 3);
+  s.indexBuildings([{ c: [104, 104] }]);
+  assert.equal(s.cells.get('0,0').version, 2);
+  assert.equal(s.cells.get('0,0').list.length, 4);
+  settle(s, 105, 105);
+  assert.ok(s.active.has('0,0'));
+});

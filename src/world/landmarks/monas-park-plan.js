@@ -189,8 +189,8 @@ export function monasFenceSet(ctx) {
 export function applyMonasParkPlan(REC, Qd) {
   const q = ring => ring.flatMap(([x, z]) => [Math.round(x / Qd), Math.round(z / Qd)]);
   if (!REC.a.some(a => a.id === 'monas_pelataran_ring')) {
-    REC.a.push({ k: 'a', t: 'pv', id: 'monas_pelataran_ring', n: 'Pelataran Merdeka (Jl. Tugu Monas)', r: [q(pelataranOctagon())] });
-    REC.a.push({ k: 'a', t: 'pv', id: 'monas_west_arm', n: 'Pelataran Barat Monas', r: [q(WEST_ARM_PLAZA)] });
+    REC.a.push({ k: 'a', t: 'pv', id: 'monas_pelataran_ring', n: 'Pelataran Merdeka (Jl. Tugu Monas)', r: [q(pelataranOctagon())], generatedBy: 'monas-park-plan', sourceBasis: 'esri_world_imagery_z18_plus_osm_park_context' });
+    REC.a.push({ k: 'a', t: 'pv', id: 'monas_west_arm', n: 'Pelataran Barat Monas', r: [q(WEST_ARM_PLAZA)], generatedBy: 'monas-park-plan', sourceBasis: 'esri_world_imagery_z18_plus_osm_park_context' });
   }
   const ids = new Set(SILANG_CARRIAGEWAY_IDS);
   for (const r of REC.r) if (ids.has(r.id)) r.w = SILANG_CARRIAGEWAY_W;

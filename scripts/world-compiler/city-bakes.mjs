@@ -163,39 +163,44 @@ function rasterPolyGroupEvenOdd(ringGroups, buf, W, H, SX0, SZ0, sx, sz, val) {
   }
 }
 
-function rasterPolyRGBA(ring, rgba, W, H, SX0, SZ0, sx, sz, rgb) {
-  const n = ring.length;
-  if (n < 3) return;
+function rasterPolyGroupRGBA(rings, rgba, W, H, SX0, SZ0, sx, sz, rgb) {
+  const xs = [];
+  const rC = rgb[0], gC = rgb[1], bC = rgb[2];
   let minY = 1e9, maxY = -1e9;
-  for (let k = 0; k < n; k++) {
-    const py = (ring[k][1] - SZ0) * sz;
-    if (py < minY) minY = py;
-    if (py > maxY) maxY = py;
+  for (let ri = 0; ri < rings.length; ri++) {
+    const ring = rings[ri];
+    for (let k = 0; k < ring.length; k++) {
+      const py = (ring[k][1] - SZ0) * sz;
+      if (py < minY) minY = py;
+      if (py > maxY) maxY = py;
+    }
   }
   const y0 = Math.max(0, Math.floor(minY));
   const y1 = Math.min(H - 1, Math.floor(maxY));
   if (y0 > y1) return;
-  const xs = [];
-  const rC = rgb[0], gC = rgb[1], bC = rgb[2];
   for (let py = y0; py <= y1; py++) {
     const sy = py + 0.5;
     xs.length = 0;
-    for (let k = 0, j = n - 1; k < n; j = k++) {
-      const ay = (ring[j][1] - SZ0) * sz;
-      const by = (ring[k][1] - SZ0) * sz;
-      if ((ay <= sy && by > sy) || (by <= sy && ay > sy)) {
-        const ax = (ring[j][0] - SX0) * sx;
-        const bx = (ring[k][0] - SX0) * sx;
-        xs.push(ax + ((sy - ay) * (bx - ax)) / (by - ay));
+    for (let ri = 0; ri < rings.length; ri++) {
+      const ring = rings[ri], n = ring.length;
+      if (n < 3) continue;
+      for (let k = 0, j = n - 1; k < n; j = k++) {
+        const ay = (ring[j][1] - SZ0) * sz;
+        const by = (ring[k][1] - SZ0) * sz;
+        if ((ay <= sy && by > sy) || (by <= sy && ay > sy)) {
+          const ax = (ring[j][0] - SX0) * sx;
+          const bx = (ring[k][0] - SX0) * sx;
+          xs.push(ax + ((sy - ay) * (bx - ax)) / (by - ay));
+        }
       }
     }
     if (xs.length < 2) continue;
     if (xs.length > 2) xs.sort((a, b) => a - b);
     else if (xs[0] > xs[1]) { const t = xs[0]; xs[0] = xs[1]; xs[1] = t; }
     const row = py * W;
-    for (let q = 0; q + 1 < xs.length; q += 2) {
-      const ix0 = Math.max(0, Math.floor(xs[q]));
-      const ix1 = Math.min(W - 1, Math.ceil(xs[q + 1]));
+    for (let qi = 0; qi + 1 < xs.length; qi += 2) {
+      const ix0 = Math.max(0, Math.floor(xs[qi]));
+      const ix1 = Math.min(W - 1, Math.ceil(xs[qi + 1]));
       for (let px = ix0; px <= ix1; px++) {
         const o = (row + px) << 2;
         rgba[o] = rC; rgba[o + 1] = gC; rgba[o + 2] = bC; rgba[o + 3] = 255;
@@ -282,7 +287,7 @@ function hj(x, z) {
  * - lu (1024xH RGBA8)
  * - surf (G2=3 RGBA8) + height (4m RGBA16F) via exact buildSurfAndHeight()
  */
-export function compileCityBakes(RAW, outDir) {
+export function compileCityBakes(RAW, outDir, opts = {}) {
   const t0 = performance.now();
   const META = RAW[0];
   const Qd = META.q;
@@ -346,7 +351,7 @@ export function compileCityBakes(RAW, outDir) {
         }
       } else if (GREEN_AREA_TYPES.has(r.t)) greenGroups.push(rings);
     } else if (r.k === 'w' && r.p) {
-      if (CULVERT_WATER_IDS.has(r.id)) continue;
+      if (r.tn || CULVERT_WATER_IDS.has(r.id)) continue;
       const pts = pts2(r.p, Qd);
       if (pts.length >= 2) waterLines.push({ pts, w: r.w || 6 });
     } else if (r.k === 'r' && r.p) {
@@ -359,7 +364,7 @@ export function compileCityBakes(RAW, outDir) {
       const pts = pts2(r.p, Qd);
       if (pts.length >= 2) {
         if ((r.y || 0) > 1.5) elevLines.push([pts, 3.2, (r.y || 0) + 1.0]);
-        else groundRailLines.push(pts);
+        else if (!r.tn && (r.y || 0) > -1.5) groundRailLines.push(pts);
       }
     } else if (r.k === 'trees' && Array.isArray(r.d)) {
       treeFlat = r.d;
@@ -438,7 +443,7 @@ export function compileCityBakes(RAW, outDir) {
     const WT = c => /^(motorway|trunk)/.test(c) ? 1.0 : /^primary/.test(c) ? 0.8 : /^(busway|secondary)/.test(c) ? 0.55 : /^tertiary/.test(c) ? 0.32 : 0.12;
     for (let i = 0; i < roads.length; i++) {
       const rd = roads[i];
-      if (!DRIVE_ANY_RE.test(rd.c)) continue;
+      if (!DRIVE_ANY_RE.test(rd.c) || (rd.y || 0) < -0.5) continue;
       const al = Math.round(WT(rd.c) * 0.55 * 20) / 20;
       const lw = Math.max(1, Math.round(rd.w * s * 2.2 * 2) * 0.5);
       strokePolylineOver(rd.pts, lw * 0.5, rSrc, W, H, SX0, SZ0, s, al);
@@ -463,11 +468,15 @@ export function compileCityBakes(RAW, outDir) {
     const sx = W / SW, sz = H / SD;
     const rgba = new Uint8Array(N * 4);
     const sorted = luList
-      .map(l => { const ring = pts2(l.r, Qd); return { t: l.t, ring, a: Math.abs(areaR(ring)) }; })
+      .map(l => {
+        const rings = [pts2(l.r, Qd)];
+        if (Array.isArray(l.holes)) for (const h of l.holes) rings.push(pts2(h, Qd));
+        return { t: l.t, rings, a: Math.abs(areaR(rings[0])) };
+      })
       .sort((a, b) => b.a - a.a);
     for (let i = 0; i < sorted.length; i++) {
       const l = sorted[i];
-      rasterPolyRGBA(l.ring, rgba, W, H, SX0, SZ0, sx, sz, LU_PAL[l.t] || [0, 0, 0]);
+      rasterPolyGroupRGBA(l.rings, rgba, W, H, SX0, SZ0, sx, sz, LU_PAL[l.t] || [0, 0, 0]);
     }
     const chSrc = new Float32Array(N);
     const chTmp = new Float32Array(N);
@@ -576,7 +585,7 @@ export function compileCityBakes(RAW, outDir) {
     const roadMask = new Uint8Array(EN);
     for (let i = 0; i < roads.length; i++) {
       const rd = roads[i];
-      if ((rd.y || 0) > 1.5) continue;
+      if (Math.abs(rd.y || 0) > 1.5) continue;
       stampLineMask(rd.pts, Math.max(1.5, (rd.w || 6) * 0.5), roadMask);
     }
     const distRoad = new Float32Array(EN);
@@ -629,7 +638,7 @@ export function compileCityBakes(RAW, outDir) {
     // A: urbanBiome (0..1, smoothly blurred — powered by JKP5 inferred typology/landuse when compiled!)
     let parcelStore = null;
     try {
-      const pBinPath = path.join(outDir, 'parcels.bin.gz');
+      const pBinPath = path.join(outDir, opts.parcelFile || 'parcels.bin.gz');
       if (fs.existsSync(pBinPath)) {
         const rawP = zlib.gunzipSync(fs.readFileSync(pBinPath));
         const ab = rawP.buffer.slice(rawP.byteOffset, rawP.byteOffset + rawP.byteLength);
@@ -664,7 +673,7 @@ export function compileCityBakes(RAW, outDir) {
     const infraMask = new Uint8Array(EN);
     for (let i = 0; i < groundRailLines.length; i++) stampLineMask(groundRailLines[i], 4.5, infraMask);
     for (let i = 0; i < roads.length; i++) {
-      if (/^motorway/.test(roads[i].c)) stampLineMask(roads[i].pts, Math.max(4.0, roads[i].w * 0.55), infraMask);
+      if (/^motorway/.test(roads[i].c) && (roads[i].y || 0) > -0.5) stampLineMask(roads[i].pts, Math.max(4.0, roads[i].w * 0.55), infraMask);
     }
     for (let k = 0; k < EN; k++) if (infraMask[k]) biomeSrc[k] = 0.96;
     const biomeBlur = new Float32Array(EN), biomeTmp = new Float32Array(EN);
@@ -836,7 +845,7 @@ export function compileCityBakes(RAW, outDir) {
     const bLu = new Uint8Array(bCount);
     let pStoreSurf = null;
     try {
-      const pBinPath = path.join(outDir, 'parcels.bin.gz');
+      const pBinPath = path.join(outDir, opts.parcelFile || 'parcels.bin.gz');
       if (fs.existsSync(pBinPath)) {
         const rawP = zlib.gunzipSync(fs.readFileSync(pBinPath));
         const ab = rawP.buffer.slice(rawP.byteOffset, rawP.byteOffset + rawP.byteLength);
@@ -930,10 +939,10 @@ export function compileCityBakes(RAW, outDir) {
 
   const coreGz = zlib.gzipSync(encodeJKBK(coreEntries), { level: 7 });
   const surfGz = zlib.gzipSync(encodeJKBK(surfEntries), { level: 6 });
-  fs.writeFileSync(path.join(outDir, 'core-bakes.bin.gz'), coreGz);
-  fs.writeFileSync(path.join(outDir, 'surf-height.bin.gz'), surfGz);
+  fs.writeFileSync(path.join(outDir, opts.coreFile || 'core-bakes.bin.gz'), coreGz);
+  fs.writeFileSync(path.join(outDir, opts.surfFile || 'surf-height.bin.gz'), surfGz);
   const ms = Math.round(performance.now() - t0);
-  console.log(`[compile-world] core-bakes.bin.gz: ${(coreGz.length / 1024).toFixed(1)} KB | surf-height.bin.gz: ${(surfGz.length / 1024).toFixed(1)} KB (${ms} ms)`);
+  console.log(`[compile-world] ${opts.coreFile || 'core-bakes.bin.gz'}: ${(coreGz.length / 1024).toFixed(1)} KB | ${opts.surfFile || 'surf-height.bin.gz'}: ${(surfGz.length / 1024).toFixed(1)} KB (${ms} ms)`);
 
   const all = coreEntries.concat(surfEntries);
   return {

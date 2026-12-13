@@ -63,6 +63,7 @@ export function initMegaKuningan(ctx) {
     for (const id of MK.ritzTowers) {
       const t = partRing(id);
       if (!t) continue;
+      ctx.LMSKIP?.add(id);
       const top = MK.ritzTowerH, set1 = top - 34, set2 = top - 14;
       shaft(t, H - 0.7, set1, { glass: gBronze, pier: mTan, step: 2.4, w: 0.95, d: 0.75, bandEvery: 3.9 * 4, bandH: 0.6 }, fid);
       const t1 = safeInset(t, 1.6) || t, t2 = safeInset(t, 3.4) || t1;

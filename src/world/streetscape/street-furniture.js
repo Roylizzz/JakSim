@@ -294,7 +294,7 @@ const KERBC = new Set([...DRIVE, 'service', 'living_street']);
 for (let ri = 0; ri < ROADS.length; ri++) {
   if ((ri & 511) === 0) await maybeYield();
   const rd = ROADS[ri];
-  if (!KERBC.has(rd.r.c) || (rd.y0 < 0.16 && rd.r.c === 'service')) continue;
+  if (!KERBC.has(rd.r.c) || rd.r.tn || (rd.y0 < 0.16 && rd.r.c === 'service')) continue;
   const p = rd.pl.p, hw = rd.r.w * 0.5, my = rd.y0 + (rd.r.y || 0);
   for (let i = 0; i < p.length - 1; i++) {
     const ax = p[i][0], az = p[i][1], bx = p[i + 1][0], bz = p[i + 1][1], dx = bx - ax, dz = bz - az, invL2 = 1 / (dx * dx + dz * dz || 1);
@@ -340,7 +340,7 @@ function roadNear(x, z, skip, pad = 0.8, maxY = 1.6) {
 let RAIL_ARR = new Array(_rNX * _rNZ);
 for (let rli = 0; rli < RAILPL.length; rli++) {
   const rl = RAILPL[rli];
-  if ((rl.y || 0) > 1.2 || !rl.pl?.p) continue;
+  if ((rl.y || 0) > 1.2 || (rl.y || 0) < -0.5 || rl.isTunnel || !rl.pl?.p) continue;
   const p = rl.pl.p;
   for (let i = 0; i < p.length - 1; i++) {
     const ax = p[i][0], az = p[i][1], bx = p[i + 1][0], bz = p[i + 1][1];

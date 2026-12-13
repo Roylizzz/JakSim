@@ -10,7 +10,7 @@ export const MIDRISE = {
   w120691332: {n: 'Menara Ravindo', H: 42, fl: 11, style: 'curtain', wall: 'sand', trim: 'dark', accent: 'sand', roof: 'plant', face: [0.71, 0.71], sign: 'MENARA RAVINDO'},
   w127339913: {n: 'Badan Pertanahan Nasional', H: 17.5, fl: 4, style: 'grid', wall: 'sand', trim: 'white', accent: 'clay', roof: 'brown', face: [1, 0.01], sign: 'BADAN PERTANAHAN NASIONAL'},
   w122152170: {n: 'Hotel Dafam Enkadeli Thamrin', H: 24.5, fl: 7, style: 'hotel', wall: 'white', trim: 'slate', accent: 'orange', roof: 'deck', face: [-1, 0.01], sign: 'DAFAM ENKADELI', blade: 'orange'},
-  w495324477: {n: 'Oria Hotel', H: 28, fl: 8, style: 'hotel', wall: 'sand', trim: 'white', accent: 'wood', roof: 'deck', face: [0.04, -1], sign: 'ORIA HOTEL', blade: 'wood'},
+  w495324477: {n: 'Oria Hotel', H: 35, fl: 8, style: 'hotel', wall: 'sand', trim: 'white', accent: 'wood', roof: 'deck', face: [0.04, -1], sign: 'ORIA HOTEL', blade: 'wood'},
   w495324488: {n: 'Hotel Tamarin', H: 28, fl: 8, style: 'balcony', wall: 'cream', trim: 'white', accent: 'clay', roof: 'plant', face: [0.04, -1], sign: 'TAMARIN HOTEL', t: 'gold'},
   w485813947: {n: 'Kementerian ATR/BPN', H: 14, fl: 4, style: 'grid', wall: 'white', trim: 'white', accent: 'sage', roof: 'brown', face: [-1, 0.05], sign: 'KEMENTERIAN ATR/BPN', t: 'gold'},
   w220435666: {n: 'BPPT II', H: 14, fl: 4, style: 'ribbon', wall: 'sand', trim: 'white', accent: 'sand', roof: 'plant', face: [-1, -0.05]},
@@ -157,7 +157,9 @@ const type = d => /Hotel|URBAN|Ibis|Wisma/i.test(d.n) ? 'hotel' : /Bank|BCA|BNI/
 const row = (n, h, t, note) => ({ n, h, st: 2, t, own: true, note });
 const NOTE = 'Kawasan Sabang dan Wahid Hasyim; nama dari peta, fasad interpretasi.';
 export const SABANG_CURATION = Object.fromEntries([
-  ...Object.entries(MIDRISE).map(([id, d]) => [id, row(d.n, d.H, type(d), NOTE)]),
+  ...Object.entries(MIDRISE).map(([id, d]) => [id, id === 'w495324477'
+    ? { ...row(d.n, d.H, type(d), 'Oria Hotel 8 lantai; massa menara exact 35 m (OSM height pada building:part w1416868055) + aneks exact 11 m, menggantikan estimasi levels 28/30.4 m.'), hs: 0, heightSource: 'exact_osm_height' }
+    : row(d.n, d.H, type(d), NOTE)]),
   ...RUSUN.map(id => [id, row('Rusun Kebon Kacang', 13.2, 'apartments', 'Rumah susun Perumnas, diresmikan 1981.')]),
   ...Object.entries(SHOPS).map(([id, d]) => [id, row(d.n, d.H, 'commercial', NOTE)]),
 ]);

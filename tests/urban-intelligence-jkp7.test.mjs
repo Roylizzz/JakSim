@@ -49,8 +49,8 @@ test('2. Compiled JKP7 parcels.bin.gz fuses Overture 2026 + ownership-index besp
   const ab = rawBuf.buffer.slice(rawBuf.byteOffset, rawBuf.byteOffset + rawBuf.byteLength);
   const store = new ParcelStore(ab, meta.parcels.count, meta.parcels.stride);
 
-  const rawOsm = JSON.parse(zlib.gunzipSync(fs.readFileSync('public/data/jakpus.json.gz')));
-  const bldgs = rawOsm.filter(r => r && r.k === 'b' && r.r?.[0]?.length >= 6);
+  const compiledWorld = JSON.parse(zlib.gunzipSync(fs.readFileSync('public/compiled/world.json.gz')));
+  const bldgs = compiledWorld.filter(r => r && r.k === 'b' && r.r?.[0]?.length >= 6);
   const rec = {};
 
   let bespoke = 0, curated = 0, ovPlaces = 0, ovHeights = 0, withPlaceName = 0;
@@ -73,13 +73,17 @@ test('2. Compiled JKP7 parcels.bin.gz fuses Overture 2026 + ownership-index besp
   assert.ok(bespoke >= 1400, `expected >= 1400 bespoke-owned buildings in JKP7, got ${bespoke}`);
   assert.ok(curated >= 1400, `expected >= 1400 curated identities in JKP7, got ${curated}`);
   assert.ok(ovPlaces >= 8000, `expected >= 8000 Overture-place enriched buildings in JKP7, got ${ovPlaces}`);
-  assert.ok(ovHeights >= 2000, `expected >= 2000 Overture-height enriched buildings in JKP7, got ${ovHeights}`);
+  assert.ok(ovHeights >= 2000, `legacy A/B control must preserve its pre-canonical Overture height bindings for comparison, got ${ovHeights}`);
   assert.ok(withPlaceName >= 9500, `expected >= 9500 buildings carrying real placeName in JKP7, got ${withPlaceName}`);
 
   // Specific known bespoke landmark proof (JNE HQ Tomang w156926485)
   const jne = store.readInto('w156926485', {});
   assert.equal(jne.isBespokeOwned, true);
   assert.match(jne.placeName, /JNE/i);
+
+  const canonicalMeta = JSON.parse(fs.readFileSync('public/compiled/parcels-meta-canonical.json', 'utf8'));
+  assert.equal(canonicalMeta.parcels.overtureHeightsBound, 0, 'canonical parcels must not bind redundant or floor-only Overture heights over OSM provenance');
+  assert.ok(canonicalMeta.parcels.overturePlacesBound >= 8000, 'canonical parcels must still bind non-height Overture place context');
 });
 
 test('3. getBuildingSiteContext & queryZoneSiteContexts unify JKP7 identity, parcel frame, road intelligence & apron claiming', () => {

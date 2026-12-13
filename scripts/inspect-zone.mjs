@@ -62,7 +62,7 @@ function areaAbs(ring) {
 }
 
 function loadWorld() {
-  const raw = JSON.parse(zlib.gunzipSync(fs.readFileSync('public/data/jakpus.json.gz')).toString('utf8'));
+  const raw = JSON.parse(zlib.gunzipSync(fs.readFileSync('public/compiled/world.json.gz')));
   const Qd = raw[0].q;
   const meta = JSON.parse(fs.readFileSync('public/compiled/parcels-meta.json', 'utf8'));
   const pBuf = zlib.gunzipSync(fs.readFileSync('public/compiled/parcels.bin.gz'));

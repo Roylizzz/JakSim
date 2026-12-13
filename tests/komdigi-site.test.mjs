@@ -73,10 +73,11 @@ test('Komdigi plan: no prop, column or trunk stands on the drive', () => {
 test('Komdigi plan: pavilion sits on the Google Open Buildings footprint, the generic gap-fill house is dropped, canopy spans the exit lane', () => {
   const gap = JSON.parse(gunzipSync(fs.readFileSync(new URL('../public/data/overture-gapfill.json.gz', import.meta.url))));
   const gq = gap.meta?.q || 0.5;
-  const gb = gap.buildings.find(b => b.id === 'ov_276fd1e17e');
-  assert.ok(gb, 'ov_276fd1e17e missing from gap-fill data');
-  const ring = []; for (let i = 0; i < gb.r[0].length; i += 2) ring.push([gb.r[0][i] * gq, gb.r[0][i + 1] * gq]);
-  assert.deepEqual(KD.PAVILION_RING, ring);
+  const gbFlat = gapRing('ov_276fd1e17e');
+  assert.ok(gbFlat, 'ov_276fd1e17e missing from gap-fill runtime data or rejection ledger');
+  assert.equal(gapRejection('ov_276fd1e17e')?.reason, 'bespoke_compound_context');
+  const ring = []; for (let i = 0; i < gbFlat.length; i += 2) ring.push([gbFlat[i] * gq, gbFlat[i + 1] * gq]);
+  assert.deepEqual(canonCyclicRing(KD.PAVILION_RING), canonCyclicRing(ring));
   const cx = ring.reduce((a, p) => a + p[0], 0) / ring.length, cz = ring.reduce((a, p) => a + p[1], 0) / ring.length;
   const loader = fs.readFileSync(new URL('../src/data/osm-loader.js', import.meta.url), 'utf8');
   const rects = [...loader.matchAll(/\[(-?[\d.]+),\s*(-?[\d.]+),\s*(-?[\d.]+),\s*(-?[\d.]+)\],\s*\/\/ Kemenkomdigi/g)].map(m => m.slice(1, 5).map(Number));
@@ -140,4 +141,110 @@ test('Komdigi plan: no-tree rects leave a hole at every curated trunk and cover 
   }
   assert.ok(holes > 0);
   assert.match(block, /EXTRA_TREES\.push\(\[tx, tz, sp, sc, 1\.1, 2\]\)/, 'curated trees must use protMode 2 (survives the cull)');
+});
+
+const gap = JSON.parse(gunzipSync(fs.readFileSync(new URL('../public/data/overture-gapfill.json.gz', import.meta.url))));
+const gapAudit = JSON.parse(gunzipSync(fs.readFileSync(new URL('../public/data/overture-gapfill-rejections.json.gz', import.meta.url))));
+const gapRejection = id => gapAudit.rejections.find(r => r.id === id);
+const gapRing = id => {
+  const live = gap.buildings.find(b => b.id === id);
+  if (live) return live.r?.[0];
+  return gapRejection(id)?.evidence?.rings?.[0]?.[0] || null;
+};
+const loaderSrc = fs.readFileSync(new URL('../src/data/osm-loader.js', import.meta.url), 'utf8');
+const inRing = (x, z, R) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) { const [xi, zi] = R[i], [xj, zj] = R[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+const ringDist = (x, z, R) => { let d = Infinity; for (let i = 0; i < R.length; i++) d = Math.min(d, segDist([x, z], R[i], R[(i + 1) % R.length])); return d; };
+const canonCyclicRing = R => {
+  let best = 0;
+  for (let i = 1; i < R.length; i++) if (R[i][0] < R[best][0] || (R[i][0] === R[best][0] && R[i][1] < R[best][1])) best = i;
+  return R.slice(best).concat(R.slice(0, best));
+};
+
+test('Komdigi logo: official 2024 PNG on disk and resolved for every Komdigi / Kominfo name', async () => {
+  const { resolveRealWorldCivic, BRAND_ATLAS_LOGO_MAP } = await import('../src/world/arch/realworld-registry.js');
+  const png = fs.readFileSync(new URL('../public/logos/komdigi.png', import.meta.url));
+  assert.ok(png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])));
+  assert.equal(png.readUInt32BE(16), 947);
+  assert.equal(png.readUInt32BE(20), 815);
+  for (const n of ['Kementerian Komunikasi dan Digital RI (Kemenkomdigi · Gedung Utama)', 'Kantor Komdigi', 'Kemenkominfo', 'Kementerian Komunikasi dan Informatika']) {
+    const r = resolveRealWorldCivic(n);
+    assert.equal(r?.logoId, 'komdigi', n);
+    assert.equal(BRAND_ATLAS_LOGO_MAP[r.atlasId].logoId, 'komdigi');
+  }
+  assert.notEqual(resolveRealWorldCivic('Kementerian Keuangan')?.logoId, 'komdigi');
+});
+
+test('Komdigi court: both ochre courts sit on the paved court, clear of the front block, the rear block and the annex', () => {
+  const P = KD.COURT_PAVING;
+  const annex = pts(byId('w496843543').r[0]);
+  for (const c of KD.COURTS) {
+    const x0 = c.x - c.lx / 2, x1 = c.x + c.lx / 2, z0 = c.z - c.lz / 2, z1 = c.z + c.lz / 2;
+    assert.ok(x0 >= P.x0 && x1 <= P.x1 && z0 >= P.z0 && z1 <= P.z1, `court ${c.x},${c.z} off the paving`);
+    for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1], [c.x, c.z]]) {
+      assert.ok(!inRing(x, z, annex) && ringDist(x, z, annex) >= 1.0, `court point ${x},${z} on the annex`);
+      assert.ok(x < KD.faceX(z) - 28, `court point ${x},${z} against the front block`);
+    }
+  }
+  assert.ok(KD.Y_COURT - 0.1455 >= 0.03 && KD.Y_COURT < 0.222, 'court must clear the paving and stay under the sidewalk band');
+});
+
+test('Komdigi annex w496843543: both roof domes and the skylight stand inside the OSM footprint with margin', () => {
+  const ring = pts(byId('w496843543').r[0]);
+  for (const [x, z, r] of [[-647.5, -957.5, 1.9], [-650.2, -944.5, 1.7]]) {
+    assert.ok(inRing(x, z, ring), `dome ${x},${z} outside the footprint`);
+    assert.ok(ringDist(x, z, ring) >= r + 0.25 + 0.2, `dome ${x},${z} drum overhangs the parapet (${ringDist(x, z, ring).toFixed(2)} m)`);
+  }
+  const a = 1.82, ux = Math.cos(a), uz = Math.sin(a), vx = -uz, vz = ux;
+  for (const [du, dv] of [[-3.2, -2.1], [3.2, -2.1], [3.2, 2.1], [-3.2, 2.1]]) {
+    const x = -646.1 + ux * du + vx * dv, z = -951.5 + uz * du + vz * dv;
+    assert.ok(inRing(x, z, ring) && ringDist(x, z, ring) >= 1.0, `skylight corner ${x.toFixed(1)},${z.toFixed(1)} too close to the parapet`);
+  }
+  assert.match(src, /addDet\('w496843543'/);
+  assert.match(src, /w496843543:\s*\{[^}]*own: true/, 'curation must mark the annex bespoke so the generic hip-tile house is not generated');
+});
+
+test('Komdigi court: the phantom gap-fill house ov_d3b72e2c3b is excluded and nothing real inside the compound is', () => {
+  const phRej = gapRejection('ov_d3b72e2c3b');
+  assert.equal(phRej?.reason, 'bespoke_compound_context', 'phantom house must be rejected with compound-context evidence');
+  const r = gapRing('ov_d3b72e2c3b'), n = r.length / 2;
+  let cx = 0, cz = 0; for (let i = 0; i < r.length; i += 2) { cx += r[i] * q; cz += r[i + 1] * q; } cx /= n; cz /= n;
+  const m = loaderSrc.match(/\[(-630),\s*(-618),\s*(-955),\s*(-943)\],\s*\/\/ Kemenkomdigi inner courtyard/);
+  assert.ok(m, 'exclusion rect missing from osm-loader.js');
+  const [x0, x1, z0, z1] = m.slice(1).map(Number);
+  assert.ok(cx >= x0 && cx <= x1 && cz >= z0 && cz <= z1, `phantom centre ${cx.toFixed(1)},${cz.toFixed(1)} outside the rect`);
+  for (const id of ['w28717125', 'w497570504', 'w496843543', 'w655904973']) {
+    const R = pts(byId(id).r[0]);
+    for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) assert.ok(!inRing(x, z, R), `rect corner ${x},${z} cuts into ${id}`);
+  }
+});
+
+test('Komdigi rear bus lot: pad sits between the service lane and Kali Krukut, outside every building, and the phantom ML house is excluded', () => {
+  const B = KD.REAR_BUS_LOT;
+  const lane = pts(byId('w1040471292').p);
+  for (const z of [B.z0, (B.z0 + B.z1) / 2, B.z1]) assert.ok(lineDist([B.x1, z], lane) >= 1.6 + 0.1, `pad edge at z ${z} on the lane`);
+  const river = pts(byId('w497132105').p), rw = byId('w497132105').w / 2;
+  for (const z of [B.z0, B.z1]) assert.ok(lineDist([B.x0, z], river) >= rw, `pad edge at z ${z} in the river`);
+  for (const id of ['w497570504', 'w655904973', 'w496843543']) {
+    const R = pts(byId(id).r[0]);
+    for (const [x, z] of [[B.x0, B.z0], [B.x1, B.z0], [B.x1, B.z1], [B.x0, B.z1]]) assert.ok(!inRing(x, z, R), `pad corner on ${id}`);
+  }
+  for (const [x, z] of B.buses) assert.ok(x - 1.3 >= B.x0 && x + 1.3 <= B.x1 && z - 5.4 >= B.z0 && z + 5.4 <= B.z1, `bus ${x},${z} overhangs the pad`);
+  const phRej = gapRejection('ov_e52fbc7ee0'), r = gapRing('ov_e52fbc7ee0');
+  assert.equal(phRej?.reason, 'bespoke_compound_context', 'rear bus-lot phantom must be rejected with compound-context evidence');
+  assert.ok(r, 'rear bus-lot phantom lacks polygon evidence');
+  let cx = 0, cz = 0; for (let i = 0; i < r.length; i += 2) { cx += r[i] * q; cz += r[i + 1] * q; } cx /= r.length / 2; cz /= r.length / 2;
+  assert.match(loaderSrc, /\[-714,\s*-706,\s*-961,\s*-953\],\s*\/\/ Kemenkomdigi rear bus lot/);
+  assert.ok(cx >= -714 && cx <= -706 && cz >= -961 && cz <= -953, `phantom centre ${cx},${cz} outside the rect`);
+});
+
+test('Komdigi south court: phantom gap-fill house ov_dc786c752b is excluded, the OSM service road beside it stays', () => {
+  const phRej = gapRejection('ov_dc786c752b');
+  assert.equal(phRej?.reason, 'bespoke_compound_context', 'south-court phantom must be rejected with compound-context evidence');
+  const r = gapRing('ov_dc786c752b'), n = r.length / 2;
+  let cx = 0, cz = 0; for (let i = 0; i < r.length; i += 2) { cx += r[i] * q; cz += r[i + 1] * q; } cx /= n; cz /= n;
+  const m = loaderSrc.match(/\[(-646),\s*(-634),\s*(-927),\s*(-915)\],\s*\/\/ Kemenkomdigi south court/);
+  assert.ok(m, 'exclusion rect missing from osm-loader.js');
+  const [x0, x1, z0, z1] = m.slice(1).map(Number);
+  assert.ok(cx >= x0 && cx <= x1 && cz >= z0 && cz <= z1, `phantom centre ${cx.toFixed(1)},${cz.toFixed(1)} outside the rect`);
+  assert.ok(byId('w1040471294'), 'the court service road must still exist in OSM');
 });

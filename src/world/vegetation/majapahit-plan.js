@@ -32,7 +32,7 @@ export function planMajapahitMedians(roads, bounds = MAJAPAHIT_MEDIAN_BOUNDS, sk
   const car = [], bus = [];
   for (const it of roads || []) {
     const r = it.r || it, pts = (it.pl && it.pl.p) || it.pts;
-    if (!pts || pts.length < 2 || r.bk || r.underpass || (r.y || 0) > 0.6 || it.yfn) continue;
+    if (!pts || pts.length < 2 || r.bk || r.underpass || (r.y || 0) > 0.6 || (r.y || 0) < -0.5 || it.yfn) continue;
     if (!pts.some(([x, z]) => x >= bounds.x0 - 40 && x <= bounds.x1 + 40 && z >= bounds.z0 - 40 && z <= bounds.z1 + 40)) continue;
     if (r.c === 'busway') bus.push({ id: r.id, pts, hw: (r.w || 3.6) * 0.5 });
     else if (DRIVE.test(r.c || '')) car.push({ id: r.id, c: r.c, w: r.w, pts });

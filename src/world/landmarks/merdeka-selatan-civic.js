@@ -4,7 +4,7 @@ import { civicKit } from './civic-kit.js';
 import * as SP from './merdeka-selatan-plan.js';
 
 export function initMerdekaSelatanCivic(ctx) {
-  const { LMK, addDet, box, cyl, edges, ext, goldM, lampLM, matAndesite, matSolar, stoneLM, w1Pool } = ctx;
+  const { LMK, LMSKIP, REC, addDet, box, cyl, edges, ext, goldM, lampLM, matAndesite, matSolar, orient, pts2, stoneLM, w1Pool } = ctx;
   const { frame, hollowParapet, polyLimasan, safeInset } = ctx.LK;
   const K = civicKit(ctx);
   const { asph, bandTower, brick, car, carMats, civicBlock, colonial, cream, deck, glass, hedge, iron, lantern, maroon, outFrame, outward, pave, porch, rectRing, solid, teal, text, turf, white } = K;
@@ -92,8 +92,16 @@ export function initMerdekaSelatanCivic(ctx) {
     put(deck, ext([safeInset(r, 0.3)], y0, SP.EMB.pent)); for (let y = y0 + 0.4; y < SP.EMB.pent; y += 0.6) put(lattice, ext([r], y, y + 0.2));
     for (let x = 326; x < 376; x += 7) { put(cream, box(frame(x, -254, 0), 0, 0, SP.EMB.pent, 4.2, 1.6, 4.2)); for (const d of [-1, 1]) put(iron, cyl(x + d, -254, SP.EMB.pent + 1.6, 0.1, 0.7, 0.7, 14)); }
   };
+  const embassyPartRing = (id, fallback) => {
+    const p = REC?.p?.find(r => r.id === id);
+    if (!p?.r?.[0]) return fallback;
+    LMSKIP?.add(id);
+    return orient(p.r.map(pts2))[0];
+  };
   addDet('w483595343', ({ fid }) => {
-    embassyBase(fid, SP.EMB_PARTS.base); embassyMid(fid, SP.EMB_PARTS.mid); embassyPent(fid, SP.EMB_PARTS.pent);
+    embassyBase(fid, embassyPartRing('w1193274377', SP.EMB_PARTS.base));
+    embassyMid(fid, embassyPartRing('w1193274378', SP.EMB_PARTS.mid));
+    embassyPent(fid, embassyPartRing('w1193274379', SP.EMB_PARTS.pent));
     const put = (m, g) => LMK.put(m, g, fid), T = SP.EMB.tail, H = SP.EMB.tailH;
     put(matAndesite, ext([T], -0.15, 0.6)); put(teal, ext([safeInset(T, 0.7)], 0.6, H - 0.5)); for (let y = 3.6; y < H; y += 4) put(white, ext([T], y, y + 1.1)); put(deck, ext([safeInset(T, 0.3)], H - 0.2, H)); put(white, hollowParapet(T, H - 0.6, H + 1, 0, 0.45));
     const f = frame(371, -229.8, Math.atan2(-21.5, 66));

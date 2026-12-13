@@ -134,7 +134,7 @@ export function solveResidentialAmenities(areas, roadIntel, checks = {}, opts = 
     const baseYaw = Math.atan2(-tz, tx);
     const areaId = String(item.id || `a_${ai}`);
     /* Skip curated Kemensetneg twin hard-court tennis courts (built 1:1 in monas-ring-outer-blocks.js!) */
-    if (areaId === 'w1321788282' || areaId === 'w1321788283') continue;
+    if (areaId === 'w1321788282' || areaId === 'w1321788283' || areaId === 'w131572402') continue;
     /* Lapangan Banteng courts are drawn by banteng-precinct.js */
     if (/^w1178759(818|82[1-8])$/.test(areaId)) continue;
 

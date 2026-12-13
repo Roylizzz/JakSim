@@ -29,7 +29,7 @@ export const PORTE = { x: 234.8, z: -232, w: 6.4 };
 
 /* US Embassy */
 export const EMB = { h: 34, top: 38.5, pent: 42, tail: [[347, -239], [404, -240.5], [338, -219], [333, -231.5], [347, -236.5]], tailH: 13 };
-/* OSM building:part rings w1193274377 / 378 / 379; osm-loader drops those ids, so the chancery hangs off outline w483595343 */
+/* Legacy quantized copies of OSM building:part rings w1193274377 / 378 / 379; canonical consumes the live rows and only legacy uses this fallback. */
 export const EMB_PARTS = {
   base: [[308.5, -267.5], [309.5, -237.5], [404, -240.5], [402.5, -295.5], [362.5, -294], [363, -269]],
   mid: [[308.5, -267.5], [309.5, -237.5], [404, -240.5], [403, -270.5]],

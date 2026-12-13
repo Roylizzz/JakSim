@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
+import { fuseRecords } from '../src/data/osm-loader.js';
 import {
   CIVIC_KIND,
   CIVIC_KIND_NAME,
@@ -49,17 +50,21 @@ import {
  *  - public/compiled/parcels-meta.json : manifest, urban-graph stats & SHA256 cache guard
  */
 
-const DATA_PATH = 'public/data/jakpus.json.gz';
+const EXPANDED = process.argv.includes('--expanded');
+const CANONICAL = process.argv.includes('--canonical');
+const DATA_PATH = CANONICAL ? 'public/data/jakpus-canonical.json.gz' : EXPANDED ? 'public/data/jakpus-expanded.json.gz' : 'public/data/jakpus.json.gz';
 const ENRICH_PATH = 'public/data/overture-enrichment.json.gz';
 const GAPFILL_PATH = 'public/data/overture-gapfill.json.gz';
 const OWNERSHIP_LIB_PATH = 'scripts/lib/ownership-index.mjs';
 const SCRIPT_PATH = 'scripts/compile-parcels.mjs';
-const TAXONOMY_PATH = 'src/world/buildings/civic-taxonomy.js';
-const DISTRICTS_PATH = 'src/world/buildings/regional-grammars/jakarta-districts.js';
 const OUT_DIR = 'public/compiled';
-const META_PATH = path.join(OUT_DIR, 'parcels-meta.json');
-const PARCELS_PATH = path.join(OUT_DIR, 'parcels.bin.gz');
-const TRIM_PATH = path.join(OUT_DIR, 'site-trim.bin.gz');
+const VARIANT = CANONICAL ? 'canonical' : EXPANDED ? 'expanded' : 'core';
+const variantFile = (base, ext) => VARIANT === 'core' ? `${base}.${ext}` : `${base}-${VARIANT}.${ext}`;
+const META_PATH = path.join(OUT_DIR, variantFile('parcels-meta', 'json'));
+const PARCELS_PATH = path.join(OUT_DIR, variantFile('parcels', 'bin.gz'));
+const TRIM_PATH = path.join(OUT_DIR, variantFile('site-trim', 'bin.gz'));
+const WORLD_PATH = path.join(OUT_DIR, variantFile('world', 'json.gz'));
+const COVERAGE_PATH = path.join(OUT_DIR, variantFile('coverage', 'json.gz'));
 const PARCEL_MAGIC = 0x37504b4a; // 'JKP7' little-endian
 const VERSION = 7;
 const HEADER_BYTES = 16;
@@ -68,35 +73,16 @@ const RECORD_STRIDE = 48;
 const hasEnrichFile = fs.existsSync(ENRICH_PATH);
 const hasGapfillFile = fs.existsSync(GAPFILL_PATH);
 const ifStale = process.argv.includes('--if-stale');
-if (ifStale && fs.existsSync(META_PATH) && fs.existsSync(PARCELS_PATH) && fs.existsSync(TRIM_PATH)) {
-  try {
-    const prev = JSON.parse(fs.readFileSync(META_PATH, 'utf8'));
-    if (prev.version === VERSION && prev.parcels?.collisions === 0 && prev.parcels?.stride === RECORD_STRIDE) {
-      const newestInput = Math.max(
-        fs.statSync(DATA_PATH).mtimeMs,
-        fs.statSync(SCRIPT_PATH).mtimeMs,
-        fs.statSync(TAXONOMY_PATH).mtimeMs,
-        fs.statSync(DISTRICTS_PATH).mtimeMs,
-        fs.statSync(OWNERSHIP_LIB_PATH).mtimeMs,
-        fs.statSync(new URL('../src/data/place-pins.js', import.meta.url)).mtimeMs,
-        hasEnrichFile ? fs.statSync(ENRICH_PATH).mtimeMs : 0,
-        hasGapfillFile ? fs.statSync(GAPFILL_PATH).mtimeMs : 0,
-      );
-      const parcelsMtime = fs.statSync(PARCELS_PATH).mtimeMs;
-      const trimMtime = fs.statSync(TRIM_PATH).mtimeMs;
-      if (parcelsMtime >= newestInput && trimMtime >= fs.statSync(SCRIPT_PATH).mtimeMs) {
-        console.log('[compile-parcels] Up-to-date (mtime fresh), skipping.');
-        process.exit(0);
-      }
-    }
-  } catch (_) {}
-}
+const digest = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 const jakpusGz = fs.readFileSync(DATA_PATH);
 const hash = crypto.createHash('sha256').update(jakpusGz);
 hash.update(fs.readFileSync(SCRIPT_PATH));
-hash.update(fs.readFileSync(TAXONOMY_PATH));
-hash.update(fs.readFileSync(DISTRICTS_PATH));
+// Ownership is discovered from source, not just the scanner implementation.
+for (const file of fs.readdirSync('src', { recursive: true }).filter(f => f.endsWith('.js')).sort()) {
+  hash.update(file).update(digest(path.join('src', file)));
+}
+hash.update(digest('package-lock.json'));
 hash.update(fs.readFileSync(OWNERSHIP_LIB_PATH));
 if (hasEnrichFile) hash.update(fs.readFileSync(ENRICH_PATH));
 if (hasGapfillFile) hash.update(fs.readFileSync(GAPFILL_PATH));
@@ -110,8 +96,7 @@ if (ifStale && fs.existsSync(META_PATH)) {
       prev.sha256 === sha256 &&
       prev.parcels?.collisions === 0 &&
       prev.parcels?.stride === RECORD_STRIDE &&
-      fs.existsSync(PARCELS_PATH) &&
-      fs.existsSync(TRIM_PATH)
+      [PARCELS_PATH, TRIM_PATH, WORLD_PATH, COVERAGE_PATH].every(f => prev.outputs?.[f] === digest(f))
     ) {
       console.log('[compile-parcels] Up-to-date (sha256 match), skipping.');
       process.exit(0);
@@ -175,6 +160,24 @@ function roadClassCode(c) {
   return 1; // living_street, service, pedestrian, footway
 }
 
+function overtureHeightEvidence(ovEnr) {
+  const exact = Number.isFinite(ovEnr?.h) && ovEnr.h >= 2.5 && ovEnr.h <= 500 ? +ovEnr.h : 0;
+  const floors = !exact && Number.isFinite(ovEnr?.fl) && ovEnr.fl >= 1 && ovEnr.fl <= 100 ? ovEnr.fl * 3.3 : 0;
+  return { exact, floors, height: exact || floors };
+}
+
+function canBindOvertureHeight(r, evidence) {
+  if (!evidence.height) return false;
+  const src = r.heightSource;
+  if (src) {
+    if (src === 'exact_osm_height' || src === 'verified_overture_height' || src === 'curated_bespoke_override') return false;
+    if (src === 'inferred_osm_levels' || src === 'inferred_osm_levels_minlevel_conflict_repaired' || src === 'inferred_overture_floors') return evidence.exact > 0;
+    if (src === 'heuristic_type_area_estimate' || src === 'missing_procedural_estimate' || src === 'legacy_compact_height_unprovenanced') return evidence.exact > 0;
+    return false;
+  }
+  return r.hs !== 0;
+}
+
 function compileParcels(RAW) {
   const t0 = performance.now();
   const META = RAW[0];
@@ -189,7 +192,7 @@ function compileParcels(RAW) {
       if (enrObj && typeof enrObj.byId === 'object') overtureById = enrObj.byId;
       if (enrObj && Array.isArray(enrObj.lu)) overtureLuRaw = enrObj.lu;
     } catch (e) {
-      console.warn('[compile-parcels] Failed to read overture-enrichment.json.gz:', e?.message || e);
+      throw new Error('Invalid enrichment sidecar', { cause: e });
     }
   }
   const bespokeOwnedIds = new Set();
@@ -212,7 +215,7 @@ function compileParcels(RAW) {
       }
     }
   } catch (e) {
-    console.warn('[compile-parcels] Ownership index scan skipped:', e?.message || e);
+    throw new Error('Ownership index failed', { cause: e });
   }
 
   const bldgs = [];
@@ -532,17 +535,14 @@ function compileParcels(RAW) {
       civicKind = ovCatRes.civicKind;
     }
 
-    // Real Overture height fills missing OSM height (`r.hs !== 0`) in 0.5m increments (1..255 => 0.5..127.5m)
     let enrichedHeightDm = 0;
     let hasOvertureHeight = false;
     let effH = +r.h || 4;
-    if (ovEnr && r.hs !== 0) {
-      const ovH = Number.isFinite(ovEnr.h) && ovEnr.h >= 2.5 ? ovEnr.h : (Number.isFinite(ovEnr.fl) && ovEnr.fl >= 1 ? ovEnr.fl * 3.3 : 0);
-      if (ovH >= 2.5) {
-        effH = ovH;
-        enrichedHeightDm = Math.max(1, Math.min(255, Math.round(ovH * 2)));
-        hasOvertureHeight = true;
-      }
+    const ovHeight = overtureHeightEvidence(ovEnr);
+    if (ovEnr && canBindOvertureHeight(r, ovHeight)) {
+      effH = ovHeight.height;
+      enrichedHeightDm = Math.max(1, Math.min(255, Math.round(ovHeight.height * 2)));
+      hasOvertureHeight = true;
     }
 
     const placeNameRaw = (curId && curId.n) ? curId.n : PLACE_PINS[r.id] ? PLACE_PINS[r.id][0] : (ovEnr ? (ovEnr.n || ovEnr.br || '') : '');
@@ -1733,7 +1733,7 @@ function compileParcels(RAW) {
   const gz = zlib.gzipSync(Buffer.from(buf), { level: 9 });
   fs.writeFileSync(PARCELS_PATH, gz);
   console.log(
-    `[compile-parcels] parcels.bin.gz (JKP7, 64-bit hash): ${N} bldgs, ${(gz.length / 1024).toFixed(1)} KB ` +
+    `[compile-parcels] ${path.basename(PARCELS_PATH)} (JKP7, 64-bit hash): ${N} bldgs, ${(gz.length / 1024).toFixed(1)} KB ` +
     `(strings=${roadNames.length - 1}, namedAddr=${nNamedStreet}, bespoke=${nBespokeOwned}, ovPlaces=${nOvPlacesBound}, ovHeights=${nOvHeightsBound}, ovLu=${nOvLuBound}, ` +
     `rukoStrips=${nRukoStrips}, civicCompounds=${nCivicCompounds}, kampungRows=${nKampungRows}, townhouseClusters=${nTownhouseClusters}/${nTownhouseUnits}, estateKompleks=${nEstateKompleks}/${nEstateUnits}, ` +
     `partyWalls=${nPartyWallBldgs}, openCluster=${nOpenClusterHouses}, fencedKomplek=${nFencedKomplekHouses}, eliteWalled=${nEliteWalledHouses}, pools=${nBackyardPoolVillas}, ` +
@@ -1994,20 +1994,41 @@ function compileSiteTrimSheet() {
   return { w: W, h: H, cols: 4, rows: 2, size: H, tiles: 8, bytesGz: gz.length };
 }
 
-const RAW = JSON.parse(zlib.gunzipSync(jakpusGz).toString());
-if (hasGapfillFile) {
-  const gf = JSON.parse(zlib.gunzipSync(fs.readFileSync(GAPFILL_PATH)).toString('utf8'));
-  if (Array.isArray(gf?.buildings) && gf.buildings.length) {
-    for (let i = 0; i < gf.buildings.length; i++) RAW.push(gf.buildings[i]);
-    console.log(`[compile-parcels] Merged ${gf.buildings.length} Overture gap-fill buildings into JKP7 urban graph.`);
-  }
+const input = JSON.parse(zlib.gunzipSync(jakpusGz));
+const gf = hasGapfillFile ? JSON.parse(zlib.gunzipSync(fs.readFileSync(GAPFILL_PATH))) : { buildings: [] };
+if (!Array.isArray(gf.buildings)) throw new Error('Invalid gapfill sidecar');
+const rejected = [];
+const RAW = fuseRecords(input, gf, (r, reason, evidence) => rejected.push({ id: r?.id, k: r?.k, reason, evidence }));
+const sourceCount = input.filter(r => r.k === 'b').length + gf.buildings.length;
+const accepted = RAW.filter(r => r.k === 'b').length;
+if (accepted + rejected.filter(r => r.k === 'b').length !== sourceCount) throw new Error('Unaccounted buildings');
+const ACCOUNTED_KINDS = ['b', 'p', 'r', 'l', 'w', 'a'];
+const entityAccounting = {};
+for (const k of ACCOUNTED_KINDS) {
+  const sourceRows = input.filter(r => r.k === k).concat(k === 'b' ? gf.buildings : []);
+  const sourceIds = new Set(sourceRows.map(r => r.id));
+  const outRows = RAW.filter(r => r.k === k);
+  const generatedRows = outRows.filter(r => !sourceIds.has(r.id));
+  const retained = outRows.length - generatedRows.length;
+  const rej = rejected.filter(r => r.k === k).length;
+  entityAccounting[k] = {
+    source: sourceRows.length, accepted: outRows.length, retained, generated: generatedRows.length,
+    generatedIds: generatedRows.map(r => r.id), rejected: rej,
+  };
+  if (retained + rej !== sourceRows.length) throw new Error(`Unaccounted ${k}: source=${sourceRows.length} retained=${retained} rejected=${rej} generated=${generatedRows.length}`);
 }
+const writePack = (file, data) => fs.writeFileSync(file, zlib.gzipSync(JSON.stringify(data)));
+writePack(WORLD_PATH, RAW);
+writePack(COVERAGE_PATH, { sourceCount, accepted, rejected, entityAccounting });
+console.log('[fusion]', { sourceCount, accepted, dropped: RAW[0].gapfill?.dropped });
 const parcelMeta = compileParcels(RAW);
+if (parcelMeta.count !== accepted) throw new Error('Parcel count diverged from world');
 const trimMeta = compileSiteTrimSheet();
 
 fs.writeFileSync(META_PATH, JSON.stringify({
   version: VERSION,
   sha256,
+  outputs: Object.fromEntries([PARCELS_PATH, TRIM_PATH, WORLD_PATH, COVERAGE_PATH].map(f => [f, digest(f)])),
   ts: RAW[0]?.ts || null,
   parcels: parcelMeta,
   siteTrim: trimMeta,

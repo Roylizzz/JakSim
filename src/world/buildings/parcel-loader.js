@@ -222,10 +222,19 @@ export class ParcelStore {
   }
 }
 
+function parcelAssetVariant(opts) {
+  if (opts.variant === 'canonical') return 'canonical';
+  if (typeof window === 'undefined') return '';
+  const params = new URLSearchParams(window.location.search);
+  return params.get('fusion') === 'canonical' || params.get('world') === 'canonical' ? 'canonical' : '';
+}
+
 export async function loadParcelAssets(baseUrl = './', pool = null, opts = {}) {
   const base = baseUrl.replace(/\/?$/, '/');
+  const variant = parcelAssetVariant(opts);
+  const suffix = variant ? '-' + variant : '';
   try {
-    const metaRes = await fetch(`${base}compiled/parcels-meta.json`);
+    const metaRes = await fetch(`${base}compiled/parcels-meta${suffix}.json`);
     if (!metaRes.ok) return null;
     const meta = await metaRes.json();
     if (!meta || meta.version !== PARCEL_VERSION || !meta.parcels || !meta.siteTrim) return null;
@@ -233,8 +242,8 @@ export async function loadParcelAssets(baseUrl = './', pool = null, opts = {}) {
     const versionTag = String(meta.generatedAt || meta.osmTimestamp || meta.version || PARCEL_VERSION);
     const decodeRaw = (url) => pool ? pool.decode(url, 'raw', versionTag, 'parcels') : fetchGunzip(url);
     const [pBuf, tBuf] = await Promise.all([
-      decodeRaw(`${base}compiled/parcels.bin.gz`),
-      decodeRaw(`${base}compiled/site-trim.bin.gz`),
+      decodeRaw(`${base}compiled/parcels${suffix}.bin.gz`),
+      decodeRaw(`${base}compiled/site-trim${suffix}.bin.gz`),
     ]);
 
     const store = new ParcelStore(pBuf, meta.parcels.count, meta.parcels.stride || PARCEL_STRIDE);

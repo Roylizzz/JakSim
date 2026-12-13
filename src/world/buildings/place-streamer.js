@@ -664,6 +664,7 @@ export class PlaceStreamer {
 
   indexBuildings(list) {
     const cs = this.cellSize;
+    const dirty = new Set();
     for (let i = 0; i < list.length; i++) {
       const B = list[i];
       const gx = Math.floor(B.c[0] / cs);
@@ -671,11 +672,32 @@ export class PlaceStreamer {
       const k = gx + ',' + gz;
       let cell = this.cells.get(k);
       if (!cell) {
-        cell = { key: k, cx: (gx + 0.5) * cs, cz: (gz + 0.5) * cs, list: [] };
+        cell = { key: k, cx: (gx + 0.5) * cs, cz: (gz + 0.5) * cs, list: [], version: 0 };
         this.cells.set(k, cell);
+      } else {
+        dirty.add(cell);
       }
       cell.list.push(B);
     }
+    /* Late indexing (deferred building:part flushes after regional hydration) must not leave
+       already-baked cells permanently stale: invalidate exactly the touched cells so they
+       rebuild with the merged list. Boot-time bulk indexing creates fresh cells and costs nothing here. */
+    for (const cell of dirty) this._invalidateCell(cell);
+  }
+
+  _invalidateCell(cell) {
+    cell.version++;
+    this.invalidatedCount = (this.invalidatedCount || 0) + 1;
+    const k = cell.key;
+    const rec = this.active.get(k);
+    if (rec) {
+      this.root.remove(rec.group);
+      this.ctx.resources?.disposeScope?.(rec.scopeName);
+      this.active.delete(k);
+    }
+    if (this._inProgress?.key === k) this._abandonInProgress();
+    if (this._readyQueue.length) this._readyQueue = this._readyQueue.filter(item => item.cell.key !== k);
+    if (this._packPool && this._workerInFlight.has(k)) this._packPool.cancelWhere(item => item.tag === `place:${k}`);
   }
 
   setVisible(vis) {
@@ -884,7 +906,7 @@ export class PlaceStreamer {
     bld.brandData = null; bld.brandLen = 0;
 
     const epoch = this._lastEpoch;
-    const meta = { cell, epoch, brandData, brandLen };
+    const meta = { cell, epoch, brandData, brandLen, version: cell.version };
     this._workerInFlight.set(cell.key, meta);
 
     const camX = this.ctx.CAM?.cur?.x ?? 0, camZ = this.ctx.CAM?.cur?.z ?? 0;
@@ -900,7 +922,7 @@ export class PlaceStreamer {
         onDone: (res, err) => {
           this._workerInFlight.delete(cell.key);
           if (err || !res?.ok) return;
-          if (meta.epoch !== this._lastEpoch) {
+          if (meta.epoch !== this._lastEpoch || meta.version !== cell.version) {
             this.staleDroppedCount++;
             return;
           }
@@ -1163,6 +1185,7 @@ export class PlaceStreamer {
       readyQueue: this._readyQueue.length,
       staleDroppedCount: this.staleDroppedCount,
       evictedCount: this.evictedCount,
+      invalidatedCount: this.invalidatedCount || 0,
       lastBuildMs: this.lastBuildMs,
     };
   }

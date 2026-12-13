@@ -150,16 +150,20 @@ test('Full-res carveMap + exact riverGrid guarantees 0.0% terrain poke-through a
   assert.equal(poking, 0, `Expected 0 terrain vertices poking above RIVER_WATER_Y, got ${poking}/${total}`);
 });
 
-test('filterOvertureGapfill rejects razor-thin rail slivers (ov_5ab667eafb) and rail/road/water/OSM collisions while preserving valid infill', () => {
+test('canonical prefiltered gap-fill keeps valid infill while ov_5ab667eafb stays auditable as a narrow artifact', () => {
   const raw = JSON.parse(zlib.gunzipSync(fs.readFileSync('public/data/jakpus.json.gz')));
   const gap = JSON.parse(zlib.gunzipSync(fs.readFileSync('public/data/overture-gapfill.json.gz')));
+  const audit = JSON.parse(zlib.gunzipSync(fs.readFileSync('public/data/overture-gapfill-rejections.json.gz')));
   const q = raw[0].q;
   const REC = { b: [], r: [], a: [], l: [], w: [] };
   for (let i = 1; i < raw.length; i++) if (REC[raw[i].k]) REC[raw[i].k].push(raw[i]);
-  const { kept, dropped } = filterOvertureGapfill(gap.buildings, REC, q);
-  assert.ok(!kept.some(b => b.id === 'ov_5ab667eafb'), 'Razor-thin KRL sliver ov_5ab667eafb must be filtered out');
-  assert.ok(dropped.sliver >= 100 && dropped.rail >= 20 && dropped.water >= 80, `Unexpected drop counts: ${JSON.stringify(dropped)}`);
-  assert.ok(kept.length > gap.buildings.length * 0.90, `Filter must preserve >90% of valid Overture buildings (kept ${kept.length}/${gap.buildings.length})`);
+  const { kept, dropped } = filterOvertureGapfill(gap.buildings, REC, q, () => {}, gap.meta || {});
+  assert.ok(!gap.buildings.some(b => b.id === 'ov_5ab667eafb'), 'Razor-thin KRL detection ov_5ab667eafb must not enter runtime gap-fill');
+  const railRej = audit.rejections.find(r => r.id === 'ov_5ab667eafb');
+  assert.equal(railRej?.reason, 'sliver');
+  assert.ok(Number.isFinite(railRej.evidence?.effectiveWidth), 'sliver rejection must carry width evidence');
+  assert.deepEqual(dropped, { sliver: 0, rail: 0, road: 0, water: 0, osmOverlap: 0, bespokeCompound: 0 });
+  assert.equal(kept.length, gap.buildings.length, 'canonical prefiltered rows must pass the legacy safety-net unchanged');
 });
 
 test('Stasiun BNI City floating over-track service ramps and rail-overlapping parking slabs are suppressed', () => {

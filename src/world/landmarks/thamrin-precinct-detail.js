@@ -17,7 +17,7 @@ export const THAMRIN_PRECINCT_CURATION = {
   w483591600: { n: 'Masjid Al-Hikmah · Kebon Sirih / Thamrin', h: 12.5, st: 3, t: 'mosque', own: true, note: 'Masjid Al-Hikmah di belakang Hotel Sari Pacific & Thamrin 10: kolonade putih, kubah zamrud beralur, & pelataran teduh.' },
   w340868932: { n: 'Gedung Parkir Menara Thamrin', h: 24.5, st: 3, t: 'parking', own: true, note: 'Gedung parkir bertingkat Menara Thamrin berfasad kisi beton horizontal & parkiran atap.' },
   w120691296: { n: 'Paviliun Ritel & Bank Menara Thamrin', h: 18.0, st: 3, t: 'commercial', own: true, note: 'Sayap depan ritel & perbankan Menara Thamrin di Jl. M.H. Thamrin dengan gerai Starbucks, Kopi Kenangan, & BCA.' },
-  w598383274: { n: 'JB Tower · Kebon Sirih', h: 98.0, st: 3, t: 'office', own: true, note: 'JB Tower (Jl. Kebon Sirih No. 48-50): menara kaca biru-abu modern dengan massa kantilever bertingkat, mahkota mekanikal & helipad.' },
+  w598383274: { n: 'JB Tower · Kebon Sirih', h: 126.0, hs: 1, heightSource: 'curated_levels_estimate', st: 3, t: 'office', own: true, note: 'JB Tower (Jl. Kebon Sirih No. 48-50): profil developer menyebut 36-story (26 office + 6 parking + garden terrace); Kompas groundbreaking menyebut rencana 131 m/32 lantai struktural. Tinggi final exact belum terbukti, jadi 126 m adalah estimasi 36 lantai OSM, bukan pengukuran resmi.' },
   w120691279: { n: 'Indosurya Center · Thamrin Kebon Sirih', h: 32.0, st: 3, t: 'office', own: true, note: 'Indosurya Center di sudut Jl. M.H. Thamrin × Kebon Sirih dengan fasad granit arang-kaca biru & ritel Alfamart/Kopi Kenangan.' },
   w657131795: { n: 'Kompleks Niaga Sudut Kebon Sirih · Bank Mandiri Utara', h: 14.0, st: 3, t: 'commercial', own: true, note: 'Blok niaga sudut Jl. Kebon Sirih × Jl. M.H. Thamrin dengan gerai Starbucks, HokBen, & Alfamart.' },
   w487355452: { n: 'Bank BNI · Cabang Sabang (Jl. H. Agus Salim)', h: 12.0, st: 3, t: 'bank', own: true, note: 'Kantor layanan Bank BNI Jl. H. Agus Salim (Sabang) dengan logo resmi BNI & galeri ATM.' },
@@ -328,9 +328,10 @@ export function initThamrinPrecinctDetail(ctx) {
     }
   });
 
-  /* JB Tower (w598383274, 98m — 1:1 `step_79_shot_2` top-center: sleek modern blue-grey staggered cantilevered skyscraper!) */
+  /* JB Tower: profil developer 36-story; massing memakai estimasi 126 m sampai tinggi arsitektural final terbukti. */
   addDet('w598383274', ({ fid, ring, cx, cz, scaleR }) => {
-    const POD = 15.0, H = 98.0;
+    ctx.LMSKIP?.add('w1244102880');
+    const POD = 15.0, H = 126.0, towerSpan = H - POD;
     const ob = obbOf(ring);
     const fr = frame(cx, cz, ob.a);
     LMK.put(matAndesite,  ext([scaleR(ring, 1.004)], PLINTH_EMBED_Y, 1.8), fid);
@@ -343,10 +344,11 @@ export function initThamrinPrecinctDetail(ctx) {
       LMK.put(matAluSilver, box(fr, 0, 0, y, twL + 0.45, 0.42, twW + 0.45), fid);
     }
     /* Signature projecting stepped mid-tower & upper-tower cantilevered curtain-wall boxes */
-    LMK.put(matBlueG,     box(fr, -twL * 0.28, -twW * 0.14, 42.0, twL * 0.48, 22.0, twW * 0.86), fid);
-    LMK.put(matAluSilver, box(fr, -twL * 0.28, -twW * 0.14, 41.6, twL * 0.50, 0.65, twW * 0.88), fid);
-    LMK.put(matAluSilver, box(fr, -twL * 0.28, -twW * 0.14, 64.0, twL * 0.50, 0.65, twW * 0.88), fid);
-    LMK.put(matBlueG,     box(fr,  twL * 0.22,  twW * 0.12, 68.0, twL * 0.52, 24.0, twW * 0.86), fid);
+    const midY = POD + towerSpan * 0.325, midH = towerSpan * 0.265, highY = POD + towerSpan * 0.639, highH = towerSpan * 0.289;
+    LMK.put(matBlueG,     box(fr, -twL * 0.28, -twW * 0.14, midY, twL * 0.48, midH, twW * 0.86), fid);
+    LMK.put(matAluSilver, box(fr, -twL * 0.28, -twW * 0.14, midY - 0.4, twL * 0.50, 0.65, twW * 0.88), fid);
+    LMK.put(matAluSilver, box(fr, -twL * 0.28, -twW * 0.14, midY + midH, twL * 0.50, 0.65, twW * 0.88), fid);
+    LMK.put(matBlueG,     box(fr,  twL * 0.22,  twW * 0.12, highY, twL * 0.52, highH, twW * 0.86), fid);
     /* Crown parapet, rooftop helipad & screened MEP penthouse */
     LMK.put(matDarkSlate, box(fr, 0, 0, H - 0.5, twL + 0.6, 1.4, twW + 0.6), fid);
     LMK.put(matAluSilver, box(fr, -twL * 0.22, 0, H + 0.8, 12.0, 4.2, 11.0), fid);
@@ -354,7 +356,7 @@ export function initThamrinPrecinctDetail(ctx) {
     LMK.put(matDarkSlate, cyl(hx, hz, H + 0.9, 0.35, 8.2, 8.2, 22), fid);
     LMK.put(matHeliYel,   new THREE.TorusGeometry(6.8, 0.28, 6, 24).rotateX(Math.PI * 0.5).translate(hx, H + 1.28, hz), fid);
     LMK.put(lbGlow,       box(fr, 0, 0, H + 0.85, twL + 0.75, 0.26, twW + 0.75), fid);
-    if (fid >= 0 && FT[fid]) Object.assign(FT[fid], { top: H + 8, hTxt: '98 m (JB Tower Kebon Sirih)', hSrc: 'JB Tower (Jl. Kebon Sirih): menara kaca biru-abu bertingkat kantilever & helipad atap.' });
+    if (fid >= 0 && FT[fid]) Object.assign(FT[fid], { top: H + 8, hTxt: '±126 m (JB Tower Kebon Sirih, estimasi 36 lantai)', hSrc: 'JB Tower: profil developer 36-story; Kompas menyebut rencana 131 m/32 lantai struktural. Tinggi final exact belum terbukti.' });
   });
 
   /* Indosurya Center (w120691279, 32m) & Kebon Sirih Corner Commercial Block (w657131795, 14m) */

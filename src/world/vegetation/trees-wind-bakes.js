@@ -32,6 +32,7 @@ import { THAMRIN_PRECINCT_NO_TREE_RECTS } from '../landmarks/thamrin-precinct-pl
 import { SCBD_OUTER_NIGHT_LAMPS } from '../landmarks/scbd-outer-district-plan.js';
 import { SILANG_CARRIAGEWAY_IDS, SILANG_CARRIAGEWAY_W, WEST_ARM_PLAZA, distToMonasPerimeterFence, distToPolyline, inPelataranRing, inTamanPandang, inWestArmPlaza, isSilangTreeClear, monasFenceSet, pelataranOctagon, FENCE as MONAS_FENCE } from '../landmarks/monas-park-plan.js';
 import { attachCpuDropOnUpload, wrapSharedGeometry } from '../tile-stream-manager.js';
+import { NO_TREE_RECTS as PASPAMPRES_NO_TREE_RECTS } from '../landmarks/paspampres-site-plan.js';
 
 export async function initVegetationAndBakes(ctx) {
   const {
@@ -653,7 +654,8 @@ const ROAD_G = 14, ROAD_H = new Map();
     arr.push([x, z, rad, kind, swPad]);
   };
   for (let i = 0; i < RAILPL.length; i++) {
-    const R2 = RAILPL[i], pl = R2.pl, up = !!R2.y;
+    const R2 = RAILPL[i], pl = R2.pl, up = !!R2.y && !R2.isTunnel;
+    if (R2.isTunnel) continue;
     const baseRad = up ? (R2.mrt ? 5.2 : 3.2) : 4.5;
     /* kind: 1=ground rail, 5=elevated rail viaduct (KRL/MRT/LRT) */
     for (let t = 0; t <= pl.L; t += 3) { const [x, z] = pl.at(t); putR(x, z, baseRad, up ? 5 : 1, up ? 0 : 0.5); }
@@ -669,7 +671,7 @@ const ROAD_G = 14, ROAD_H = new Map();
   }
   for (let i = 0; i < REC.w.length; i++) {
     const r = REC.w[i];
-    if (r.id === 'w330572240' || r.id === 'w1243620241') continue;
+    if (r.tn || r.id === 'w330572240' || r.id === 'w1243620241') continue;
     const pl = new PL(pts2(r.p));
     for (let t = 0; t <= pl.L; t += 3) {
       const [x, z] = pl.at(t);
@@ -684,7 +686,7 @@ const WATER_CELL = 24, WATER_SEG_H = new Map();
   const CULV_WATER = new Set(['w330572240', 'w1243620241']);
   for (let i = 0; i < REC.w.length; i++) {
     const wr = REC.w[i];
-    if (!wr || !wr.p || CULV_WATER.has(wr.id) || (wr.w || 0) < 3.0) continue;
+    if (!wr || !wr.p || wr.tn || CULV_WATER.has(wr.id) || (wr.w || 0) < 3.0) continue;
     const wp = pts2(wr.p);
     for (let j = 0; j < wp.length - 1; j++) {
       const a = wp[j], b = wp[j + 1];
@@ -1332,7 +1334,7 @@ const BLOKM_NO_TREE_RECTS = [
   [-3180, -3162, 6316, 6334], // Taman Kota Peruri retention pond 3 & boardwalk
   [-3052, -2904, 6674, 6806], // Blok M Square & 4-side tiled sidewalks
 ];
-const _noTreeRects = [...(ctx.CUSTOM_NO_TREE_RECTS || []), ...BLOKM_NO_TREE_RECTS, ...BANTENG_NO_TREE_RECTS, ...KARET_NO_TREE_RECTS, ...DUKUH_ATAS_NO_TREE_RECTS, ...KOTA_BNI_NO_TREE_RECTS, ...HI_NO_TREE_RECTS, ...SENAYAN_CITY_NO_TREE_RECTS, ...SENAYAN_GOLF_NO_TREE_RECTS, ...SENAYAN_PRECINCT_NO_TREE_RECTS, ...GBK_PRECINCT_NO_TREE_RECTS, ...THAMRIN_PRECINCT_NO_TREE_RECTS];
+const _noTreeRects = [...(ctx.CUSTOM_NO_TREE_RECTS || []), ...PASPAMPRES_NO_TREE_RECTS, ...BLOKM_NO_TREE_RECTS, ...BANTENG_NO_TREE_RECTS, ...KARET_NO_TREE_RECTS, ...DUKUH_ATAS_NO_TREE_RECTS, ...KOTA_BNI_NO_TREE_RECTS, ...HI_NO_TREE_RECTS, ...SENAYAN_CITY_NO_TREE_RECTS, ...SENAYAN_GOLF_NO_TREE_RECTS, ...SENAYAN_PRECINCT_NO_TREE_RECTS, ...GBK_PRECINCT_NO_TREE_RECTS, ...THAMRIN_PRECINCT_NO_TREE_RECTS];
 compactTrees(t => {
   const tx = t[0], tz = t[1];
   const inLBTrack = Math.abs(tx - 744) < 42 && Math.abs(tz + 1542) < 34;
@@ -3272,14 +3274,14 @@ if (!U.uEnvSdfTex.value || U.uEnvSdfTex.value._isPlaceholder) {
   const Pfb = (x, z) => [(x - SX0) * sxF, (z - SZ0) * szF];
   const mkC = () => { const c = document.createElement('canvas'); c.width = EW; c.height = EH; return [c, c.getContext('2d', { willReadFrequently: true })]; };
   const [cR, xR] = mkC(); xR.fillStyle = '#fff'; xR.fillRect(0, 0, EW, EH); xR.strokeStyle = '#000'; xR.lineCap = 'round';
-  for (const { pl, r } of ROADS) { if ((r.y || 0) > 1.5) continue; xR.lineWidth = Math.max(1.5, (r.w || 6) * sxF * 1.4); xR.beginPath(); pl.p.forEach((q, i) => { const [x, y] = Pfb(q[0], q[1]); i ? xR.lineTo(x, y) : xR.moveTo(x, y); }); xR.stroke(); }
+  for (const { pl, r } of ROADS) { if ((r.y || 0) > 1.5 || (r.y || 0) < -0.5 || r.tn) continue; xR.lineWidth = Math.max(1.5, (r.w || 6) * sxF * 1.4); xR.beginPath(); pl.p.forEach((q, i) => { const [x, y] = Pfb(q[0], q[1]); i ? xR.lineTo(x, y) : xR.moveTo(x, y); }); xR.stroke(); }
   const [cG, xG] = mkC(); xG.fillStyle = '#fff'; xG.fillRect(0, 0, EW, EH); xG.fillStyle = '#000';
   const gpF = new Path2D(); for (const g of GREEN) for (const r of g) { for (let j = 0; j < r.length; j++) { const [x, y] = Pfb(r[j][0], r[j][1]); j ? gpF.lineTo(x, y) : gpF.moveTo(x, y); } gpF.closePath(); }
   xG.fill(gpF, 'evenodd');
   const [cW, xW] = mkC(); xW.fillStyle = '#fff'; xW.fillRect(0, 0, EW, EH); xW.fillStyle = '#000'; xW.strokeStyle = '#000';
   const wpF = new Path2D(); for (const w of WATERP) for (const r of w) { for (let j = 0; j < r.length; j++) { const [x, y] = Pfb(r[j][0], r[j][1]); j ? wpF.lineTo(x, y) : wpF.moveTo(x, y); } wpF.closePath(); }
   xW.fill(wpF, 'evenodd');
-  for (const r of REC.w) { const pts = pts2(r.p); if (pts.length < 2) continue; xW.lineWidth = Math.max(1.5, (r.w || 6) * sxF); xW.beginPath(); pts.forEach((q, i) => { const [x, y] = Pfb(q[0], q[1]); i ? xW.lineTo(x, y) : xW.moveTo(x, y); }); xW.stroke(); }
+  for (const r of REC.w) { const pts = pts2(r.p); if (pts.length < 2 || r.tn) continue; xW.lineWidth = Math.max(1.5, (r.w || 6) * sxF); xW.beginPath(); pts.forEach((q, i) => { const [x, y] = Pfb(q[0], q[1]); i ? xW.lineTo(x, y) : xW.moveTo(x, y); }); xW.stroke(); }
   const dR = xR.getImageData(0, 0, EW, EH).data, dG = xG.getImageData(0, 0, EW, EH).data, dW = xW.getImageData(0, 0, EW, EH).data;
   cR.width = cR.height = cG.width = cG.height = cW.width = cW.height = 0;
   const fbBytes = new Uint8Array(EW * EH * 4);
@@ -3351,6 +3353,7 @@ if (!U.uEnvSdfTex.value || U.uEnvSdfTex.value._isPlaceholder) {
     const rdBuckets = new Map();
     for (let i = 0; i < ROADS.length; i++) {
       const { pl, r } = ROADS[i];
+      if ((r.y || 0) < -0.5 || r.tn) continue;
       const lw = Math.max(1, Math.round((r.w + (SIDEWALK.has(r.c) && !r.y ? 6.0 : 2.8)) * s * 2) * 0.5);
       let bp = rdBuckets.get(lw); if (!bp) { bp = new Path2D(); rdBuckets.set(lw, bp); }
       const pts = pl.p;
@@ -3358,7 +3361,7 @@ if (!U.uEnvSdfTex.value || U.uEnvSdfTex.value._isPlaceholder) {
     }
     for (const [lw, bp] of rdBuckets) { cx.lineWidth = lw; cx.stroke(bp); }
   }
-  for (const { pl } of RAILPL) { cx.beginPath(); pl.p.forEach((q, i) => { const [x, y] = P(q[0], q[1]); i ? cx.lineTo(x, y) : cx.moveTo(x, y); }); cx.lineWidth = 12.5 * s; cx.stroke(); }
+  for (const { pl, isTunnel } of RAILPL) { if (isTunnel) continue; cx.beginPath(); pl.p.forEach((q, i) => { const [x, y] = P(q[0], q[1]); i ? cx.lineTo(x, y) : cx.moveTo(x, y); }); cx.lineWidth = 12.5 * s; cx.stroke(); }
   for (const [a, b] of JPO_CLEAR) { const [ax, ay] = P(a[0], a[1]), [bx, by] = P(b[0], b[1]); cx.beginPath(); cx.moveTo(ax, ay); cx.lineTo(bx, by); cx.lineWidth = 8.5 * s; cx.stroke(); }
   if (ctx.state.MONAS) {
     const [mx, mz] = ctx.state.MONAS.c;

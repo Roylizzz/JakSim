@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { put3DText } from './text-3d.js';
 import { TAMAN_PANDANG_RING } from './monas-park-plan.js';
 import * as KD from './komdigi-site-plan.js';
+import { mkOfficialLogoMat, mountLogoOnEdge, mountLogoOnFrame } from './official-logos.js';
 import { FRONTAGE_Z as RRI_Z } from './rri-site-plan.js';
 import { FRONTAGE_Z as MK_Z } from './mk-site-plan.js';
 import { buildMk2Podium, buildMk2Tower } from './mk-complex.js';
@@ -38,6 +39,7 @@ export const MONAS_MERDEKA_CORRIDOR_CURATION = {
   w497570494:  { n: 'Paviliun Protokol Kemenko Polkam RI', h: 10.5, st: 3, t: 'government_office', own: true, note: 'Paviliun protokol selatan Kompleks Kemenko Polkam RI beratap limasan arang.' },
   w28717125:   { n: 'Kementerian Komunikasi dan Digital RI (Kemenkomdigi · Gedung Utama)', h: 26.5, st: 3, t: 'government_office', own: true, note: 'Gedung Utama Kementerian Komunikasi dan Digital RI (Jl. Medan Merdeka Barat No. 9, Apr 2025 Street View): atap kanopi overstek putih melebar monumental ber-tulisan 3D KOMDIGI RI, 7 lantai pita putih-kaca biru langit, layar videotron biru raksasa, & kanopi membran lengkung.' },
   w497570504:  { n: 'Kementerian Komunikasi dan Digital RI · Gedung Belakang', h: 25.0, st: 3, t: 'government_office', own: true, note: 'Gedung belakang Kompleks Kementerian Komunikasi dan Digital RI ber-pita jendela biru & dak MEP.' },
+  w496843543:  { n: 'Kementerian Komunikasi dan Digital RI · Direktorat Jenderal Komunikasi Publik dan Media', h: 10.5, st: 3, t: 'government_office', own: true, note: 'Blok 3 lantai beratap datar di halaman tengah kompleks Komdigi (satelit Airbus/Maxar 2026): dek beton abu muda, dua kubah hijau, skylight kisi, pagar atap putih; BUKAN rumah beratap genteng.' },
   w497570502:  { n: 'Kementerian Perhubungan RI · Gedung Karsa (Soejoedi 45° Twin Diamonds)', h: 42.0, st: 3, t: 'government_office', own: true, note: 'Gedung Karsa Kementerian Perhubungan RI (karya Ir. Soejoedi Wirjoatmodjo, Jl. Medan Merdeka Barat No. 8): dua menara kembar berputar 45° bertingkat putih-arang, 4 menara pendingin bundar di atap selatan, taman atap hijau utara, kanopi lengkung kaca, & layar LED biru vertikal.' },
   w497570501:  { n: 'Kementerian Perhubungan RI · Gedung Karya (Menara Utama 25F & Helipad)', h: 95.0, st: 3, t: 'government_office', own: true, note: 'Gedung Karya Kementerian Perhubungan RI (Jl. Medan Merdeka Barat No. 8, 25 lantai / 95 m, Apr 2025 Street View & Sat 2026): menara putih-perak ber-pita horizontal menerus, arkade mekanikal 4-slot puncak, helipad atap hijau berlingkaran & huruf H putih, & tulisan 3D KEMENTERIAN PERHUBUNGAN.' },
   w656103596:  { n: 'Kementerian Perhubungan RI · Sayap Selatan & Panel Surya', h: 21.0, st: 3, t: 'government_office', own: true, note: 'Sayap selatan Kompleks Kementerian Perhubungan RI ber-pita putih, deretan panel surya biru di atap, & 3 menara pendingin bundar (verified Airbus/Maxar Sat 2026).' },
@@ -95,6 +97,9 @@ export function initMonasMerdekaCorridors(ctx) {
   const matRoofConcrete = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xb6b9be, roughness: 0.80, metalness: 0.04 }), 'mmRfCon', { scale: 0.44, wetK: 0.26 });
   const matMaroonTile   = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x5c2e28, roughness: 0.72, metalness: 0.05 }), 'mmMrnTl', { scale: 0.40, wetK: 0.24 });
   const matCobaltGlass  = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x1a5496, roughness: 0.05, metalness: 0.22, ...w1PO }), 'mmCobGls', { floorH: 3.6, bayW: 2.0, envBoost: 2.15, nightLit: 1.25 });
+  const matCourtOchre = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xd6a23c, roughness: 0.66, metalness: 0.02 }), 'mmCrtOch', { scale: 0.40, wetK: 0.28 });
+  const matDomeGreen  = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x4d7d70, roughness: 0.46, metalness: 0.20 }), 'mmDomeGn', { scale: 0.36, wetK: 0.18 });
+  const logoKomdigi = mkOfficialLogoMat(ctx, 'komdigi', { mode: 'fascia', bg: '#ffffff', padX: 0.07, padY: 0.07, wPx: 512, hPx: 440, nightGain: 1.25 });
   const matCarBlack   = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x1d2128, roughness: 0.22, metalness: 0.54 }), 'mmCarBlk', { scale: 0.30, wetK: 0.16 });
   const matCarSilver  = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xc4cbd2, roughness: 0.26, metalness: 0.56 }), 'mmCarSlv', { scale: 0.30, wetK: 0.16 });
   const matCarBlue    = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x1b79cc, roughness: 0.26, metalness: 0.44 }), 'mmCarBlu', { scale: 0.30, wetK: 0.16 });
@@ -634,6 +639,8 @@ export function initMonasMerdekaCorridors(ctx) {
       LMK.put(matCivicNavy,  box(frame(x1 - 0.06, (C.z0 + C.z1) * 0.5, 0), 0, 0, C.y + 0.12, 0.14, 0.28, C.z1 - C.z0 + 0.1), fid);
       LMK.put(lbGlow,        box(fc, 0.6, 0, C.y - 0.05, x1 - x0 - 2.4, 0.05, C.z1 - C.z0 - 1.6), fid);
       for (const z of [C.z0 + 1.0, C.z1 - 1.0]) LMK.put(matCivicAlu, cyl(C.colX, z, KD.Y_LAWN, C.y - KD.Y_LAWN, 0.30, 0.26, 10), fid);
+      /* official lightbox on the canopy front edge, facing the street; placement INFERRED, logo VERIFIED (Kepmen 656/2024) */
+      mountLogoOnFrame(ctx, frame(x1 - 1.2, KD.AXIS_Z, 0), 0.2, 0, C.y + 2.4, 4.0, 3.45, Math.PI * 0.5, logoKomdigi, { mat: matCivicNavy, depth: 0.3, fid });
     }
     /* 5) Perimeter: andesite plinth, white piers, black pickets, set back behind the lawn verge */
     const FX = KD.FENCE_X;
@@ -697,7 +704,7 @@ export function initMonasMerdekaCorridors(ctx) {
     { const N = KD.NAME_WALL, fn = frame(N.x, N.z, 0);
       LMK.put(matAndesite,   box(fn, 0, 0, 0.05, 0.6, 1.5, N.len), fid);
       LMK.put(matCivicWhite, box(fn, 0, 0, 1.55, 0.72, 0.12, N.len + 0.2), fid);
-      ORN.garuda(frame(N.x + 0.34, N.z - N.len * 0.5 + 0.75, 0), 0, 0, 0.45, 0.8, fid);
+      mountLogoOnFrame(ctx, fn, 0.33, -N.len * 0.5 + 1.0, 0.82, 1.35, 1.16, Math.PI * 0.5, logoKomdigi);
       put3DText(LMK, goldM, 'KEMENTERIAN KOMUNIKASI', N.x + 0.31, 0.88, N.z + 0.55, 1, 0, 0.3, 0.06, fid, 0.10, 0.06);
       put3DText(LMK, goldM, 'DAN DIGITAL RI', N.x + 0.31, 0.42, N.z + 0.55, 1, 0, 0.3, 0.06, fid, 0.10, 0.06);
     }
@@ -767,21 +774,65 @@ export function initMonasMerdekaCorridors(ctx) {
     for (const dx of [-2.4, 2.4]) LMK.put(matCivicWhite, cyl(-686.0 + dx, -968.0, H + 0.10, 2.2, 1.45, 1.50, 12), fid);
     /* Paved granite & landscaped courtyard between Komdigi Front (w28717125) and Rear (w497570504) + covered glass link canopy! */
     LMK.put(stoneLM,       new THREE.BoxGeometry(44.0, 0.295, 58.0).translate(-624.0, -0.002, -945.0), fid);
-    LMK.put(matCivicGrass, new THREE.BoxGeometry(16.0, 0.12, 24.0).translate(-625.0, 0.16, -942.0), fid);
-    LMK.put(monasMarble,   new THREE.BoxGeometry(16.6, 0.22, 0.30).translate(-625.0, 0.16, -954.2), fid);
-    LMK.put(monasMarble,   new THREE.BoxGeometry(16.6, 0.22, 0.30).translate(-625.0, 0.16, -929.8), fid);
+    /* Lapangan Olahraga Komdigi (Google Maps pin, satellite Airbus/Maxar 2026): two ochre hard courts on the grey paved court, not a lawn */
+    for (const c of KD.COURTS) {
+      LMK.put(matCourtOchre, box(frame(c.x, c.z, 0), 0, 0, 0.02, c.lx, KD.Y_COURT - 0.02, c.lz), fid);
+      LMK.put(matCivicWhite, box(frame(c.x, c.z, 0), 0, 0, KD.Y_COURT, c.lx - 0.5, 0.012, 0.08), fid);
+      for (const sd of [-1, 1]) LMK.put(matCivicWhite, box(frame(c.x, c.z + sd * (c.lz * 0.5 - 0.3), 0), 0, 0, KD.Y_COURT, c.lx - 0.5, 0.012, 0.08), fid);
+      for (const sd of [-1, 1]) LMK.put(matCivicWhite, box(frame(c.x + sd * (c.lx * 0.5 - 0.3), c.z, 0), 0, 0, KD.Y_COURT, 0.08, 0.012, c.lz - 0.5), fid);
+      const hx = c.x + c.hoop * (c.lx * 0.5 - 0.1), fh = frame(hx, c.z, 0);
+      LMK.put(matCivicIron,  cyl(hx + c.hoop * 0.9, c.z, 0.02, 3.4, 0.07, 0.07, 8), fid);
+      LMK.put(matCivicWhite, box(fh, c.hoop * 0.82, 0, 2.7, 0.06, 1.05, 1.8), fid);
+      LMK.put(matCivicRed,   box(fh, c.hoop * 0.58, 0, 2.62, 0.45, 0.04, 0.45), fid);
+    }
     LMK.put(matCivicWhite, new THREE.BoxGeometry(44.0, 0.26, 3.8).translate(-624.0, 3.45, -944.0), fid);
     for (let cxL = -642; cxL <= -606; cxL += 9.0) LMK.put(matCivicAlu, cyl(cxL, -944.0, 0.14, 3.32, 0.14, 0.12, 6), fid);
     for (const pz of [-952, -946, -934, -928]) putParkedCar(-640.0, pz, 0, (Math.abs(pz) % 4 === 0) ? matCarBlack : matCarSilver, 0.16, false);
+    { const B = KD.REAR_BUS_LOT;
+      LMK.put(matAsphDark, box(frame((B.x0 + B.x1) * 0.5, (B.z0 + B.z1) * 0.5, 0), 0, 0, 0.02, B.x1 - B.x0, KD.Y_COURT - 0.02, B.z1 - B.z0), fid);
+      for (const [bx, bz] of B.buses) putParkedCar(bx, bz, Math.PI * 0.5, bz < -950 ? matCivicWhite : matCarBlue, KD.Y_COURT, true);
+    }
     /* Rear Entrance Canopy, Blue-White 3D KEMENTERIAN KOMDIGI Fascia, Guardhouse & Fence STRICTLY EAST of Kali Krukut (zero canal cover!) */
     const eWest = pickFacingEdge(ring, cx, cz, -1, 0, 10);
     if (eWest) {
       LMK.put(matCivicNavy, box(frame(eWest.mx - 1.6, eWest.mz, 0), 0, 0, 4.15, 3.6, 1.35, Math.min(26.0, eWest.l * 0.72)), fid);
       put3DText(LMK, matCivicWhite, 'KEMENTERIAN KOMDIGI', eWest.mx - 3.55, 4.55, eWest.mz, -1, 0, 0.72, 0.14, fid, 0.10, 0.08);
       put3DText(LMK, matCivicNavy,  'KOMDIGI RI', eWest.mx + eWest.ox * 0.65, H - 1.15, eWest.mz + eWest.oz * 0.65, eWest.ox, eWest.oz, 1.15, 0.22, fid, 0.12, 0.10);
+      mountLogoOnEdge(ctx, eWest, cx, cz, 9.6, 3.4, 2.9, logoKomdigi, 0.62, { mat: matCivicWhite, depth: 0.3, fid });
     }
     LMK.put(matCivicWhite, new THREE.BoxGeometry(3.8, 3.0, 3.4).translate(-708.5, 1.40, -919.0), fid);
     LMK.put(matCivicNavy,  new THREE.BoxGeometry(4.4, 0.38, 4.0).translate(-708.5, 2.95, -919.0), fid);
+  });
+
+  /* Dirjen Komunikasi Publik dan Media block (w496843543, OSM lv=3): flat-roofed modern block in the inner court.
+     Google Maps satellite (Airbus/Maxar 2026) shows a light-grey flat deck, two green domes, a lattice skylight and a small green-roof
+     pavilion at the north-east tip. The old generic hip-tile roof was wrong. Facade grammar copies the compound (INFERRED); roof is VERIFIED. */
+  addDet('w496843543', ({ fid, ring, o, cx, cz, scaleR }) => {
+    const H = 10.5, L0 = 3.6;
+    const gRing = (safeInset && safeInset(ring, 0.5)) || scaleR(ring, 0.96);
+    LMK.put(matAndesite,  ext([scaleR(ring, 1.005)], -0.18, 0.9), fid);
+    LMK.put(matBlueGlass, ext([gRing], 0.9, H - 0.7), fid);
+    for (const y of [L0, L0 + 3.2]) LMK.put(matCivicWhite, ext([scaleR(ring, 1.004)], y, y + 1.05), fid);
+    for (const e of edges(ring, 4)) {
+      const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
+      const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
+      for (let s = 1.3; s < e.l - 0.9; s += 3.4) LMK.put(matCivicWhite, box(e.fr, s, -0.2 * outS, 0.9, 0.42, H - 1.9, 0.38), fid);
+    }
+    LMK.put(matRoofConcrete, ext([ring], H - 0.35, H + 0.06), fid);
+    LMK.put(matCivicWhite,   hollowParapet(ring, H - 0.30, H + 0.95, 0.10, 0.80), fid);
+    LMK.put(matCivicSlate,   hollowParapet(ring, H + 0.85, H + 1.05, 0.14, 0.90), fid);
+    for (const [dx, dz, r] of [[-647.5, -957.5, 1.9], [-650.2, -944.5, 1.7]]) {
+      LMK.put(matCivicWhite, cyl(dx, dz, H + 0.05, 0.5, r + 0.25, r + 0.25, 16), fid);
+      LMK.put(matDomeGreen,  new THREE.SphereGeometry(r, 18, 9, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 0.62, 1).translate(dx, H + 0.55, dz), fid);
+    }
+    const fs = frame(-646.1, -951.5, 1.82);
+    LMK.put(matCivicAlu,  box(fs, 0, 0, H + 0.05, 6.4, 0.30, 4.2), fid);
+    LMK.put(matBlueGlass, box(fs, 0, 0, H + 0.30, 5.8, 0.12, 3.6), fid);
+    for (let k = -2; k <= 2; k++) LMK.put(matCivicAlu, box(fs, k * 1.2, 0, H + 0.42, 0.06, 0.12, 3.6), fid);
+    for (const k of [-1, 0, 1]) LMK.put(matCivicAlu, box(fs, 0, k * 1.1, H + 0.42, 5.8, 0.12, 0.06), fid);
+    const fp = frame(-641.5, -958.0, 1.82);
+    LMK.put(matCivicWhite, box(fp, 0, 0, H + 0.05, 4.0, 0.5, 2.4), fid);
+    LMK.put(matCivicGrass, box(fp, 0, 0, H + 0.55, 3.6, 0.10, 2.0), fid);
   });
 
   /* 2C) KEMENTERIAN PERHUBUNGAN RI — GEDUNG KARSA (IR. SOEJOEDI MASTERPIECE: TRUE TWIN 45° ROTATED STEPPED DIAMOND TOWERS,

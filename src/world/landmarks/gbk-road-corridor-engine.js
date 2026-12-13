@@ -244,7 +244,7 @@ export function initGbkRoadCorridorEngine(ctx) {
   for (let i = 0; i < REC.r.length; i++) {
     const r = REC.r[i];
     if (!r || !r.p || !VEH_ROAD_RE.test(r.c || '')) continue;
-    if ((r.y || 0) > 0.6 || r.underpass) continue;
+    if ((r.y || 0) > 0.6 || (r.y || 0) < -0.5 || r.underpass) continue;
     const pts = pts2(r.p);
     if (pts.length < 2) continue;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;

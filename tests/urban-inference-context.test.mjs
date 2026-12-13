@@ -36,8 +36,8 @@ test('JKP7 urban inference eliminates unknown buildings, unknown landuse, genera
   const ab = rawBuf.buffer.slice(rawBuf.byteOffset, rawBuf.byteOffset + rawBuf.byteLength);
   const store = new ParcelStore(ab, meta.parcels.count, meta.parcels.stride);
 
-  const rawOsm = JSON.parse(zlib.gunzipSync(fs.readFileSync('public/data/jakpus.json.gz')));
-  const bldgs = rawOsm.filter(r => r && r.k === 'b' && r.r?.[0]?.length >= 6);
+  const compiledWorld = JSON.parse(zlib.gunzipSync(fs.readFileSync('public/compiled/world.json.gz')));
+  const bldgs = compiledWorld.filter(r => r && r.k === 'b' && r.r?.[0]?.length >= 6);
   const rec = {};
 
   let unknownTyp = 0, unknownLu = 0, generalUrban = 0, cbdCount = 0, kebEliteCount = 0;

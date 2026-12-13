@@ -3,6 +3,7 @@ import { PARTS as RASUNA_PARTS } from './rasuna-epicentrum-plan.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attachCpuDropOnUpload, quantizeMobileGeometry } from '../tile-stream-manager.js';
+import { SPATIAL_REGIONS } from '../../core/world-streamer.js';
 
 /* Stage 0 Hero Core: builds Tugu Monas 132m (obelisk, crown, 24K flame, cawan, stairs, Silang Monas, 4 reflecting pools),
    Istiqlal Minaret 96.66m + Dome Mastaka, and Bundaran HI Plaza so Monas & core icons are 100% visible on Frame 1! */
@@ -32,6 +33,7 @@ export function initMonasHeroCore(ctx) {
     const isMonasP = !!(ctx.state.MONAS && p.pid === ctx.state.MONAS.r.id);
     if (!isMonasP && !p.minaret) continue;
     if (LMSKIP.has(p.id)) continue;
+    LMSKIP.add(p.id);
     if (isMonasP && (p.id === 'w1158893328' || p.id === 'w1158893330' || p.rs === 'skillion')) continue;
     const rings = orient(p.r.map(pts2)), c = centroid(rings[0]);
     if (isMonasP && p.mh >= 6.5 && p.h <= 24.5 && Math.abs(areaR(rings[0])) > 400) { CAWAN.push([p.mh, p.h, Math.sqrt(Math.abs(areaR(rings[0]))) / 2, rings[0]]); continue; }
@@ -403,7 +405,6 @@ export async function initMonasHIPlazas(ctx) {
   const {
     ARCH, BID, FT, GB, KAT_LATTICE, LATTICE, LMSKIP, MODB, PICK, REC, addFeat, areaR, buildModules, buildingMat, centroid, inRing, katLatticeM, latticeD, latticeM, orient, parseHex, pts2, scene
   } = ctx;
-  const Bp = new GB();
   const DRAWN_B = new Set(REC.b.filter(r => !r.hp && !r.mon && !r._skipOverlap).map(r => r.id));
   const DRAWN_BG = new Map();
   for (const r of REC.b) {
@@ -411,18 +412,6 @@ export async function initMonasHIPlazas(ctx) {
     const rg = r._ring || orient(r.r.map(pts2))[0], c = r._c || centroid(rg), k = Math.floor(c[0] / 96) + ',' + Math.floor(c[1] / 96);
     let a = DRAWN_BG.get(k); if (!a) { a = []; DRAWN_BG.set(k, a); } a.push({ r, rg, c });
   }
-  const hasCoveringDrawnB = (p, c) => {
-    const gx = Math.floor(c[0] / 96), gz = Math.floor(c[1] / 96);
-    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-      const arr = DRAWN_BG.get((gx + dx) + ',' + (gz + dz));
-      if (!arr) continue;
-      for (let i = 0; i < arr.length; i++) {
-        const b = arr[i];
-        if (Math.abs(b.c[0] - c[0]) < 85 && Math.abs(b.c[1] - c[1]) < 85 && (p.h <= b.r.h + 0.5 && (p.mh || 0) >= (b.r.mh || 0) - 0.5) && inRing(c[0], c[1], b.rg)) return true;
-      }
-    }
-    return false;
-  };
   const idSeed = id => {
     const s = String(id ?? '');
     let n = parseInt(s.slice(1), 10);
@@ -433,40 +422,115 @@ export async function initMonasHIPlazas(ctx) {
     }
     return ((Math.abs(n) % 997) / 997) * 50 + 1;
   };
-  const MODB_P = [], MALL_PARTS = new Set([...Object.values(SATRIO_MALL_PARTS), ...Object.values(RASUNA_PARTS)]); /* rebuilt by satrio-malls.js, which streams in after this loop */
-  let _mp0 = performance.now();
-  for (let pi = 0; pi < REC.p.length; pi++) {
-    if ((pi & 127) === 0 && performance.now() - _mp0 > 10) { await ctx.tick0?.(); _mp0 = performance.now(); }
-    const p = REC.p[pi];
-    if (DRAWN_B.has(p.id) || LMSKIP.has(p.id) || MALL_PARTS.has(p.id)) continue;
-    if (ctx.state.MONAS && p.pid === ctx.state.MONAS.r.id) continue; /* already built in Stage 0 initMonasHeroCore! */
-    if (p.minaret) continue; /* already built in Stage 0 initMonasHeroCore! */
-    const rings = orient(p.r.map(pts2)), c = centroid(rings[0]);
-    if (!(ctx.state.ISTIQLAL && p.pid === ctx.state.ISTIQLAL.r.id)) {
-      if (hasCoveringDrawnB(p, c)) continue;
-    }
-    const fid = p.pid && BID.has(p.pid) ? BID.get(p.pid) : addFeat('b', Object.assign({ t: 'building_part' }, p, { hs: p.hs }), c, p.h + 4);
-    const parent = FT[fid].rec, seed = idSeed(p.id);
-    const A = Math.abs(areaR(rings[0])), w = Math.sqrt(A), st = p.stO ?? (parent.st ?? (p.h > 45 ? 2 : 0));
-    Bp.meta = [fid, p.hs, parseHex(p.c), p.mh];
-    if (FT[fid].top < p.h + 6) FT[fid].top = p.h + 6;
-    if (p.rs === 'pyramidal') {
-      if (p.h - p.mh > 3 * w) { Bp.frustum(rings[0], p.mh, p.h, 0.54, [seed, st, 0, p.h], p.fl); continue; }
-      const rh = Math.min(p.h - p.mh, w * 0.35); if (p.h - rh > p.mh + 0.2) Bp.prism(rings, p.mh, p.h - rh, st, seed, p.fl); Bp.meta[1] = 2; Bp.pyramid(rings[0], p.h - rh, rh, seed, st === 6 ? 6 : 4, p.fl); continue;
-    }
-    const stP = parent.n === 'The Plaza' ? 2 : st; if (stP !== st) Bp.meta[2] = -1;
-    let pH = p.h;
-    if (!(ctx.state.ISTIQLAL && p.pid === ctx.state.ISTIQLAL.r.id) && rings.length === 1 && A > 6) {
-      const shP = ctx.insetRing?.(rings[0], 0.045) || ARCH.inset(rings[0], c, A, 0.045);
-      if (shP) rings[0] = shP;
-      if (pH - p.mh > 1.0) pH += ((seed * 17.3) % 1) * 0.04;
-    }
-    Bp.prism(rings, p.mh, pH, stP, seed, p.fl);
-    if (pH - p.mh > 12 && rings.length === 1 && A > 60) MODB_P.push({ isPart: true, r: Object.assign({}, p, { st: stP, rf: 0, fl: p.fl || 3.5, n: parent.n, h: pH }), ring: rings[0], c, seed, mh: p.mh, fac: [[rings[0], p.mh, pH]], top: rings[0], typ: pH >= 40 ? 'kantor' : 'komersial', A, major: pH >= 40 });
+  const MALL_PARTS = new Set([...Object.values(SATRIO_MALL_PARTS), ...Object.values(RASUNA_PARTS)]);
+  const processedParts = new Set();
+  const initialParts = [], deferredParts = [];
+  const insideRegion = (bbox, x, z) => x >= bbox[0] && x <= bbox[2] && z >= bbox[1] && z <= bbox[3];
+  for (const p of REC.p) {
+    const rg = p.r?.[0] ? orient(p.r.map(pts2))[0] : null;
+    const c = rg ? centroid(rg) : null;
+    const hits = c ? SPATIAL_REGIONS.filter(region => insideRegion(region.bbox, c[0], c[1])).map(region => region.id) : [];
+    const explicitlyConsumedAtBoot = DRAWN_B.has(p.id) || LMSKIP.has(p.id) || MALL_PARTS.has(p.id) || p.lm?.kind === 'own';
+    if (hits.length && !explicitlyConsumedAtBoot) {
+      p._deferredRegionIds = hits;
+      deferredParts.push(p);
+    } else initialParts.push(p);
   }
-  if (MODB_P.length) MODB.push(...MODB_P);
+
+  const streamAudit = {
+    initialCandidates: initialParts.length,
+    deferredCandidates: deferredParts.length,
+    overlapDeferred: deferredParts.filter(p => p._deferredRegionIds.length > 1).length,
+    emittedInitial: 0,
+    emittedDeferred: 0,
+    emittedIds: [],
+    emittedParentOwnedIds: [],
+    skippedExplicitIds: [],
+    implicitlySkipped: [],
+    skippedByExplicitConsumption: 0,
+    pendingIds: deferredParts.map(p => p.id),
+  };
+  globalThis.__genericPartStreaming = streamAudit;
+
+  const emitGenericParts = async parts => {
+    const sharedPartMat = ctx.state._genericPartBuildingMat || (ctx.state._genericPartBuildingMat = buildingMat());
+    const Bp = new GB(), MODB_P = [];
+    let emitted = 0, skippedExplicit = 0;
+    const emittedIds = [], emittedParentOwned = [], skippedExplicitIds = [], implicitlySkipped = [];
+    let _mp0 = performance.now();
+    for (let pi = 0; pi < parts.length; pi++) {
+      if ((pi & 127) === 0 && performance.now() - _mp0 > 10) { await ctx.tick0?.(); _mp0 = performance.now(); }
+      const p = parts[pi];
+      if (processedParts.has(p.id)) continue;
+      processedParts.add(p.id);
+      if (DRAWN_B.has(p.id) || LMSKIP.has(p.id) || MALL_PARTS.has(p.id) || p.lm?.kind === 'own') { skippedExplicit++; skippedExplicitIds.push(p.id); continue; }
+      const rings = orient(p.r.map(pts2)), c = centroid(rings[0]);
+      const fid = p.pid && BID.has(p.pid) ? BID.get(p.pid) : addFeat('b', Object.assign({ t: 'building_part' }, p, { hs: p.hs }), c, p.h + 4);
+      const parent = FT[fid].rec, seed = idSeed(p.id);
+      const A = Math.abs(areaR(rings[0])), w = Math.sqrt(A), st = p.stO ?? (parent.st ?? (p.h > 45 ? 2 : 0));
+      Bp.meta = [fid, p.hs, parseHex(p.c), p.mh];
+      if (FT[fid].top < p.h + 6) FT[fid].top = p.h + 6;
+      if (p.rs === 'pyramidal') {
+        emitted++;
+        emittedIds.push(p.id);
+        if (p._bespokeParentOwned) emittedParentOwned.push(p.id);
+        if (p.h - p.mh > 3 * w) { Bp.frustum(rings[0], p.mh, p.h, 0.54, [seed, st, 0, p.h], p.fl); continue; }
+        const rh = Math.min(p.h - p.mh, w * 0.35); if (p.h - rh > p.mh + 0.2) Bp.prism(rings, p.mh, p.h - rh, st, seed, p.fl); Bp.meta[1] = 2; Bp.pyramid(rings[0], p.h - rh, rh, seed, st === 6 ? 6 : 4, p.fl); continue;
+      }
+      const stP = parent.n === 'The Plaza' ? 2 : st; if (stP !== st) Bp.meta[2] = -1;
+      let pH = p.h;
+      if (!(ctx.state.ISTIQLAL && p.pid === ctx.state.ISTIQLAL.r.id) && rings.length === 1 && A > 6) {
+        const shP = ctx.insetRing?.(rings[0], 0.045) || ARCH.inset(rings[0], c, A, 0.045);
+        if (shP) rings[0] = shP;
+        if (pH - p.mh > 1.0) pH += ((seed * 17.3) % 1) * 0.04;
+      }
+      Bp.prism(rings, p.mh, pH, stP, seed, p.fl);
+      emitted++;
+      emittedIds.push(p.id);
+      if (p._bespokeParentOwned) emittedParentOwned.push(p.id);
+      if (pH - p.mh > 12 && rings.length === 1 && A > 60) MODB_P.push({ isPart: true, r: Object.assign({}, p, { st: stP, rf: 0, fl: p.fl || 3.5, n: parent.n, h: pH }), ring: rings[0], c, seed, mh: p.mh, fac: [[rings[0], p.mh, pH]], top: rings[0], typ: pH >= 40 ? 'kantor' : 'komersial', A, major: pH >= 40 });
+    }
+    if (MODB_P.length) MODB.push(...MODB_P);
+    if (Bp._cnt > 0) { const m = new THREE.Mesh(Bp.build(), sharedPartMat); m.castShadow = m.receiveShadow = true; scene.add(m); PICK.push(m); }
+    return { emitted, skippedExplicit, emittedIds, emittedParentOwned, skippedExplicitIds, implicitlySkipped, partModules: MODB_P };
+  };
+
+  const initial = await emitGenericParts(initialParts);
+  streamAudit.emittedInitial = initial.emitted;
+  streamAudit.emittedIds.push(...initial.emittedIds);
+  streamAudit.emittedParentOwnedIds.push(...initial.emittedParentOwned);
+  streamAudit.skippedExplicitIds.push(...initial.skippedExplicitIds);
+  streamAudit.implicitlySkipped.push(...initial.implicitlySkipped);
+  streamAudit.skippedByExplicitConsumption += initial.skippedExplicit;
   await buildModules(MODB);
-  if (Bp._cnt > 0) { const m = new THREE.Mesh(Bp.build(), buildingMat()); m.castShadow = m.receiveShadow = true; scene.add(m); PICK.push(m); }
+
+  const residentRegions = new Set();
+  ctx.flushDeferredBuildingParts = async regionId => {
+    if (regionId) residentRegions.add(regionId);
+    const eligible = deferredParts.filter(p => !processedParts.has(p.id) && p._deferredRegionIds.every(id => residentRegions.has(id)));
+    if (!eligible.length) {
+      streamAudit.pendingIds = deferredParts.filter(p => !processedParts.has(p.id)).map(p => p.id);
+      return 0;
+    }
+    const out = await emitGenericParts(eligible);
+    streamAudit.emittedDeferred += out.emitted;
+    streamAudit.emittedIds.push(...out.emittedIds);
+    streamAudit.emittedParentOwnedIds.push(...out.emittedParentOwned);
+    streamAudit.skippedExplicitIds.push(...out.skippedExplicitIds);
+    streamAudit.implicitlySkipped.push(...out.implicitlySkipped);
+    streamAudit.skippedByExplicitConsumption += out.skippedExplicit;
+    streamAudit.pendingIds = deferredParts.filter(p => !processedParts.has(p.id)).map(p => p.id);
+    if (out.partModules.length && ctx.placeStreamer) ctx.placeStreamer.indexBuildings(out.partModules);
+    return out.emitted;
+  };
+  ctx.failDeferredBuildingPartRegion = regionOrBundleId => {
+    if (!regionOrBundleId) return;
+    const matches = SPATIAL_REGIONS.filter(region => region.id === regionOrBundleId || region.bundle === regionOrBundleId);
+    if (matches.length) for (const region of matches) residentRegions.add(region.id);
+    else residentRegions.add(regionOrBundleId);
+    queueMicrotask(() => ctx.flushDeferredBuildingParts?.());
+  };
+
   if (LATTICE.length) { const lg = mergeGeometries(LATTICE.map(g => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal'].includes(k)) g.deleteAttribute(k); if (!g.attributes.normal) g.computeVertexNormals(); return g; })); quantizeMobileGeometry(lg, { dropMeta: true }); attachCpuDropOnUpload(lg, false); const lm = new THREE.Mesh(lg, latticeM);
     lm.customDepthMaterial = latticeD; lm.castShadow = true; lm.receiveShadow = true; scene.add(lm); PICK.push(lm); LATTICE.length = 0; }
   if (KAT_LATTICE.length) { const kg = mergeGeometries(KAT_LATTICE.map(g => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal'].includes(k)) g.deleteAttribute(k); if (!g.attributes.normal) g.computeVertexNormals(); return g; })); quantizeMobileGeometry(kg, { dropMeta: true }); attachCpuDropOnUpload(kg, false); const km = new THREE.Mesh(kg, katLatticeM);

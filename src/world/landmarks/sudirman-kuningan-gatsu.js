@@ -94,10 +94,12 @@ export function initSudirmanKuninganGatsu(ctx) {
   const D = LMK;
   if (LMSKIP) {
     /* Suppress raw OSM building:part ghost cores so bespoke sculpted shafts never double-extrude! */
-    LMSKIP.add('w1068757725');
-    LMSKIP.add('w1068757726');
-    LMSKIP.add('w484649876');
-    LMSKIP.add('w1386166562');
+    for (const id of [
+      'w1068757725', 'w1068757726', 'w484649876', 'w1386166562',
+      'w850317450', 'w850317451', 'w850317452', // Gama/Westin shaft + crown slices rebuilt from the parent tower frame
+      'w125114664', // Oakwood Premier Cozmo tower volume rebuilt at the curated 165 m parent height
+      'w1337989634', 'w119918076', // Gedung Veteran RI/Nobu + Balai Sarbini inside the Lippo Nusantara bespoke assembly
+    ]) LMSKIP.add(id);
   }
 
   const scaleR = (rg, k) => {

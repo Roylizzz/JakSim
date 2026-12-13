@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { intersection } from 'martinez-polygon-clipping';
 import { applyMonasParkPlan } from '../world/landmarks/monas-park-plan.js';
 import { fetchCachedArrayBuffer } from '../core/asset-cache.js';
 
@@ -80,11 +81,69 @@ function ptInRingSimple(px, pz, ring, Qd) {
   return inside;
 }
 
+
+function segsIntersect2D(ax, az, bx, bz, cx, cz, dx, dz) {
+  const cross = (ox, oz, px, pz, qx, qz) => (px - ox) * (qz - oz) - (pz - oz) * (qx - ox);
+  const d1 = cross(cx, cz, dx, dz, ax, az), d2 = cross(cx, cz, dx, dz, bx, bz);
+  const d3 = cross(ax, az, bx, bz, cx, cz), d4 = cross(ax, az, bx, bz, dx, dz);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+function polylineDistance(a, b) {
+  let best = Infinity;
+  for (let i = 0; i < a.length; i++) {
+    for (let j = 0; j < b.length; j++) {
+      const a0 = a[i], a1 = a[(i + 1) % a.length], b0 = b[j], b1 = b[(j + 1) % b.length];
+      if (segsIntersect2D(a0[0], a0[1], a1[0], a1[1], b0[0], b0[1], b1[0], b1[1])) return 0;
+    }
+  }
+  for (const p of a) {
+    for (let j = 0; j < b.length; j++) {
+      const q0 = b[j], q1 = b[(j + 1) % b.length];
+      best = Math.min(best, ptSegDist(p[0], p[1], q0[0], q0[1], q1[0], q1[1]));
+    }
+  }
+  for (const p of b) {
+    for (let i = 0; i < a.length; i++) {
+      const q0 = a[i], q1 = a[(i + 1) % a.length];
+      best = Math.min(best, ptSegDist(p[0], p[1], q0[0], q0[1], q1[0], q1[1]));
+    }
+  }
+  return best;
+}
+
+function ptInRingSetSimple(px, pz, rings, Qd) {
+  if (!rings?.[0] || !ptInRingSimple(px, pz, rings[0], Qd)) return false;
+  for (let i = 1; i < rings.length; i++) {
+    if (rings[i]?.length >= 6 && ptInRingSimple(px, pz, rings[i], Qd)) return false;
+  }
+  return true;
+}
+
 /**
  * Filter ML-extracted Overture gap-fill buildings against real OSM rails, roads, open rivers,
  * existing OSM buildings, and razor-thin wall/platform sliver artifacts (e.g. ov_5ab667eafb).
  */
-export function filterOvertureGapfill(buildings, REC, Qd) {
+function polygon(rings) {
+  return rings.map(flat => Array.from({ length: flat.length / 2 }, (_, i) => [flat[i * 2], flat[i * 2 + 1]]));
+}
+
+function surface(rings) {
+  return rings.reduce((sum, ring, i) => sum + (i ? -1 : 1) * Math.abs(THREE.ShapeUtils.area(
+    ring.map(([x, y]) => ({ x, y }))
+  )), 0);
+}
+
+export function footprintMatch(a, b) {
+  if ((a.mh ?? 0) >= (b.h ?? Infinity) || (b.mh ?? 0) >= (a.h ?? Infinity)) return null;
+  const left = polygon(a.r), right = polygon(b.r);
+  const shared = intersection([left], [right]).reduce((sum, poly) => sum + surface(poly), 0);
+  if (!(shared > 0)) return null;
+  const A = surface(left), B = surface(right);
+  return { coverage: shared / A, containment: shared / Math.min(A, B), iou: shared / (A + B - shared) };
+}
+
+export function filterOvertureGapfill(buildings, REC, Qd, reject = () => {}, meta = {}) {
   const CELL = 48;
   const addSeg = (grid, ax, az, bx, bz, pad, rec) => {
     const x0 = Math.floor((Math.min(ax, bx) - pad) / CELL), x1 = Math.floor((Math.max(ax, bx) + pad) / CELL);
@@ -96,11 +155,13 @@ export function filterOvertureGapfill(buildings, REC, Qd) {
     }
   };
   const railGrid = new Map(), roadGrid = new Map(), waterGrid = new Map(), osmBGrid = new Map();
+  const tunnelWaterIds = new Set(meta.waterwayTunnelIds || []);
+  const canonicalPrefiltered = meta.prefiltered === 'canonical-quantized-v2';
   for (const rl of (REC.l || [])) {
     if (!rl.p || rl.p.length < 4 || (rl.y || 0) > 3.5) continue;
     for (let i = 0; i < rl.p.length - 2; i += 2) {
       const ax = rl.p[i] * Qd, az = rl.p[i + 1] * Qd, bx = rl.p[i + 2] * Qd, bz = rl.p[i + 3] * Qd;
-      addSeg(railGrid, ax, az, bx, bz, 6.0, [ax, az, bx, bz]);
+      addSeg(railGrid, ax, az, bx, bz, 6.0, [ax, az, bx, bz, rl.id]);
     }
   }
   const CARRIAGEWAY_RE = /^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|busway)/;
@@ -109,18 +170,18 @@ export function filterOvertureGapfill(buildings, REC, Qd) {
     const hw = Math.max(2.0, (rd.w || 5) * 0.5);
     for (let i = 0; i < rd.p.length - 2; i += 2) {
       const ax = rd.p[i] * Qd, az = rd.p[i + 1] * Qd, bx = rd.p[i + 2] * Qd, bz = rd.p[i + 3] * Qd;
-      addSeg(roadGrid, ax, az, bx, bz, hw + 5, [ax, az, bx, bz, hw, /^(motorway|trunk|primary|busway)/.test(rd.c)]);
+      addSeg(roadGrid, ax, az, bx, bz, hw + 5, [ax, az, bx, bz, hw, /^(motorway|trunk|primary|busway)/.test(rd.c), rd.id]);
     }
   }
   for (const w of (REC.w || [])) {
-    if (!w.p || w.p.length < 4 || (w.w || 0) < 4.5) continue;
+    if (!w.p || w.p.length < 4 || (w.w || 0) < 4.5 || tunnelWaterIds.has(w.id)) continue;
     const hw = w.w * 0.5 + 1.5;
     for (let i = 0; i < w.p.length - 2; i += 2) {
       const ax = w.p[i] * Qd, az = w.p[i + 1] * Qd, bx = w.p[i + 2] * Qd, bz = w.p[i + 3] * Qd;
-      addSeg(waterGrid, ax, az, bx, bz, hw + 1.0, [ax, az, bx, bz, hw]);
+      addSeg(waterGrid, ax, az, bx, bz, hw + 1.0, [ax, az, bx, bz, hw, w.id]);
     }
   }
-  for (const b of (REC.b || [])) {
+  for (const b of [...(REC.b || []), ...(REC.p || [])]) {
     const rg = b.r?.[0];
     if (!rg || rg.length < 6) continue;
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -128,7 +189,7 @@ export function filterOvertureGapfill(buildings, REC, Qd) {
       const x = rg[i] * Qd, z = rg[i + 1] * Qd;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
     }
-    const rec = [x0, z0, x1, z1, rg];
+    const rec = [x0, z0, x1, z1, b];
     const gx0 = Math.floor(x0 / CELL), gx1 = Math.floor(x1 / CELL);
     const gz0 = Math.floor(z0 / CELL), gz1 = Math.floor(z1 / CELL);
     for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
@@ -137,6 +198,17 @@ export function filterOvertureGapfill(buildings, REC, Qd) {
       arr.push(rec);
     }
   }
+  const outerPtsCache = new Map();
+  const outerPts = row => {
+    let pts = outerPtsCache.get(row);
+    if (!pts) {
+      pts = [];
+      const flat = row.r?.[0] || [];
+      for (let i = 0; i + 1 < flat.length; i += 2) pts.push([flat[i] * Qd, flat[i + 1] * Qd]);
+      outerPtsCache.set(row, pts);
+    }
+    return pts;
+  };
   const waterPolys = [];
   for (const a of (REC.a || [])) {
     if (a.t !== 'wa' || !a.r?.[0] || a.r[0].length < 6) continue;
@@ -146,7 +218,7 @@ export function filterOvertureGapfill(buildings, REC, Qd) {
       const x = rg[i] * Qd, z = rg[i + 1] * Qd;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
     }
-    waterPolys.push([x0, z0, x1, z1, rg]);
+    waterPolys.push([x0, z0, x1, z1, a.r]);
   }
 
   const kept = [];
@@ -165,86 +237,133 @@ export function filterOvertureGapfill(buildings, REC, Qd) {
     [-565,  -534,  -982,  -906], // Kemenkomdigi forecourt: ov_276fd1e17e is rebuilt as the bespoke security pavilion (komdigi-site-plan.js)
     [-1902, -1737,  -171,    72], // Stasiun Tanah Abang: tracks, hall, plaza and parking (10 phantom sheds, e.g. ov_364037a1b1, ov_9b61be7399, that rendered as houses)
     [-560,  -552, -1153, -1146], // RRI forecourt: ov_ef90e9043c is a phantom house on the parking row (absent on satellite)
+    [-630,  -618,  -955,  -943], // Kemenkomdigi inner courtyard: ov_d3b72e2c3b is a generic gap-fill house standing on the paved court between the two ministry blocks
+    [-646,  -634,  -927,  -915], // Kemenkomdigi south court: ov_dc786c752b is a phantom gap-fill house (satellite shows only the edge of the Inspektorat PV roof and a driveway)
+    [-714,  -706,  -961,  -953], // Kemenkomdigi rear bus lot: ov_e52fbc7ee0 is an ML house standing on the open bus parking (satellite Airbus/Maxar 2026)
   ];
   for (let i = 0; i < buildings.length; i++) {
     const gb = buildings[i];
     const rg = gb?.r?.[0];
-    if (!gb || !gb.id || !rg || rg.length < 6) continue;
+    if (!gb || !gb.id || !rg || rg.length < 6) { reject(gb, 'invalid'); continue; }
+    let xmin = Infinity, xmax = -Infinity, zmin = Infinity, zmax = -Infinity;
     const n = rg.length >> 1;
     let cx = 0, cz = 0, area = 0, perim = 0;
     for (let j = 0; j < n; j++) {
       const px = rg[j * 2] * Qd, pz = rg[j * 2 + 1] * Qd;
       const nx = rg[((j + 1) % n) * 2] * Qd, nz = rg[((j + 1) % n) * 2 + 1] * Qd;
       cx += px; cz += pz;
+      xmin = Math.min(xmin, px); xmax = Math.max(xmax, px);
+      zmin = Math.min(zmin, pz); zmax = Math.max(zmax, pz);
       area += px * nz - nx * pz;
       perim += Math.hypot(nx - px, nz - pz);
     }
     cx /= n; cz /= n; area = Math.abs(area) * 0.5;
-    let inCompound = false;
+    const rejectCandidate = (reason, evidence = {}) => reject(gb, reason, {
+      cx, cz, area, bbox: [xmin, zmin, xmax, zmax], ring: rg.slice(), ...evidence,
+    });
+    let compound = null;
     for (let c = 0; c < BESPOKE_COMPOUND_EXCL.length; c++) {
       const e = BESPOKE_COMPOUND_EXCL[c];
-      if (cx >= e[0] && cx <= e[1] && cz >= e[2] && cz <= e[3]) { inCompound = true; break; }
+      if (cx >= e[0] && cx <= e[1] && cz >= e[2] && cz <= e[3]) { compound = e; break; }
     }
-    if (inCompound) { dropped.bespokeCompound++; continue; }
+    if (compound) { dropped.bespokeCompound++; rejectCandidate('bespokeCompound', { zone: compound }); continue; }
     const effW = perim > 0 ? (2 * area) / perim : 0;
     const effL = Math.max(0, perim * 0.5 - effW);
-    if ((effW < 2.5 && effL / Math.max(0.2, effW) > 4.5) || (effW < 1.9 && perim > 28)) {
-      dropped.sliver++; continue;
+    const narrowStrip = (effW < 2.5 && effL / Math.max(0.2, effW) > 4.5) || (effW < 1.9 && perim > 28);
+    if (narrowStrip) {
+      const candPts = [];
+      for (let j = 0; j < n; j++) candPts.push([rg[j * 2] * Qd, rg[j * 2 + 1] * Qd]);
+      let nearestBuildingDistance = Infinity, nearestBuildingId = null;
+      for (let x = Math.floor((xmin - 3) / CELL); x <= Math.floor((xmax + 3) / CELL); x++) {
+        for (let z = Math.floor((zmin - 3) / CELL); z <= Math.floor((zmax + 3) / CELL); z++) {
+          for (const ob of osmBGrid.get(x + ',' + z) || []) {
+            if (xmin - 3 >= ob[2] || xmax + 3 <= ob[0] || zmin - 3 >= ob[3] || zmax + 3 <= ob[1]) continue;
+            const d = polylineDistance(candPts, outerPts(ob[4]));
+            if (d < nearestBuildingDistance) { nearestBuildingDistance = d; nearestBuildingId = ob[4].id; }
+          }
+        }
+      }
+      const edgeFragment = effW < 2.5 && nearestBuildingDistance < 3.0;
+      const physicallyImplausible = effW < 1.9;
+      if (narrowStrip) {
+        dropped.sliver++;
+        rejectCandidate('sliver', {
+          perimeter: perim, effectiveWidth: effW, effectiveLength: effL, sourceConfidence: gb.srcConf ?? null,
+          nearestBuildingDistance, nearestBuildingId, isolated: !edgeFragment,
+          sliverClass: physicallyImplausible ? 'subphysical_width' : 'narrow_strip_detection_artifact',
+        });
+        continue;
+      }
     }
 
     const ck = Math.floor(cx / CELL) + ',' + Math.floor(cz / CELL);
     // 1. Ground rail clearance (centroid < 4.8m or any vertex < 3.4m)
-    let bad = false;
+    let bad = false, badEvidence = null;
     const rArr = railGrid.get(ck);
     if (rArr) {
       for (let k = 0; k < rArr.length && !bad; k++) {
         const s = rArr[k];
-        if (ptSegDist(cx, cz, s[0], s[1], s[2], s[3]) < 4.8) { bad = true; break; }
+        const cd = ptSegDist(cx, cz, s[0], s[1], s[2], s[3]);
+        if (cd < 4.8) { bad = true; badEvidence = { owner: s[4], centroidDistance: cd, threshold: 4.8 }; break; }
         for (let j = 0; j < n; j++) {
-          if (ptSegDist(rg[j * 2] * Qd, rg[j * 2 + 1] * Qd, s[0], s[1], s[2], s[3]) < 3.4) { bad = true; break; }
+          const vd = ptSegDist(rg[j * 2] * Qd, rg[j * 2 + 1] * Qd, s[0], s[1], s[2], s[3]);
+          if (vd < 3.4) { bad = true; badEvidence = { owner: s[4], vertexDistance: vd, threshold: 3.4, vertex: j }; break; }
         }
       }
     }
-    if (bad) { dropped.rail++; continue; }
+    if (!canonicalPrefiltered && bad) { dropped.rail++; rejectCandidate('rail', badEvidence); continue; }
+    bad = false; badEvidence = null;
 
     // 2. Ground road carriageway overlap
     const rdArr = roadGrid.get(ck);
     if (rdArr) {
       for (let k = 0; k < rdArr.length && !bad; k++) {
         const s = rdArr[k];
-        if (ptSegDist(cx, cz, s[0], s[1], s[2], s[3]) < s[4] + 0.5) { bad = true; break; }
+        const cd = ptSegDist(cx, cz, s[0], s[1], s[2], s[3]);
+        if (cd < s[4] + 0.5) { bad = true; badEvidence = { owner: s[6], centroidDistance: cd, halfWidth: s[4], threshold: s[4] + 0.5 }; break; }
         /* A wall on the carriageway, or a kiosk-sized blob on an arterial verge, is a detection error (halte roof, JPO, gantry), not a house */
         const verge = s[5] && area < 70 ? s[4] + 4.5 : s[4] - (s[5] ? 0.3 : 1.3);
-        for (let j = 0; j < n; j++) if (ptSegDist(rg[j * 2] * Qd, rg[j * 2 + 1] * Qd, s[0], s[1], s[2], s[3]) < verge) { bad = true; break; }
+        for (let j = 0; j < n; j++) {
+          const vd = ptSegDist(rg[j * 2] * Qd, rg[j * 2 + 1] * Qd, s[0], s[1], s[2], s[3]);
+          if (vd < verge) { bad = true; badEvidence = { owner: s[6], vertexDistance: vd, halfWidth: s[4], verge, vertex: j, major: !!s[5] }; break; }
+        }
       }
     }
-    if (bad) { dropped.road++; continue; }
+    if (!canonicalPrefiltered && bad) { dropped.road++; rejectCandidate('road', badEvidence); continue; }
+    bad = false; badEvidence = null;
 
     // 3. Open river/canal or water polygon overlap
     const wArr = waterGrid.get(ck);
     if (wArr) {
       for (let k = 0; k < wArr.length && !bad; k++) {
         const s = wArr[k];
-        if (ptSegDist(cx, cz, s[0], s[1], s[2], s[3]) < s[4]) { bad = true; break; }
+        const cd = ptSegDist(cx, cz, s[0], s[1], s[2], s[3]);
+        if (cd < s[4]) { bad = true; badEvidence = { owner: s[5], centroidDistance: cd, clearance: s[4] }; break; }
       }
     }
     if (!bad) {
       for (let k = 0; k < waterPolys.length; k++) {
         const wp = waterPolys[k];
-        if (cx >= wp[0] && cx <= wp[2] && cz >= wp[1] && cz <= wp[3] && ptInRingSimple(cx, cz, wp[4], Qd)) {
-          bad = true; break;
+        if (cx >= wp[0] && cx <= wp[2] && cz >= wp[1] && cz <= wp[3] && ptInRingSetSimple(cx, cz, wp[4], Qd)) {
+          bad = true; badEvidence = { waterPolygon: true, cx, cz }; break;
         }
       }
     }
-    if (bad) { dropped.water++; continue; }
+    if (!canonicalPrefiltered && bad) { dropped.water++; rejectCandidate('water', badEvidence); continue; }
+    bad = false; badEvidence = null;
 
-    // 4. Existing OSM building overlap (centroid inside an existing OSM footprint)
-    const obArr = osmBGrid.get(ck);
-    if (obArr) {
-      for (let k = 0; k < obArr.length; k++) {
-        const ob = obArr[k];
-        if (cx >= ob[0] && cx <= ob[2] && cz >= ob[1] && cz <= ob[3] && ptInRingSimple(cx, cz, ob[4], Qd)) {
-          bad = true; break;
+    const seen = new Set();
+    for (let x = Math.floor(xmin / CELL); !bad && x <= Math.floor(xmax / CELL); x++) {
+      for (let z = Math.floor(zmin / CELL); !bad && z <= Math.floor(zmax / CELL); z++) {
+        for (const ob of osmBGrid.get(x + ',' + z) || []) {
+          if (xmin >= ob[2] || xmax <= ob[0] || zmin >= ob[3] || zmax <= ob[1] || seen.has(ob)) continue;
+          seen.add(ob);
+          const match = footprintMatch(gb, ob[4]);
+          if (match && (match.coverage >= 0.5 || match.iou >= 0.4 || match.containment >= 0.9)) {
+            rejectCandidate('osmOverlap', { owner: ob[4].id, ...match });
+            bad = true;
+            break;
+          }
         }
       }
     }
@@ -260,15 +379,13 @@ export async function initOsmData(ctx) {
   loaderSet('Memuat data OSM…', 0.05);
   await tick0();
 
-  const dataUrl = new URL('/data/jakpus.json.gz', window.location.href).href;
-  const gapfillUrl = new URL('/data/overture-gapfill.json.gz', window.location.href).href;
+  const worldParams = new URLSearchParams(window.location.search);
+  const worldVariant = worldParams.get('fusion') === 'canonical' || worldParams.get('world') === 'canonical' ? 'canonical' : '';
+  const worldFile = worldVariant === 'canonical' ? 'world-canonical.json.gz' : 'world.json.gz';
+  const dataUrl = new URL('/compiled/' + worldFile + '?v=' + __WORLD_REVISION__, window.location.href).href;
   const recordAsset = (url, m) => ctx.loaderPipeline?.recordAsset?.(url, m);
   // On mobileLite, decode directly on main thread to avoid 2x structured-clone RAM spike (~380 MB -> ~190 MB)!
-  const [rawMain, gapfillData] = await Promise.all([
-    fetchOsmOffThread(dataUrl, !!CFG.mobileLite, recordAsset),
-    fetchOsmOffThread(gapfillUrl, !!CFG.mobileLite, recordAsset).catch(() => null),
-  ]);
-  let RAW = rawMain;
+  let RAW = await fetchOsmOffThread(dataUrl + (location.search.includes('fusion=expanded') ? '&fusion=expanded' : ''), !!CFG.mobileLite, recordAsset);
   const META = RAW[0];
   const [LON0, LAT0, KX, KZ] = META.o, Qd = META.q;
   const toLL = (x, z) => [x / KX + LON0, -z / KZ + LAT0];
@@ -445,7 +562,27 @@ function loop(){if(!on||paused)return;const t=performance.now()/1000;
     }
   }
 
-  // OSM anomaly curation
+  window.__overtureGapfill = META.gapfill;
+  $('#sub').textContent = 'Jakarta ⁕ Diorama 3D';
+  if ($('#osmts')) {
+    $('#osmts').textContent = 'data ' + new Date(META.ts).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }) + ' WIB';
+  }
+  Object.assign(ctx, { DX, META, Qd, REC, SD, SW, SX0, SX1, SZ0, SZ1, pts2, toLL, toXZ });
+}
+
+export function fuseRecords(raw, gapfillData, reject = () => {}) {
+  const Qd = raw[0].q;
+  const REC = { b: [], p: [], r: [], l: [], a: [], w: [] };
+  const other = [];
+  for (const row of raw) {
+    if (Object.hasOwn(REC, row.k)) REC[row.k].push(row);
+    else other.push(row);
+  }
+  const retain = (r, ids, why) => {
+    if (!ids.has(r.id)) return true;
+    reject(r, 'curated:' + r.k, { suppression: why });
+    return false;
+  };
   {
     const DROP_B = new Set([
       'w1159366629', 'w201183545', 'w492910627', 'w1160482503',
@@ -454,45 +591,65 @@ function loop(){if(!on||paused)return;const t=performance.now()/1000;
       'w654690185', 'w654690186', 'w654690187',
       'w1193274377', 'w1193274378', 'w1193274379',
     ]);
-    REC.b = REC.b.filter(r => !DROP_B.has(r.id));
-    REC.p = REC.p.filter(r => !DROP_B.has(r.id));
+    const DROP_BWHY = {
+      w1159366629: 'Monas park false-positive shed inside bespoke landscape cleanup',
+      w201183545: 'Monas park false-positive shed inside bespoke landscape cleanup',
+      w492910627: 'Monas park false-positive shed inside bespoke landscape cleanup',
+      w1160482503: 'Monas park false-positive shed inside bespoke landscape cleanup',
+      w492512050: 'bespoke Stasiun Pompa Cideng replacement in roxy-grogol.js',
+      w493561612: 'Cideng pump-compound overlapping legacy anomaly near bespoke Stasiun Pompa Cideng',
+      w1567013670: 'bespoke Pura Agung Wira Satya Bhuana replacement in pura-wira-satya-bhuana.js',
+      w1502558099: 'Central Park/Taman Anggrek bespoke superblock overlapping legacy anomaly',
+      w1502549287: 'Central Park/Taman Anggrek bespoke superblock orphan building-part anomaly',
+      w368051201: 'Central Park/Taman Anggrek bespoke superblock overlapping legacy anomaly',
+      w521474171: 'Central Park/Taman Anggrek bespoke superblock overlapping legacy anomaly',
+      w662240401: 'SOHO Podomoro City bespoke tower replacement in central-park.js',
+      w654690185: 'Central Park Residences bespoke tower replacement in podomoro-city.js',
+      w654690186: 'Central Park Residences bespoke tower replacement in podomoro-city.js',
+      w654690187: 'Central Park Residences bespoke tower replacement in podomoro-city.js',
+      w1193274377: 'US Embassy chancery bespoke replacement uses merdeka-selatan-plan EMB_PARTS',
+      w1193274378: 'US Embassy chancery bespoke replacement uses merdeka-selatan-plan EMB_PARTS',
+      w1193274379: 'US Embassy chancery bespoke replacement uses merdeka-selatan-plan EMB_PARTS',
+    };
+    if (raw[0]?.schema === 'jaksim-compact-canonical-v2') {
+      for (const id of ['w1193274377', 'w1193274378', 'w1193274379']) DROP_B.delete(id);
+    }
+    REC.b = REC.b.filter(r => retain(r, DROP_B, DROP_BWHY[r.id] || 'explicit OSM anomaly suppression list'));
+    REC.p = REC.p.filter(r => retain(r, DROP_B, DROP_BWHY[r.id] || 'explicit OSM anomaly suppression list'));
   }
   {
     /* Waterways tagged tunnel=yes in OSM run underground; the compiler kept them as open river. Kali Krukut
        w1483987031 (tunnel=yes, layer=-1) passes under the Majapahit / Abdul Muis junction, paved over on satellite. */
     const TUNNEL_W = new Set(['w1483987031']);
-    REC.w = REC.w.filter(w => !TUNNEL_W.has(w.id));
+    REC.w = REC.w.filter(w => {
+      if (!w.tn && !TUNNEL_W.has(w.id)) return true;
+      reject(w, 'curated:w', { suppression: 'tunnel=yes underground waterway must not render as open river', tunnel: !!w.tn });
+      return false;
+    });
     const DROP_R = new Set(['w31297173']);
-    REC.r = REC.r.filter(r => !DROP_R.has(r.id));
+    REC.r = REC.r.filter(r => retain(r, DROP_R, 'explicit road anomaly suppression'));
     /* Suppress OSM 2nd-floor over-track parking polygons tagged as ground 'pa' at Stasiun BNI City so neither ground.js nor street-furniture.js paints slabs/stripes across KRL tracks or grass! */
     const DROP_A = new Set(['w1554283719', 'w1554283720']);
-    REC.a = REC.a.filter(a => !DROP_A.has(a.id));
+    REC.a = REC.a.filter(a => retain(a, DROP_A, 'over-track parking polygon suppressed from ground surface'));
   }
 
   // Merge non-overlapping Overture Maps real-world building gap-fill sidecar (Google Open Buildings + Microsoft ML + newer OSM)
   if (Array.isArray(gapfillData?.buildings) && gapfillData.buildings.length) {
     const existingIds = new Set();
     for (let i = 0; i < REC.b.length; i++) existingIds.add(REC.b[i].id);
-    const { kept, dropped } = filterOvertureGapfill(gapfillData.buildings, REC, Qd);
+    const { kept, dropped } = filterOvertureGapfill(gapfillData.buildings, REC, Qd, reject, gapfillData.meta || {});
     let added = 0;
     for (let i = 0; i < kept.length; i++) {
       const gb = kept[i];
-      if (existingIds.has(gb.id)) continue;
+      if (existingIds.has(gb.id)) { reject(gb, 'duplicateId'); continue; }
       existingIds.add(gb.id);
       REC.b.push(gb);
       added++;
     }
-    window.__overtureGapfill = { count: added, dropped, meta: gapfillData.meta || null };
+    raw[0].gapfill = { count: added, dropped, meta: gapfillData.meta || null };
   }
 
   applyMonasParkPlan(REC, Qd);
 
-  $('#sub').textContent = 'Jakarta ⁕ Diorama 3D';
-  if ($('#osmts')) {
-    $('#osmts').textContent = 'data ' + new Date(META.ts).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }) + ' WIB';
-  }
-
-  Object.assign(ctx, {
-    DX, META, Qd, REC, SD, SW, SX0, SX1, SZ0, SZ1, pts2, toLL, toXZ,
-  });
+  return other.concat(REC.b, REC.r, REC.l, REC.w, REC.a, REC.p);
 }

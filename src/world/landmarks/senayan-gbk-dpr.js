@@ -1863,6 +1863,7 @@ export function initSenayanGbkDpr(ctx) {
 
   /* GEDUNG PUSAT PRODUKSI SIARAN TVRI — GPPS (w228377017, 132x113.5 m, own:true — ZERO overlap OSM!) */
   addDet('w228377017', ({ fid, ring }) => {
+    ctx.LMSKIP?.add('w1389285120');
     const H = 18.5;
     const southAng = Math.atan2(-22.5, 89.5); // tepat sejajar fasad selatan GPPS menghadap Jl. Gerbang Pemuda (-0.246 rad)
     /* Inti kaca reses nyata (0.58 m di belakang spandrel!) + sabuk lantai beton modernis 1982 + sirip brise-soleil 3D! */

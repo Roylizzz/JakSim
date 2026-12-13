@@ -539,6 +539,7 @@ async function boot() {
     },
     flushSubzone: async (regionId, allMounted, isUrgent) => {
       await yieldSlice();
+      await ctx.flushDeferredBuildingParts?.(regionId);
       ctx.flushStage1Trees?.(allMounted);
       /* Bind newly streamed SPBUs, toll gates, landmark seats, and halte decks dynamically! */
       ctx.refreshDynamicRoadAnchors?.();
@@ -559,10 +560,14 @@ async function boot() {
     onAllResident: () => {
       if (ctx.state.hydrationDone) _runFullBootCleanup();
     },
-    onError: (region, e) => console.error(`[Stream ${region}]`, e),
+    onError: (region, e) => {
+      ctx.failDeferredBuildingPartRegion?.(region);
+      console.error(`[Stream ${region}]`, e);
+    },
   });
   ctx.worldStreamer = worldStreamer;
   window.__worldStreamer = worldStreamer;
+  window.__failDeferredBuildingPartRegion = regionOrBundleId => ctx.failDeferredBuildingPartRegion?.(regionOrBundleId);
 
   // Legacy hydrator adapter kept strictly for external callers/tests expecting `districts` / `ensureDistrictLandmarks`
   const districts = {
