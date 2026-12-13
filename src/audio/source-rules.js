@@ -144,3 +144,50 @@ export function axleJointCrossings(hPrev, hNow, dir, offsets, barLen, nearS, rea
  * speed, so a train creeping into a platform is mostly its joint hits, not a slowed-down roar.
  */
 export const rollingLevel = (spdN) => 0.3 + 2.3 * Math.pow(clamp(spdN, 0, 1.25), 1.5);
+
+/** Speed of sound used by the aircraft pitch model, m/s. */
+export const SOUND_SPEED = 343;
+/** The ear trails the camera focus with this time constant, s. A pan or zoom moves the view, not an observer. */
+export const DOPPLER_EAR_TAU = 2.2;
+/** Fastest pitch change the aircraft model allows, ln(ratio) per second (about 1.4 semitones/s). */
+export const DOPPLER_SLEW = 0.08;
+const DOPPLER_EAR_SNAP = 2500;
+const DOPPLER_STALE_SEC = 1.5;
+
+/** Per-aircraft state for dopplerStep: eased ear position, smoothed ln(ratio), emission point. */
+export function dopplerTrack() {
+  return { t: -1e9, ex: 0, ey: 0, ez: 0, ln: 0, ratio: 1, delay: 0, dist: 0, rx: 0, ry: 0, rz: 0 };
+}
+
+/**
+ * Doppler and propagation delay for a source flying at constant velocity, heard by a static ear.
+ * Sound reaching the ear now left the source `delay` seconds ago, so pitch and direction come from
+ * that retarded position. The ear eases toward the camera focus, and the ratio is slew-limited, so
+ * panning or zooming across an aircraft cannot sweep its pitch like a siren. A real flyby at 320 m
+ * and 50 m/s changes ln(ratio) by at most about 0.025 per second, well inside the slew limit.
+ */
+export function dopplerStep(tr, now, sx, sy, sz, vx, vy, vz, lx, ly, lz) {
+  const dt = now - tr.t;
+  const fresh = !(dt >= 0 && dt < DOPPLER_STALE_SEC) || Math.hypot(lx - tr.ex, ly - tr.ey, lz - tr.ez) > DOPPLER_EAR_SNAP;
+  if (fresh) { tr.ex = lx; tr.ey = ly; tr.ez = lz; }
+  else {
+    const k = 1 - Math.exp(-dt / DOPPLER_EAR_TAU);
+    tr.ex += (lx - tr.ex) * k; tr.ey += (ly - tr.ey) * k; tr.ez += (lz - tr.ez) * k;
+  }
+  let dx = sx - tr.ex, dy = sy - tr.ey, dz = sz - tr.ez;
+  // Two fixed-point passes solve |p - v*delay - ear| = c*delay to well under a millisecond for subsonic sources.
+  let delay = Math.hypot(dx, dy, dz) / SOUND_SPEED;
+  for (let i = 0; i < 2; i++) delay = Math.hypot(dx - vx * delay, dy - vy * delay, dz - vz * delay) / SOUND_SPEED;
+  tr.rx = sx - vx * delay; tr.ry = sy - vy * delay; tr.rz = sz - vz * delay;
+  dx = tr.rx - tr.ex; dy = tr.ry - tr.ey; dz = tr.rz - tr.ez;
+  const dist = Math.max(1, Math.hypot(dx, dy, dz));
+  const vAway = (vx * dx + vy * dy + vz * dz) / dist;
+  const target = Math.log(SOUND_SPEED / (SOUND_SPEED + clamp(vAway, -0.6 * SOUND_SPEED, 0.6 * SOUND_SPEED)));
+  if (fresh) tr.ln = target;
+  else {
+    const step = DOPPLER_SLEW * dt;
+    tr.ln += clamp((target - tr.ln) * (1 - Math.exp(-dt / 0.35)), -step, step);
+  }
+  tr.t = now; tr.ratio = Math.exp(tr.ln); tr.delay = delay; tr.dist = dist;
+  return tr;
+}

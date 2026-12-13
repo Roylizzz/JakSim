@@ -35,6 +35,7 @@ import {
   VEH_TYPE_CODE, HORN_STYLES, STATION_PA_PHRASES, THUNDER_ONSET_SEC,
   isHeavyVehicle, vehicleTone, hornIdentity, planThunder,
   idHash01, axleOffsets, axleJointCrossings, rollingLevel,
+  dopplerTrack, dopplerStep,
 } from './source-rules.js';
 
 const JET_PROFILES = [
@@ -259,6 +260,34 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
   const leaseTrainEvent = mkEventPool(4, trainBus);
   const leaseEcoEvent   = mkEventPool(3, ecoBus);
 
+  // Lazily leased by simulation layers. Keep their HRTF toggle and reflections
+  // on the same graph as the resident entity pools, even across world resets.
+  function createSpatialVoice() {
+    const input = mkGain();
+    const air = mkFilter('lowpass', 16000);
+    const panner = mkDirectionalPanner();
+    const send = mkGain();
+    input.connect(air).connect(panner);
+    panner.connect(buses.dryBus);
+    panner.connect(send).connect(reverbSend);
+    return {
+      input,
+      update(pr, level, cutoff, wet, first) {
+        const now = ac.currentTime;
+        setPannerCoords(panner, pr.hrtfX, pr.hrtfY, pr.hrtfZ, now, first ? 0 : 0.035);
+        const set = first ? safeSetValue : safeSetTarget;
+        set(input.gain, level, now, 0.035);
+        set(air.frequency, cutoff, now, 0.045);
+        set(send.gain, wet, now, 0.08);
+      },
+      dispose() {
+        const i = allPanners.indexOf(panner);
+        if (i >= 0) allPanners.splice(i, 1);
+        input.disconnect(); air.disconnect(); panner.disconnect(); send.disconnect();
+      },
+    };
+  }
+
   // ==================== ANTI-REPETITION SHUFFLE BAGS ====================
   const motoHornBag    = createShuffleBag(HORN_STYLES.moto);
   const carHornBag     = createShuffleBag(HORN_STYLES.car);
@@ -330,6 +359,14 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
       panner, airLP, outG, revS, coreLP, coreG, roarBP, roarPre, lloydDelay, lloydInv, fan1, fan2, fanBP, fanG, jetDeck,
     };
   });
+
+  // Per-aircraft pitch/propagation state, keyed by sim index so a voice handover keeps the same pitch.
+  const jetTracks = [];
+  const heliTracks = [];
+  const vehTracks = new WeakMap();
+  const trackOf = (arr, i) => arr[i] || (arr[i] = dopplerTrack());
+  // Head shadow: a source behind the ear loses presence above a few kHz (hrtfZ > 0 is behind on the 10 m sphere).
+  const rearShade = (pr) => 1 - 0.42 * smoothstep(1.5, 9.5, pr.hrtfZ);
 
   // ==================== 2. 2-VOICE MULTI-PROFILE BVI HELICOPTERS (HARD ZERO AT MACRO!) ====================
   const heliVoices = Array.from({ length: 2 }, (_, idx) => {
@@ -1480,6 +1517,7 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
       macetK, rushK, cfdK, greenK, canyonH, rainLocal, wetK,
     } = state;
 
+    const [lisX, lisY, lisZ] = camFrame.listenerPos;
     const inCel = U.uCel.value > 0.65;
     const celMute = inCel ? 0 : (1 - celK * 0.35);
     const celSoftTrain = 1 - celK * 0.25;
@@ -1508,7 +1546,10 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
         const j = AIR_JETS[i];
         const jVis = j ? clamp(j.visFade ?? j.fade ?? 1, 0, 1) : 0;
         if (!j || jVis < 0.03) continue;
-        const pr = frustum.projectEntity(j.x, j.y, j.z, camFrame, 42, 1.15, {});
+        const spdJ = j.v || 52;
+        const tr = dopplerStep(trackOf(jetTracks, i), now, j.x, j.y, j.z, Math.cos(j.ang) * spdJ, 0, Math.sin(j.ang) * spdJ, lisX, lisY, lisZ);
+        // Heard where it was when the sound left it: a jet that has just left the frame still sounds from there.
+        const pr = frustum.projectEntity(tr.rx, tr.ry, tr.rz, camFrame, 42, 1.15, {});
         if (pr.rayDist < nearestJetDist) nearestJetDist = pr.rayDist;
         const prox = computeAttenuation(pr.dist3D, 'elevated_aviation', 360, 2600);
         if (prox > 0.01) {
@@ -1533,11 +1574,9 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
       const prof = JET_PROFILES[(j.liv || 0) % JET_PROFILES.length];
       const spd = j.v || 52;
       const vx = Math.cos(j.ang) * spd, vz = Math.sin(j.ang) * spd;
-      const vRight = vx * rightX + vz * rightZ;
-      const vDepth = -(vx * fwdX + vz * fwdZ);
-      // Exact camera-ray radial velocity -> Doppler flips right as aircraft crosses screen center!
-      const vRad = clamp(-(vRight * pr.rayRx + vDepth * pr.rayRz) / Math.max(35, pr.rayDist), -68, 68);
-      const doppler = 343 / (343 - vRad * 1.65);
+      const doppler = jetTracks[item.idx].ratio;
+      // Approach/recede timbre follows the same physical pitch, so it cannot flip faster than the pitch does.
+      const vRad = (doppler - 1) * 343 / doppler;
 
       setPannerCoords(v.panner, pr.hrtfX, pr.hrtfY, pr.hrtfZ, now, v.justAcquired ? 0 : tc);
       const prox = computeAttenuation(pr.dist3D, 'elevated_aviation', 360, 2600);
@@ -1555,7 +1594,7 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
       const distCut = computeAirAbsorptionHz(pr.dist3D, humidK, 6200);
       const revAmt = frustum.computeReverbSend(clamp(pr.dist3D / 950, 0, 1), 0, canyonH, isNight);
       safeSetTarget(v.outG.gain, gain, now, tc);
-      safeSetTarget(v.airLP.frequency, clamp(Math.min(distCut, airLPF * 1.15), 420, 6400), now, tc);
+      safeSetTarget(v.airLP.frequency, clamp(Math.min(distCut, airLPF * 1.15) * rearShade(pr), 420, 6400), now, tc);
       safeSetTarget(v.revS.gain, revAmt, now, 0.14);
 
       recordEmitter({
@@ -1600,7 +1639,9 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
         const hx = h.x ?? (h.cx + Math.cos(a) * h.rx);
         const hz = h.z ?? (h.cz + Math.sin(a) * h.rz);
         const hy = h.yCur ?? h.y;
-        const pr = frustum.projectEntity(hx, hy, hz, camFrame, 22, 1.05, {});
+        const trH = dopplerStep(trackOf(heliTracks, i), now, hx, hy, hz,
+          -Math.sin(a) * h.rx * h.w, 0, Math.cos(a) * h.rz * h.w, lisX, lisY, lisZ);
+        const pr = frustum.projectEntity(trH.rx, trH.ry, trH.rz, camFrame, 22, 1.05, {});
         if (pr.rayDist < nearestHeliDist) nearestHeliDist = pr.rayDist;
         heliVis[i] = +pr.frustumVis.toFixed(3);
         // Fixed world camera-ray distance cap (680m), NEVER scaled by vh!
@@ -1628,12 +1669,8 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
       const profIdx = (h.heliType != null ? h.heliType : (h.liv || 0)) % HELI_PROFILES.length;
       const prof = HELI_PROFILES[profIdx];
 
-      const hvx = -Math.sin(a) * h.rx * h.w;
-      const hvz = Math.cos(a) * h.rz * h.w;
-      const vRight = hvx * rightX + hvz * rightZ;
-      const vDepth = -(hvx * fwdX + hvz * fwdZ);
-      const vRad = clamp(-(vRight * pr.rayRx + vDepth * pr.rayRz) / Math.max(25, pr.rayDist), -48, 48);
-      const doppler = 343 / (343 - vRad * 1.55);
+      const doppler = heliTracks[item.idx].ratio;
+      const vRad = (doppler - 1) * 343 / doppler;
       const approachK = smoothstep(-22, 24, vRad);
 
       const prox = computeAttenuation(pr.dist3D, 'elevated_aviation', 225, 1150);
@@ -1645,7 +1682,7 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
       const distCut = computeAirAbsorptionHz(pr.dist3D, humidK, 4800);
       const revAmt = frustum.computeReverbSend(clamp(pr.dist3D / 650, 0, 1), 0, canyonH, isNight);
       safeSetTarget(v.outG.gain, gain, now, tc);
-      safeSetTarget(v.airLP.frequency, clamp(Math.min(distCut, airLPF * 1.05), 420, 4800), now, tc);
+      safeSetTarget(v.airLP.frequency, clamp(Math.min(distCut, airLPF * 1.05) * rearShade(pr), 420, 4800), now, tc);
       safeSetTarget(v.revS.gain, revAmt, now, 0.14);
 
       const hxW = h.x ?? (h.cx + Math.cos(a) * h.rx);
@@ -1653,7 +1690,7 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
       recordEmitter({
         id: `heli:${item.idx}`, type: 'helicopter', label: prof.name,
         worldPos: [Math.round(hxW), Math.round(h.yCur ?? h.y), Math.round(hzW)],
-        velocity: [+hvx.toFixed(1), 0, +hvz.toFixed(1)],
+        velocity: [+(-Math.sin(a) * h.rx * h.w).toFixed(1), 0, +(Math.cos(a) * h.rz * h.w).toFixed(1)],
         dist3D: Math.round(pr.dist3D),
         hrtf: [+pr.hrtfX.toFixed(1), +pr.hrtfY.toFixed(1), +pr.hrtfZ.toFixed(1)],
         doppler: +doppler.toFixed(3), occlusion: 0, reverbSend: +revAmt.toFixed(2),
@@ -1754,10 +1791,8 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
       const occ = frustum.sampleBuildingOcclusion(wx, wy, wz, camFrame, occProfile);
       setPannerCoords(v.panner, pr.hrtfX, pr.hrtfY, pr.hrtfZ, now, v.justAcquired ? 0 : tc);
 
-      const vRight = dirX * rightX + dirZ * rightZ;
-      const vDepth = -(dirX * fwdX + dirZ * fwdZ);
-      const vRad = clamp(-(vRight * pr.rayRx + vDepth * pr.rayRz) / Math.max(18, pr.rayDist) * spd, -28, 28);
-      const doppler = 343 / (343 - vRad * 1.28);
+      const doppler = dopplerStep(st.pitch || (st.pitch = dopplerTrack()), now, wx, wy, wz, dirX * spd, 0, dirZ * spd, lisX, lisY, lisZ).ratio;
+      const vRad = (doppler - 1) * 343 / doppler;
 
       // Cylindrical line-corridor attenuation with capped virtual-ear elevation delta so mid-zoom (0.6x..1.5x) never mutes an overhead train!
       const dyTr = Math.min(Math.abs(wy - camFrame.earY), 260) * 0.65;
@@ -2142,10 +2177,10 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
       activeVehs++;
       const { x, z, vx, vz, spd, acc, type, braking, pr } = item;
       item.ref._aVoiceT = now;
-      const vRight = vx * rightX + vz * rightZ;
-      const vDepth = -(vx * fwdX + vz * fwdZ);
-      const vRad = clamp(-(vRight * pr.rayRx + vDepth * pr.rayRz) / Math.max(8, pr.rayDist), -30, 30);
-      const doppler = 343 / (343 - vRad * 1.55);
+      let vTrack = vehTracks.get(item.ref);
+      if (!vTrack) vehTracks.set(item.ref, vTrack = dopplerTrack());
+      const doppler = dopplerStep(vTrack, now, x, 1.0, z, vx, 0, vz, lisX, lisY, lisZ).ratio;
+      const vRad = (doppler - 1) * 343 / doppler;
 
       const typeCode = VEH_TYPE_CODE[type] ?? 0;
       const isContainerOrTruck = type === 'truck' || type === 'container';
@@ -2358,6 +2393,7 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
 
   return {
     update,
+    createSpatialVoice,
     onLightning,
     rearmTimers,
     setHrtf,
