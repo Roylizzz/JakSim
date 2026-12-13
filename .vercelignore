@@ -1,10 +1,14 @@
 # Source-only / legacy / dev artifacts excluded from Vercel deployment
+# tests/ stays: scripts/lib/ownership-index.mjs scans it during compile-sites.
 # data/rdtr feeds compile-parcels (RDTR prior); without it the build compiles a different world.
 /data/*
 !/data/rdtr/
 /jakpus_osm.json.gz
 /jakpus_osm_detail.json.gz
-/docs/
+# compile-sites --check compares the committed cohort reports.
+/docs/*
+!/docs/site-cohorts.json
+!/docs/site-cohorts-canonical.json
 .playwright-mcp/
 .dev/
 /README.md
@@ -17,7 +21,6 @@ tmp/
 scratch/
 playwright-report/
 test-results/
-/tests/
 .github/
 .git/
 .DS_Store
