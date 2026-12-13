@@ -1,3 +1,4 @@
+import { petojoRoadTrimTarget } from '../arch/petojo-road-clearance.js';
 import { STREET_LOTS } from '../../data/street-lots.js';
 import { blockFinish, planMassing } from './massing-variants.js';
 import { emitFlatCapTriangles } from './flat-cap-triangles.js';
@@ -13,7 +14,11 @@ import { GRAND_SAHID_CURATION } from '../landmarks/grand-sahid.js?curation-only'
 import { MONAS_RING_OUTER_BLOCKS_CURATION } from '../landmarks/monas-ring-outer-blocks.js?curation-only';
 import { PETOJO_SCHOOL_CLUSTER_CURATION } from '../landmarks/petojo-school-cluster.js?curation-only';
 import { PASAR_BARU_CURATION } from '../landmarks/pasar-baru-district.js?curation-only';
+import { ENCLEK_FRONTAGES_CURATION } from '../landmarks/enclek-frontages.js?curation-only';
+import { TANAH_ABANG_COMMERCE_CURATION } from '../landmarks/tanah-abang-commerce.js?curation-only';
+import { GAMBIR_CIVIC_CURATION } from '../landmarks/gambir-civic-frontage.js?curation-only';
 import { PRASASTI_CURATION } from '../landmarks/prasasti-district.js?curation-only';
+import { PRASASTI_KAMPUNG_CURATION } from '../landmarks/prasasti-kampung.js?curation-only';
 import { THAMRIN_NINE_HI_CURATION } from '../landmarks/thamrin-nine-hi.js?curation-only';
 import { THAMRIN_CORRIDOR_CURATION } from '../landmarks/thamrin-corridor.js?curation-only';
 import { THAMRIN_PRECINCT_CURATION } from '../landmarks/thamrin-precinct-detail.js?curation-only';
@@ -97,7 +102,12 @@ function _unpackRings(arr) {
 
 function _replayLazyOps(ops, GB, kParapetGb, kHipGb) {
   const gb = new GB();
-  for (let i = 0; i < ops.length; i++) {
+  replayRange(ops, gb, kParapetGb, kHipGb, 0, ops.length);
+  return gb._cnt > 0 ? gb.build() : null;
+}
+
+function replayRange(ops, gb, kParapetGb, kHipGb, start, end) {
+  for (let i = start; i < end; i++) {
     const op = ops[i];
     switch (op[0]) {
       case 0: gb.meta = [op[1], op[2], op[3], op[4]]; break;
@@ -117,7 +127,35 @@ function _replayLazyOps(ops, GB, kParapetGb, kHipGb) {
     }
   }
   kParapetGb.gb = null; kHipGb.gb = null;
-  return gb._cnt > 0 ? gb.build() : null;
+}
+
+// Desktop only. Keep the builder private across yields; never expose partial
+// geometry to picking, shadows or cold storage. The final build remains atomic.
+export function createBuildingReplay(ops, GB, parapet, hip, attach, release) {
+  let cursor = 0, gb;
+  return (deadline = Infinity) => {
+    let yielded = false;
+    try {
+      gb ??= new GB();
+      while (cursor < ops.length) {
+        const end = Math.min(cursor + 8, ops.length);
+        replayRange(ops, gb, parapet, hip, cursor, end);
+        cursor = end;
+        if (deadline !== Infinity && performance.now() >= deadline) {
+          yielded = true;
+          return false;
+        }
+      }
+      attach(gb._cnt > 0 ? gb.build() : null);
+      return true;
+    } finally {
+      if (!yielded) {
+        parapet.gb = hip.gb = gb = null;
+        ops.length = 0;
+        release();
+      }
+    }
+  };
 }
 
 class SkyGB {
@@ -371,6 +409,10 @@ const NOTABLE_LANDMARK_CURATION = {
   ...MONAS_RING_OUTER_BLOCKS_CURATION,
   ...PASAR_BARU_CURATION,
   ...PRASASTI_CURATION,
+  ...GAMBIR_CIVIC_CURATION,
+  ...TANAH_ABANG_COMMERCE_CURATION,
+  ...ENCLEK_FRONTAGES_CURATION,
+  ...PRASASTI_KAMPUNG_CURATION,
   ...PEJAMBON_RSPAD_KKP_CURATION,
   ...THAMRIN_NINE_HI_CURATION,
   ...THAMRIN_CORRIDOR_CURATION,
@@ -566,8 +608,16 @@ const ISTANA_WING_IDS = new Set(Object.keys(ISTANA_WING_NAMES));
 /* Kurasi bangunan terverifikasi GPS di koridor Jl. Petojo Melintang, Jl. Kesehatan, Tanah Abang I–II, Cideng, Tomang, & Central Park */
 const PETOJO_CURATION = {
   ...PETOJO_SCHOOL_CLUSTER_CURATION,
-  w484269173: { n: 'Kantor Kelurahan Petojo Selatan', h: 15, st: 3, t: 'village_office', note: 'Kantor Kelurahan Petojo Selatan (Jl. Petojo Melintang No. 19): gedung Pemprov DKI 4 lantai modern terbuka tanpa pagar.' },
-  w501940769: { n: 'PT Realta Chakradarma', h: 16, st: 3, t: 'office', note: 'Kantor pusat PT Realta Chakradarma (Jl. Petojo Melintang No. 25A): gedung kantor IT independen 4–5 lantai berfasad krem-beige modern.' },
+  w484269173: { own: true, n: 'Kantor Kelurahan Petojo Selatan', h: 15, st: 3, t: 'village_office', note: 'Kantor Kelurahan Petojo Selatan No. 19, empat lantai (Pergub 31/2024). Serambi timur menghadap Enclek IX. Tinggi taksiran.' },
+  w501940769: { own: true, n: 'PT Realta Chakradarma', h: 10.6, st: 3, t: 'office', note: 'Jl. Petojo Melintang No. 25A. Kisi perak dan dua pita panel R; tinggi di balik kisi merupakan taksiran.' },
+  w501940768: { own: true, n: '', h: 3.48, st: 3, t: 'yes', note: 'Tetangga selatan No. 25A, atap genteng limasan di sudut Enclek IV. Tinggi taksiran.' },
+  w501940771: { own: true, n: '', h: 10.1, st: 3, t: 'yes', note: 'Tetangga utara No. 25A, atap rendah abu-abu. Tinggi taksiran.' },
+  w501940796: { own: true, n: '', h: 3.6, st: 3, t: 'yes', note: 'Rumah koral di barat Melintang. Identifikasi dan tinggi taksiran.' },
+  w501940793: { own: true, n: '', h: 10.1, st: 3, t: 'yes', note: 'Massa belakang panel kuning. Identifikasi dan tinggi taksiran.' },
+  w501940795: { own: true, n: '', h: 3.5, st: 3, t: 'yes', note: 'Muka barat Melintang, pelataran rumah koral. Identifikasi dan tinggi taksiran.' },
+  w501940791: { own: true, n: '', h: 9.8, st: 3, t: 'yes', note: 'Muka barat Melintang, panel kuning di selatan rumah koral. Identifikasi dan tinggi taksiran.' },
+  ov_404d2dfc55: { own: true, n: '', h: 3.22, st: 3, t: 'roof', note: 'Jejak tambahan Overture di sisi utara No. 25A, ditafsirkan sebagai kanopi terbuka.' },
+  w501940766: { own: true, n: '', h: 3.55, st: 3, t: 'school', note: 'Sayap kelas rendah di selatan Enclek IV; dinding hijau dan genteng gelap terlihat di Street View Apr 2025. Jejak OSM tetap dan tinggi taksiran.' },
   w496643328: { n: 'SD Negeri Petojo Selatan 06', h: 7.5, st: 1, t: 'school', note: 'SDN Petojo Selatan 06 (Jl. Petojo Melintang): bangunan sekolah 2 lantai.' },
   /* Superblok Mako Paspampres (antara Jl. Kesehatan No. 33B & Jl. Tanah Abang II No. 6) & Pura Agung Wira Satya Bhuana */
   w496643327: { n: 'SD Negeri Petojo Selatan 05 · TK Negeri Gambir 01', h: 10.5, st: 1, t: 'school', own: true, note: 'Sekolah di seberang Jl. Petojo Enclek XIV: sayap-sayap beratap limasan marun (citra satelit).' },
@@ -898,7 +948,9 @@ const PETOJO_CURATION = {
   /* Kawasan Simpang Harmoni (terverifikasi foto Wikimedia Menara BTN, Istana Harmoni, Halte Harmoni Temporer 2024–2026) */
   w501899081: { n: 'Menara Bank BTN (Kantor Pusat)', h: 99, st: 3, t: 'office', note: 'Menara Bank BTN (Jl. Gajah Mada No. 1, Harmoni): menara krem-batu & kaca biru reflektif dengan segitiga kaca puncak, logo BTN biru-merah, & menara antena telekomunikasi tinggi.' },
   w121986304: { n: 'Apartemen Istana Harmoni', h: 98, st: 3, t: 'apartments', note: 'Apartemen Istana Harmoni (Jl. Suryopranoto No. 2, Harmoni): menara residensial pita balkon krem-putih horizontal bermahkota oktagonal & galeri atap berkisi.' },
-  w121986330: { n: 'Plaza Harmoni / Duta Merlin', h: 28, st: 3, t: 'commercial', note: 'Kompleks perniagaan Plaza Harmoni & Duta Merlin (Jl. Gajah Mada / Suryopranoto, Harmoni).' },
+  w121986330: { n: 'Grha Baramulti · Harmoni Plaza A-8', h: 28, st: 3, t: 'office', own: true, note: 'Grha Baramulti, Harmoni Plaza A-8. Massa lengkung sesuai citra dan OSM 8 lantai. Detail fasad dan atap perkiraan.' },
+  w121986292: { n: 'Harmoni Plaza · Sayap Barat', h: 42, st: 3, t: 'office', own: true, note: 'Jl. Suryopranoto, blok barat. OSM 12 lantai; tinggi dan detail menara perkiraan. Penyewa belum terkonfirmasi.' },
+  w493644114: { n: 'Harmoni Plaza · Deret Timur', h: 10.5, st: 0, t: 'commercial', own: true, note: 'Blok komersial timur di belakang jalan akses. Pembagian unit dan tinggi perkiraan; tidak menetapkan penyewa per unit.' },
   w121986318: { n: 'Harmoni Plaza · Jl. Suryopranoto', h: 25.5, st: 3, t: 'commercial', own: true, note: 'Harmoni Plaza (Jl. Suryopranoto No. 2, Simpang Harmoni): kompleks komersial 6 lantai berujung lengkung, kaca pita reses, kanopi masuk timur, & 3 menara pendingin silinder khas di atap.' },
   w751814035: { n: 'Gedung Postspaarbank (Heritage Harmoni)', h: 9.5, st: 3, t: 'government_office', own: true, note: 'Gedung bersejarah Postspaarbank di depan Menara BTN, Simpang Harmoni: fasad kolonial putih berkolom & atap perisai terakota.' },
   w493626345: { n: 'Nitour Indo · Sudut Barat Daya Simpang Harmoni', h: 11.2, st: 3, t: 'commercial', own: true, note: 'Gedung komersial sudut Jl. Suryopranoto – Jl. Majapahit (Nitour Indo / Harmoni SW): fasad krem-putih berpilaster, selasar toko bawah, & atap limasan terakota.' },
@@ -1886,9 +1938,9 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
      119 gedung/menara yang punya arsitektur bespoke (addDet/getB) WAJIB diblok dari MODB agar balkon/spandrel/jendela prosedural tidak nembus & Z-fighting dengan fasad LMK!
      84 gedung di antaranya memakai jaket curtain-wall LMK penuh (scaleR 1.008) -> cangkang GB di-inset fisik 30 cm ke dalam agar nol Z-fighting bahkan di sudut cekung L/H! */
   const BESPOKE_DET_IDS = new Set([
-    'w484269173','w501940769','w484269175','w484269174','w122152228','w501876728','w313773153','w501876618',
+    'w484269175','w484269174','w122152228','w501876728','w313773153','w501876618',
     'w496643326','w494110659','w496864437','w494063985','w497049980','w1239781909','w1239781894','w1239767491','w1239781904',
-    'w501899081','w121986304','w121986330','w121986306','w121986299','w751814035','w28934614','w497064887','w493561770','w493578079',
+    'w501899081','w121986304','w121986306','w121986299','w751814035','w28934614','w497064887','w493561770','w493578079',
     'w521136334','w521136335','w521136336','w521136337','w521136338','w521136339','w463398985','w463398986','w463398987','w463400995','w463400996','w463400997',
     'w368051202','w368051203','w368051204','w368051205','w368051206','w368051207','w368051210','w368051215',
     'w521157070','w521157071','w521157072','w521157073','w521157074','w785807799','w1098147938','w155112805','w28705625',
@@ -1909,8 +1961,8 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
     'w518483324','w156926464','w514712490','w515415658','w515415659','w499848397','w514712503'
   ]);
   const BESPOKE_JACKET_IDS = new Set([
-    'w484269173','w501940769','w484269175','w484269174','w122152228','w501876728','w313773153',
-    'w496643326','w494110659','w496864437','w494063985','w497049980','w501899081','w121986304','w121986330','w121986306','w121986299',
+    'w484269175','w484269174','w122152228','w501876728','w313773153',
+    'w496643326','w494110659','w496864437','w494063985','w497049980','w501899081','w121986304','w121986306','w121986299',
     'w28934614','w497064887','w493561770','w493578079',
     'w521136334','w521136335','w521136336','w521136337','w521136338','w521136339','w463398985','w463398986','w463398987','w463400995','w463400996','w463400997',
     'w368051202','w368051203','w368051204','w368051205','w368051206','w368051207','w368051210','w368051215',
@@ -2042,7 +2094,7 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
   const roadIntel = getRoadCorridorIntel(ctx);
   /* Push ground-level procedural house/low-rise vertices back behind paved road curbs (hw >= 2.4 m)
      without mutating raw OSM data, eliminating house-into-asphalt overlaps (e.g. w482155871 on Jl. Setiabudi Barat). */
-  const pushRingClearOfRoads = (rg, cPt) => {
+  const pushRingClearOfRoads = (rg, cPt, buildingId) => {
     if (!roadIntel || !rg || rg.length < 3) return { ring: rg, trimmed: false, collapsed: false };
     let pts = rg.map(p => [p[0], p[1]]);
     let trimmed = false;
@@ -2052,11 +2104,13 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
       for (let i = 0; i < pts.length; i++) {
         const vx = pts[i][0], vz = pts[i][1];
         const hit = roadIntel.queryGroundRoad(vx, vz, { driveOnly: true, excludeService: true, maxDist: 4.0 });
-        if (!hit || hit.hw < 2.4 || hit.edgeClearance >= 1.25) continue;
+        if (!hit || hit.edgeClearance >= 1.25) continue;
+        const target = hit.hw < 2.4 ? petojoRoadTrimTarget(buildingId, hit) : TARGET_CLR;
+        if (target == null) continue;
         let nx = hit.nx, nz = hit.nz;
         /* Always push toward the building's own lot centroid side so centerline-crossing corners move back onto their lot */
         if ((cPt[0] - hit.projX) * nx + (cPt[1] - hit.projZ) * nz < 0) { nx = -nx; nz = -nz; }
-        const pushDist = hit.hw + TARGET_CLR;
+        const pushDist = hit.hw + target;
         pts[i] = [hit.projX + nx * pushDist, hit.projZ + nz * pushDist];
         trimmed = true;
         movedAny = true;
@@ -2085,7 +2139,7 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
     const rings = r._rings ? r._rings.slice() : orient(r.r.map(pts2));
     let c = r._c || centroid(rings[0]);
     if (!r.lm && !r.hp && (r.h || 6) <= 14 && (r.mh || 0) === 0 && rings.length === 1 && !/train_station|transportation|bridge|roof/.test(r.t || '')) {
-      const roadFix = pushRingClearOfRoads(rings[0], c);
+      const roadFix = pushRingClearOfRoads(rings[0], c, r.id);
       if (roadFix.collapsed) continue;
       if (roadFix.trimmed) {
         rings[0] = roadFix.ring;
@@ -2971,7 +3025,9 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
         scene.add(m); PICK.push(m); REAL_BLDG.push(m);
         ctx.coldStore?.adoptMesh?.(m);
         ctx.state._staticVisDirty = true;
-        ctx.state._rescanShadows = true;
+        // A desktop replay only appends a leaf. Don't invalidate a clean
+        // registry for the same mesh that the delta sync just registered.
+        if (!ctx.shadowRegistry?.appendRealBldg?.(m)) ctx.state._rescanShadows = true;
       };
       for (const [ck, item] of Bk) {
         const [ix, iz] = ck.split(',').map(Number);
@@ -2982,12 +3038,10 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
           const ops = item.ops;
           const halfC = CH * 0.5;
           ctx.buildField?.holdRegionBox?.(tx - halfC, tz - halfC, tx + halfC, tz + halfC);
-          ctx.tileStream.enqueueTask(`bldg:${ck}`, tx, tz, CH * 0.72, () => {
-            const g = _replayLazyOps(ops, GB, _kParapetGb, _kHipGb);
-            ops.length = 0;
-            attachGeo(g);
-            ctx.buildField?.releaseRegionBox?.(tx - halfC, tz - halfC, tx + halfC, tz + halfC);
-          });
+          ctx.tileStream.enqueueTask(`bldg:${ck}`, tx, tz, CH * 0.72,
+            createBuildingReplay(ops, GB, _kParapetGb, _kHipGb, attachGeo, () => {
+              ctx.buildField?.releaseRegionBox?.(tx - halfC, tz - halfC, tx + halfC, tz + halfC);
+            }));
         }
       }
       Bk.clear();

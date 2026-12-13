@@ -110,6 +110,7 @@ export function createTileStreamManager(ctx, opts = {}) {
   const maxResident = opts.maxResident ?? (mUltra ? 12 : (mLite ? 20 : (ctx.GPU?.tier >= 2 ? 96 : ctx.GPU?.tier === 1 ? 64 : 36)));
   const keepPadM = mLite ? 520 : 900;
   const uploadQueue = []; // { id, cx, cz, radius, fn, done }
+  let partial = null; // One resumable builder at a time, even after a camera reversal.
   const resident = new Map(); // id -> { scopeName, cx, cz, radius, lastFrame, bytes, meshes }
   const inFlight = new Set();
   const stats = {
@@ -187,7 +188,7 @@ export function createTileStreamManager(ctx, opts = {}) {
       if ((curFrame & 31) === 0) evictIfOverBudget(camX, camZ, curFrame);
     }
 
-    if (uploadQueue.length === 0) {
+    if (!partial && uploadQueue.length === 0) {
       stats.lastPumpMs = 0;
       return 0;
     }
@@ -196,7 +197,7 @@ export function createTileStreamManager(ctx, opts = {}) {
     const kin = ctx.worldStreamer?.getKinematics?.() || null;
     const refX = kin?.leadActive ? (camX * 0.45 + kin.leadX * 0.55) : camX;
     const refZ = kin?.leadActive ? (camZ * 0.45 + kin.leadZ * 0.55) : camZ;
-    while (uploadQueue.length > 0) {
+    function takeNearest() {
       // Pick highest-priority pending task toward active camera + velocity lookahead (O(Q) where Q <= 220, < 0.01ms)
       let bestIdx = 0;
       let bestScore = Infinity;
@@ -214,9 +215,18 @@ export function createTileStreamManager(ctx, opts = {}) {
       const task = uploadQueue[bestIdx];
       uploadQueue[bestIdx] = uploadQueue[uploadQueue.length - 1];
       uploadQueue.pop();
-
+      return task;
+    }
+    const deadline = t0 + budgetMs;
+    while (partial || uploadQueue.length) {
+      const task = partial || takeNearest();
+      partial = null;
       try {
-        task.fn();
+        // Explicit false = yielded, not mounted. No completion or shadow rescan yet.
+        if (task.fn(deadline) === false) {
+          partial = task;
+          break;
+        }
       } catch (e) {
         console.warn(`[TileStream:${task.id}] build failed:`, e);
       }
@@ -231,9 +241,10 @@ export function createTileStreamManager(ctx, opts = {}) {
   }
 
   function flushAll() {
-    while (uploadQueue.length > 0) {
-      const task = uploadQueue.pop();
-      try { task.fn(); } catch (e) { console.warn(`[TileStream:${task.id}] flush error:`, e); }
+    while (partial || uploadQueue.length) {
+      const task = partial || uploadQueue.pop();
+      partial = null;
+      try { task.fn(Infinity); } catch (e) { console.warn(`[TileStream:${task.id}] flush error:`, e); }
       stats.completed++;
     }
   }
@@ -241,7 +252,7 @@ export function createTileStreamManager(ctx, opts = {}) {
   function getStats() {
     return {
       ...stats,
-      queued: uploadQueue.length,
+      queued: uploadQueue.length + Number(!!partial),
       inFlight: inFlight.size,
       maxResident,
     };
@@ -253,6 +264,6 @@ export function createTileStreamManager(ctx, opts = {}) {
     pump,
     flushAll,
     getStats,
-    get pendingCount() { return uploadQueue.length; },
+    get pendingCount() { return uploadQueue.length + Number(!!partial); },
   };
 }

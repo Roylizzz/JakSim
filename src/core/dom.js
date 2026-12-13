@@ -1,11 +1,9 @@
 import { detectHardware, probeWebGPU, createConfig, MOBILE, REDUCED } from './capabilities.js';
 
-export function initDom(ctx) {
-  const $ = s => document.querySelector(s);
-
+export function initDockShape(ctx, $ = ctx.$) {
   // Concave top-right clip-path + hairline SVG border for #dock (rAF-throttled + dimension cached)
   {
-    const dockEl = $('#dock'), bgEl = $('#dockBg'), rimSvg = $('#dockRim'), rimP = $('#dockRimPath'), togEl = $('#dockTog');
+    const dockEl = $('#dockSlide'), bgEl = $('#dockBg'), rimSvg = $('#dockRim'), rimP = $('#dockRimPath'), togEl = $('#dockTog');
     let rafId = 0, lastW = -1, lastH = -1, lastNW = -1, lastNH = -1;
     const syncDockShape = () => {
       rafId = 0;
@@ -31,10 +29,20 @@ export function initDom(ctx) {
       if (!rafId) rafId = requestAnimationFrame(syncDockShape);
     };
     if (dockEl) {
-      new ResizeObserver(scheduleSync).observe(dockEl);
+      const observer = new ResizeObserver(scheduleSync);
+      observer.observe(dockEl);
+      ctx.resources.createScope('dock-shape').trackCleanup(() => {
+        observer.disconnect();
+        if (rafId) cancelAnimationFrame(rafId);
+      });
       scheduleSync();
     }
   }
+}
+
+export function initDom(ctx) {
+  const $ = s => document.querySelector(s);
+  initDockShape(ctx, $);
 
   const showErr = e => {
     const el = $('#err');

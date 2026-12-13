@@ -240,6 +240,7 @@ export function filterOvertureGapfill(buildings, REC, Qd, reject = () => {}, met
     [-630,  -618,  -955,  -943], // Kemenkomdigi inner courtyard: ov_d3b72e2c3b is a generic gap-fill house standing on the paved court between the two ministry blocks
     [-646,  -634,  -927,  -915], // Kemenkomdigi south court: ov_dc786c752b is a phantom gap-fill house (satellite shows only the edge of the Inspektorat PV roof and a driveway)
     [-714,  -706,  -961,  -953], // Kemenkomdigi rear bus lot: ov_e52fbc7ee0 is an ML house standing on the open bus parking (satellite Airbus/Maxar 2026)
+    [-1313, -1298, -1152, -1117], // Mako Paspampres north strip: ov_e180411a1e is a phantom 13x33 m block on the fenced fleet parking lane west of the twin halls (Street View Apr 2025, 22 Jl. Kesehatan: shade canopies, parked cars, mature trees, no building)
   ];
   for (let i = 0; i < buildings.length; i++) {
     const gb = buildings[i];
@@ -563,7 +564,6 @@ function loop(){if(!on||paused)return;const t=performance.now()/1000;
   }
 
   window.__overtureGapfill = META.gapfill;
-  $('#sub').textContent = 'Jakarta ⁕ Diorama 3D';
   if ($('#osmts')) {
     $('#osmts').textContent = 'data ' + new Date(META.ts).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }) + ' WIB';
   }

@@ -1,0 +1,225 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JakSim · HUD motion check</title>
+<style>
+  body{margin:0;background:#111;color:white;font:13px monospace}
+  iframe{display:block;border:none;width:100vw;height:100dvh}
+  button{position:fixed;right:5%;top:14%;padding:.5em 1em}
+  output{position:fixed;top:19%;left:4%;right:4%;padding:8px;background:#111d;white-space:pre-wrap;pointer-events:none}
+</style>
+<iframe title="JakSim"></iframe>
+<output>Loading JakSim…</output>
+<button hidden>Repeat benchmark</button>
+<script type="module">
+  // Open /scripts/e2e/hud.html on the Vite dev server. Measures main-thread
+  // frame callbacks, not compositor presentation times. ?only skips the city.
+  const frame = document.querySelector('iframe'), out = document.querySelector('output');
+  const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+  async function run() {
+    const d = frame.contentDocument, w = frame.contentWindow;
+    const el = id => d.getElementById(id);
+    const deadline = performance.now() + 240000;
+    if (!only) out.textContent = 'Waiting for city hydration…';
+    while (!only && !w.__bootProfile?.hydratedMs) {
+      if (performance.now() > deadline) throw Error('City hydration timed out');
+      await delay(500);
+    }
+    await delay(only ? 750 : 2500);
+    const settle = async element => {
+      // Flush pending style changes and wait for actual completion even with
+      // long tasks between user input and the first transition frame.
+      const end = performance.now()+6000;
+      while (element.hasAttribute('aria-busy')) {
+        if (performance.now()>end) throw Error('GL transition timeout');
+        await delay(16);
+      }
+      await Promise.all(element.getAnimations({ subtree: true }).map(a => a.finished));
+    };
+    const dock = el('dock'), toggle = el('dockTog'), hud = el('hudTog');
+    const original = localStorage.getItem('dio.dock'), initial = toggle.getAttribute('aria-expanded');
+    const check = (ok, message) => { if (!ok) throw Error(message); };
+    const report = msg => { out.textContent += '\n' + msg; };
+    out.textContent = (only ? "HUD only " : "City ") + w.innerWidth + ' × ' + w.innerHeight + ', DPR ' + w.devicePixelRatio;
+    let changes = 0;
+    const observer = new MutationObserver(records => { changes += records.length; });
+    observer.observe(el('dockRimPath'), {attributes:true, attributeFilter:['d']});
+    async function measure(name, action, count) {
+      const times = [];
+      for (let i = 0; i < count; i++) {
+        let last = await new Promise(requestAnimationFrame);
+        action();
+        const start = last;
+        while (last - start < (name === 'Idle' ? 570 : 1150)) {
+          const now = await new Promise(requestAnimationFrame);
+          times.push(now - last);
+          last = now;
+        }
+        if (name !== 'Idle') await settle(dock);
+        await delay(120);
+      }
+      const fps = times.length * 1000 / times.reduce((a,b) => a+b);
+      times.sort((a,b) => a-b);
+      report(name + ' · ' + fps.toFixed(1) + ' rAF/s · p95 ' +
+        times[Math.floor(times.length * .95)].toFixed(1) + ' ms · ' + times.length + ' samples');
+    }
+    try {
+      await measure('Idle', () => {}, 4);
+      await measure('Fold', () => toggle.click(), 8);
+      report('Rim writes ' + changes);
+      check(hud, 'HUD toggle missing');
+      check(!changes, 'Dock path recalculated on fold');
+      await measure('HUD', () => hud.click(), 6);
+      for (let i=0;i<5;i++) { toggle.click(); await delay(55); }
+      await settle(dock);
+      check(toggle.getAttribute('aria-expanded') !== initial, 'Reversal failed');
+      toggle.click();
+      await settle(dock);
+      check(toggle.getAttribute('aria-expanded') === initial, 'State drift');
+      if (initial === 'false') { toggle.click(); await settle(dock); }
+      const bounds = node => node.getBoundingClientRect();
+      const inside = (child, parent) => {
+        const a = bounds(child), b = bounds(parent);
+        check(a.width > 0 && a.height > 0 && a.left >= b.left - 1 && a.right <= b.right + 1
+          && a.top >= b.top - 1 && a.bottom <= b.bottom + 1,
+          (child.id || child.getAttribute('aria-label')) + ' outside ' + (parent.id || parent.className));
+      };
+      inside(el('dockSlide'), dock);
+      inside(toggle, dock);
+      for (const b of el('timecard').children) inside(b, el('timecard'));
+      const more = el('dockMore');
+      check(more.scrollWidth <= more.clientWidth, 'Horizontal menu overflow');
+      for (const b of more.querySelectorAll('button')) {
+        inside(b, b.closest('.seg, .row'));
+        check(b.scrollWidth <= b.clientWidth + 1, 'Clipped button ' + b.getAttribute('aria-label'));
+      }
+      for (const group of more.querySelectorAll('.seg')) {
+        const selected = group.querySelector('[aria-pressed=true]');
+        const pill = bounds(group.querySelector('.pill')), button = bounds(selected);
+        check(Math.abs(button.left - pill.left) < 1 && Math.abs(button.right - pill.right) < 1,
+          'Selection offset in ' + group.id);
+      }
+      report('Control bounds and selections OK');
+      if (only && !w.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const stats = w.hudCheck;
+        const mini = el('mini'), oldMini = bounds(mini);
+        const openTop = bounds(el('timecard')).top;
+        const slide = el('dockSlide');
+        const closedTop = bounds(dock).bottom - bounds(el('timecard')).height
+          - parseFloat(w.getComputedStyle(slide).paddingBottom);
+        // The DOM is hidden during a fold. Locate the lit clock glyphs in
+        // the actual framebuffer instead of accepting a moving DOM proxy.
+        // Deliberately outside the cadence benchmark: this read blocks.
+        const gl = el('gl').getContext('webgl2'), dpr = gl.drawingBufferWidth/w.innerWidth;
+        const clock = bounds(el('clock'));
+        const x = Math.round(clock.left*dpr), y = Math.round((w.innerHeight-bounds(dock).bottom)*dpr);
+        const width = Math.round(Math.min(clock.width,38)*dpr), height = Math.round(bounds(dock).height*dpr);
+        const pixels = new Uint8Array(4*width*height);
+        function clockTop() {
+          gl.readPixels(x,y,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+          for (let j=height-1; j>=0; j--) {
+            let white = 0;
+            for (let k=0;k<width;k++) {
+              const i = 4*(j*width+k);
+              if (Math.min(pixels[i],pixels[i+1],pixels[i+2]) > 190) white++;
+            }
+            if (white >= 2) return w.innerHeight - (j+y+1)/dpr;
+          }
+          return null;
+        }
+        for (const button of [toggle,toggle,hud,hud]) {
+          const before = stats.copies, frames = stats.frames, end = performance.now()+6000;
+          button.click();
+          if (button === toggle) {
+            const collapsing = toggle.getAttribute('aria-expanded')==='false';
+            let mid = false;
+            // Read before WebGL discards the default framebuffer at present.
+            stats.sample = () => {
+              if (mid || !dock.classList.contains('rows-moving')) return;
+              const top = clockTop();
+              const fraction = (top-clock.top)/(closedTop-openTop);
+              if (top !== null && fraction>.25 && fraction<.75) mid=true;
+            };
+            while (dock.hasAttribute('aria-busy')) {
+              check(!d.body.classList.contains('liquid-active'), 'Global HUD effect on fold');
+              const rect = bounds(mini);
+              check(['left','top','width','height'].every(k=>Math.abs(rect[k]-oldMini[k]) < .6)
+                && w.getComputedStyle(mini).opacity === '1', 'Minimap moved or faded');
+              check(performance.now() < end,'Fold timeout');
+              await new Promise(requestAnimationFrame);
+            }
+            stats.sample = null;
+            check(mid,'Clock never rendered between the two dock endpoints');
+            check(Math.abs(bounds(el('timecard')).top - (collapsing?closedTop:openTop)) < .6,
+              'Time strip settled at wrong endpoint');
+            check(stats.copies === before,'Fold sampled the city');
+          } else {
+            await settle(dock);
+            check(stats.copies > before && stats.maxPixels <= 1024*1024, 'Missing bounded framebuffer copy');
+          }
+          check(stats.frames > frames, 'No HUD shader frames');
+          check(!d.body.classList.contains('liquid-active') && !dock.classList.contains('rows-moving'),'Overlay leaked');
+          const idle = stats.frames;
+          await delay(100);
+          check(idle === stats.frames,'HUD kept rendering while idle');
+        }
+        report('WebGL2 reveal OK');
+      }
+      el('hovb').focus();
+      w.dispatchEvent(new w.KeyboardEvent('keydown', {key:'m'}));
+      await settle(dock);
+      check(el('dockMore').inert && d.activeElement === toggle, 'Focus lost');
+      const r = dock.getBoundingClientRect();
+      inside(toggle, dock);
+      inside(el('timecard'), dock);
+      check(w.getComputedStyle(dock,'::after').content === 'none', 'Full-height overlay on folded dock');
+      check(!dock.contains(d.elementFromPoint(r.x+24,r.top+6)), 'Invisible dock above clock intercepts map');
+      hud.click();
+      await settle(dock);
+      check(dock.inert && w.getComputedStyle(dock).opacity === '0', 'HUD did not hide');
+      hud.click();
+      await settle(dock);
+      check(!dock.inert && el('dockMore').inert, 'HUD lost fold state');
+      check(w.getComputedStyle(dock).opacity === '1', 'HUD failed to return');
+      if (initial === 'true') toggle.click();
+      report('PASS');
+    } finally {
+      if (only) w.hudCheck.sample = null;
+      observer.disconnect();
+      if (dock.inert) hud.click();
+      if (toggle.getAttribute('aria-expanded') !== initial) toggle.click();
+      if (!only && original === null) localStorage.removeItem('dio.dock');
+      else if (!only) localStorage.setItem('dio.dock', original);
+    }
+  }
+  const repeat = document.querySelector('button');
+  async function start() {
+    repeat.hidden = true;
+    try { await run(); }
+    catch (e) { out.textContent += '\nFAIL ' + e.message; }
+    finally { repeat.hidden = false; }
+  }
+  repeat.addEventListener('click', start);
+  const only = new URLSearchParams(location.search).has('only');
+  if (only) {
+    // Use the actual UI markup, stylesheet, geometry observer and controller.
+    const html = await (await fetch('/')).text();
+    const markup = new DOMParser().parseFromString(html, 'text/html');
+    markup.querySelectorAll('script, #loader, link').forEach(node => node.remove());
+    frame.srcdoc = markup.documentElement.outerHTML.replace('</head>', '<link rel="stylesheet" href="/src/styles/main.css"></head>').replace('</body>', `
+      <script type="module">
+        import { bindHudPanels, bindSegments } from '/src/ui/hud-panels.js';
+        import { createResourceRegistry } from '/src/core/resource-registry.js';
+        import { initDockShape } from '/src/core/dom.js';
+        document.documentElement.classList.add('css-ok');
+        const ctx = { $: s => document.querySelector(s), resources: createResourceRegistry() };
+        import { initHudFixture } from '/scripts/e2e/hud-world.js';
+        initHudFixture(ctx);
+        initDockShape(ctx);
+        bindHudPanels(ctx, {collapsed:innerWidth <= 640, saveFold:()=>{}, isTyping:()=>false});
+        for (const id of ['#wx','#daym']) bindSegments(ctx, id, () => {});
+        requestAnimationFrame(() => document.body.classList.add('hud-ready'));
+      <\/script></body>`);
+  } else frame.src = '/';
+  if(location.search.includes('manual')) out.hidden=true;
+  else frame.addEventListener('load', start, {once:true});
+</script>

@@ -61,6 +61,7 @@ function fixture(t, ids) {
     { k: 'meta', q: 0.5 }, ...ids.map(id => ({ k: 'b', id, r: [[0, 0, 8, 0, 8, 8, 0, 8]] })),
   ])));
   return {
+    dir,
     write: (file, text) => writeFileSync(path.join(dir, file), text),
     scan: () => violations(findOwnershipGaps(buildOwnershipIndex(dir))),
   };
@@ -100,4 +101,33 @@ test('A site built through its parent loses ownership when that parent lookup di
   assert.match(scan().join('\n'), /Multiple builder registrations: w1319706063/);
   write(builder, `// ${register}`);
   assert.match(scan().join('\n'), /Untraced bespoke shell: w1319706063/);
+});
+
+
+test('Accepted Overture shell ownership is indexed only in its fused dataset',t=>{
+  const {dir,write}=fixture(t,[]);
+  const ok='ov_0123456789', ghost='ov_1234567890', malformed='ov_0123456789c';
+  const a='src/world/landmarks/museum.js';
+  write(a,`
+    export const REGISTERED = {
+      ${ok}: {n:'Museum roof',own:true},
+      ${ghost}: {n:'Rejected',own:true},
+      ${malformed}: {n:'Malformed placeholder',own:true}
+    };
+    addDet('${ok}',buildRoof);
+    addDet('${ghost}',buildUnused);
+    addDet('${malformed}',buildUnused);
+  `);
+  assert.equal(buildOwnershipIndex(dir).own.has(ok),false);
+  const ix=buildOwnershipIndex(dir,{acceptedRecords:[
+    {k:'meta',q:0.25},
+    ...[ok,malformed].map(id=>({k:'b', id, r:[[8,0,16,0,16,8,8,8]]})),
+  ]});
+  const d=describeBuilding(ix,ok);
+  assert.equal(d.data.x,3,'use fused coordinate scale');
+  assert.ok(d.own);
+  assert.equal(d.registrations.length,1);
+  assert.equal(d.registrations[0].file,a);
+  assert.equal(ix.own.has(ghost),false);
+  assert.equal(ix.own.has(malformed),false);
 });

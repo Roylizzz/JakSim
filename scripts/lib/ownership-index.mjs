@@ -4,14 +4,15 @@ import { gunzipSync } from 'node:zlib';
 import { parseAst } from 'vite';
 
 /**
- * Static index of which module curates and which module builds each OSM building.
+ * Static index of which module curates and builds each accepted building.
  * Read-only: it scans source text and the loaded OSM extract, and imports no world code.
  *
  * A building is "bespoke" when curation gives it `lm.kind === 'own'`, which makes the generic
  * generator in `osm-buildings.js` skip its shell. Some module must then build it, and that module
  * finds the record by ID, by exact name (`r.n === '...'`) or by a flag set with the rule (`r.lm.istWing`).
  */
-const ID_RE = /\b(?:[wr]\d{6,}|syn_[a-z0-9_]+)\b/g;
+const ID_RE = /\b(?:[wr]\d{6,}|syn_[a-z0-9_]+|ov_[0-9a-f]{10})\b/g;
+const OVERTURE_ID = /^ov_[0-9a-f]{10}$/;
 const KIND_RANK = { lookup: 0, name: 1, flag: 1, compare: 2, key: 3, list: 4 };
 const EXTRACT_KIND = { b: 'building', p: 'building:part', r: 'road', l: 'rail', w: 'water', a: 'area' };
 const QUOTED = `(['"])((?:\\\\.|(?!\\1).)*)\\1`;
@@ -66,15 +67,17 @@ const featureId = /^(?:[wr]\d{6,}|syn_[a-z0-9_]+)$/;
 const keyName = key => key?.name ?? key?.value;
 const siteBuilder = file => /^src\/world\/(?:landmarks|streetscape)\//.test(file);
 
-function scanIds(file, text, codeLines, refs) {
-  if (!/\b(?:[wr]\d{6,}|syn_\w+)\b/.test(text)) return;
+function scanIds(file, text, codeLines, refs, data) {
+  // Never turn a reference to a rejected gap-fill candidate into ownership.
+  const accepts = id => featureId.test(id) || (OVERTURE_ID.test(id) && data.get(id)?.kind === 'building');
+  if (!/\b(?:[wr]\d{6,}|syn_\w+|ov_[0-9a-f]{10})\b/.test(text)) return;
   const starts = [];
   let offset = 0;
   for (const [n, line] of text.split('\n').entries()) {
     starts.push(offset);
     offset += line.length + 1;
     for (const m of line.matchAll(ID_RE)) {
-      if (!codeLines[n].startsWith(m[0], m.index)) refs.push({ id: m[0], file, line: n + 1, kind: 'comment', role: 'comment' });
+      if (accepts(m[0]) && !codeLines[n].startsWith(m[0], m.index)) refs.push({ id: m[0], file, line: n + 1, kind: 'comment', role: 'comment' });
     }
   }
   // Resolve direct registrations in literal for-of tables, including tuple columns.
@@ -92,7 +95,7 @@ function scanIds(file, text, codeLines, refs) {
       if (col < 0 && binding.name !== arg.name) continue;
       for (const row of node.right.elements) {
         const literal = col < 0 ? row : row?.elements?.[col];
-        if (literal?.type !== 'Literal' || !featureId.test(literal.value)) continue;
+        if (literal?.type !== 'Literal' || !accepts(literal.value)) continue;
         const calls = loopCalls.get(literal) ?? [];
         calls.push(call.callee.name); loopCalls.set(literal, calls);
       }
@@ -103,7 +106,7 @@ function scanIds(file, text, codeLines, refs) {
     if (node.type === 'VariableDeclarator') table = node.id.name;
     const key = parent?.type === 'Property' && parent.key === node;
     const id = node.type === 'Literal' ? node.value : key && node.name;
-    if (typeof id === 'string' && featureId.test(id)) {
+    if (typeof id === 'string' && accepts(id)) {
       let lo = 0, hi = starts.length;
       while (lo + 1 < hi) {
         const mid = (lo + hi) >>> 1;
@@ -141,11 +144,11 @@ function scanIds(file, text, codeLines, refs) {
   visit(parseAst(text), null, undefined);
 }
 
-function loadExtract(root) {
+function loadExtract(root, acceptedRecords) {
   const raw = JSON.parse(gunzipSync(fs.readFileSync(path.join(root, 'public/data/jakpus.json.gz'))));
-  const q = raw[0].q, data = new Map();
-  for (const r of raw) {
-    if (!r.id || data.has(r.id)) continue;
+  const data = new Map();
+  function add(r,q) {
+    if (!r.id || data.has(r.id)) return;
     const ring = r.r?.[0] ?? r.p ?? [];
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i + 1 < ring.length; i += 2) {
@@ -157,12 +160,18 @@ function loadExtract(root) {
       radius: Math.max(40, Math.ceil(Math.hypot(x1 - x0, z1 - z0) * q * 0.75)),
     });
   }
+  for (const r of raw) add(r,raw[0].q);
+  // Compile callers pass the selected variant *after* road/water/compound
+  // screening. Supplemental footprints absent from it must never be indexed.
+  if (acceptedRecords?.length) for (const r of acceptedRecords) {
+    if (r.k === 'b' && OVERTURE_ID.test(r.id)) add(r,acceptedRecords[0].q);
+  }
   return data;
 }
 
-export function buildOwnershipIndex(root = process.cwd()) {
+export function buildOwnershipIndex(root = process.cwd(), {acceptedRecords} = {}) {
   const refs = [], own = new Map(), code = new Map();
-  const data = loadExtract(root);
+  const data = loadExtract(root,acceptedRecords);
   const mark = (id, file, line, why) => { if (!own.has(id)) own.set(id, { file, line, why }); };
   const ownTables = new Map(), aliases = new Map(), nameRules = [], flagRules = [];
 
@@ -170,7 +179,7 @@ export function buildOwnershipIndex(root = process.cwd()) {
     const text = fs.readFileSync(path.join(root, file), 'utf8');
     const codeLines = stripComments(text), first = refs.length;
     code.set(file, codeLines);
-    scanIds(file, text, codeLines, refs);
+    scanIds(file, text, codeLines, refs,data);
     for (let n = 0; n < codeLines.length; n++) {
       const line = codeLines[n];
       const alias = /\bconst\s+([\w$]+)\s*=\s*new\s+Set\(\s*Object\.keys\(\s*([\w$]+)\s*\)\s*\)/.exec(line);

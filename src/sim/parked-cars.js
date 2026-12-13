@@ -37,3 +37,31 @@ export function parkVehicle(ctx, x, z, ry, y = 0.12, kind = 'car', rgb = null) {
   if (!seen.has(key)) { seen.add(key); list.push({ x, y, z, yaw: ry, kind, ...(rgb && { r: rgb[0], g: rgb[1], b: rgb[2] }) }); }
   return true;
 }
+
+/** Producers append parked anchors as parcels stream in. Preserve insertion order:
+ * the renderer uses each car's cell ordinal for its deterministic ojol subset.
+ * Rebuild on new source, shrink or replaced tail; callers editing interiors
+ * in place must invalidate explicitly by passing null before the next sync. */
+export function createParkedGrid() {
+  const grid = new Map();
+  let source = null, indexed = 0, tail;
+  return function sync(list) {
+    if (!list || source !== list || list.length < indexed || (indexed && list[indexed - 1] !== tail)) {
+      grid.clear();
+      source = list;
+      indexed = 0;
+      tail = undefined;
+    }
+    if (!list || indexed === list.length) return grid;
+    for (; indexed < list.length; indexed++) {
+      const p = list[indexed];
+      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
+      const key = ((Math.floor(p.x / 240) + 1024) << 12) | (Math.floor(p.z / 240) + 1024);
+      let bucket = grid.get(key);
+      if (!bucket) { bucket = []; grid.set(key, bucket); }
+      bucket.push(dressParked(p));
+    }
+    tail = list[indexed - 1];
+    return grid;
+  };
+}

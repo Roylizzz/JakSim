@@ -4,6 +4,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { cloudViewMask } from './cloud-view-mask.js';
 import { bakeCloudNoise3D } from '../engine/noise3d.js';
 import { SOLAR_HEAT_GLSL } from '../atmosphere/solar-heat.js';
 
@@ -1110,6 +1111,7 @@ class CloudOverlayPass extends Pass {
     this.invProj = new THREE.Matrix4();
     this.camWorld = new THREE.Matrix4();
     this.scaleMul = 1.0;
+    this.cloudVP = new THREE.Matrix4();
     this.clMerge = Array.from({ length: 12 }, () => new THREE.Vector4());
     this.clMergeIdx = new Int8Array(12).fill(-1);
     this._lastMT = 0;
@@ -1134,6 +1136,7 @@ class CloudOverlayPass extends Pass {
         uClNoise3D: { value: this.noise3DRT ? this.noise3DRT.texture : null },
         uClNoiseOn: { value: this.noise3DRT ? 1 : 0 },
         uClMerge: { value: this.clMerge },
+        uCloudViewMask: { value: 0xfff },
         uClSteps: { value: CFG.cloudSteps || 34 },
         uClMaxHit: { value: CFG.cloudMaxPerPx || 2 },
         uClShSteps: { value: CFG.mobileLite ? 1 : Math.min(2, CFG.cloudShadowSteps || 2) },
@@ -1144,6 +1147,7 @@ class CloudOverlayPass extends Pass {
       },
       vertexShader: vs,
       fragmentShader: `${GLSL_COMMON}
+        uniform int uCloudViewMask;
         uniform sampler2D uLobeTex;
         uniform highp sampler3D uClNoise3D;
         uniform float uClNoiseOn;
@@ -1632,6 +1636,8 @@ class CloudOverlayPass extends Pass {
 
         void main(){
           float sceneD = texture2D(tDepth, vUv).r;
+          // Cirrus has its own target. Rain still needs its independent cell tests.
+          if (uCloudViewMask == 0 && uRainOn <= 0.02) { gl_FragColor = vec4(0.0); return; }
           if (uOpacity < 0.004 && uVeilK < 0.01 && uRainOn < 0.02) { gl_FragColor = vec4(0.0); return; }
 
           vec3 ro = _wfd(vUv, mix(0.0, 1.0, uRevZ));
@@ -1658,6 +1664,7 @@ class CloudOverlayPass extends Pass {
             int nHit = 0;
 
             for (int i = 0; i < 12; i++) {
+              if ((uCloudViewMask & (1 << i)) == 0) continue;
               vec4 c = uCl[i];
               vec4 st = uClState[i];
               if (c.z < 1.0 || st.z < 0.01) continue;
@@ -1965,22 +1972,23 @@ class CloudOverlayPass extends Pass {
               if (u < 0.01 || u > 0.98) continue;
 
               vec2 gSeed = cid + vec2(gen * 13.7 + lSeed * 3.1, gen * 7.3 - lSeed * 2.3);
-              float h1 = _ch12(gSeed + vec2(1.7, 3.1));
-              float h2 = _ch12(gSeed + vec2(7.3, 11.9));
-              float h3 = _ch12(gSeed + vec2(19.1, 5.7));
-              float h4 = _ch12(gSeed + vec2(31.7, 13.3));
-              float h5 = _ch12(gSeed + vec2(53.3, 27.1));
-              float h6 = _ch12(gSeed + vec2(67.9, 11.3));
+              /* Gate the 3x3 candidates before sampling unused seeds. _ch12 is pure;
+                 defer shape and sunlight noise until their existing spatial/density tests pass. */
               float h7 = _ch12(gSeed + vec2(73.1, 41.3));
-              float kind = _ch12(gSeed + vec2(91.7, 23.9));
-
               /* Ruang bernapas alami (65-75% langit tetap bersih lega -> bukan penuh coretan!) */
               if (h7 < actCut) continue;
 
               /* Strict 3x3 invariant: jitter <= 0.16*cellSz -> reach 1.34*cellSz -> ZERO cell-boundary clipping! */
+              float h1 = _ch12(gSeed + vec2(1.7, 3.1));
+              float h2 = _ch12(gSeed + vec2(7.3, 11.9));
               vec2 cPos = (cid + 0.5 + (vec2(h1, h2) - 0.5) * 0.32) * cellSz;
               vec2 dp = pFlow - cPos;
               if (abs(dp.x) > cellSz.x * 1.12 || abs(dp.y) > cellSz.y * 0.96) continue;
+              float h3 = _ch12(gSeed + vec2(19.1, 5.7));
+              float h4 = _ch12(gSeed + vec2(31.7, 13.3));
+              float h5 = _ch12(gSeed + vec2(53.3, 27.1));
+              float h6 = _ch12(gSeed + vec2(67.9, 11.3));
+              float kind = _ch12(gSeed + vec2(91.7, 23.9));
               float ang = (h3 - 0.5) * 0.24;
               float caV = cos(ang), saV = sin(ang);
               vec2 rp = vec2(dp.x * caV - dp.y * saV, dp.x * saV + dp.y * caV);
@@ -2050,9 +2058,6 @@ class CloudOverlayPass extends Pass {
               float env = endTaper * sideTaper;
               if (env < 0.003) continue;
 
-              vec2 _wDummy;
-              float fSun = cirrusSilkM(rpC + sun2D * 32.0, sOff, tSh, aa1, 0.0, _wDummy);
-
               float shapeF = f0;
               float iceHead = 0.0;
               if (kind < 0.36) {
@@ -2087,6 +2092,8 @@ class CloudOverlayPass extends Pass {
               float densVar = mix(0.45, 1.0, (h7 - actCut) / max(1.0 - actCut, 0.01)) * (kind >= 0.80 ? 0.56 : 1.0) * densMul;
               float wP = env * fil * densVar;
               if (wP > 0.002) {
+                vec2 _wDummy;
+                float fSun = cirrusSilkM(rpC + sun2D * 32.0, sOff, tSh, aa1, 0.0, _wDummy);
                 float rel = clamp(0.50 + (f0 - fSun) * 2.8, 0.0, 1.0);
                 wSum = min(1.0, wSum + wP * 1.28);
                 rAcc += rel * wP;
@@ -2531,6 +2538,8 @@ class CloudOverlayPass extends Pass {
           putL(40, clObj ? clObj.curFlat : ex.x, clObj ? clObj.curDens : 1.78, clObj ? clObj.curEdge : 1.48, clObj ? clObj.curDet : 1.38);
           putL(41, clObj ? (clObj.evapK || 0) : 0, cloudU.uOvercastK.value || 0, 0, 0);
         }
+        // Keep every cloud's wind/merge simulation current, even when off-screen.
+        vu.uCloudViewMask.value = cloudViewMask(ctx.state.cam, clArr, metaArr, stArr, this.cloudVP);
         this.lobeTex.needsUpdate = true;
         const baseSteps = CFG.mobileLite ? 16 : Math.min(CFG.cloudSteps || 24, aqHi ? 18 : 24);
         vu.uClSteps.value = baseSteps;
@@ -2794,7 +2803,8 @@ class TAAPass extends Pass {
             zN = mix(zBest * 2.0 - 1.0, zBest, uRevZ);
           }
           vec4 p = uRe * vec4(vUv * 2.0 - 1.0, zN, 1.0);
-          if (abs(p.w) < 1e-6) { gl_FragColor = vec4(invTm(fromY(cc)), 1.0); return; }
+          /* History behind the previous eye can project to valid mirrored UVs. */
+          if (!(p.w > 1e-6)) { gl_FragColor = vec4(invTm(fromY(cc)), 1.0); return; }
           vec2 pu = p.xy / p.w * 0.5 + 0.5;
           if (uValid < 0.5 || pu.x < 0.0 || pu.y < 0.0 || pu.x > 1.0 || pu.y > 1.0) { gl_FragColor = vec4(invTm(fromY(cc)), 1.0); return; }
           float mv = length((pu - vUv) / uTx);
@@ -3297,7 +3307,10 @@ const GRADE = new ShaderPass({
         float lMin = min(l0p, min(min(lNp, lSp), min(lEp, lWp)));
         float lMax = max(l0p, max(max(lNp, lSp), max(lEp, lWp)));
         float lRange = lMax - lMin;
-        if (lRange >= max(0.020, lMax * 0.080)) {
+        /* The early-out must meet the filtered branch at zero weight, including
+           isolated window pixels where subpixK can already be 0.62. */
+        float edgeMin = max(0.020, lMax * 0.080);
+        if (lRange > edgeMin) {
           vec3 sNW = max(texture2D(tDiffuse, sUv0 + vec2(-px.x,  px.y)).rgb, vec3(0.0));
           vec3 sNE = max(texture2D(tDiffuse, sUv0 + vec2( px.x,  px.y)).rgb, vec3(0.0));
           vec3 sSW = max(texture2D(tDiffuse, sUv0 + vec2(-px.x, -px.y)).rgb, vec3(0.0));
@@ -3322,7 +3335,9 @@ const GRADE = new ShaderPass({
             max(texture2D(tDiffuse, clamp(sUv0 + eDir *  0.5, px, vec2(1.0) - px)).rgb, vec3(0.0))
           );
           float lB = lum(rgbB); lB = sqrt(lB / (1.0 + lB));
-          vec3 aaRgb = (lB < lMin || lB > lMax) ? rgbA : rgbB;
+          /* Fade the wide kernel inside the luma bounds; never use it outside. */
+          float inRange = min(lB - lMin, lMax - lB);
+          vec3 aaRgb = mix(rgbA, rgbB, smoothstep(0.0, 0.10 * lRange, inRange));
           /* FXAA 3.11 sub-pixel aliasing low-pass blend: soft clean silhouettes without blurring interior detail! */
           float lAvg = (2.0 * (lNp + lSp + lEp + lWp) + (lNW + lNE + lSW + lSE)) * (1.0 / 12.0);
           vec3 rgbAvg = (2.0 * (sN + sS + sE + sW) + (sNW + sNE + sSW + sSE)) * (1.0 / 12.0);
@@ -3333,7 +3348,8 @@ const GRADE = new ShaderPass({
           vec3 filtRgb = mix(aaRgb, rgbAvg, subpixK * 0.60);
           float aaStrength = mix(0.90, 0.58, smoothstep(0.55, 1.95, uZoomG));
           float edgeK = smoothstep(0.020, 0.105, lRange);
-          hdr0 = mix(hdr0, filtRgb, clamp(max(aaStrength * edgeK, subpixK), 0.0, 0.92));
+          float edgeFade = smoothstep(edgeMin, edgeMin + 0.016, lRange);
+          hdr0 = mix(hdr0, filtRgb, edgeFade * clamp(max(aaStrength * edgeK, subpixK), 0.0, 0.92));
         }
       }
       /* [2-STAGE LINEAR HDR OPTICAL BOKEH COMPOSITE] Full-res 4-tap soften bridges 0.25..4.5px seamlessly into half-res Vogel optical bokeh! */

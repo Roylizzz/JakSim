@@ -162,8 +162,10 @@ test('canonical prefiltered gap-fill keeps valid infill while ov_5ab667eafb stay
   const railRej = audit.rejections.find(r => r.id === 'ov_5ab667eafb');
   assert.equal(railRej?.reason, 'sliver');
   assert.ok(Number.isFinite(railRej.evidence?.effectiveWidth), 'sliver rejection must carry width evidence');
-  assert.deepEqual(dropped, { sliver: 0, rail: 0, road: 0, water: 0, osmOverlap: 0, bespokeCompound: 0 });
-  assert.equal(kept.length, gap.buildings.length, 'canonical prefiltered rows must pass the legacy safety-net unchanged');
+  assert.deepEqual({ sliver: dropped.sliver, rail: dropped.rail, road: dropped.road, water: dropped.water, osmOverlap: dropped.osmOverlap }, { sliver: 0, rail: 0, road: 0, water: 0, osmOverlap: 0 });
+  /* bespokeCompound is the curated phantom-suppression list applied in both compile and runtime fusion;
+     everything else must pass the legacy safety-net unchanged */
+  assert.equal(kept.length + (dropped.bespokeCompound || 0), gap.buildings.length, 'only curated compound suppressions may differ from the prefiltered source');
 });
 
 test('Stasiun BNI City floating over-track service ramps and rail-overlapping parking slabs are suppressed', () => {

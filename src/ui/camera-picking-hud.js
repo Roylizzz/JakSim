@@ -1,8 +1,10 @@
+import { cameraTanHalfFov, zoomCameraAbout } from '../core/camera-motion.js';
 import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { animate, press } from 'motion';
+import { bindHudPanels, bindSegments } from './hud-panels.js';
 import { createAnalyticalPicker } from '../core/analytical-picker.js';
 import {
   DISTRICT_ID_LIST,
@@ -216,7 +218,7 @@ function applyCamera() {
   aoCam.copy(ortho); aoCam._reversedDepth = REV_Z; aoCam.layers.set(0);
   if (c.proj > 1e-4) {
     /* interpolasi tan(fov/2) linear dari 0,5° (hampir identik ortografik, distorsi < 0,4%) ke 36°: transisi dolly-zoom mulus tanpa lompatan skala */
-    const tanH = THREE.MathUtils.lerp(0.00436335, 0.3249197, c.proj);
+    const tanH = cameraTanHalfFov(c.proj);
     const fov = THREE.MathUtils.radToDeg(2 * Math.atan(tanH));
     const dist = (viewH(c.zoom) / 2) / tanH;
     persp.fov = fov; persp.aspect = asp;
@@ -241,18 +243,10 @@ function applyCamera() {
 }
 const clampT = () => { const g = CAM.goal; g.x = Math.max(SX0, Math.min(SX1, g.x)); g.z = Math.max(SZ0, Math.min(SZ1, g.z)); g.zoom = Math.max(CFG.zoom.min, Math.min(CFG.zoom.max, g.zoom)); };
 function panBy(dx, dy) { const g = CAM.goal, vpH = Math.max(1, innerHeight), wpp = viewH(CAM.cur.zoom) / vpH, y = CAM.cur.yaw, sp = Math.sin(PITCH); g.x += -Math.cos(y) * dx * wpp - Math.sin(y) * dy * wpp / sp; g.z += Math.sin(y) * dx * wpp - Math.cos(y) * dy * wpp / sp; clampT(); }
-function zoomAt(k, sx, sy) { const g = CAM.goal, vpW = Math.max(1, innerWidth), vpH = Math.max(1, innerHeight), wpp = viewH(g.zoom) / vpH, y = g.yaw, sp = Math.sin(PITCH), cx = sx - vpW / 2, cy = sy - vpH / 2;
-  /* Clamp titik jangkar kursor ke dalam batas slab dunia [SX0..SX1, SZ0..SZ1]: saat zoom in/out dengan kursor di luar slab,
-     kamera tidak lagi membanting liar ke pojok dunia atau melayang menjauh dari diorama! */
-  const rawX = g.x + Math.cos(y) * cx * wpp + Math.sin(y) * cy * wpp / sp;
-  const rawZ = g.z - Math.sin(y) * cx * wpp + Math.cos(y) * cy * wpp / sp;
-  const ox = Math.max(SX0, Math.min(SX1, rawX)) - g.x;
-  const oz = Math.max(SZ0, Math.min(SZ1, rawZ)) - g.z;
-  const nz = Math.max(CFG.zoom.min, Math.min(CFG.zoom.max, g.zoom * k)), kk = nz / g.zoom;
-  g.x += ox * (1 - 1 / kk); g.z += oz * (1 - 1 / kk);
-  if (nz < g.zoom && nz < 0.65) { const pull = (1 - nz / 0.65) * 0.18; g.x *= (1 - pull); g.z *= (1 - pull); }
+function zoomAt(k, sx, sy) {
+  const kk = zoomCameraAbout(CAM, CFG, ctx, k, sx, sy, Math.max(1, innerWidth), Math.max(1, innerHeight));
   if (Math.abs(kk - 1) > 1e-4) ctx.audio?.notifyZoom?.(Math.log2(kk) * 2.8);
-  g.zoom = nz; clampT(); }
+}
 const MOUSE = { x: -1, y: -1, dirty: false, in: false, gx: 0, gz: 0, push: 0 };
 const ptrs = new Map(); ctx.state.dragMoved = 0; let pinch0 = 0, pinchAng0 = 0, lastPinchMid = null, wasMultiTouch = false, pinchLiftUntil = 0;
 const clearFocusLock = () => { focus.lockF = -1; focus.lockWorld = null; focus.lockY = null; focus.lockTimer = 0; };
@@ -555,16 +549,20 @@ function renderTipDOM(container, fi) {
   container.appendChild(dl);
 }
 const tip = $('#tip'), tipwrap = $('#tipwrap'); ctx.state.tipF = -1; ctx.state.tipPos = [0, 0]; ctx.state.tipW = 352; ctx.state.tipH = 190;
-const springUI = REDUCED ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 34 };
-let tipOn = false;
-function showTip(fi) { if (fi === ctx.state.tipF) return; ctx.state.tipF = fi;
-  if (fi < 0) { tipOn = false; animate(tip, { opacity: 0, scale: 0.97, y: 4 }, REDUCED ? { duration: 0 } : { duration: 0.16 }); return; }
-  renderTipDOM(tip, fi); tip.classList.toggle('pinned', fi === ctx.state.pinnedF);
+tip.inert = true;
+function showTip(fi) {
+  if (fi === ctx.state.tipF) return;
+  ctx.state.tipF = fi;
+  tip.inert = fi < 0;
+  tipwrap.classList.toggle('show-info', fi >= 0);
+  // Retain the last content through the exit. Swapping buildings while open
+  // updates the data in place, without replaying the edge reveal.
+  if (fi < 0) return;
+  renderTipDOM(tip, fi);
+  tip.classList.toggle('pinned', fi === ctx.state.pinnedF);
   ctx.state.tipW = tip.offsetWidth || 280;
   ctx.state.tipH = tip.offsetHeight || 180;
-  if (tipOn) animate(tip, { opacity: [0.7, 1] }, { duration: REDUCED ? 0 : 0.12 }); // ganti isi tanpa pop ulang
-  else animate(tip, { opacity: [0, 1], scale: [0.95, 1], y: [6, 0] }, springUI);
-  tipOn = true; }
+}
 let hovT = 0, hov2 = 0;
 ctx.state.hovChanges = 0;
 let HOVER_ON = safeGet('dio.hover') === '1'; /* default nonaktif */
@@ -670,15 +668,29 @@ function onClick(sx, sy) {
   if (fi < 0) { unpin(true); return; }
   ctx.state.pinnedF = fi; ctx.state.tipF = -2; showTip(fi); focusOn(fi);
 }
-/* dock lipat: animasi CSS (grid-rows 1fr→0fr + fade), status disimpan. Tombol Mode Pilih: jika nonaktif, hover & klik gedung sama-sama diblokir */
-{ const dock = $('#dock'), tg = $('#dockTog'), hb = $('#hovb');
-  const setDock = (c, persist = true) => { dock.classList.toggle('collapsed', c); tg.setAttribute('aria-expanded', !c); tg.setAttribute('aria-label', c ? 'Buka panel' : 'Lipat panel'); if (persist) safeSet('dio.dock', c ? '1' : '0'); };
-  const savedDock = safeGet('dio.dock');
-  const isCompactPhone = innerWidth <= 640 || (CFG.mobileLite && innerWidth <= 768);
-  setDock(savedDock !== null ? savedDock === '1' : isCompactPhone, false);
-  tg.addEventListener('click', () => setDock(!dock.classList.contains('collapsed'), true));
-  const setHov = on => { HOVER_ON = on; hb.setAttribute('aria-pressed', on); safeSet('dio.hover', on ? '1' : '0'); if (!on) { setHover(-1); unpin(); setOutline(-1); } }; setHov(HOVER_ON); hb.addEventListener('click', () => setHov(!HOVER_ON));
-  addEventListener('keydown', e => { if (_isTxtIn(e.target)) return; if (e.key === 'm' || e.key === 'M') setDock(!dock.classList.contains('collapsed'), true); if (e.key === 'h' || e.key === 'H') setHov(!HOVER_ON); }); }
+{
+  const saved = safeGet('dio.dock');
+  const compact = innerWidth <= 640 || (Boolean(CFG.mobileLite) && innerWidth <= 768);
+  bindHudPanels(ctx, {
+    collapsed: saved === null ? compact : saved === '1',
+    saveFold: collapsed => safeSet('dio.dock', collapsed ? '1' : '0'),
+    isTyping: _isTxtIn,
+  });
+  const hb = $('#hovb');
+  const setHov = on => {
+    HOVER_ON = on;
+    hb.setAttribute('aria-pressed', on);
+    safeSet('dio.hover', on ? '1' : '0');
+    if (!on) { setHover(-1); unpin(); setOutline(-1); }
+  };
+  setHov(HOVER_ON);
+  const scope = ctx.resources.getScope('hud-panels');
+  scope.trackListener(hb, 'click', () => setHov(!HOVER_ON));
+  scope.trackListener(window, 'keydown', e => {
+    if (_isTxtIn(e.target) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'h' || e.key === 'H') setHov(!HOVER_ON);
+  });
+}
 function unpin(keepTiltLock = false) {
   if (!keepTiltLock) clearFocusLock();
   if (ctx.state.pinnedF < 0) return;
@@ -824,10 +836,7 @@ const mm = $('#mm');
 {
   const dockEl = $('#dock');
   const miniEl = $('#mini');
-  const wasCollapsed = dockEl?.classList.contains('collapsed');
-  if (wasCollapsed) dockEl.classList.remove('collapsed');
   const dockH = dockEl ? dockEl.getBoundingClientRect().height : 0;
-  if (wasCollapsed) dockEl.classList.add('collapsed');
   const targetOuterH = dockH > 120 ? dockH : 194;
   const lblH = miniEl?.querySelector('.lbl')?.getBoundingClientRect().height || 17;
   const chromeH = Math.round(lblH + 14); /* padding 6px*2 + border 1px*2 + label */
@@ -875,16 +884,8 @@ function updateHUD() {
 }
 $('#compass').addEventListener('click', () => { ctx.audio?.playUiTick?.('rot'); CAM.goal.yaw = Math.round((CAM.goal.yaw - Math.PI / 4) / (Math.PI * 2)) * Math.PI * 2 + Math.PI / 4; });
 
-/* ---------- dok kontrol (Motion untuk semua gerak UI) ---------- */
-function segInit(id, onPick) {
-  const el = $(id), pill = el.querySelector('.pill'), bs = [...el.querySelectorAll('button')];
-  const place = (b, inst) => { const r = b.getBoundingClientRect(), pr = el.getBoundingClientRect(); animate(pill, { x: r.left - pr.left - 3, width: r.width }, inst || REDUCED ? { duration: 0 } : { type: 'spring', stiffness: 480, damping: 36 }); };
-  bs.forEach(b => b.addEventListener('click', () => { ctx.audio?.playUiTick?.('seg'); bs.forEach(o => o.setAttribute('aria-pressed', o === b)); place(b); onPick(+b.dataset.v); }));
-  requestAnimationFrame(() => place(bs.find(b => b.getAttribute('aria-pressed') === 'true'), true));
-  addEventListener('resize', () => place(bs.find(b => b.getAttribute('aria-pressed') === 'true'), true));
-  return v => { const b = bs.find(x => +x.dataset.v === v); bs.forEach(o => o.setAttribute('aria-pressed', o === b)); place(b); };
-}
-segInit('#wx', v => setWxMode(v));
+/* ---------- dok kontrol ---------- */
+bindSegments(ctx, '#wx', v => setWxMode(v));
 function setDayMode(v) {
   v = +v; CITY_SCHED.dayMode = v;
   /* Otomatis geser jam ke momen ikonik jika user mengklik Jumat / CFD dari jam lain, agar langsung terlihat hidup! */
@@ -892,7 +893,7 @@ function setDayMode(v) {
   else if (v === 2 && (ENV.hour < 5.8 || ENV.hour > 10.2)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 7.45; timeEl.value = ENV.hour; }
   CITY_SCHED.update(ENV.hour);
 }
-if ($('#daym')) segInit('#daym', v => setDayMode(v));
+if ($('#daym')) bindSegments(ctx, '#daym', setDayMode);
 /* Default rutinitas = Jumat (index.html pre-presses that button). Set directly: setDayMode(1) would jump the clock to 11:51. */
 CITY_SCHED.dayMode = 1; CITY_SCHED.update(ENV.hour);
 function setProj(v) {
@@ -1005,7 +1006,13 @@ if (_initCel) setCel(true, true);
 const toggleCel = () => { const nx = !(CEL.loading ? true : CEL.on); ctx.audio?.playUiTick?.('cel', nx); setCel(nx); };
 $('#celb').addEventListener('click', toggleCel);
 addEventListener('keydown', e => { if (_isTxtIn(e.target)) return; if (e.key === 'c' || e.key === 'C') toggleCel(); });
-document.querySelectorAll('button').forEach(b => press(b, el => { if (!REDUCED) animate(el, { scale: 0.93 }, { type: 'spring', stiffness: 700, damping: 30 }); return () => { if (!REDUCED) animate(el, { scale: 1 }, { type: 'spring', stiffness: 500, damping: 22 }); }; }));
+if (!REDUCED) {
+  const stopPress = press(document.querySelectorAll('.ui button'), el => {
+    animate(el, { scale: 0.93 }, { type: 'spring', stiffness: 700, damping: 30 });
+    return () => animate(el, { scale: 1 }, { type: 'spring', stiffness: 500, damping: 22 });
+  });
+  ctx.resources.getScope('hud-panels').trackCleanup(stopPress);
+}
 if ($('#st')) $('#st').textContent = TREES.length.toLocaleString('id-ID'); if ($('#sp')) $('#sp').textContent = PEDS.length.toLocaleString('id-ID');
 window.__jaksimJump = (x, z, zoom, yaw, proj = 0, hour = null) => {
   CAM.goal.x = CAM.cur.x = x;

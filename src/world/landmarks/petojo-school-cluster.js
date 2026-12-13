@@ -43,12 +43,10 @@ export function initPetojoSchoolCluster(ctx) {
   const matBundaRed   = solid('ptoBundaRed', 0xd84a28, 0.42, 0.12, 0.40, 0.18);
   const matBundaGlass = glass('ptoBundaGlass', 0x254f64, 0.76);
   const matRoofMem    = solid('ptoRoofMem', 0x555d62, 0.74, 0.05, 0.44, 0.24);
-  const matMembraneWhite = solid('ptoMembraneWhite', 0xe8e5d8, 0.50, 0.04, 0.38, 0.18);
   const matTurfLight = solid('ptoTurfLight', 0x62a844, 0.86, 0.01, 0.56, 0.26);
   const matCoreGlass = glass('ptoCoreGlass', 0x2c9aa5, 0.66);
   const matRoofTeal = solid('ptoRoofTeal', 0x3b9c91, 0.78, 0.02, 0.48, 0.22);
   const matSoil = solid('ptoSoil', 0x4b3324, 0.88, 0.01, 0.54, 0.28);
-  const matSportsMesh = glass('ptoSportsMesh', 0x2f6874, 0.38);
   const matCanopyMetal = solid('ptoCanopyMetal', 0xb8beb8, 0.42, 0.34, 0.36, 0.16);
   const matPebble = solid('ptoPebbleWash', 0xb5aa96, 0.84, 0.01, 0.58, 0.28);
   const matWood = solid('ptoWoodBench', 0x8a552e, 0.58, 0.02, 0.42, 0.20);
@@ -450,7 +448,20 @@ export function initPetojoSchoolCluster(ctx) {
         LMK.put(matSmanGreen, cyl(...fm.P(du, dv), PLINTH_EMBED_Y, du < 0 ? 4.88 : 3.56, 0.105, 0.085, 8), -1);
       }
     }
+    // Google Maps SMAN 25 courtyard photo (Maruhal Mangasi, Oct 2021):
+    // metal sheets and triangulated steel below, not a white fabric canopy.
+    // Member dimensions are inferred; keep the existing roof footprint and post grid.
     LMK.put(matCanopyMetal, slopedPanelGeo(fm, -4.85, 4.85, -7.75, 4.75, 4.92, 3.58, 0.13, 'u'), -1);
+    for (const dv of [-6.9, -3.2, 0.5, 4.2]) {
+      const top = u => fm.P3(u, dv, 4.92 - ((u + 4.85) / 9.7) * 1.34 - 0.14);
+      const bottom = u => fm.P3(u, dv, 3.40);
+      const brace = (a, b) => LMK.put(matCanopyMetal, tubeBetween(a, b, 0.036, 5), -1);
+      brace(top(-4.25), top(4.25));
+      brace(bottom(-4.25), bottom(4.25));
+      for (const [u, v] of [[-4.25, -2.55], [-2.55, -0.85], [-0.85, 0.85], [0.85, 2.55], [2.55, 4.25]]) {
+        brace(bottom(u), top(v));
+      }
+    }
     for (const dv of [-7.45, -4.65, -1.85, 0.95, 3.75]) {
       const pa = fm.P(-4.82, dv), pb = fm.P(4.82, dv);
       LMK.put(matDarkCharc, tubeBetween([pa[0], 4.90, pa[1]], [pb[0], 3.61, pb[1]], 0.032, 5), -1);

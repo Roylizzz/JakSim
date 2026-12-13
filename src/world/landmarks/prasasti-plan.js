@@ -23,16 +23,17 @@ export const insideBy = (W, x, z, m) => inPoly(W, x, z) && edgeDist(W, x, z) >= 
 const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
 /* Paths in the museum frame: [centre line, width]; east-west run along u, north-south along v */
-export const PATH_U = [[-24, 2.2], [0, 3.2], [22, 2.2]], PATH_V = [[-26, 2.2], [-52, 2.2], [-78, 2.2], [-104, 2.2]];
+export const PATH_U = [[-24, 2.2], [0, 3.2], [23.4, 2.2]], PATH_V = [[-26, 2.2], [-52, 2.2], [-78, 2.2], [-104, 2.2]];
 export const Y = { lawn: 0.19, kerbV: 0.215, pathV: 0.24, kerbU: 0.262, pathU: 0.285, disc: 0.31 };
-export const DISCS = [{ u: -52, v: 0, r: 6, kind: 'obelisk' }, { u: -104, v: -24, r: 5.5, kind: 'gothic' }, { u: -78, v: 22, r: 4, kind: 'angel' }];
-export const PAVILION = { u: -8, v: -19, w: 7.2 };
+export const DISCS = [{ u: -52, v: 0, r: 6, kind: 'obelisk' }, { u: -104, v: -24, r: 5.5, kind: 'gothic' }, { u: -78, v: 23.4, r: 4, kind: 'angel' }];
+export const PAVILION = { u: -11.8, v: -18.35, w: 7.2 };
 export const OFFICE = { u: 3, v: 32, lu: 21, lv: 10, h: 4.4 };
 
 const blockAt = (u, v, m) => {
-  if (u > -13 - m && u < 18 && v > -8.5 - m && v < 8.5 + m) return true;
-  if (Math.abs(u - OFFICE.u) < OFFICE.lu / 2 + m + 1 && Math.abs(v - OFFICE.v) < OFFICE.lv / 2 + m + 1) return true;
-  if (Math.hypot(u - PAVILION.u, v - PAVILION.v) < PAVILION.w * 0.75 + m) return true;
+  // The front precinct is the entrance, museum wings, service courts and
+  // carriage display. Neither Overture roof is a grave or a residential lot.
+  if (u > -14 - m) return true;
+
   if (DISCS.some(d => Math.hypot(u - d.u, v - d.v) < d.r + m)) return true;
   return PATH_U.some(([c, w]) => Math.abs(v - c) < w / 2 + 0.3 + m) || PATH_V.some(([c, w]) => Math.abs(u - c) < w / 2 + 0.3 + m);
 };
@@ -47,6 +48,37 @@ const scan = (line, along) => {
   return out;
 };
 export const PATHS = [...PATH_U.flatMap(l => scan(l, 'u').map(([a, b]) => ['u', l[0], l[1], a, b])), ...PATH_V.flatMap(l => scan(l, 'v').map(([a, b]) => ['v', l[0], l[1], a, b]))];
+
+// Frontage and service functions per the collection plan:
+// https://igv.nl/wp-content/uploads/2020/03/Taman-Prasasti-BLOK-D.pdf#page=1
+// Entrance apron and annex courts, not another cemetery grid. The two
+// Overture footprints are explicitly owned in prasasti-district.js.
+// These rows are layout estimates, not historical occupant information.
+export const MOTO_BAY = { u: 23.65, v: 14.4, length: 6.4, depth: 2.55 };
+export const ENTRY = { opening: 3.6, hallEnd: -10.9, gardenEnd: -14 };
+
+// https://igv.nl/wp-content/uploads/2020/03/Taman-Prasasti-BLOK-J.pdf#page=2
+// The service → lobby → administration → auditorium order is documented;
+// clear-width connectors and planting below are fitted, not surveyed.
+// [u, v, length along u, length along v, top]. Endpoints overlap only
+// across different elevations to prevent coplanar paving at junctions.
+export const COURT_LINKS = [
+  [0.99,-19.49,1.93,9.48,0.309],   // northern path to the service court
+  [-0.22,-15.31,1.44,1.68,0.333],  // service threshold
+  [-11.8,-22.76,2.3,1.88,0.324],   // carriage display to north walk
+  [5.48,14.25,6.93,2.06,0.272],   // management door
+  [5.18,20.35,1.93,13.3,0.314],   // auditorium entrance
+  [8.47,16.78,1.74,6.84,0.245],
+  [14.62,19.7,13.78,1.86,0.272],  // entrance court south of exhibits
+  [20.22,18.0,1.82,4.45,0.301],
+];
+export const HALL_GALLERY = { depth: 1.38, floor: 0.39, beam: 2.98 };
+export const COURT_BEDS = [
+  // Short raised borders flank the auditorium approach rather than spanning it.
+  [0.35,25.19,5.76,0.65], [10.52,25.19,5.66,0.65],
+  [14.77,32.35,1.0,6.6], [24.45,25.65,7.1,1.1],
+  [-4.27,-19.66,4.58,1.1], [-9.64,-12.59,4.4,1.12],
+];
 
 /* Trees first, graves fill what is left */
 export const TREES = [];
@@ -86,7 +118,7 @@ export const PAVE_Y = 0.17, BED_Y = 0.205, LOT_Y = 0.2;
 export const SOUTH = [[-1018, -1236], [-862, -1187], [-871, -1168], [-882, -1140], [-900, -1090], [-918, -1066], [-1076, -1113], [-1060, -1160]];
 export const NORTH = [[-1003, -1318], [-951, -1311.5], [-874, -1287], [-866, -1290], [-846, -1370], [-850, -1388], [-936, -1412], [-990, -1424], [-1006, -1360]];
 export const GARDEN = [[-877.5, -1189], [-864.5, -1187.5], [-871, -1168], [-882, -1140], [-895, -1140]];
-export const KERBSIDE = [[-869.5, -1255], [-861.8, -1242.5], [-859.5, -1236], [-858.5, -1217], [-853.5, -1214], [-853.5, -1231], [-858.5, -1242.5], [-867, -1257]];
+export const KERBSIDE = [[-869.5, -1255], [-861.8, -1242.5], [-859.5, -1236], [-858.5, -1217], [-856.05, -1216.2], [-854.7, -1230.5], [-859.4, -1242.5], [-868, -1256.1]];
 const inBox = (x, z, q, m) => { const [u, v] = local(x, z, q.o); return Math.abs(u) < q.hu + m && Math.abs(v) < q.hv + m; };
 export const COURT_TREES = [];
 for (const W of [SOUTH, NORTH]) for (let u = -260; u < 160; u += 8) for (let v = -190; v < 190; v += 8) {

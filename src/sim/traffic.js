@@ -5,7 +5,7 @@ import { CEL_VEHICLE_GLSL } from '../shaders/cel-shaders.js';
 import { buildVehicleGeometries } from './traffic-models.js';
 import { createTransJakartaLiverySystem, TJ_FLEET_PALETTE } from './transjakarta-livery.js';
 import { createContainerLiverySystem, CONTAINER_PALETTE, TRACTOR_CAB_PALETTE } from './container-livery.js';
-import { dressParked, CAR_HEX } from './parked-cars.js';
+import { createParkedGrid, CAR_HEX } from './parked-cars.js';
 import { createFleetLiverySystem, FLEET_BODY_COL } from './fleet-livery.js';
 import { attachCpuDropOnUpload, wrapSharedGeometry } from '../world/tile-stream-manager.js';
 import {
@@ -1491,9 +1491,8 @@ export async function initTraffic(ctx) {
   const OJOL_COL = OJOL.map(c => new THREE.Color(c));
   const OJOL_RAIN_COL = new THREE.Color('#00d85c');
 
-  const _parkGrid = new Map();
+  const syncParkedGrid = createParkedGrid();
   const _parkCol = new THREE.Color();
-  let _parkIndexedLen = -1;
   const parkExtra = CFG.mobileLite ? 120 : 420;
   /* Bind CPU-drop strictly ONCE on static VGEO attributes BEFORE any dynamic per-pool aBrake attribute is attached! */
   for (const k in VGEO) {
@@ -4089,19 +4088,7 @@ export async function initTraffic(ctx) {
     vehShadowMesh.visible = writeReal && nsh > 0; vehShadowMesh.count = writeReal ? nsh : 0; if (vehShadowMesh.visible) _uploadRange(vehShadowMesh.instanceMatrix, nsh);
     animeTrails.visible = trailsOn && nt > 0; animeTrails.count = trailsOn ? nt : 0; if (animeTrails.visible) _uploadRange(animeTrails.instanceMatrix, nt);
     if (writeReal) {
-      const pvList = ctx.WORLD_ANCHORS?.parkedVehicles;
-      if (pvList && pvList.length !== _parkIndexedLen) {
-        _parkGrid.clear();
-        for (let pi = 0; pi < pvList.length; pi++) {
-          const p = pvList[pi];
-          if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
-          const pk = ((Math.floor(p.x / 240) + 1024) << 12) | (Math.floor(p.z / 240) + 1024);
-          let b = _parkGrid.get(pk);
-          if (!b) { b = []; _parkGrid.set(pk, b); }
-          b.push(dressParked(p));
-        }
-        _parkIndexedLen = pvList.length;
-      }
+      const _parkGrid = syncParkedGrid(ctx.WORLD_ANCHORS?.parkedVehicles);
       if (_parkGrid.size && CAM.cur.zoom >= 0.9) {
         const px0 = Math.floor((VIEW.x0 - 20) / 240), px1 = Math.floor((VIEW.x1 + 20) / 240);
         const pz0 = Math.floor((VIEW.z0 - 20) / 240), pz1 = Math.floor((VIEW.z1 + 20) / 240);

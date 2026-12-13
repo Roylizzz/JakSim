@@ -205,12 +205,18 @@ test('canonical compiled world, coverage ledger, parcels, bakes, and gap-fill ha
   }
   assert.deepEqual(coverage.entityAccounting?.a?.generatedIds, ['monas_pelataran_ring', 'monas_west_arm']);
   assert.equal(meta.parcels.collisions, 0);
-  for (const reason of ['rail', 'road', 'water', 'osmOverlap', 'bespokeCompound']) {
+  for (const reason of ['rail', 'road', 'water', 'osmOverlap']) {
     assert.equal(rejectedBuildings.filter(x => x.id?.startsWith('ov_') && x.reason === reason).length, 0,
       `canonical prefiltered artifact was re-rejected by divergent runtime ${reason} logic`);
   }
+  /* bespokeCompound is not a heuristic: it is the curated phantom-suppression list (BESPOKE_COMPOUND_EXCL),
+     applied consistently at compile time and runtime through the same fuseRecords path */
+  for (const row of rejectedBuildings.filter(x => x.id?.startsWith('ov_') && x.reason === 'bespokeCompound')) {
+    assert.ok(row.evidence?.zone, `curated suppression ${row.id} lacks zone evidence`);
+  }
   assert.equal(rejectedBuildings.filter(x => x.reason === 'sliver').length, 0, 'narrow-strip artifacts must be rejected upstream, not rediscovered by runtime');
-  assert.equal(world[0].gapfill.count, gf.buildings.length);
+  const rejectedOvCount = rejectedBuildings.filter(x => x.id?.startsWith('ov_')).length;
+  assert.equal(world[0].gapfill.count + rejectedOvCount, gf.buildings.length, 'accepted + ledgered rejections must account for every gap-fill source row');
   const upstreamSlivers = gfAudit.rejections.filter(x => x.reason === 'sliver');
   assert.ok(upstreamSlivers.length > 0, 'expected explicit upstream sliver rejection ledger');
   for (const row of upstreamSlivers) {

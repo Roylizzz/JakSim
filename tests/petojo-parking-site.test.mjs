@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import * as THREE from 'three';
+import { initMath } from '../src/core/math.js';
+import { initLandmarkToolkit } from '../src/world/landmarks/toolkit.js';
 import { initMonasRingOuterBlocks, MONAS_RING_OUTER_BLOCKS_CURATION } from '../src/world/landmarks/monas-ring-outer-blocks.js';
 
 const loadJakpus = () => {
@@ -23,7 +25,7 @@ test('Petojo Selatan terrain flat-box & BAR #36 paper-wall suppression invariant
   assert.equal(MONAS_RING_OUTER_BLOCKS_CURATION.w493617064.own, true, 'Grha PPI w493617064 remains curated');
 });
 
-test('Petojo Selatan parking & Grha PPI runtime execution emits clean, finite, collision-free geometry', () => {
+test('Petojo Selatan parking & Grha PPI runtime execution emits clean, finite, collision-free geometry', async () => {
   const recs = loadJakpus();
   const REC = { b: [], r: [], a: [] };
   for (const it of recs) {
@@ -109,11 +111,15 @@ test('Petojo Selatan parking & Grha PPI runtime execution emits clean, finite, c
     fn({ fid: 1, ring, o: obbOf(ring), cx, cz, scaleR });
   };
   const extraTrees = [];
+  const geometryCtx = { REC: { b: [] }, state: {}, patch: m => m };
+  initMath(geometryCtx);
+  await initLandmarkToolkit(geometryCtx);
   const ctx = {
     REC, pts2, orient, LMK, addDet, box, centroid, cyl, edges, ext,
     archSolidPBR: (m) => m,
     archGlassPBR: (m) => m,
     LK: {
+      ...geometryCtx.LK,
       frame,
       hollowParapet: (ring, y0, y1) => ext([ring], y0, y1),
       polyLimasan: (ring, y0, rise) => ext([ring], y0, y0 + rise),

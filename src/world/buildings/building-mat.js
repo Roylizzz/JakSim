@@ -69,7 +69,8 @@ function buildingMat() {
       float winMask = 0.0; vec3 interior = vec3(0.0); float glass = bWin.w; float isReveal = 0.0; vec3 revealN = vec3(0.0); float glassSun = 1.0; float frameMask = 0.0; float bumpH = 0.0;
       float pbrR = 0.5; float pbrAO = 1.0; vec2 paneTilt = vec2(0.0); float isZincR = 0.0;
       /* Uniform-flow screen derivatives computed unconditionally before all per-face branches (WGSL/mobile safe & Nyquist AA!) */
-      vec2 fwUv = max(fwidth(vUvW), vec2(1e-4));
+      vec2 uvWDx = dFdx(vUvW), uvWDy = dFdy(vUvW);
+      vec2 fwUv = max(abs(uvWDx) + abs(uvWDy), vec2(1e-4));
       float fwW = max(max(fwidth(vWPos.x), fwidth(vWPos.z)), 1e-4);
       float fwU = max(fwUv.x, fwUv.y);
       float fwYb = fwUv.y;
@@ -207,7 +208,9 @@ function buildingMat() {
       } else if (isRoof > 0.5) {
         /* atap datar arsitektural v2: membran kedap air berpanel sambungan ekspansi 4.2m, variasi pelat, noda drainase, & mikro-agregat (Nyquist AA!) */
         vec4 wp1 = texture2D(uWallPBR, vWPos.xz * 0.14 + vec2(seed * 0.07));
-        vec4 wp2 = texture2D(uWallPBR, vWPos.xz * 0.65 + vec2(seed * 0.19));
+        // Only bump and roughness consume this tap, both weighted by uniform closeK.
+        vec4 wp2 = wp1;
+        if (closeK > 0.0) wp2 = texture2D(uWallPBR, vWPos.xz * 0.65 + vec2(seed * 0.19));
         vec2 _rnP = vWPos.xz * 0.15 + seed, _rsP = vWPos.xz * 0.06 + seed * 2.0;
         float n = vnoise(_rnP) * 0.68 + vnoise(_rnP * 2.1) * 0.32;
         float stain = smoothstep(0.44, 0.76, vnoise(_rsP) * 0.68 + vnoise(_rsP * 2.1) * 0.32);
@@ -361,7 +364,8 @@ function buildingMat() {
         float _litRoom = 0.0;
         if (lod < 0.995) {
           vec2 _cellUv = clamp((pg + cellSz * 0.5) / cellSz, vec2(0.0), vec2(1.0));
-          interior = evalInteriorV2(r, _cellUv, cellSz, cid, seed, vInfo.w, _bKind, uHour, uNight, lod, _litRoom);
+          // Differentiate before fract, lobby changes and clamped parallax. Scale by this face's room size.
+          interior = evalInteriorV2(r, _cellUv, uvWDx / cellSz, uvWDy / cellSz, cellSz, cid, seed, vInfo.w, _bKind, uHour, uNight, lod, _litRoom);
           interior *= mix(0.65 + 0.35 * glassSun, 1.0, clamp(_litRoom * 1.4, 0.0, 1.0));
         }
         float _mStormS = smoothstep(0.10 + hash11(seed * 4.41) * 0.38, 0.34 + hash11(seed * 4.41) * 0.38, uStormDark);

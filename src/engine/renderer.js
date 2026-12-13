@@ -864,7 +864,7 @@ float archBevelMask(vec3 N, float zoomK){
 }
 /* Unified 3D Interior Mapping v2 + Typology-Aware 24-Hour Staged Room Schedule (shared by BOTH buildingMat & archGlassPBR!).
    kind: 0 = CBD Office, 1 = Hotel/Apartment, 2 = Retail Podium/Ruko, 3 = Kampung/Residential */
-vec3 evalInteriorV2(vec3 rayT, vec2 cellUv, vec2 cellSz, vec2 roomId, float seed, float bldH, float kind, float hr, float nightK, float lodK, out float litOut){
+vec3 evalInteriorV2(vec3 rayT, vec2 cellUv, vec2 gridDx, vec2 gridDy, vec2 cellSz, vec2 roomId, float seed, float bldH, float kind, float hr, float nightK, float lodK, out float litOut){
   float hh = hr < 12.0 ? hr + 24.0 : hr;
   float rH1 = hash12(roomId * 3.17 + seed * 7.13);
   float rH2 = hash12(roomId * 7.31 + seed * 1.91);
@@ -956,8 +956,8 @@ vec3 evalInteriorV2(vec3 rayT, vec2 cellUv, vec2 cellSz, vec2 roomId, float seed
       vec3 _baseRoom = kind < 0.5 ? vec3(0.78, 0.84, 0.90) : (kind < 2.5 ? vec3(0.86, 0.80, 0.71) : vec3(0.82, 0.76, 0.68));
       roomRgb = _baseRoom * _wallG * faceShade * exp(-tm * 0.075);
     #else
-      /* Explicit continuous derivatives kill discontinuous 4x4 atlas seam mip-bleed & crawl during pan/zoom! */
-      roomRgb = textureGrad(uInteriorAtlas, atlUv, dFdx(cellUv) * 0.25, dFdy(cellUv) * 0.25).rgb * faceShade * exp(-tm * 0.075);
+      /* Gradients are in continuous room units, outside wrap, clamp and LOD branches. */
+      roomRgb = textureGrad(uInteriorAtlas, atlUv, gridDx * 0.25, gridDy * 0.25).rgb * faceShade * exp(-tm * 0.075);
     #endif
     /* Sheer venetian blinds / upper curtain partial cover */
     float curH = 0.14 + 0.58 * hash12(roomId * 5.7 + seed);

@@ -6,6 +6,20 @@ export async function initBenchHarness(ctx) {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const nextRaf = () => new Promise(r => requestAnimationFrame(r));
 
+  // Sample completed composer calls; extra rAF callbacks at high refresh
+  // must neither inflate FPS nor advance a benchmark camera without a draw.
+  const nextRendered = () => new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      ctx.onBenchFrame = null;
+      reject(new Error('No rendered frame for 15s'));
+    }, 15000);
+    ctx.onBenchFrame = now => {
+      ctx.onBenchFrame = null;
+      clearTimeout(timeout);
+      resolve(now);
+    };
+  });
+
   function stats(arr) {
     if (!arr.length) return { n: 0, avg: 0, med: 0, p95: 0, p99: 0, max: 0 };
     const s = arr.slice().sort((a, b) => a - b);
@@ -47,11 +61,10 @@ export async function initBenchHarness(ctx) {
   async function measureFrames(nFrames = 90, perFrameFn = null) {
     resetProfRing();
     const dts = [];
-    let prev = performance.now();
+    let prev = await nextRendered();
     for (let i = 0; i < nFrames; i++) {
       if (perFrameFn) perFrameFn(i);
-      await nextRaf();
-      const now = performance.now();
+      const now = await nextRendered();
       dts.push(now - prev);
       prev = now;
     }
@@ -64,7 +77,8 @@ export async function initBenchHarness(ctx) {
       p95Ms: s.p95,
       p99Ms: s.p99,
       maxMs: s.max,
-      fps: +(1000 / Math.max(0.1, s.med)).toFixed(1),
+      fps: +(1000 / Math.max(0.1, s.avg)).toFixed(1),
+      clock: 'composer-submit',
       over20: dts.filter(d => d > 20).length,
       over33: dts.filter(d => d > 33.3).length,
       over100: dts.filter(d => d > 100).length,
@@ -191,8 +205,7 @@ export async function initBenchHarness(ctx) {
     const toggleSyncMs = +(performance.now() - t0).toFixed(1);
     let maxGap = 0, prevW = performance.now();
     for (let i = 0; i < 120; i++) {
-      await nextRaf();
-      const nw = performance.now();
+      const nw = await nextRendered();
       if (nw - prevW > maxGap) maxGap = nw - prevW;
       prevW = nw;
       if (ctx.CEL.cur > 0.99 && ctx.worldBArch?.built && i > 40) break;
@@ -228,8 +241,7 @@ export async function initBenchHarness(ctx) {
       if (sMs > maxSync) maxSync = sMs;
       let prevW = performance.now();
       for (let i = 0; i < 65; i++) {
-        await nextRaf();
-        const nw = performance.now();
+        const nw = await nextRendered();
         if (nw - prevW > maxGap) maxGap = nw - prevW;
         prevW = nw;
       }

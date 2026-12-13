@@ -151,7 +151,7 @@ export function frontEdge(ring) {
  * shops and offices, no pitched roof anywhere. Storey counts are read from roof shadows: inferred, not surveyed.
  */
 export const SURYOPRANOTO_CURATION = Object.freeze({
-  w493644186: { n: 'Nawilis Ban', h: 10.5, st: 0, t: 'commercial', note: 'Toko ban Nawilis di sudut Jl. Tanah Abang I: blok ruko 3 lantai beratap dak beton (satelit Google Des 2026, tinggi inferred dari bayangan).' },
-  w493644145: { n: 'Nyata Factory Outlet', h: 10.5, st: 0, t: 'commercial', note: 'Deret toko Turun Harga / Things Untouched / Nyata FO menghadap Jl. Suryopranoto: 3 lantai dak beton datar (satelit Google Des 2026, inferred).' },
-  w493644141: { n: 'STIE Jayakusuma', h: 14, st: 0, t: 'office', note: 'Kampus STIE Jayakusuma 4 lantai (OSM building:levels=4), atap dak datar seperti seluruh blok Jl. Tanah Abang (satelit Google Des 2026).' },
+  w493644186: { n: 'Ruko Sudut Tanah Abang I', h: 10.5, st: 0, t: 'commercial', own: true, note: 'Blok ruko 3 lantai utara Jl. Tanah Abang I (Street View Apr 2025). Titik Nawilis berada pada dua jejak di selatan, bukan di sini.' },
+  w493644145: { n: 'Nyata Factory Outlet', h: 10.5, st: 0, t: 'commercial', own: true, note: 'Deret toko Turun Harga / Things Untouched / Nyata FO menghadap Jl. Suryopranoto: 3 lantai dak beton datar (satelit Google Des 2026, inferred).' },
+  w493644141: { n: 'STIE Jayakusuma', h: 14, st: 0, t: 'office', own: true, note: 'Kampus STIE Jayakusuma 4 lantai (OSM building:levels=4), atap dak datar seperti seluruh blok Jl. Tanah Abang (satelit Google Des 2026).' },
 });

@@ -1,8 +1,10 @@
+import { cutGambirKerb, GAMBIR_FRONTAGE } from './gambir-crossovers.js';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildTransJakartaHaltes } from './transjakarta-haltes.js';
 import { attachCpuDropOnUpload, wrapSharedGeometry } from '../tile-stream-manager.js';
 import { getRoadCorridorIntel } from '../road-corridor-intel.js';
+import { createLateShrubIntake } from '../vegetation/late-shrub-intake.js';
 import { buildOsmSignageMeshes, buildJunctionRppjLines, selectRambuKindForRoadPoint, RAMBU_SLOT } from './osm-signage-atlas.js';
 import { CIVIC_KIND, FRONT_ACCESS } from '../buildings/civic-taxonomy.js';
 import { parcelApronStrips, parcelSterileStrips, privateClearOf } from '../arch/parcel-apron.js';
@@ -150,8 +152,27 @@ function _createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, unitLi
     evictedLazy++;
     residentBytes = Math.max(0, residentBytes - entry.estBytes);
   };
+  const lateShrubs = createLateShrubIntake({
+    cells: lazyCells, cfgs: SHRUB_CFG, cellSize: CELL_S,
+    allow: (row,cfg) => {
+      const [x,,z,,sx,,sz] = row;
+      if (!cfg.geo) return false;
+      if (!cfg.geo.boundingBox) cfg.geo.computeBoundingBox();
+      const bb=cfg.geo.boundingBox;
+      if (!bb || bb.isEmpty()) return false;
+      const rx=Math.max(Math.abs(bb.min.x),Math.abs(bb.max.x))*sx;
+      const rz=Math.max(Math.abs(bb.min.z),Math.abs(bb.max.z))*sz;
+      // Circumscribed horizontal footprint is independent of shrub yaw.
+      const roadPad=Math.max(0.18, Math.hypot(rx,rz));
+      const roads=getRoadCorridorIntel(ctx);
+      return !!roads && !roads.isOnGroundCarriageway(x,z,roadPad)
+        && !ctx.inBld?.(x,z,Math.max(0.18, rx, rz))
+        && !ctx.isInOpenWater?.(x,z,roadPad);
+    },
+  });
   return {
     root: streetStreamRoot,
+    enqueueShrubs: lateShrubs.enqueue,
     setVisible(vis) {
       streamVisible = !!vis;
       streetStreamRoot.visible = streamVisible;
@@ -239,11 +260,13 @@ function _createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, unitLi
         residentMB: +(residentBytes / 1048576).toFixed(2),
         budgetMB: +(maxResidentBytes / 1048576).toFixed(1),
         cellSize: CELL_S,
+        ...lateShrubs.stats(),
       };
     },
     dispose() {
       for (let i = 0; i < lazyCells.length; i++) if (lazyCells[i].mesh) unmountLazyCell(lazyCells[i]);
       lazyCells.length = 0;
+      lateShrubs.dispose();
       for (let i = 0; i < SHRUB_CFG.length; i++) SHRUB_CFG[i].geo?.dispose?.();
       scene.remove(streetStreamRoot);
     },
@@ -525,7 +548,8 @@ loaderSet('Kerb & halte…', 0.74); await tick0();
             }
             cd.vCnt += simp.length * 6;
           } run = []; };
-        for (const q of pts) { if (q) run.push(q); else flush(); } flush();
+        const kerbPts = r.id === GAMBIR_FRONTAGE && sd === -1 ? cutGambirKerb(pts, rd, sd) : pts;
+        for (const q of kerbPts) { if (q) run.push(q); else flush(); } flush();
       }
       if (wantSw) {
         let srun = [];

@@ -208,7 +208,9 @@ export function createGeometryColdStore(ctx, opts = {}) {
   }
 
   function pack(e) {
-    const bufs = e.attrs.map(a => a.array.buffer);
+    // Static geometry warmed for a predicted pan may never reach the GPU.
+    // Park it again using its original lossless blob instead of re-encoding it.
+    const bufs = e.blob ? null : e.attrs.map(a => a.array.buffer);
     for (const a of e.attrs) a.array = null;
     e.arrays = false; stats.cpuBytes -= e.bytes;
     if (!e.gpu) {
@@ -218,6 +220,7 @@ export function createGeometryColdStore(ctx, opts = {}) {
         buildTexDirty = true;
       }
     }
+    if (e.blob) return;
     e.busy = 'pack';
     packInFlight++;
     pool.submit({ op: 'pack', bufs }, {
@@ -337,7 +340,7 @@ export function createGeometryColdStore(ctx, opts = {}) {
       if (kin.epoch !== lastKinEpoch) {
         lastKinEpoch = kin.epoch;
         // Direction reversal or teleport: cancel queued stale warm jobs immediately!
-        stats.canceled += pool.cancelWhere(item => item.tag === 'warm' && item.epoch !== lastKinEpoch);
+        pool.cancelWhere(item => item.tag === 'warm' && item.epoch !== lastKinEpoch); // onDone counts each cancellation
       }
     } else {
       if (Number.isFinite(prevTx)) {
@@ -452,26 +455,9 @@ export function createGeometryColdStore(ctx, opts = {}) {
       for (let i = 0; i < cap && pool.inFlightBytes < maxInFlightBytes; i++) {
         pack(_packCands[i]);
       }
-    } else if (!mLite && _warmCands.length === 0 && warmInFlight === 0 && stageQueue.length === 0 && stats.gpuBytes < budget * 0.78 && (frame & 3) === 0) {
-      // Desktop ambient lookaround prefetch: gently pre-warm nearest 3 cold meshes within 1650m off-screen
-      // so panning in ANY direction hits ready GPU buffers -> instant unified Tectonic Rise with zero piecemeal wait!
-      let pre = null;
-      for (let i = 0; i < entries.length; i++) {
-        const e = entries[i];
-        if (e.busy || e.staged || e.gpu || e.arrays || !e.blob || !isDrawableVisible(e)) continue;
-        const d = Math.hypot(e.world.center.x - tx, e.world.center.z - tz) - e.world.radius;
-        if (d > 1650) continue;
-        if (!pre) pre = [];
-        pre.push({ e, d });
-      }
-      if (pre && pre.length) {
-        if (pre.length > 3) pre.sort((a, b) => a.d - b.d);
-        const take = Math.min(3, pre.length);
-        for (let i = 0; i < take && pool.inFlightBytes < maxInFlightBytes * 0.5; i++) {
-          warm(pre[i].e, 24000 + pre[i].d, lastKinEpoch);
-        }
-      }
     }
+    // Only the padded view and motion lead request warms. Offscreen ambient
+    // unpacking cannot trigger a GPU upload and loops back into parking.
     const sweepInterval = stats.gpuBytes > budget * 1.08 ? 10 : 28;
     if (stats.gpuBytes > budget && frame - lastSweep > sweepInterval) {
       lastSweep = frame;

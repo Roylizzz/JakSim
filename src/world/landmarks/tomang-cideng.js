@@ -1,3 +1,5 @@
+import { initHarmoniPlazaCampus } from './harmoni-plaza-campus.js';
+import { initMelintangBlock } from './petojo-melintang-block.js';
 import { parkVehicle } from '../../sim/parked-cars.js';
 import * as THREE from 'three';
 import { initSuryopranotoCorridor } from './suryopranoto-corridor.js';
@@ -6,7 +8,8 @@ import { initHarmoniBlock } from './harmoni-block.js';
 import { createDinkesCampus } from './dinkes-campus.js';
 import { createPaspampresCampus } from './paspampres-campus.js';
 import { createPuraWiraSatyaBhuana } from './pura-wira-satya-bhuana.js';
-import { GATE, PYLON_Z, roadX } from './dinkes-site-plan.js';
+import { createPaspampresNorthStrip } from './paspampres-north-strip.js';
+import { initPetojoStreets } from './petojo-streets.js';
 
 export function initTomangCideng(ctx) {
   const { frame, polyLimasan, hip, hollowParapet } = ctx.LK;
@@ -47,13 +50,13 @@ export function initTomangCideng(ctx) {
       /* JEMBATAN KALI DKI (Kali Cideng, Kali Krukut, Kali Ciliwung): DKI concrete parapet on road bridges, steel handrail on footbridges,
          dropped only on the stretches where another deck or street sits right outside the edge. */
       /* A point on another road's carriageway (or another bridge deck) means that side is shared, so no guard there. */
-      const onOtherRoad = (mx, mz, selfRid) => {
+      const onOtherRoad = (mx, mz, selfRid, clearance = 0.3) => {
         const cell = _ROAD_GRID.get(Math.floor(mx / _ROAD_CS) + ',' + Math.floor(mz / _ROAD_CS));
         if (!cell) return false;
         for (let i = 0; i < cell.length; i++) {
           const s = cell[i];
           if (s[7] === selfRid) continue;
-          const lim = s[5] + 0.3;
+          const lim = s[5] + clearance;
           const u = Math.max(0, Math.min(1, ((mx - s[0]) * s[2] + (mz - s[1]) * s[3]) / s[4]));
           const ex = s[0] + s[2] * u - mx, ez = s[1] + s[3] * u - mz;
           if (ex * ex + ez * ez < lim * lim) return true;
@@ -768,39 +771,13 @@ export function initTomangCideng(ctx) {
         }
       }
 
-      /* Kantor Kelurahan Petojo Selatan (Jl. Petojo Melintang No. 19): gedung Pemprov DKI 4 lantai modern putih-andesit terbuka tanpa pagar (NOL goldM!) */
-      addDet('w484269173', ({ r, fid, ring, scaleR }) => {
-        const H = r.h;
-        LMK.put(matAndesite, ext([scaleR(ring, 1.02)], 0, 1.4), fid);
-        LMK.put(w1SkyGlass, ext([scaleR(ring, 1.012)], 3.2, H - 0.8), fid);
-        for (let y = 3.4; y < H; y += 3.5) LMK.put(matWhiteClean, ext([scaleR(ring, 1.028)], y, y + 0.62), fid);
-        LMK.put(matWhiteClean, ext([scaleR(ring, 1.04)], H - 0.4, H + 0.85), fid);
-        LMK.put(matAndesite, ext([scaleR(ring, 1.044)], H + 0.85, H + 1.15), fid);
-        const es = edges(ring, 5).sort((a, b) => b.l - a.l);
-        if (es[0]) {
-          LMK.put(matWhiteClean, box(es[0].fr, es[0].l * 0.5, -1.8, 3.6, Math.min(es[0].l * 0.55, 11), 0.42, 3.4), fid);
-          LMK.put(matAndesite, box(es[0].fr, es[0].l * 0.5 - 3.6, -3.2, 0, 0.45, 3.6, 0.45), fid);
-          LMK.put(matAndesite, box(es[0].fr, es[0].l * 0.5 + 3.6, -3.2, 0, 0.45, 3.6, 0.45), fid);
-        }
-      });
-      /* PT Realta Chakradarma (Jl. Petojo Melintang No. 25A): gedung kantor IT 4–5 lantai berfasad krem-beige rapi + jendela kaca gelap + kanopi drop-off */
-      addDet('w501940769', ({ r, fid, ring, scaleR }) => {
-        const H = r.h;
-        LMK.put(matAndesite, ext([scaleR(ring, 1.018)], 0, 3.2), fid);
-        LMK.put(w1SkyGlass, ext([scaleR(ring, 1.01)], 3.2, H - 0.4), fid);
-        for (let y = 3.2; y < H; y += 3.2) LMK.put(stoneLM, ext([scaleR(ring, 1.026)], y, y + 0.82), fid);
-        for (const e of edges(ring, 4)) {
-          const nF = Math.max(2, Math.floor(e.l / 3.8));
-          for (let k = 0; k <= nF; k++) LMK.put(stoneLM, box(e.fr, (k / nF) * e.l, -0.30, 3.2, 0.38, H - 3.2, 0.36), fid);
-        }
-        LMK.put(stoneLM, ext([scaleR(ring, 1.036)], H - 0.3, H + 0.85), fid);
-        LMK.put(matAndesite, ext([scaleR(ring, 0.56)], H + 0.85, H + 2.3), fid);
-        const es = edges(ring, 5).sort((a, b) => b.l - a.l);
-        if (es[0]) LMK.put(w1Champ, box(es[0].fr, es[0].l * 0.5, -1.8, 3.5, Math.min(es[0].l * 0.52, 11), 0.36, 3.4), fid);
-      });
+      initMelintangBlock(ctx);
+
       /* Mako Paspampres: buildings, yards, fences and planting live in paspampres-campus.js */
       createPaspampresCampus(ctx).build();
-      const matGalvPasp = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xaab0b6, roughness: 0.76, metalness: 0.10 }), 'paspGalv', { scale: 0.42, wetK: 0.22 });
+      /* North strip east of Jl. Kesehatan up to Petojo Melintang: fenced fleet-parking lane, shade canopies,
+         twin-hall forecourt and the temple street wall (paspampres-north-strip.js; evidence Street View Apr 2025) */
+      createPaspampresNorthStrip(ctx).build();
       /* Pura Agung Wira Satya Bhuana: built in pura-wira-satya-bhuana.js */
       /* the compiled world can drop this footprint, so fall back to the OSM ring */
       const pura = createPuraWiraSatyaBhuana(ctx).main;
@@ -848,73 +825,13 @@ export function initTomangCideng(ctx) {
           LMK.put(matAndesite, box(es[0].fr, es[0].l * 0.5 + 5.2, -4.6, 0, 0.65, 4.6, 0.65), fid);
         }
       });
-      /* Kompleks Dinas Kesehatan DKI (gedung, halaman, gedung Pusat Krisis, masjid): dinkes-campus.js.
-         The callback also carries the Jl. Kesehatan streetscape and tree tunnel below. */
+      /* Dinkes owns its gate and pavers; the public network streams independently of this building. */
       const dinkes = createDinkesCampus(ctx);
       addDet('w494063850', dinkes.masjid);
-      addDet('w494063985', (args) => {
-        dinkes.main(args);
-        /* COMPLETE JL. KESEHATAN · PURA AGUNG · MAKO PASPAMPRES · DINAS KESEHATAN DKI STREETSCAPE & LUSH TREE TUNNEL!
-           1:1 sv_dinkes_dki_front.png (Apr 2025) & sat_paspampres_kesehatan.png: patterned sidewalks, black-white kanstin curbs,
-           yellow tactile strips, PJU lamps, bollards, & 115+ compact slim-trunk trees (ZERO wide-root beringin/trembesi!) */
-        const kesPts = [
-          [-1369.0, -1312.0], [-1352.0, -1248.0], [-1330.0, -1166.5],
-          [-1323.0, -1137.0], [-1309.0, -1083.0], [-1306.0, -1069.5],
-          [-1303.0, -1035.5], [-1303.0, -995.0],  [-1304.0, -906.0],
-        ];
-        const compSp = ['ketapang_tier', 'tabebuya', 'glodokan', 'palem', 'tabebuya_yel', 'ketapang_tier'];
-        const pushKesTree = (tx, tz, sp, sc = 0.94) => {
-          if (!ctx.state?.EXTRA_TREES) return;
-          if (ctx.roadNear?.(tx, tz, -1, 1.35) || ctx.inBld?.(tx, tz, 1.45)) return;
-          if (tx < roadX(tz) && tz > GATE.z0 - 3 && tz < PYLON_Z + 13) return; /* Dinkes gate mouth and pylon stay open */
-          ctx.state.EXTRA_TREES.push([tx, tz, sp, sc, 0, 2]);
-        };
-        const pushKesShrub = (sx, sz, yaw, sxS, syS, szS, rC, gC, bC) => {
-          if (ctx.roadNear?.(sx, sz, -1, 0.85) || ctx.inBld?.(sx, sz, 0.95)) return;
-          window.__EXTRA_SHRUBS?.push([sx, 0.18, sz, yaw, sxS, syS, szS, rC, gC, bC]);
-        };
-        let kIdx = 0;
-        for (let i = 0; i < kesPts.length - 1; i++) {
-          const [x0, z0] = kesPts[i], [x1, z1] = kesPts[i + 1];
-          const segL = Math.hypot(x1 - x0, z1 - z0);
-          if (segL < 8) continue;
-          const yaw = Math.atan2(z1 - z0, x1 - x0);
-          const fk = frame((x0 + x1) * 0.5, (z0 + z1) * 0.5, yaw);
-          /* Both sidewalks + yellow tactile guiding strips + black-white kanstin curbs (sv_dinkes_dki_front.png!) */
-          for (const sd of [-1, 1]) {
-            LMK.put(stoneLM,  box(fk, 0, sd * 5.2, -0.14, segL, 0.28, 3.2), -1);
-            LMK.put(spbuYel,  box(fk, 0, sd * 5.0,  0.145, segL, 0.02, 0.30), -1);
-            for (let u = -segL * 0.46; u <= segL * 0.46; u += 2.4) {
-              const km = ((Math.round(u / 2.4)) & 1) === 0 ? matWhiteClean : matDarkMil;
-              LMK.put(km, box(fk, u, sd * 3.55, 0.04, 1.18, 0.22, 0.28), -1);
-            }
-          }
-          /* Continuous lush tree tunnel + ornamental shrubs + PJU streetlamps & bollards on BOTH sides of Jl. Kesehatan! */
-          for (let u = -segL * 0.45; u <= segL * 0.45; u += 9.5) {
-            for (const sd of [-1, 1]) {
-              const [tx, tz] = fk.P(u, sd * 6.4);
-              pushKesTree(tx, tz, compSp[(kIdx + (sd > 0 ? 2 : 0)) % compSp.length], 0.96);
-              const [sx, sz] = fk.P(u + 3.2, sd * 5.6);
-              pushKesShrub(sx, sz, yaw, 1.45, 0.68, 1.65, (kIdx % 3 === 0) ? 0.64 : 0.22, (kIdx % 3 === 0) ? 0.40 : 0.52, (kIdx % 3 === 0) ? 0.36 : 0.18);
-            }
-            if (kIdx % 2 === 0) {
-              const [lx, lz] = fk.P(u, -4.4);
-              if (!ctx.roadNear?.(lx, lz, -1, 0.6)) {
-                LMK.put(matGalvPasp, cyl(lx, lz, -0.10, 6.8, 0.09, 0.06, 6), -1);
-                LMK.put(lbGlow,      box(frame(lx, lz, yaw), 0, 0.85, 6.65, 0.32, 0.12, 0.65), -1);
-              }
-            }
-            kIdx++;
-          }
-        }
-        /* Lush compact trees along Jl. Petojo Melintang, Jl. Persatuan Guru, Jl. Tanah Abang II & inside Mako Paspampres + Dinkes DKI yards! */
+      addDet('w494063985', dinkes.main);
+      initPetojoStreets(ctx, onOtherRoad);
+      {
         const surroundTrees = [
-          /* Jl. Petojo Melintang */
-          [-1308, -1180, 'ketapang_tier', 0.94], [-1284, -1184, 'tabebuya', 0.90], [-1260, -1190, 'glodokan', 0.92],
-          [-1236, -1196, 'palem', 0.94],         [-1210, -1212, 'ketapang_tier', 0.92],
-          /* Jl. Persatuan Guru & West Campus/Hospital pockets */
-          [-1348, -1140, 'ketapang_tier', 0.94], [-1372, -1134, 'tabebuya_yel', 0.90], [-1398, -1128, 'glodokan', 0.92],
-          [-1424, -1122, 'ketapang_tier', 0.94], [-1452, -1116, 'palem', 0.94],        [-1480, -1110, 'tabebuya', 0.90],
           [-1400, -1236, 'tabebuya', 0.90],
           /* Jl. Tanah Abang II boulevard trees (x = -1480..-1160, z ≈ -898..-912) */
           [-1470, -914, 'ketapang_tier', 0.94],  [-1435, -912, 'tabebuya', 0.90],       [-1395, -910, 'glodokan', 0.92],
@@ -923,10 +840,12 @@ export function initTomangCideng(ctx) {
         ];
         for (let si = 0; si < surroundTrees.length; si++) {
           const [tx, tz, sp, sc] = surroundTrees[si];
-          pushKesTree(tx, tz, sp, sc);
-          if (si % 2 === 0) pushKesShrub(tx + 2.5, tz + 2.0, si * 0.5, 1.55, 0.68, 1.45, 0.22, 0.52, 0.18);
+          if (!ctx.roadNear?.(tx, tz, -1, 1.35) && !ctx.inBld?.(tx, tz, 1.45)) (ctx.state.EXTRA_TREES ||= []).push([tx, tz, sp, sc, 0, 2]);
+          const sx = tx + 2.5, sz = tz + 2;
+          if (si % 2 === 1 && !ctx.roadNear?.(sx, sz, -1, 0.85) && !ctx.inBld?.(sx, sz, 0.95))
+            window.__EXTRA_SHRUBS?.push([sx, 0.18, sz, si * 0.5, 1.55, 0.68, 1.45, 0.22, 0.52, 0.18]);
         }
-      });
+      }
       /* Grha GLS Suryopranoto (1.423 m², 6 lantai) */
       addDet('w497049980', ({ r, fid, ring, scaleR }) => {
         const H = r.h;
@@ -1069,8 +988,9 @@ export function initTomangCideng(ctx) {
         LMK.put(stoneLM, ext([scaleR(ring, 0.46)], H + 8.6, H + 10.6), fid);
         LMK.put(matWhiteClean, cyl(cx, cz, H + 10.6, 12, 0.12, 0.28, 6), fid);
       });
-      /* Plaza Harmoni / Duta Merlin (w121986330), Wisma Sarinah (w121986306), & Ruko Gajah Mada (w121986299) */
-      for (const hid of ['w121986330', 'w121986306', 'w121986299']) addDet(hid, ({ r, fid, ring, scaleR }) => {
+      initHarmoniPlazaCampus(ctx);
+      /* Wisma Sarinah (w121986306), & Ruko Gajah Mada (w121986299) */
+      for (const hid of ['w121986306', 'w121986299']) addDet(hid, ({ r, fid, ring, scaleR }) => {
         const H = r.h;
         LMK.put(matAndesite, ext([scaleR(ring, 1.02)], -0.15, 3.8), fid);
         LMK.put(w1SkyGlass, ext([scaleR(ring, 0.972)], 3.8, H - 0.6), fid);

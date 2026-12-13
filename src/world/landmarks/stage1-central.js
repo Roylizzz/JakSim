@@ -17,6 +17,16 @@ import { initHeritageNorthWest } from './heritage-north-west.js';
 import { initPasarBaruDistrict } from './pasar-baru-district.js';
 import { initMerdekaSelatanCivic } from './merdeka-selatan-civic.js';
 import { initPrasastiDistrict } from './prasasti-district.js';
+import { initEnclekFrontages } from './enclek-frontages.js';
+import { initPrasastiKampung } from './prasasti-kampung.js';
+import { initPrasastiContext } from './prasasti-context.js';
+import { initTanahAbangCommerce } from './tanah-abang-commerce.js';
+import { initGambirCivicFrontage } from './gambir-civic-frontage.js';
+import { initGambirStreets } from './gambir-streets.js';
+import { initGambirClinicCourt } from './suryopranoto-yards.js';
+import { initPrasastiStreets } from './prasasti-streets.js';
+import { initWalikotaLightRoof } from './walikota-light-roof.js';
+import { initEnclekCivicEdge, initEnclekIVEdgePaint } from './enclek-civic-edge.js';
 import { initJuandaCorridor } from './juanda-corridor.js';
 import { initMabesadVeteran } from './mabesad-veteran.js';
 import { initJuandaStation } from './juanda-station.js';
@@ -36,6 +46,14 @@ export function getCentralLandmarkTasks(ctx) {
     ['heritageNW', () => initHeritageNorthWest(ctx)],
     ['pasarBaruDistrict', () => initPasarBaruDistrict(ctx)],
     ['prasastiDistrict', () => initPrasastiDistrict(ctx)],
+    ['prasastiStreets', () => { initPrasastiStreets(ctx); initEnclekCivicEdge(ctx); initEnclekIVEdgePaint(ctx); initWalikotaLightRoof(ctx); }],
+    ['gambirStreets', () => initGambirStreets(ctx)],
+    ['gambirCivicFrontage', () => initGambirCivicFrontage(ctx)],
+    ['tanahAbangCommerce', () => initTanahAbangCommerce(ctx)],
+    ['gambirClinicCourt', () => initGambirClinicCourt(ctx)],
+    ['enclekFrontages', () => initEnclekFrontages(ctx)],
+    ['prasastiKampung', () => initPrasastiKampung(ctx)],
+    ['prasastiContext', () => initPrasastiContext(ctx)],
     ['thamrinNineHI', () => initThamrinNineHI(ctx)],
     ['thamrinCorridor', () => initThamrinCorridor(ctx)],
     ['thamrinPrecinctDetail', () => initThamrinPrecinctDetail(ctx)],

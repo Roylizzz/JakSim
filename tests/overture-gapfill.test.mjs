@@ -204,9 +204,13 @@ test('3. Compiled world, coverage ledger, and JKP7 ParcelStore account for every
   for (const row of rejectedRows) {
     assert.ok(row.evidence && typeof row.evidence === 'object', `compiled rejection ${row.id}/${row.reason} lacks evidence`);
   }
-  for (const reason of ['rail', 'road', 'water', 'osmOverlap', 'bespokeCompound']) {
+  for (const reason of ['rail', 'road', 'water', 'osmOverlap']) {
     assert.equal(rejectedRows.filter(x => x.id.startsWith('ov_') && x.reason === reason).length, 0,
       `canonical prefiltered artifact must not be re-rejected by divergent legacy ${reason} heuristics`);
+  }
+  /* bespokeCompound is the curated phantom-suppression list, not a divergent heuristic */
+  for (const row of rejectedRows.filter(x => x.id.startsWith('ov_') && x.reason === 'bespokeCompound')) {
+    assert.ok(row.evidence?.zone, `curated suppression ${row.id} lacks zone evidence`);
   }
   for (const b of accepted) assert.ok(store.readInto(b.id, rec), b.id);
   for (const id of rejected) assert.ok(!store.readInto(id, rec), `ghost parcel ${id}`);

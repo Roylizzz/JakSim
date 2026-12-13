@@ -3,7 +3,7 @@ import * as P from './pura-site-plan.js';
 import { put3DText, measure3DText } from './text-3d.js';
 
 /* Pura Agung Wira Satya Bhuana: walled yard, Kori Agung, Padmasana, two bales, statues and the tile-roofed hall on OSM w1567013670
-   (layout in pura-site-plan.js). Everything is world-aligned; the Kori Agung faces west, towards Jl. Kesehatan. */
+   (layout in pura-site-plan.js). Only the yard uses the street frame; the tiled hall remains on its OSM vertices. */
 export function createPuraWiraSatyaBhuana(ctx) {
   const { LMK, box, cyl, ext, edges, archSolidPBR, archGlassPBR, lbGlow, matSolar } = ctx;
   const { frame, hip, polyLimasan } = ctx.LK;
@@ -17,10 +17,10 @@ export function createPuraWiraSatyaBhuana(ctx) {
   const stair = solid(0xa4473b, 'prStair', 0.8), cream = solid(0xe7dcc2, 'prCream', 0.7), plaque = solid(0xc9ccd0, 'prPlaque', 0.4, 0.15);
   const frameRed = solid(0x6a3a2c, 'prFrameRed', 0.8), door = solid(0xb98a2a, 'prDoor', 0.45, 0.35), letter = solid(0x8a6a1e, 'prLetter', 0.4, 0.4);
   const glass = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x2c3a44, roughness: 0.08, metalness: 0.15 }), 'prGlass', { floorH: 3.2, bayW: 1.6, envBoost: 1.3, nightLit: 0.8 });
-  const M = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(P.ORIGIN.x, 0, P.ORIGIN.z);
+  const M = new THREE.Matrix4().makeRotationY(-P.YAW).setPosition(P.ORIGIN.x, 0, P.ORIGIN.z);
   const put = (mat, geom, fid) => LMK.put(mat, geom.applyMatrix4(M), fid);
   const F = frame(0, 0, 0);
-  /* world-aligned box from x/z/y extents */
+  /* court-local box from x/z/y extents */
   const B = (mat, fid, x0, x1, z0, z1, y0, y1) => put(mat, box(F, (x0 + x1) / 2, (z0 + z1) / 2, y0, x1 - x0, y1 - y0, z1 - z0), fid);
   const sphere = (mat, fid, x, y, z, r, sy = 1) => put(mat, new THREE.SphereGeometry(r, 12, 8).scale(1, sy, 1).translate(x, y, z), fid);
 
@@ -29,24 +29,18 @@ export function createPuraWiraSatyaBhuana(ctx) {
     const C = P.COURT;
     B(lawn, fid, C.x0, C.x1, C.z0, C.z1, -0.14, 0.03);
     for (const p of P.PATHS) B(pebble, fid, p.x0, p.x1, p.z0, p.z1, 0.0, 0.06);
-    for (const [x, z] of P.PEBBLE_DISCS) put(disc, cyl(x, z, 0.05, 0.03, 0.5, 0.5, 14), fid);
+    for (const [x, z] of P.PEBBLE_DISCS) put(disc, cyl(x, z, 0.05, 0.03, 0.32, 0.32, 14), fid);
     const wall = (x0, x1, z0, z1) => {
       B(base, fid, x0, x1, z0, z1, -0.12, 0.85);
       B(ochre, fid, x0 + 0.02, x1 - 0.02, z0 + 0.02, z1 - 0.02, 0.85, 2.05);
       B(paras, fid, x0 - 0.1, x1 + 0.1, z0 - 0.1, z1 + 0.1, 2.05, 2.25);
     };
-    const t = 0.36, g = P.GATE.span / 2;
-    wall(C.x0, C.x0 + t, C.z0, P.GATE.z - g);
-    wall(C.x0, C.x0 + t, P.GATE.z + g, C.z1);
-    wall(C.x0, P.KORI.x - 1.3, C.z0 - t, C.z0);
-    wall(P.KORI.x + 1.3, C.x1, C.z0 - t, C.z0);
-    wall(C.x0, C.x1, C.z1, C.z1 + t);
+    // Leave the foreground lawn open to the path. The photographed street boundary
+    // already exists in the adjacent streetscape; a second front wall cuts it off.
+    const t = 0.28;
+    wall(C.x0, C.x1, C.z0 - t, C.z0);
+    wall(C.x0 + 1.6, C.x1, C.z1, C.z1 + t);
     wall(C.x1, C.x1 + t, C.z0, C.z1);
-    for (const dz of [-g, g]) {
-      B(brick, fid, C.x0 - 0.15, C.x0 + 0.5, P.GATE.z + dz - 0.3, P.GATE.z + dz + 0.3, -0.12, 2.7);
-      B(paras, fid, C.x0 - 0.22, C.x0 + 0.58, P.GATE.z + dz - 0.38, P.GATE.z + dz + 0.38, 2.7, 2.95);
-      put(gold, cyl(C.x0 + 0.17, P.GATE.z + dz, 2.95, 0.45, 0.08, 0.02, 8), fid);
-    }
     for (const [x, z] of P.LAMPS) {
       put(lava, cyl(x, z, 0, 2.5, 0.07, 0.05, 8), fid);
       put(lbGlow, new THREE.SphereGeometry(0.2, 10, 8).translate(x, 2.72, z), fid);
@@ -78,20 +72,26 @@ export function createPuraWiraSatyaBhuana(ctx) {
     }
     B(brick, fid, cx - hd + 0.2, cx + hd - 0.2, cz - 0.75, cz + 0.75, 2.9, 3.3);
     B(door, fid, cx - 0.2, cx + 0.2, cz - 0.68, cz + 0.68, 0.55, 2.9);
-    for (const dz of [-0.45, 0, 0.45]) B(letter, fid, cx - hd + 0.2, cx - hd + 0.3, cz + dz - 0.12, cz + dz + 0.12, 0.8, 2.7);
+    for (const dz of [-0.45, 0, 0.45]) B(letter, fid, cx - 0.24, cx - 0.185, cz + dz - 0.12, cz + dz + 0.12, 0.8, 2.7);
+    // A continuous lintel supports the stepped head; dark cap mouldings frame the staircase.
+    B(lava, fid, cx - hd, cx + hd, cz - hw, cz + hw, 3.3, 3.5);
     const tiers = [[4.2, 2.3, 0.8], [3.5, 1.95, 0.8], [2.85, 1.65, 0.8], [2.2, 1.4, 0.7], [1.6, 1.1, 0.7]];
     let y = 3.5;
     for (const [w, d, h] of tiers) {
       B(brick, fid, cx - d / 2, cx + d / 2, cz - w / 2, cz + w / 2, y, y + h);
-      B(paras, fid, cx - d / 2 - 0.12, cx + d / 2 + 0.12, cz - w / 2 - 0.12, cz + w / 2 + 0.12, y + h, y + h + 0.16);
+      B(lava, fid, cx - d / 2 - 0.12, cx + d / 2 + 0.12, cz - w / 2 - 0.12, cz + w / 2 + 0.12, y + h, y + h + 0.16);
+      for (const side of [-1, 1]) {
+        const tip = cz + side * (w / 2 - 0.06);
+        B(lava, fid, cx - d / 2 - 0.08, cx - d / 2 + 0.22, tip - 0.14, tip + 0.14, y + h + 0.16, y + h + 0.36);
+      }
       for (const s of [-1, 1]) B(paras, fid, cx - d / 2 - 0.1, cx - d / 2 + 0.05, cz + s * (w / 2 - 0.35) - 0.2, cz + s * (w / 2 - 0.35) + 0.2, y + 0.15, y + h - 0.1);
       y += h + 0.16;
     }
-    B(paras, fid, cx - 0.45, cx + 0.45, cz - 0.45, cz + 0.45, y, y + 0.9);
+    B(lava, fid, cx - 0.45, cx + 0.45, cz - 0.45, cz + 0.45, y, y + 0.9);
     put(gold, cyl(cx, cz, y + 0.9, 0.9, 0.16, 0.03, 8), fid);
-    for (let k = 0; k < P.STEPS; k++) B(stair, fid, cx - hd - 0.1 - 0.34 * (k + 1), cx - hd - 0.1 - 0.34 * k, cz - 0.85, cz + 0.85, -0.1, 0.5 - 0.1 * k);
+    for (let k = 0; k < P.STEPS; k++) B(stair, fid, cx - hd - 0.1 - P.TREAD * (k + 1), cx - hd - 0.1 - P.TREAD * k, cz - 0.85, cz + 0.85, -0.1, 0.5 - 0.1 * k);
     for (const s of [-1, 1]) {
-      const sx = cx - hd - 0.9, sz = cz + s * 1.35;
+      const sx = cx - hd - 0.75, sz = cz + s * 1.35;
       B(brick, fid, sx - 0.38, sx + 0.38, sz - 0.38, sz + 0.38, -0.1, 0.8);
       B(paras, fid, sx - 0.44, sx + 0.44, sz - 0.44, sz + 0.44, 0.8, 0.92);
       put(paras, cyl(sx, sz, 0.92, 1.0, 0.3, 0.24, 8), fid);
@@ -144,8 +144,8 @@ export function createPuraWiraSatyaBhuana(ctx) {
     B(frameRed, fid, cx - hx + 0.2, cx + hx - 0.2, cz - hz + 0.2, cz + hz - 0.2, 3.0, 3.28);
     for (const sz of [-1, 1]) B(cloth, fid, cx - hx + 0.9, cx + hx - 0.9, cz + sz * (hz - 0.52) - 0.04, cz + sz * (hz - 0.52) + 0.04, 2.35, 3.0);
     B(cloth, fid, cx - 1.0, cx + 1.0, cz - 0.6, cz + 0.6, 0.76, 1.2);
-    put(tile, hip(F, cx - hx - 0.8, cx + hx + 0.8, cz - hz - 0.8, cz + hz + 0.8, 3.28, 5.3), fid);
-    put(frameRed, hip(F, cx - hx - 0.85, cx + hx + 0.85, cz - hz - 0.85, cz + hz + 0.85, 3.2, 3.32), fid);
+    put(tile, hip(F, cx - hx - 0.55, cx + hx + 0.55, cz - hz - 0.55, cz + hz + 0.55, 3.28, 5.3), fid);
+    put(frameRed, hip(F, cx - hx - 0.6, cx + hx + 0.6, cz - hz - 0.6, cz + hz + 0.6, 3.2, 3.32), fid);
   }
 
   /* Ganesha on a black pedestal under a gold umbrella, and the prasasti plaque beside the stair */
@@ -156,6 +156,7 @@ export function createPuraWiraSatyaBhuana(ctx) {
     B(lava, fid, gx - 0.65, gx + 0.65, gz - 0.65, gz + 0.65, 1.0, 1.12);
     put(lava, cyl(gx, gz, 1.12, 0.85, 0.4, 0.3, 8), fid);
     sphere(lava, fid, gx, 2.2, gz, 0.27);
+    B(whiteTile, fid, gx - 0.45, gx + 0.45, gz - 0.45, gz + 0.45, 1.12, 1.5);
     B(cloth, fid, gx - 0.46, gx + 0.46, gz - 0.46, gz + 0.46, 1.5, 1.75);
     put(gold, cyl(gx, gz, 2.5, 0.07, 0.02, 0.02, 6), fid);
     put(gold, new THREE.ConeGeometry(0.7, 0.35, 10).translate(gx, 3.1, gz), fid);
@@ -165,21 +166,34 @@ export function createPuraWiraSatyaBhuana(ctx) {
     B(frameRed, fid, px - 0.2, px + 0.24, pz - 0.58, pz + 0.58, 0.5, 1.3);
     B(plaque, fid, px - 0.26, px - 0.18, pz - 0.46, pz + 0.46, 0.62, 1.2);
     const w = measure3DText(P.TEXT.line1, 0.06, 0.14), ch = w > 0.9 ? 0.06 * 0.9 / w : 0.06;
-    { const [wx, wz] = P.world(px - 0.27, pz); put3DText(LMK, letter, P.TEXT.line1, wx, 1.02, wz, 0, 1, ch, 0.015, fid, 0.14, 0.06); }
+    { const [wx, wz] = P.world(px - 0.27, pz); put3DText(LMK, letter, P.TEXT.line1, wx, 1.02, wz, ...P.FRONT, ch, 0.015, fid, 0.14, 0.06); }
   }
 
   /* the tile-roofed hall on the OSM footprint: cream walls, dark glazing band, clay-tile hip, PV panels on the north slope */
   function hall(fid, ring, scaleR) {
-    const H = 3.6;
+    const H = 3.6, eave = 0.5, inset = 3.0, rise = 3.3;
     LMK.put(paras, ext([scaleR(ring, 1.012)], -0.15, 0.7), fid);
-    LMK.put(cream, ext([scaleR(ring, 1.0)], 0.7, H), fid);
-    LMK.put(glass, ext([scaleR(ring, 1.012)], 1.2, 3.0), fid);
+    LMK.put(cream, ext([ring], 0.7, 1.2), fid);
+    LMK.put(cream, ext([ring], 3.0, H - 0.35), fid);
+    // Inferred bay rhythm. Recess the glazing between supporting piers, rather than
+    // wrapping one projecting dark slab around the entire OSM footprint.
+    LMK.put(glass, ext([scaleR(ring, 0.972)], 1.2, 3.0), fid);
+    const sides = edges(ring, 4);
+    for (const e of sides) {
+      const bays = Math.max(2, Math.round(e.l / 2.8));
+      for (let i = 0; i <= bays; i++) {
+        const u = 0.15 + (e.l - 0.3) * i / bays;
+        LMK.put(cream, box(e.fr, u, 0.12, 1.2, 0.3, 1.8, 0.42), fid);
+      }
+      LMK.put(frameRed, box(e.fr, e.l / 2, 0, 1.12, e.l, 0.08, 0.22), fid);
+    }
     LMK.put(cream, ext([scaleR(ring, 1.024)], H - 0.35, H + 0.1), fid);
-    LMK.put(hallTile, polyLimasan(scaleR(ring, 1.0), H + 0.1, 3.3, 0.9, 3.4, 4), fid);
-    const north = edges(ring, 4).filter(e => e.n[1] < -0.6).sort((a, b) => b.l - a.l)[0];
+    LMK.put(hallTile, polyLimasan(ring, H + 0.1, rise, eave, inset, 4), fid);
+    const north = sides.filter(e => e.n[1] < -0.6).sort((a, b) => b.l - a.l)[0];
     if (north) {
-      /* roof rises 3.3 m over 4.3 m of run (0.9 m eave overhang + 3.4 m inset); panels lie flat on that plane */
-      const slope = Math.atan2(3.3, 4.3), o = north.fr.P3(0, 0, 0), eu = north.fr.P3(1, 0, 0), ev = north.fr.P3(0, 1, 0);
+      /* Local chord of the limasan slope: inset is measured from the overhanging eave, not from the wall. */
+      const run = inset / 2, d = run - eave, height = rise * (run / inset) ** 0.88;
+      const slope = Math.atan(0.88 * height / run), o = north.fr.P3(0, 0, 0), eu = north.fr.P3(1, 0, 0), ev = north.fr.P3(0, 1, 0);
       const U = new THREE.Vector3(eu[0] - o[0], 0, eu[2] - o[2]).normalize();
       const V = new THREE.Vector3(ev[0] - o[0], 0, ev[2] - o[2]).normalize();
       if (V.x * north.n[0] + V.z * north.n[1] > 0) V.negate();
@@ -187,7 +201,7 @@ export function createPuraWiraSatyaBhuana(ctx) {
       const S = V.clone().multiplyScalar(Math.cos(slope)).addScaledVector(Y, Math.sin(slope));
       const N = V.clone().multiplyScalar(-Math.sin(slope)).addScaledVector(Y, Math.cos(slope));
       if (new THREE.Vector3().crossVectors(U, N).dot(S) < 0) U.negate();
-      const d = 1.9, yc = H + 0.1 + (d + 0.9) * (3.3 / 4.3) + 0.06;
+      const yc = H + 0.1 + height + 0.055;
       for (let t = 2.4; t + 2.8 < north.l - 1.2; t += 3.2) {
         const c = new THREE.Vector3(o[0], 0, o[2]).addScaledVector(U.dot(new THREE.Vector3(eu[0] - o[0], 0, eu[2] - o[2])) >= 0 ? U : U.clone().negate(), t + 1.4).addScaledVector(V, d);
         const m = new THREE.Matrix4().makeBasis(U, N, S).setPosition(c.x, yc, c.z);

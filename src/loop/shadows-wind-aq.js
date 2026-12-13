@@ -198,7 +198,36 @@ function _registerCaster(o) {
   }
   return true;
 }
+// A desktop tile normally adds one scene leaf. Street cells and near-place
+// groups can also change without markDirty(), including same-count swaps.
+// Watch only their publication roots while replay is pending, not every mesh.
+const watchedRoots = [];
+let streamEdits = 0;
+function onStreamEdit() { streamEdits++; }
+function watchReplayRoots(active) {
+  for (const root of watchedRoots) {
+    root.removeEventListener('childadded', onStreamEdit);
+    root.removeEventListener('childremoved', onStreamEdit);
+  }
+  watchedRoots.length = streamEdits = 0;
+  if (!active) return;
+  for (const root of [scene, ctx.streetStreamer?.root, ctx.placeStreamer?.root]) {
+    if (!root) continue;
+    root.addEventListener('childadded', onStreamEdit);
+    root.addEventListener('childremoved', onStreamEdit);
+    watchedRoots.push(root);
+  }
+}
 const shadowRegistry = {
+  appendRealBldg(mesh) {
+    const rb = ctx.REAL_BLDG;
+    if (!ctx.state.hydrationDone || ctx.state._rescanShadows || DYN.scanF < 0
+        || streamEdits !== 1 || mesh.parent !== scene || mesh.children.length
+        || !rb || rb.length !== _regRealLen + 1 || rb[_regRealLen] !== mesh) return false;
+    if (this.syncNewRealBldg() !== 1) return false;
+    streamEdits = 0;
+    return true;
+  },
   register(o) {
     if (!o) return false;
     if (DYN.scanF < 0) return false;
@@ -237,7 +266,10 @@ const shadowRegistry = {
       DYN.dynCast.length = 0;
       scene.traverse(o => { _registerCaster(o); });
       _regRealLen = ctx.REAL_BLDG?.length || 0;
+      watchReplayRoots(!!ctx.tileStream?.pendingCount);
       DYN.scanF = ctx.state.frame;
+    } else if (watchedRoots.length && !ctx.tileStream?.pendingCount) {
+      watchReplayRoots(false);
     }
   },
 };
@@ -259,6 +291,14 @@ function shadowFrame() {
     if (o.castShadow && wVis(o)) n++;
   }
   DYN.n = n;
+  const noCache = /noshcache/.test(location.search);
+  const nowSh = performance.now();
+  renderer.shadowMap.autoUpdate = false; SH.refreshed = false;
+  // Keep dirty flags pending until eligible. Avoid a full caster scan on each
+  // throttled frame, but never delay a changed fit (matrix/map are atomic).
+  if (DYN.init && !ctx.state.__warming && !noCache && !SH._forceImmediate
+      && SH.sig === SH._renderedSig && (nowSh - SH._lastShadowRenderMs) < 90
+      && isCamMovingForShadow()) return;
   let sig = DYN.sig;
   if (ctx.state._staticVisDirty || SH.needStatic || !DYN.init) {
     ctx.state._staticVisDirty = false;
@@ -268,24 +308,8 @@ function shadowFrame() {
       if (o.castShadow && wVis(o)) sig = (sig + o.id * 31 + 17) % 1000000007;
     }
   }
-  const noCache = /noshcache/.test(location.search);
-  const camMoving = isCamMovingForShadow();
-  const nowSh = performance.now();
-  const rawNeed = SH.needStatic || sig !== DYN.sig || SH.sig !== SH._renderedSig || !DYN.init || noCache;
-  /* Never defer when fitShadow already mutated sun.shadow.camera (SH.sig !== SH._renderedSig) -> guarantees 100% atomic camera/map/matrix sync! */
-  const deferDragShadow = Boolean(
-    rawNeed && DYN.init && !ctx.state.__warming && !noCache
-    && camMoving && !SH._forceImmediate && SH.sig === SH._renderedSig
-    && (nowSh - (SH._lastShadowRenderMs || 0)) < 90
-  );
-  if (deferDragShadow) {
-    SH._deferredStatic = true;
-    SH.needStatic = false;
-  }
-  const need = !deferDragShadow && (rawNeed || (!camMoving && SH._deferredStatic));
-  renderer.shadowMap.autoUpdate = false; SH.refreshed = false;
+  const need = SH.needStatic || sig !== DYN.sig || SH.sig !== SH._renderedSig || !DYN.init || noCache;
   if (need) {
-    SH._deferredStatic = false;
     SH._forceImmediate = false;
     SH._lastShadowRenderMs = nowSh;
     SH._renderedSig = SH.sig;
@@ -327,7 +351,11 @@ function renderDynShadow(force = false) {
   const dynS = Math.min(fullS, Math.pow(2, Math.ceil(Math.log2(rawDynS) * 4) / 4));
   const texW = dynS / DYN.size;
   const vCam = DYN.v.set(CAM.cur.x, 0, CAM.cur.z).applyMatrix4(C.matrixWorldInverse);
-  const mcx = Math.round(vCam.x / texW) * texW, mcy = Math.round(vCam.y / texW) * texW;
+  // Remove the static shadow camera translation before snapping; the
+  // dynamic map has a different pitch and must not inherit its phase.
+  const e = C.matrixWorldInverse.elements;
+  const mcx = Math.round((vCam.x - e[12]) / texW) * texW + e[12];
+  const mcy = Math.round((vCam.y - e[13]) / texW) * texW + e[13];
   C.left = mcx - dynS * 0.5; C.right = mcx + dynS * 0.5; C.bottom = mcy - dynS * 0.5; C.top = mcy + dynS * 0.5;
   C.near = sc.near; C.far = sc.far; C._reversedDepth = REV_Z; C.updateProjectionMatrix();
   const SW = DYN.sw; SW.length = 0;

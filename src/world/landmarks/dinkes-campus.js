@@ -160,7 +160,7 @@ export function createDinkesCampus(ctx) {
       if (z > P.GATE.z0 - 0.3 && z < P.GATE.z1 + 0.3) continue;
       LMK.put(k % 3 === 0 ? paverRed : paverPale, box(frame(P.roadX(z) - 5.1, z, yaw), 0, 0, 0.25, 0.62, 0.03, 2.9), fid);
     }
-    for (let z = P.GATE.z0 - 1; z <= P.GATE.z1 + 1; z += 1.45) LMK.put(black, cyl(P.roadX(z) - 3.7, z, 0.2, 0.95, 0.12, 0.1, 8), fid);
+    for (const z of [P.GATE.z0 - 2.45, P.GATE.z0 - 1, P.GATE.z1 + 1, P.GATE.z1 + 2.45]) LMK.put(black, cyl(P.roadX(z) - 3.7, z, 0.2, 0.95, 0.12, 0.1, 8), fid);
     /* utility poles with the sagging cable bundle every Jakarta street carries */
     const poles = [-1340, -1326, -1290, -1262].map(z => [P.roadX(z) - 3.9, z]);
     for (const [x, z] of poles) { LMK.put(alu, cyl(x, z, 0, 9.2, 0.16, 0.1, 8), fid); LMK.put(black, box(frame(x, z, yaw), 0, 0, 8.3, 0.1, 0.12, 1.5), fid); }

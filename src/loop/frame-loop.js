@@ -1,5 +1,6 @@
+import { stepCameraMotion } from '../core/camera-motion.js';
 import * as THREE from 'three';
-import { animate, stagger } from 'motion';
+import { createFrameCadence } from './frame-cadence.js';
 
 export async function initFrameLoop(ctx) {
   const {
@@ -13,7 +14,8 @@ ctx.resizeWaterRefl = () => {};
 function renderWaterReflection() {
   U.uWaterReflOn.value = 0;
 }
-let _rafId = 0, _lastRenderT = 0, _lastRafT = 0, _dispMs = 16.67, _dispN = 0, _airHiddenInCel = false, _wbIdleStartMs = 0;
+const cadence = createFrameCadence();
+let _rafId = 0, _lastRafT = 0, _dispMs = 16.67, _dispN = 0, _airHiddenInCel = false, _wbIdleStartMs = 0;
 let _faultBurst = 0, _faultWindowStart = 0, _lastFaultMsg = '';
 const _sim = {
   trAcc: 0, trLastN: 0, trInit: false, airInit: false,
@@ -306,7 +308,7 @@ const _resumeLoop = () => {
   if (!_gpuActivated || document.hidden || ctx.state.__warming || ctx.state.contextLost || ctx.loaderPipeline?.frozen || window.__pause) return;
   clock.getDelta();
   AQ.last = performance.now();
-  _lastRenderT = 0;
+  cadence.reset();
   _lastRafT = 0;
   _prevVsyncT = 0;
   if (!_rafId) _rafId = requestAnimationFrame(tick);
@@ -376,13 +378,12 @@ function tick(rafNow) {
   } finally {
     shadowFrameEnd();
     if (_shouldReschedule && !ctx.state.__warming && !window.__pause) scheduleNext();
-    else if (window.__pause) window.__resume = () => { window.__pause = false; scheduleNext(); };
+    else if (window.__pause) window.__resume = () => { window.__pause = false; _resumeLoop(); };
   }
 }
 let _lastVpW = 0, _lastVpH = 0, _prevVsyncT = 0, _sscsWasOn = false, _pedWasVis = false, _lampConeWasVis = false;
 const _modFrust = new THREE.Frustum(), _modVP = new THREE.Matrix4(), _modSph = new THREE.Sphere();
 function tickBody(rafNow) {
-  /* Display-Hz-aware Adaptive FPS Cap: hanya aktif saat display refresh nyata jauh di atas fpsCap (mis. 120Hz ProMotion -> 60fps, atau SwiftShader -> 30fps). Nol drop frame di 60Hz/75Hz! */
   const nowP = typeof rafNow === 'number' ? rafNow : performance.now();
   if (_lastRafT > 0) {
     const rd = nowP - _lastRafT;
@@ -393,16 +394,10 @@ function tickBody(rafNow) {
     }
   }
   _lastRafT = nowP;
-  if (!ctx.state.__warming && !BENCH.cap && CFG.fpsCap && CFG.fpsCap < 115) {
-    const minMs = 1000 / CFG.fpsCap;
-    const needCap = GPU.isSoftware || (_dispN >= 6 && _dispMs < (minMs - 2.5));
-    if (needCap) {
-      if (_lastRenderT && (nowP - _lastRenderT) < (minMs - 1.5)) {
-        return;
-      }
-      _lastRenderT = nowP;
-    }
-  }
+  const cap = CFG.fpsCap;
+  const limit = !ctx.state.__warming && !BENCH.cap && cap > 0 && cap < 115
+    && (GPU.isSoftware || (_dispN >= 6 && _dispMs < 1000 / cap - 2.5));
+  if (!cadence.accept(nowP, limit ? cap : 0)) return;
   const _tWork0 = performance.now();
   if (PROF) ctx.state._pt = _tWork0;
   /* Vsync-locked dt from rafNow (eliminates JS scheduling jitter in camera spring & simulation interpolation!) */
@@ -425,13 +420,7 @@ function tickBody(rafNow) {
     if (ck !== window.__lastCk) { clockEl.textContent = ck; window.__lastCk = ck; }
     updatePhaseUI(ENV.hour); }
   /* Integrasikan kamera & matriks proyeksi SEBELUM skyDome/CELESTIAL/orrery/lens-flare agar bebas 1-frame lag & Halton jitter lama! */
-  { const w = REDUCED ? 60 : THREE.MathUtils.lerp(2.4, 9.5, THREE.MathUtils.smoothstep(t, 0.4, 3.4)), n = 3, h = dt / n;
-    for (let s = 0; s < n; s++) for (let ki = 0; ki < 4; ki++) {
-      const key = _CAM_KEYS[ki];
-      const wk = key === 'lz' ? (REDUCED ? 60 : w * 0.74) : w; // zoom berpegas lebih halus seperti lensa sinema, pan tetap responsif
-      const g = key === 'lz' ? Math.log(CAM.goal.zoom) : CAM.goal[key], c = key === 'lz' ? Math.log(CAM.cur.zoom) : CAM.cur[key];
-      const v = CAM.vel[key] + (wk * wk * (g - c) - 2 * wk * CAM.vel[key]) * h; CAM.vel[key] = v; const nc = c + v * h;
-      if (key === 'lz') CAM.cur.zoom = Math.exp(nc); else CAM.cur[key] = nc; }
+  { stepCameraMotion(CAM, _CAM_KEYS, dt, t, REDUCED);
     const dp = CAM.goal.proj - CAM.projLin;
     if (Math.abs(dp) > 1e-5) {
       const step = REDUCED ? 1 : dt / 0.48;
@@ -1386,15 +1375,23 @@ function tickBody(rafNow) {
   if (_archDbg) scene.overrideMaterial = _archDbg;
   try {
     composer.render();
+    if (!ctx.state.__warming) ctx.renderHudLiquid?.();
   } finally {
     if (_archDbg) scene.overrideMaterial = null;
     if (_gpuTimed) gpuTimerEnd?.();
     shadowFrameEnd();
   }
   if (BENCH.cap) BENCH.cap(); pm('composer');
-  const _workMs = performance.now() - _tWork0;
+  const _submittedAt = performance.now();
+  const _workMs = _submittedAt - _tWork0;
+  if (!ctx.state.__warming) ctx.onBenchFrame?.(_submittedAt);
   if (_workSamples.length < 32) _workSamples.push(_workMs);
-  stepAQ(_workMs); ctx.state.fpsAcc += dt; ctx.state.fpsN++; if (ctx.state.fpsAcc > 0.5) { const _curFps = Math.round(1000 / (AQ.real || 16.7)); if ($('#fps')) $('#fps').textContent = _curFps; /* fps nyata dari performance.now; dt simulasi di-clamp */ if ($('#sv')) $('#sv').textContent = nv.toLocaleString('id-ID'); const _rtS = ctx.getRtSummary ? ctx.getRtSummary() : null; const _bS = ctx.mobileBldgStreamer?.getStats?.() || null; const _heapMB = performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null; document.documentElement.dataset.perf = JSON.stringify({ fps: _curFps, frameMs: +(AQ.real || 16.7).toFixed(1), cpuMs: +AQ.cpuMs.toFixed(1), gpuMs: +AQ.gpuMs.toFixed(1), shadowMs: +AQ.shadowGpuMs.toFixed(1), postMs: +AQ.postGpuMs.toFixed(1), aqLvl: AQ.lvl, cpuLvl: AQ.cpuLvl, dpr: CFG.dpr, mobileLite: !!CFG.mobileLite, mobileUltra: !!CFG.mobileUltra, mobileShader: !!CFG.mobileShader, revZ: !!REV_Z, rtCount: _rtS?.rtCount ?? null, rtMB: _rtS?.totalRtMB ?? null, bldgStream: _bS, heapMB: _heapMB, calls: ctx.renderPass?.lastCalls ?? renderer.info.render.calls, tris: ctx.renderPass?.lastTris ?? renderer.info.render.triangles, tex: renderer.info.memory.textures, geo: renderer.info.memory.geometries, progs: renderer.info.programs?.length || 0, veh: nv, stage1Trees: window.__stage1TreesFlushed || null, hydratedMs: window.__bootProfile?.hydratedMs || null, totalMs: window.__bootProfile?.totalMs || null }); ctx.state.fpsAcc = 0; ctx.state.fpsN = 0; }
+  stepAQ(_workMs);
+  const _frameMs = ctx.state.__warming ? 0 : cadence.record(_submittedAt);
+  if (_frameMs > 0) {
+    const _curFps = Math.round(1000 / _frameMs);
+    if ($('#fps')) $('#fps').textContent = _curFps; /* fps nyata dari performance.now; dt simulasi di-clamp */ if ($('#sv')) $('#sv').textContent = nv.toLocaleString('id-ID'); const _rtS = ctx.getRtSummary ? ctx.getRtSummary() : null; const _bS = ctx.mobileBldgStreamer?.getStats?.() || null; const _heapMB = performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null; document.documentElement.dataset.perf = JSON.stringify({ fps: _curFps, frameMs: +_frameMs.toFixed(1), cpuMs: +AQ.cpuMs.toFixed(1), gpuMs: +AQ.gpuMs.toFixed(1), shadowMs: +AQ.shadowGpuMs.toFixed(1), postMs: +AQ.postGpuMs.toFixed(1), aqLvl: AQ.lvl, cpuLvl: AQ.cpuLvl, dpr: CFG.dpr, mobileLite: !!CFG.mobileLite, mobileUltra: !!CFG.mobileUltra, mobileShader: !!CFG.mobileShader, revZ: !!REV_Z, rtCount: _rtS?.rtCount ?? null, rtMB: _rtS?.totalRtMB ?? null, bldgStream: _bS, heapMB: _heapMB, calls: ctx.renderPass?.lastCalls ?? renderer.info.render.calls, tris: ctx.renderPass?.lastTris ?? renderer.info.render.triangles, tex: renderer.info.memory.textures, geo: renderer.info.memory.geometries, progs: renderer.info.programs?.length || 0, veh: nv, stage1Trees: window.__stage1TreesFlushed || null, hydratedMs: window.__bootProfile?.hydratedMs || null, totalMs: window.__bootProfile?.totalMs || null });
+  }
 }
 
 const __fl0 = performance.now();
@@ -1593,7 +1590,8 @@ try {
       U.uRise.value.x = 1e9;
     }
     if (ld) { ld.classList.add('reveal'); setTimeout(() => { try { LMAP.dispose?.(); } catch (e) {} ld.remove(); }, REDUCED ? 0 : 900); }
-    try { animate('.ui', { opacity: [0, 1], scale: [REDUCED ? 1 : 0.92, 1] }, { delay: stagger(0.06, { startDelay: REDUCED ? 0.1 : 0.35 }), type: 'spring', stiffness: 420, damping: 22 }); } catch (e) { document.querySelectorAll('.ui').forEach(el => { el.style.opacity = '1'; }); }
+    document.body.classList.add('hud-ready');
+    ctx.revealHud?.();
     try { placeScrim(); } catch (e) {}
   };
 

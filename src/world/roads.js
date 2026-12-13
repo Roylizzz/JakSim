@@ -6,6 +6,64 @@ import { sudirmanBridgeElevation } from './arch/rail-station-frame.js';
 import { trackBand, trackNeighbours } from './rail-pairs.js';
 import { solveCorridorLateralDedupe, getCorridorOwnership, registerRoadCorridorSurfaces } from './arch/corridor-ownership.js';
 
+// The legacy 0.5 m extract cuts two OSM ways at X=-1185. The two halves
+// round independently. Normalize to the PBF line at that X (Z=-1494.515
+// and -1148.800 m); restore the Enclek IX junction omitted by simplification.
+// Match the exact split records only. Never snap to the opposite carriageway.
+export function repairPetojoRoadSeams(roads, q) {
+  if (q !== 0.5) return;
+  let east, west, ix, xivWest, xivEast;
+  for (const r of roads) {
+    if (r.y || r.ly || r.tn || r.underpass || !r.p) continue;
+    switch (r.id) {
+      case 'w749310656': east = r; break;
+      case 'w749310656_w0': west = r; break;
+      case 'w1369613260': ix = r; break;
+      case 'w28934604_w0': xivWest = r; break;
+      case 'w28934604': xivEast = r; break;
+    }
+  }
+  if (east?.o === 1 && west?.o === 1 && east.p.length === 4 &&
+      east.p[0] === -2180 && east.p[1] === -3024 && east.p[2] === -2370 && east.p[3] === -2990 &&
+      west.p[0] === -2370 && west.p[1] === -2989) {
+    const end = ix?.p.slice(-2);
+    const join = end?.[0] === -2311 && end[1] === -3001 ? end : [];
+    east.p = [...east.p.slice(0, 2), ...join, ...west.p.slice(0, 2)];
+    east._pts = undefined;
+  }
+  if (xivWest?.p.at(-2) === -2370 && xivWest.p.at(-1) === -2298 &&
+      xivEast?.p[0] === -2370 && xivEast.p[1] === -2299) {
+    xivEast.p = [...xivWest.p.slice(-2), ...xivEast.p.slice(2)];
+    xivEast._pts = undefined;
+  }
+}
+
+// Interior OSM junctions must survive the same half-metre node key as traffic.
+// Split the smoothing operation at Enclek IV, not the road or its feature ID.
+export function filletGroundRoad(r, pts, mobileLite) {
+  const opts = { roadW: r.w || 6, maxSteps: mobileLite ? 3 : 5, maxStepAngle: mobileLite ? 0.26 : 0.17 };
+  if (r.id === 'w749501463') {
+    const pivot = pts.findIndex(([x, z]) => x === -1201.5 && z === -1218);
+    if (pivot > 0 && pivot < pts.length - 1) {
+      const start = filletRoadPolyline(pts.slice(0, pivot + 1), opts);
+      return start.concat(filletRoadPolyline(pts.slice(pivot), opts).slice(1));
+    }
+  }
+  return filletRoadPolyline(pts, opts);
+}
+
+// Petojo Enclek XIII (No. 23, Street View Aug 2024) is unpainted.
+// For IV (No. 20, Apr 2025), the detail task lays only the narrow observed
+// edge strips and a round sign; never draw a second, wider procedural set.
+const ENCLEK_NO_AUTOPAINT = new Set(['w1109106082','w1108814694','w28934603']);
+export const hasEnclekCustomPaint = id => ENCLEK_NO_AUTOPAINT.has(id);
+
+// April 2025 street views: dashed centre on the two Melintang stretches.
+// Bit 0 selects paint in ground.js only; direction and lane count stay on r.
+export function solidCenterPaint(r) {
+  return r.o || r.id === 'w749501463' || r.id === 'w1108814698' ? 0 : 1;
+}
+
 export async function initRoads(ctx) {
   const {
     Buckets, DX, GB, PICK, PL, Qd, REC, SX0, SX1, SZ0, SZ1, WATER_MESHES, addFeat, buildingMat, chunkKey, colorize, groundAttrs, groundMat, loaderSet, patch, pts2, rep, ribbon, scene, tick0, waterMat
@@ -188,6 +246,7 @@ const semanggiMainY = (x, z, y0) => {
   const ss = t * t * (3 - 2 * t);
   return y0 + (6.95 - y0) * (1 - ss);
 };
+repairPetojoRoadSeams(REC.r, Qd);
 /* Harmonisasi lebar Tol Jakarta–Merak & frontage roads Jl. Arjuna Utara (w30177600) + Jl. Arjuna Selatan (w509530226) SEBELUM solver jembatan & trafik! */
 for (const r of REC.r) {
   if (TA_DEMOTE_GROUND_IDS.has(r.id)) { r.y = 0; r.ly = 0; }
@@ -1220,11 +1279,7 @@ const DRIVE_ANY = c => /^(primary|secondary|tertiary|residential|unclassified|bu
       pts = smoothCurvePts(pts, 0.20);
     } else if (!r.y && !isUnderpass && DRIVE_ANY(r.c) && pts.length >= 3) {
       /* Endpoint-preserving G1 circular-tangent arc-fillet smoothing on ALL ground roads, avenues, ramps, service loops, & Busways! */
-      pts = filletRoadPolyline(pts, {
-        roadW: r.w || 6.0,
-        maxSteps: mLiteRoad ? 3 : 5,
-        maxStepAngle: mLiteRoad ? 0.26 : 0.17,
-      });
+      pts = filletGroundRoad(r, pts, mLiteRoad);
     }
     let pl = new PL(pts); if (pl.L < 1.5) continue;
     const isPalDrive = ISTANA_DRIVE_IDS.has(r.id);
@@ -1731,11 +1786,11 @@ const DRIVE_ANY = c => /^(primary|secondary|tertiary|residential|unclassified|bu
       || (inHarmoniX && pl.L < 55)
       || (inTomangX && pl.L < 36)
     );
-    const noMark = isIntConn ? 64 : 0;
+    const noMark = (isIntConn || (!yb && hasEnclekCustomPaint(r.id))) ? 64 : 0;
     const skipZebS = (!noZeb && !noMark && cls > 3.5 && pl.L > 40 && (colStart || nearOsmXw(pStart[0], pStart[1], 32))) ? 16 : 0;
     const skipZebE = (!noZeb && !noMark && cls > 3.5 && pl.L > 40 && (colEnd || nearOsmXw(pEnd[0], pEnd[1], 32))) ? 32 : 0;
     const muteFlags = (r._muteCurbs ? (512 + 1024) : 0) | (dedupe?.muteNeg ? 512 : 0) | (dedupe?.mutePos ? 1024 : 0);
-    const flags = (r.o ? 0 : 1) + (paintBus ? 2 : 0) + (foot ? 4 : 0) + noZeb + skipZebS + skipZebE + noMark + (colStart ? 128 : 0) + (colEnd ? 256 : 0) + muteFlags;
+    const flags = solidCenterPaint(r) + (paintBus ? 2 : 0) + (foot ? 4 : 0) + noZeb + skipZebS + skipZebE + noMark + (colStart ? 128 : 0) + (colEnd ? 256 : 0) + muteFlags;
     const ckRoad = roadChunkKey(...pl.p[0]);
     const inPodomoroPrecinct = (midP[0] > -4295 && midP[0] < -3910 && midP[1] > -1088 && midP[1] < -505)
       || (midP[0] > -4095 && midP[0] < -3810 && midP[1] > -510 && midP[1] < -365);

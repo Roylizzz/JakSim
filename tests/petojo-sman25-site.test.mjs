@@ -162,10 +162,27 @@ test('Petojo SMAN 25 / SMKS Bunda Mulia runtime emits finite semantic school-cit
     assert.ok(n >= 45, `${id} emitted only ${n} parts`);
   }
   const keyCount = key => puts.filter(p => p.matKey === key).length;
-  for (const key of ['ptoSmanOrange', 'ptoSmanGreen', 'ptoCourtBlue', 'ptoTurf', 'ptoRoadRed', 'ptoGateYellow', 'ptoMembraneWhite', 'ptoSportsMesh', 'ptoCoreGlass', 'ptoTurfLight', 'ptoPebbleWash', 'ptoCanopyMetal', 'ptoWoodBench', 'ptoPondWater']) {
+  for (const key of ['ptoSmanOrange', 'ptoSmanGreen', 'ptoCourtBlue', 'ptoTurf', 'ptoRoadRed', 'ptoGateYellow', 'ptoRoofMem', 'ptoCoreGlass', 'ptoTurfLight', 'ptoPebbleWash', 'ptoCanopyMetal', 'ptoWoodBench', 'ptoPondWater']) {
     assert.ok(keyCount(key) > 0, `missing semantic material evidence ${key}`);
   }
-  assert.ok(sterile.length >= 2, 'court and field sterile rectangles must suppress random furniture');
+  assert.ok(sterile.length >= 2, 'courtyard and frontage exclusions must suppress random furniture');
+  for (const key of ['ptoMembraneWhite', 'ptoSportsMesh']) {
+    assert.equal(keyCount(key), 0, `do not restore the retired geometry material ${key}`);
+  }
+  const canopy = puts.filter(p => p.matKey === 'ptoCanopyMetal' && p.cy > 3 && p.cy < 5);
+  assert.ok(canopy.some(p => p.verts === 72), 'the canopy must emit a sloped metal skin');
+  const canopyLocal = p => {
+    const x = p.cx + 1566.2, z = p.cz + 1794.5;
+    const c = Math.cos(-0.2936437), s = Math.sin(-0.2936437);
+    return [c * x + s * z, -s * x + c * z];
+  };
+  for (const dv of [-6.9, -3.2, 0.5, 4.2]) {
+    const members = canopy.filter(p => {
+      const [u, v] = canopyLocal(p);
+      return Math.abs(u) < 4.3 && Math.abs(v - dv) < 0.03;
+    });
+    assert.equal(members.length, 7, `canopy truss must connect to the existing post frame at v=${dv}`);
+  }
   const trees = extraTrees.filter(([x, z]) => x >= -1615 && x <= -1495 && z >= -1845 && z <= -1725);
   assert.ok(trees.length >= 20, `expected mature Sangaji/campus green tunnel trees, got ${trees.length}`);
   for (const [, , sp] of trees) {
@@ -183,7 +200,6 @@ test('Petojo SMAN 25 / SMKS Bunda Mulia runtime emits finite semantic school-cit
   const buildingRings = REC.b.map(b => [b.id, pts2(b.r[0])]);
   for (const [x, z, label] of [
     [-1552.0, -1787.5, 'SMAN courtyard court'],
-    [-1540.0, -1812.0, 'SBM mini soccer apron'],
     [-1526.7, -1810.5, 'SBM parking/drop-off'],
     [-1521.8, -1805.0, 'SBM gate'],
     [-1520.6, -1778.1, 'SMAN gate'],
@@ -192,34 +208,24 @@ test('Petojo SMAN 25 / SMKS Bunda Mulia runtime emits finite semantic school-cit
   }
 
   const c = Math.cos(-0.2936437), s = Math.sin(-0.2936437);
-  const rectCorners = (cx, cz, L, W, a) => {
-    const ca = Math.cos(a), sa = Math.sin(a);
-    return [[-L / 2, -W / 2], [L / 2, -W / 2], [L / 2, W / 2], [-L / 2, W / 2]]
-      .map(([du, dv]) => [cx + du * ca + dv * -sa, cz + du * sa + dv * ca]);
-  };
-  const polysOverlapSAT = (A, B) => {
-    const axesFor = poly => poly.map((p, i) => {
-      const q = poly[(i + 1) % poly.length];
-      const ex = q[0] - p[0], ez = q[1] - p[1], l = Math.hypot(ex, ez) || 1;
-      return [-ez / l, ex / l];
-    });
-    for (const [ax, az] of [...axesFor(A), ...axesFor(B)]) {
-      const proj = poly => poly.map(([x, z]) => x * ax + z * az);
-      const pa = proj(A), pb = proj(B);
-      if (Math.max(...pa) < Math.min(...pb) + 1e-9 || Math.max(...pb) < Math.min(...pa) + 1e-9) return false;
+  // Maps locates both campuses west of Sangaji, with the No. 20 blocks
+  // north of SMAN 25 No. 22–24. Test against the repo's actual OSM road.
+  const sangaji = REC.r.find(r => r.id === 'w1001361831');
+  assert.ok(sangaji && /Sangaji/.test(sangaji.n));
+  const line = pts2(sangaji.p);
+  const sangajiXAt = z => {
+    for (let i = 1; i < line.length; i++) {
+      const [ax, az] = line[i - 1], [bx, bz] = line[i];
+      if (az <= z && z <= bz && bz > az) return ax + (bx - ax) * (z - az) / (bz - az);
     }
-    return true;
+    return NaN;
   };
-  const fieldRect = rectCorners(-1540.0, -1812.0, 22.0, 9.0, -0.2936437);
-  const parkingRect = rectCorners(-1525.9, -1807.9, 12.5, 5.0, -0.2936437);
-  assert.equal(polysOverlapSAT(fieldRect, parkingRect), false, 'SBM drop-off slab must never overlap the futsal/track parcel');
-  const fieldLocal = (x, z) => {
-    const dx = x + 1540.0, dz = z + 1812.0;
-    return [dx * c + dz * s, dx * -s + dz * c];
-  };
-  for (const [x, z] of [[-1534.1, -1820.1], [-1530.3, -1821.2], [-1519.6, -1808.4], [-1536.8, -1818.6]]) {
-    const [fu, fv] = fieldLocal(x, z);
-    assert.ok(Math.abs(fu) > 11.0 || Math.abs(fv) > 4.5, `tree/planter at ${x},${z} intrudes into futsal field`);
+  const campusCenters = Object.fromEntries(Object.keys(fids).map(id => [id, centroid(pts2(bMap.get(id).r[0]))]));
+  for (const [id, [x, z]] of Object.entries(campusCenters)) {
+    assert.ok(x < sangajiXAt(z), `${id} must be west of Jalan A. M. Sangaji`);
+  }
+  for (const id of Object.keys(PETOJO_SCHOOL_CLUSTER_CURATION)) {
+    assert.ok(campusCenters[id][1] < campusCenters.w492106148[1], `${id} must remain north of SMAN 25`);
   }
 
   const uv = (x, z) => {

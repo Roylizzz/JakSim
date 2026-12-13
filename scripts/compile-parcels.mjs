@@ -198,7 +198,7 @@ function compileParcels(RAW) {
   const bespokeOwnedIds = new Set();
   const curatedIdentityById = new Map();
   try {
-    const ownIdx = buildOwnershipIndex();
+    const ownIdx = buildOwnershipIndex(process.cwd(), {acceptedRecords:RAW});
     for (const id of ownIdx.own.keys()) bespokeOwnedIds.add(id);
     for (const [id, refs] of ownIdx.byId.entries()) {
       let bestName = '', bestType = '', isOwn = ownIdx.own.has(id);
@@ -717,6 +717,13 @@ function compileParcels(RAW) {
     if (cands.length) {
       let c0 = cands[0], sc1 = 1e9;
       for (let ci = 1; ci < cands.length; ci++) if (cands[ci].sc < c0.sc) c0 = cands[ci];
+      // A through-lot: Enclek IX is closer to the rear, but the public address and
+      // entrance are on Melintang (https://realta.co.id/site/contact-us.html).
+      // Choose an existing unobstructed frontage, never a fixed winding/index.
+      if (b.r.id === 'w501940769') {
+        const front = cands.find(e => roadNames[e.rn] === 'Jalan Petojo Melintang' && e.nx < -0.9 && !e.obstructed);
+        if (front) c0 = front;
+      }
       for (let ci = 0; ci < cands.length; ci++) {
         const cd = cands[ci];
         // A rival only counts against confidence when it faces a different way (collinear split edges are one front).

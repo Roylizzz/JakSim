@@ -1,3 +1,4 @@
+import { prasastiSurroundings } from './prasasti-surroundings.js';
 import * as THREE from 'three';
 import { put3DText } from './text-3d.js';
 
@@ -851,6 +852,7 @@ export function initMonasRingOuterBlocks(ctx) {
     const pBldgs = [];
     const pMajRoads = [];
     const pAllRoads = [];
+    let arrivalWidth = 3.5; // conservative if street metadata was released
     if (REC?.b && pts2) {
       for (const b of REC.b) {
         if (!b?.r?.[0]) continue;
@@ -874,6 +876,7 @@ export function initMonasRingOuterBlocks(ctx) {
         }
         if (!hit) continue;
         const hw = (r.w || 4) * 0.5;
+        if (r.id === 'w1369613256') arrivalWidth = 2 * hw;
         pAllRoads.push([pts, hw]);
         if (r.c !== 'service' && r.c !== 'footway') pMajRoads.push([pts, hw]);
       }
@@ -1182,35 +1185,12 @@ export function initMonasRingOuterBlocks(ctx) {
       }
     }
 
-    /* Kampung Kecil Abdul Muis Lush Tropical Garden & Dining Pavilions (SW garden compound of Lot 2, verified Sat z19.5 & z20) */
-    {
-      const kkYard = [[-827.5, -1240.5], [-789.0, -1230.0], [-782.0, -1267.5], [-822.5, -1278.5]];
-      putPad(matCurb, kkYard, -0.10, 0.245);
-      putPad(matLawn, [[-825.8, -1241.8], [-790.8, -1231.8], [-784.0, -1266.2], [-821.2, -1276.8]], -0.05, 0.275);
-      /* Warm timber & stone entry walkway connecting Kampung Kecil garden to the parking apron */
-      const fKkWalk = frame(-803.5, -1251.5, lotYaw);
-      LMK.put(matCurb, box(fKkWalk, 2.0, 0, 0.278, 26.0, 0.03, 2.6), -1);
-      for (const [kx, kz, kw, kd] of [[-806.0, -1244.5, 11.2, 7.6], [-801.5, -1259.5, 10.0, 7.2], [-816.0, -1262.0, 6.8, 5.8]]) {
-        const fk = frame(kx, kz, lotYaw);
-        LMK.put(matCurb,   box(fk, 0, 0, -0.10, kw + 1.8, 0.44, kd + 1.8), -1);
-        LMK.put(woodLM,    box(fk, 0, 0,  0.34, kw, 0.16, kd), -1);
-        LMK.put(matThatch, box(fk, 0, 0,  3.20, kw + 1.4, 0.34, kd + 1.4), -1);
-        LMK.put(matThatch, box(fk, 0, 0,  3.54, kw * 0.72, 0.95, kd * 0.68), -1);
-        LMK.put(matThatch, box(fk, 0, 0,  4.49, kw * 0.36, 0.55, kd * 0.32), -1);
-        LMK.put(lbGlow,    box(fk, 0, 0,  3.06, kw * 0.56, 0.08, kd * 0.48), -1);
-        for (const du of [-kw * 0.42, 0, kw * 0.42]) {
-          for (const dv of [-kd * 0.40, kd * 0.40]) {
-            LMK.put(matBronze, cyl(...fk.P(du, dv), 0.35, 2.88, 0.11, 0.10, 6), -1);
-          }
-        }
-        const [ksx, ksz] = fk.P(-kw * 0.58, 0);
-        pushShrub(ksx, 0.28, ksz, lotYaw, 1.8, 0.95, kd * 0.85, 0.18, 0.44, 0.14);
-      }
-      for (const [tx, tz, sp] of [[-820.5, -1246.5, 11], [-818.0, -1271.5, 13], [-793.5, -1248.5, 2], [-792.0, -1264.5, 11], [-812.0, -1253.0, 4]]) {
-        pushTree(tx, tz, sp, 0.84, 0.92, 2);
-        pushShrub(tx + 1.2, 0.28, tz, lotYaw, 2.8, 0.72, 1.8, 0.18, 0.46, 0.15);
-      }
-    }
+    // Shared parcel frontage opposite the museum, with the commercial lot as its single owner.
+    prasastiSurroundings(ctx, {
+      paving: matConblock, stone: matCurb, timber: woodLM, thatch: matThatch,
+      fascia: matBronze, clay: matMaroonRf, tin: matAlu, dark: matCanopyDk,
+      light: lbGlow, ground: matLawn,
+    }, pushTree, pushShrub, arrivalWidth);
 
     /* Ayo Charge EV Charging Station Canopy tucked cleanly 5m INSIDE the south fence (ZERO fence overlap!) */
     {

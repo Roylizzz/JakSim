@@ -257,6 +257,9 @@ const lbWhite = patch(new THREE.MeshStandardMaterial({ color: 0xddd3c0, roughnes
           float _fwHoriz = length(vec2(fwidth(vWPos.x), fwidth(vWPos.z)));
           float _fwVert = fwidth(vWPos.y);
           vec2 _gW = mix(vec2(_fwHoriz / _bayW, _fwVert / _flH), vec2(_fwHoriz / 3.2), _isRoofG) + 1e-4;
+          vec2 _cellSzA = vec2(_bayW * 1.5, _flH);
+          vec2 _rmGrid = vec2(_hCoord / _cellSzA.x, vWPos.y / _cellSzA.y);
+          vec2 _rmDx = dFdx(_rmGrid), _rmDy = dFdy(_rmGrid);
           vec2 _gF = abs(fract(_gUv) - 0.5);
           /* 3-Tier Nyquist-Safe Analytical Facade Handoff (10m -> 20m -> 50m -> 100m -> 200m -> 500m):
              1) Fine mullions widen cleanly with energy conservation down to skala 100m (zero moire!)
@@ -343,14 +346,12 @@ const lbWhite = patch(new THREE.MeshStandardMaterial({ color: 0xddd3c0, roughnes
             vec3 _aV = isOrthographic ? uCamBack : normalize(cameraPosition - vWPos);
             vec3 _aRd = -_aV;
             vec3 _aRayT = vec3(dot(_aRd, _aT), dot(_aRd, _aB), max(dot(_aRd, -_aWN2), 0.08));
-            vec2 _cellSzA = vec2(_bayW * 1.5, _flH);
-            vec2 _rmGrid = vec2(_hCoord / _cellSzA.x, vWPos.y / _cellSzA.y);
             vec2 _rmId = floor(_rmGrid);
             vec2 _rmUv = fract(_rmGrid);
             float _bSeedA = hash12(floor(vWPos.xz / 34.0) * 1.37 + 9.1) * 97.0;
             float _aKind = vWPos.y < 11.5 ? 2.0 : (uGlassTint.r > 1.12 ? 1.0 : (hash12(floor(vWPos.xz / 55.0) + 3.1) > 0.62 ? 1.0 : 0.0));
             float _litA = 0.0;
-            vec3 _int3D = evalInteriorV2(_aRayT, _rmUv, _cellSzA, _rmId, _bSeedA, 90.0, _aKind, uHour, uNight, 1.0 - _mullFade, _litA);
+            vec3 _int3D = evalInteriorV2(_aRayT, _rmUv, _rmDx, _rmDy, _cellSzA, _rmId, _bSeedA, 90.0, _aKind, uHour, uNight, 1.0 - _mullFade, _litA);
             /* Nyquist-safe macro fallback for overview zoom-out (dark floor spandrels + selective lit rooms + warm/cool offices!) */
             float _hhA = uHour < 12.0 ? uHour + 24.0 : uHour;
             float _mRowY = floor(vWPos.y / _flH);
