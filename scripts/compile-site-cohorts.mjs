@@ -93,9 +93,9 @@ export function compileCohorts(suffix,ownership,queue) {
   const meta = JSON.parse(readFileSync(resolve(root,`public/compiled/parcels-meta${suffix}.json`)));
   const load = name => {
     const file = `public/compiled/${name}${suffix}.${name==='world'?'json':'bin'}.gz`;
-    const bytes = readFileSync(resolve(root,file));
-    if (hash(bytes)!==meta.outputs[file]) throw new Error(`jakarta.auto / ${name} / ingest: stale ${file}`);
-    return gunzipSync(bytes);
+    const data = gunzipSync(readFileSync(resolve(root,file)));
+    if (hash(data)!==meta.outputs[file]) throw new Error(`jakarta.auto / ${name} / ingest: stale ${file}`);
+    return data;
   };
   const raw = JSON.parse(load('world')), q = raw[0].q, bytes = load('parcels');
   const store = new ParcelStore(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length));
