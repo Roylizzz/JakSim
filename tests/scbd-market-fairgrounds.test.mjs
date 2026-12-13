@@ -51,16 +51,24 @@ test('w497634254 service lane is not swallowed by the Fairgrounds shell; inset r
 test('real toolkit emits finite, owner-tagged geometry with one west SESA, one Lot 14 directory and no spill into neighbouring entrances', async () => {
   const ctx = { REC: { b: [] }, patch: m => m };
   await initLandmarkToolkit(ctx);
-  const signs = [], top = [0, 0], counts = [0, 0];
+  const signs = [], top = [0, 0], counts = [0, 0], arrivals=[], decks=[];
   const LMK = { put(mat, geo, fid) {
     assert.ok(mat && (fid === 0 || fid === 1));
     const pos = geo.attributes.position;
+    if(!fid) {
+      geo.computeBoundingBox();
+      const {min,max}=geo.boundingBox;
+      if(mat==='paving') arrivals.push([min,max]);
+      if(mat!=='frame' && min.y>8.9 && max.x-min.x>8 && max.z-min.z>7 && max.y-min.y<.21) decks.push(mat);
+      assert.notEqual(mat,'brick','do not wrap Lot 8 in Fairgrounds brick');
+    }
     counts[fid] += (geo.index?.count ?? pos.count) / 3;
     for (let i = 0; i < pos.count; ++i) {
       const x = pos.getX(i), z = pos.getZ(i), y = pos.getY(i);
       assert.ok(Number.isFinite(x + y + z));
       top[fid] = Math.max(top[fid], y);
       if (!fid) {
+        assert.ok(pointInRing(x,z,lot8),`${mat} escapes Lot 8: ${x},${z}`);
         assert.ok(!pointInRing(x, z, southNeighbour));
         assert.ok(z > 4902.25 + 0.035 * (x + 1968.25) + 1.75, 'north service aisle w1244186476');
       } else assert.ok(x > -2269.25, 'west service aisle');
@@ -78,8 +86,12 @@ test('real toolkit emits finite, owner-tagged geometry with one west SESA, one L
       put3DText(LMK, mat, label, x, y, z, ...f.v, h, d, fid);
     },
   };
-  const M = { wood:'wood', brick:'brick', warm:'warm', glass:'glass', roof:'roof', metal:'metal' };
+  const M = { wood:'wood', brick:'brick', warm:'warm', glass:'glass', roof:'roof', metal:'metal',
+    planting:'planting',paving:'paving',cladding:'cladding' };
   buildLot8(ctx, H, M, { fid: 0, ring: lot8 });
+  assert.equal(arrivals.length,3);
+  assert.equal(decks.length,6);
+  assert.ok(decks.includes('silver') && decks.includes('metal'));
   buildFairgrounds(ctx, H, M, { fid: 1, ring: lot14 }, 'BOTTEGA');
   assert.deepEqual(signs.map(([fid, word]) => [fid, word]), [[0,'SCBD PARK'], [0,'SESA'], [1,'BOTTEGA'], [1,'FAIRGROUNDS'], [1,'BENGKEL SPACE']]);
   assert.ok(signs[1][2][0] < -0.98 && signs[1][3] < -2015.5);

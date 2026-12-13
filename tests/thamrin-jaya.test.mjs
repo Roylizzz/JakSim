@@ -31,7 +31,7 @@ for (const suffix of ['', '-canonical']) test('Thamrin Jaya: distinct upper terr
     const [x,z]=frame.P(3.26,v);
     return new Raycaster(new Vector3(x,y,z),new Vector3(-frame.u[0],0,-frame.u[1]),0,y>5?5.52:4.75);
   });
-  let triangles = 0, clearance = Infinity, courtTriangles=0;
+  let triangles = 0, clearance = Infinity, courtTriangles=0, crownTriangles=0;
   const probe = (x,z) => {
     clearance = Math.min(clearance,roads.minGroundEdgeClearance(x,z,{maxDist:75,driveOnly:true}));
     assert.ok(clearance>.15,'road overlap '+[x,z,clearance]);
@@ -70,6 +70,7 @@ for (const suffix of ['', '-canonical']) test('Thamrin Jaya: distinct upper terr
       probe(x,z);
       if (court && y>.21) assert.ok(pointInPoly(x,z,JAYA_COURT),`outside court ${mat} ${x},${z}`);
     }
+    if(y0>44 && y1<45.8 && (mat==='rib'||mat==='alu')) crownTriangles+=tris;
     parts.push({mat,x0,x1,z0,z1,y0,y1,n:p.count});
     const mesh = new Mesh(g,material);
     for(const ray of rays) assert.equal(ray.intersectObject(mesh,false).length,0,mat+' in door or terrace void');
@@ -102,7 +103,8 @@ for (const suffix of ['', '-canonical']) test('Thamrin Jaya: distinct upper terr
 
   }
   material.dispose();
-  assert.ok(triangles-courtTriangles<6000);
+  assert.ok(crownTriangles>300 && crownTriangles<400);
+  assert.ok(triangles-courtTriangles-crownTriangles<6000);
   assert.ok(courtTriangles>0&&courtTriangles<6500,`${courtTriangles} court triangles`);
   t.diagnostic(triangles+' triangles (excluding roof kit), vertex-to-road clearance '+clearance.toFixed(3)+'m');
 });

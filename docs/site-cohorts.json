@@ -1,7 +1,7 @@
 {
   "version": 1,
   "source": "world.json.gz",
-  "key": "68463c1ff2acea418e65b5616e7a2b4b4d3ac34fe53dbb41b985cfe922ad3f83",
+  "key": "22500b771da0928c5928dc8bc43b6a3b8a22209861f228ff83050f28bde9214c",
   "world": "a2132f145d65b8053499ed77ab8959c4e19b2e4c8cf255b574bdee4af90bc6ca",
   "total": 108369,
   "parts": 209,
@@ -31,9 +31,9 @@
     "addressOnUnnamedWay": 15996
   },
   "routes": {
-    "protected": 20317,
-    "identity": 5827,
-    "civic": 8450,
+    "protected": 20335,
+    "identity": 5812,
+    "civic": 8447,
     "wide": 1027,
     "house": 9857,
     "access": 41310,
@@ -47,9 +47,9 @@
   },
   "districts": {
     "cbd_core": {
-      "protected": 1031,
-      "identity": 345,
-      "civic": 185,
+      "protected": 1040,
+      "identity": 339,
+      "civic": 182,
       "wide": 67,
       "access": 516,
       "house": 190,
@@ -93,8 +93,8 @@
     },
     "cikini_sabang": {
       "house": 400,
-      "identity": 264,
-      "protected": 1249,
+      "identity": 262,
+      "protected": 1251,
       "civic": 375,
       "access": 807,
       "row": 99,
@@ -166,10 +166,10 @@
       "strip": 63
     },
     "benhil_setiabudi": {
-      "protected": 4654,
+      "protected": 4661,
       "complex": 1687,
       "access": 11173,
-      "identity": 1360,
+      "identity": 1353,
       "civic": 1899,
       "house": 2316,
       "row": 1711,

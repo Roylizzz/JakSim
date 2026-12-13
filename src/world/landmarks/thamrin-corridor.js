@@ -2,7 +2,8 @@ import { sarinahSignature } from './sarinah-anjungan.js';
 import { thamrinVerge } from '../streetscape/thamrin-verge.js';
 import * as THREE from 'three';
 import { buildPlazaBII, buildBawaslu } from './thamrin-plaza-bii.js';
-import { mkOfficialLogoMat, mountLogoOnEdge, mountLogoOnFrame, mountLogoFlushOnRing, pickEdgeFacing } from './official-logos.js';
+import { mkOfficialLogoMat, mountLogoOnEdge, mountLogoFlushOnRing, pickEdgeFacing } from './official-logos.js';
+import { jayaPub, skylineCorner } from './wahid-hasyim.js';
 import { put3DText } from './text-3d.js';
 import { buildThamrinJaya } from './thamrin-jaya.js';
 import { tubeBetween } from '../arch/tectonic-kernel.js';
@@ -17,7 +18,8 @@ export const THAMRIN_CORRIDOR_CURATION = {
   w483591630:  { n: 'Hotel Sari Pacific Jakarta, Autograph Collection · Podium', h: 14, st: 3, t: 'hotel', own: true, note: 'Podium, porte-cochère melengkung beraksen Gigi Balang Betawi, & Sari Delicatessen Hotel Sari Pacific Jakarta (Jl. M.H. Thamrin No. 6).' },
   w483591629:  { n: 'Hotel Sari Pacific Jakarta, Autograph Collection (18 Lantai)', h: 63, st: 3, t: 'hotel', own: true, note: 'Hotel Sari Pacific Jakarta, Autograph Collection (18 lantai, 63 m): fasad pita horizontal krem-sampanye klasik Thamrin & branding resmi Autograph Collection.' },
   w120691313:  { n: 'Menara Cakrawala (Skyline Building)', h: 63, st: 3, t: 'office', own: true, note: 'Menara Cakrawala / Skyline Building (1974, 18 lantai, Jl. M.H. Thamrin No. 9): 18 lapis sabuk beton putih horizontal kantilever, layar LED raksasa, & ritel Starbucks/Subway.' },
-  w658653977:  { n: 'Djakarta Theater XXI · Skyline Complex', h: 16, st: 3, t: 'commercial', own: true, note: 'Djakarta Theater XXI di kompleks Menara Cakrawala Thamrin: fasad rusuk vertikal arang gelap & papan cahaya emas Djakarta Theater XXI.' },
+  w658653977:  { n: 'Skyline · Podium Menara Cakrawala', h: 14.2, st: 3, t: 'commercial', own: true, note: 'Podium ritel Skyline di sebelah barat pintu bioskop. Layar sudut merupakan ilustrasi, bukan iklan aktual.' },
+  w481717515: { n: 'Gedung komersial · The Jaya Pub', h: 11.5, st: 3, t: 'commercial', own: true, note: 'The Jaya Pub di belakang Gedung Jaya. Letak pintu dan bentuk lantai atas merupakan perkiraan.' },
   w120691249:  { n: 'Sinarmas Land Plaza · Tower 2 (Plaza BII)', h: 160.3, st: 3, t: 'office', own: true, note: 'Sinarmas Land Plaza Tower 2 (39 lantai, 160,3 m, Jl. M.H. Thamrin No. 51): fasad granit krem-salmon & kaca biru reflektif dengan kanopi lengkung, mahkota bertingkat, dan helipad.' },
   w120691311:  { n: 'Sinarmas Land Plaza · Tower 1 (Bank Sinarmas)', h: 48, st: 3, t: 'office', own: true, note: 'Sinarmas Land Plaza Tower 1 / Bank Sinarmas (12 lantai, Jl. M.H. Thamrin No. 51).' },
   w120691355:  { n: 'Sinarmas Land Plaza · Tower 3', h: 52, st: 3, t: 'office', own: true, note: 'Sinarmas Land Plaza Tower 3 (12 lantai, sayap utara Jl. M.H. Thamrin).' },
@@ -438,104 +440,28 @@ export function initThamrinCorridor(ctx) {
     if (fid >= 0) Object.assign(FT[fid], { top: H + 12, hTxt: '63 m (18 lantai, 1974)', hSrc: 'Menara Cakrawala (Skyline Building): 18 sabuk beton horizontal kantilever, penthouse mekanikal atap, Starbucks Skyline, Burger King, Subway, & Djakarta Theater XXI.' });
   });
 
-  /* Skyline Podium + Starbucks Skyline Corner Flagship + Burger King + Subway (w658653977, Perempatan Sarinah NE corner — 1:1 `step_94_shot_1`!) */
-  addDet('w658653977', ({ r, fid, ring, o, cx, cz, scaleR }) => {
-    const H = 14.2;
-    LMK.put(matAndesite, ext([scaleR(ring, 1.004)], 0, 0.6), fid);
-    LMK.put(matDarkRib,  ext([scaleR(ring, 0.996)], 0.6, H - 1.4), fid);
-    putHollowParapet(matSarPureW, scaleR(ring, 1.008), H - 1.4, H + 0.65, fid, 0.52);
-    LMK.put(matRoofDeck, ext([scaleR(ring, 0.96)], H - 0.55, H - 0.08), fid);
-    /* Articulated Skyline Podium Roofscape (skylight gallery, planter terrace strip, screened HVAC chillers & cooling drums!) */
-    const fPodRf = frame(-438.0, 342.0, 0);
-    LMK.put(matSarPureW,  box(fPodRf,  0.0,  0.0, H - 0.06, 16.0, 0.72, 10.5), fid);
-    LMK.put(matThamBlueG, box(fPodRf,  0.0,  0.0, H + 0.64, 14.6, 0.22,  9.2), fid);
-    LMK.put(matMcdWood,   box(fPodRf,  0.0, -7.8, H - 0.06, 20.0, 0.18,  3.2), fid);
-    LMK.put(matLeafL,     box(fPodRf,  0.0, -8.2, H + 0.12, 18.0, 0.65,  1.6), fid);
-    LMK.put(matMarvesAlu, box(fPodRf, 16.0, -4.0, H - 0.06, 11.0, 2.25,  8.0), fid);
-    LMK.put(matDarkRib,   box(fPodRf, 16.0, -4.0, H + 2.18, 11.3, 0.22,  8.3), fid);
-    for (const dxC of [12.5, 17.0, 21.5]) {
-      const [cxC, czC] = fPodRf.P(dxC, 6.2);
-      LMK.put(matMarvesAlu, cyl(cxC, czC, H - 0.06, 1.95, 1.45, 1.38, 10), fid);
-      LMK.put(matDarkRib,   cyl(cxC, czC, H + 1.86, 0.20, 1.20, 1.20, 10), fid);
-    }
-    for (const e of edges(ring, 10)) {
-      const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-      const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-      /* Skip vertical fins along South/West branded signage faces (`Djakarta_Theater_XXI`, `Skyline LED`, `Starbucks`) -> ZERO fin-through-logo slicing! */
-      const isSouthOrWestSignWall = (mz > cz + 3.0) || (mx < cx - 3.0);
-      if (isSouthOrWestSignWall) continue;
-      for (let s = 2.0; s < e.l - 1.4; s += 2.0) {
-        LMK.put(matDarkCharc, box(e.fr, s, -0.22 * outS, 5.2, 0.34, H - 6.8, 0.46), fid);
-      }
-    }
-    // SW Perempatan Sarinah Corner (-453.0, 355.0): STARBUCKS + BURGER KING + SUBWAY + CURVED SKYLINE LED (`step_94_shot_1`!)
-    const fSky = frame(-453.0, 355.0, 0.0);
-    // Double-height warm-lit Starbucks / Burger King / Subway glass retail frontage
-    LMK.put(matHotelWarmG, box(fSky, 12.0, -0.4, 0.2, 24.5, 5.2, 1.2), fid);
-    LMK.put(matHotelWarmG, box(fSky, -0.4, -9.5, 0.2,  1.2, 5.2, 18.5), fid);
-    // Crisp WHITE architectural fascia canopy over Starbucks (`step_94_shot_1`: crisp white fascia + warm wood soffit + dark espresso trim!)
-    LMK.put(matSarPureW, box(fSky,  5.8,  1.2, 5.45, 13.8, 1.15, 3.3), fid);
-    LMK.put(matMcdWood,  box(fSky,  5.8,  1.1, 5.32, 13.0, 0.14, 2.9), fid);
-    LMK.put(matSarPureW, box(fSky, -1.2, -9.5, 5.45,  3.3, 1.15, 22.0), fid);
-    LMK.put(matMcdWood,  box(fSky, -1.1, -9.5, 5.32,  2.9, 0.14, 21.0), fid);
-    // Burger King crimson-and-cream canopy extension east of Starbucks + Subway green-yellow awning (`step_94_shot_1`!)
-    LMK.put(matMcdCrim,  box(fSky, 16.5,  1.2, 5.45,  7.6, 1.05, 3.1), fid);
-    LMK.put(matSbxGreen, box(fSky, 23.8,  1.2, 5.45,  7.0, 1.05, 3.1), fid);
-    LMK.put(matGoldLed,  box(fSky, 11.5,  2.72, 5.42, 26.5, 0.10, 0.12), fid);
-    LMK.put(matGoldLed,  box(fSky, -2.72, -9.5, 5.42, 0.12, 0.10, 21.6), fid);
-    // Iconic White-Framed Giant Skyline Digital Videotron perched cleanly above Starbucks canopy (`step_94_shot_1`!)
-    LMK.put(matSarPureW, box(fSky,  6.5, -0.5, 6.7, 15.2, 7.6, 1.0), fid);
-    LMK.put(matDarkRib,  box(fSky,  6.5,  0.02, 7.0, 14.4, 7.0, 0.25), fid);
-    LMK.put(matSarPureW, box(fSky, -0.5, -7.5, 6.7,  1.0, 7.6, 15.2), fid);
-    LMK.put(matDarkRib,  box(fSky, -1.02, -7.5, 7.0, 0.25, 7.0, 14.4), fid);
-    const sSkyLed = mkOfficialLogoMat(ctx, null, {
-      mode: 'cutout', wPx: 1024, hPx: 512, glowCol: 'vec3(0.95, 0.96, 1.05)', nightGain: 1.55, dayGlow: 0.42,
-      extraDraw: (c, w, h) => {
-        const g = c.createLinearGradient(0, 0, w, h);
-        g.addColorStop(0, '#0a1e42'); g.addColorStop(0.55, '#0e4c8a'); g.addColorStop(1, '#00704a');
-        c.fillStyle = g; c.fillRect(0, 0, w, h);
-        c.fillStyle = 'rgba(255, 199, 44, 0.94)'; c.fillRect(0, h * 0.80, w, h * 0.20);
-        c.textAlign = 'left'; c.textBaseline = 'middle';
-        c.fillStyle = '#ffffff'; c.font = '900 72px "Helvetica Neue", Arial, sans-serif';
-        c.fillText('MENARA CAKRAWALA', 48, h * 0.28);
-        c.fillStyle = '#bae6fd'; c.font = '800 42px "Helvetica Neue", Arial, sans-serif';
-        c.fillText('STARBUCKS · BURGER KING · SUBWAY · XXI', 48, h * 0.54);
-        c.fillStyle = '#0a1e42'; c.font = '900 38px "Helvetica Neue", Arial, sans-serif';
-        c.fillText('SKYLINE BUILDING · JL. M.H. THAMRIN NO. 9', 48, h * 0.90);
-      },
-    });
-    mountLogoOnFrame(ctx, fSky,  6.5,  0.18, 10.5, 14.0, 6.6, 0, sSkyLed, { label: 'Skyline_LED_S' });
-    mountLogoOnFrame(ctx, fSky, -1.18, -7.5, 10.5, 14.0, 6.6, -Math.PI * 0.5, sSkyLed, { label: 'Skyline_LED_W' });
-    // Authentic Official Starbucks Siren + `STARBUCKS` (white fascia), Burger King, & Subway logos (`public/logos/`!)
-    const sSbx = mkOfficialLogoMat(ctx, 'starbucks', {
-      mode: 'badge-text', title: 'STARBUCKS', bg: '#f6f8f5', fg: '#006241', accent: '#00704a', badgeFrac: 0.26,
-      wPx: 1024, hPx: 256, glowCol: 'vec3(0.88, 1.08, 0.94)', nightGain: 2.05, dayGlow: 0.34,
-    });
-    const sBk = mkOfficialLogoMat(ctx, 'burger-king', {
-      mode: 'badge-text', title: 'BURGER KING', bg: '#f9f0e2', fg: '#d62300', accent: '#ff8732', badgeFrac: 0.28,
-      wPx: 768, hPx: 240, glowCol: 'vec3(1.15, 0.95, 0.74)', nightGain: 2.05, dayGlow: 0.32,
-    });
-    const sSub = mkOfficialLogoMat(ctx, 'subway', {
-      mode: 'fascia', bg: '#006241', accent: '#ffc72c', wPx: 768, hPx: 220,
-      glowCol: 'vec3(1.0, 0.98, 0.78)', nightGain: 2.00, dayGlow: 0.32,
-    });
-    mountLogoOnFrame(ctx, fSky,  5.6,  2.92, 6.08, 11.4, 1.48, 0, sSbx, { mat: matSarPureW, depth: 0.26, fid, label: 'Starbucks_Skyline_S' });
-    mountLogoOnFrame(ctx, fSky, -2.92, -7.2, 6.08, 11.4, 1.48, -Math.PI * 0.5, sSbx, { mat: matSarPureW, depth: 0.26, fid, label: 'Starbucks_Skyline_W' });
-    mountLogoOnFrame(ctx, fSky, 16.5,  2.88, 6.04,  7.4, 1.38, 0, sBk,  { mat: matMcdCrim, depth: 0.26, fid, label: 'BurgerKing_Skyline_S' });
-    mountLogoOnFrame(ctx, fSky, 23.8,  2.88, 6.04,  6.8, 1.38, 0, sSub, { mat: matSbxGreen, depth: 0.26, fid, label: 'Subway_Skyline_S' });
-    // Outdoor Starbucks emerald patio umbrellas, teak tables & red valet bollards on SW forecourt
-    for (let ui = 0; ui < 4; ui++) {
-      const [ux, uz] = fSky.P(2.5 + ui * 4.6, 4.4);
-      LMK.put(matDarkRib,  cyl(ux, uz, 0.0, 2.45, 0.05, 0.06, 6), fid);
-      LMK.put(ui < 2 ? matSbxGreen : matMcdCrim, box(fSky, 2.5 + ui * 4.6, 4.4, 2.38, 2.55, 0.14, 2.55), fid);
-      LMK.put(matMcdWood,  cyl(ux, uz, 0.0, 0.78, 0.48, 0.48, 8), fid);
-    }
-    // Djakarta Theater XXI glowing golden marquee linking Skyline Podium to w118394238 Djakarta Theater Hall!
-    const sXxi = mkOfficialLogoMat(ctx, 'xxi', {
-      mode: 'badge-text', title: 'Djakarta Theater', bg: '#181a1f', fg: '#f4c83c', badgeFrac: 0.26,
-      wPx: 1024, hPx: 256, glowCol: 'vec3(1.25, 1.02, 0.36)', nightGain: 2.25,
-    });
-    mountLogoOnFrame(ctx, fSky, 31.0, 0.65, 9.8, 16.0, 3.6, 0, sXxi, { mat: matDarkRib, depth: 0.55, fid, label: 'Djakarta_Theater_XXI' });
+  const junctionMaterials={white:matSarPureW,stone:matAndesite,metal:matMarvesAlu,dark:matDarkRib,
+    gold:matMcdGold,glass:matThamDarkG,blue:matTjBlue,leaf:matLeafL,green:matSbxGreen,
+    wood:matMcdWood,light:ctx.lbGlow??matSarPureW,red:matMcdCrim,orange:matOrangeStar};
+  addDet('w481717515',site=>jayaPub(ctx,site,junctionMaterials));
+  addDet('w658653977', ({fid,ring}) => {
+    // The flyback at the retail roof follows the south edge. The office
+    // tower owns the deep northern part above the podium.
+    const upper=[[-454,311.5],[-453,355],[-439,355.17],[-439,346.3],
+      [-413.5,346.3],[-413.5,334.5],[-444.5,334.5],[-444.5,311.5]];
+    LMK.put(matAndesite,ext([ring],-.15,.6),fid);
+    LMK.put(matDarkRib,ext([ring],.6,6.65),fid);
+    LMK.put(matThamDarkG,ext([upper],6.65,13.8),fid);
+    LMK.put(matRoofDeck,ext([upper],13.8,14.2),fid);
+    putHollowParapet(matSarPureW,upper,14.19,14.85,fid,.38);
+    const roof=frame(-446,344,0);
+    LMK.put(matMarvesAlu,box(roof,0,0,14.19,9.2,.48,7.6),fid);
+    LMK.put(matThamBlueG,box(roof,0,0,14.67,8.86,.14,7.2),fid);
+    for(let i=-3;i<=3;i++) LMK.put(matSarPureW,box(roof,i*1.17,0,14.79,.09,.11,7.26),fid);
+    LMK.put(matMarvesAlu,box(roof,21,-3.6,14.19,12,1.68,5.58),fid);
+    for(let i=0;i<4;i++) LMK.put(matDarkRib,box(roof,21,-.78,14.41+i*.35,11.9,.155,.18),fid);
+    for(const u of [17.3,21,24.7]) LMK.put(matDarkRib,cyl(...roof.P(u,-3.6),15.87,.24,1.41,1.41,12),fid);
+    skylineCorner(ctx,{ring,fid},junctionMaterials);
   });
 
   /* 4) SINARMAS LAND PLAZA / PLAZA BII. Shared material set with Bawaslu, section 6E. */
@@ -1012,12 +938,13 @@ export function initThamrinCorridor(ctx) {
       for (let i=-1;i<=1;i++) {
         const bloom=i===0 && idx%3===0;
         const tint=bloom ? [.73,.29,.35] : (i ? [.19,.42,.16] : [.31,.49,.16]);
-        publicRows.push([x,y-.04,z+i*1.11,(idx+i)*.17,1.04,i ? .67 : .80,1.07,
+        const transverse=halfX>halfZ;
+        publicRows.push([x+(transverse?i*.76:0),y-.04,z+(transverse?0:i*1.11),(idx+i)*.17,transverse?.72:1.04,i ? .67 : .80,transverse?.85:1.07,
           ...tint,bloom?'shrubBloom':(i?'shrub':'shrubPucuk')]);
       }
     }
-    function bench(x,z,side) {
-      const f=frame(x,z,0);
+    function bench(x,z,side,angle=0) {
+      const f=frame(x,z,angle);
       const solid=(material,u,v,y,w,h,d)=>LMK.put(material,box(f,u,v,y,w,h,d),-1);
       for (const v of [-.86,.86]) {
         solid(matDarkRib,0,v,.09,.57,.49,.09);
@@ -1026,9 +953,12 @@ export function initThamrinCorridor(ctx) {
       }
       for (const u of [-.20,0,.20]) solid(matMcdWood,u,0,.58,.18,.064,2.17);
       for (const y of [.85,1.025]) solid(matMcdWood,side*.24,0,y,.066,.14,2.17);
-      for (const dz of [-.60,.60]) ctx.WORLD_ANCHORS?.seats?.push({
-        x,y:.22,z:z+dz,yaw:side<0?0:Math.PI,kind:'thamrin',occ:-1,
-      });
+      for (const dz of [-.60,.60]) {
+        const [sx,sz]=f.P(0,dz);
+        ctx.WORLD_ANCHORS?.seats?.push({
+          x:sx,y:.22,z:sz,yaw:(side<0?0:Math.PI)+angle,kind:'thamrin',occ:-1,
+        });
+      }
     }
     function binPair(x,z) {
       const f=frame(x,z,0);
@@ -1042,6 +972,14 @@ export function initThamrinCorridor(ctx) {
       LMK.put(matDarkRib,box(f,0,0,1.20,.56,.065,1.05),-1);
     }
     const bays=verge.plan();
+    for (const {x,z,side,kind,halfX,halfZ,idx} of verge.wahidBays()) {
+      if (kind==='bench') bench(x,z,side,Math.PI/2);
+      else if (kind==='bin') binPair(x,z);
+      else {
+        bed(x,z,halfX,halfZ,idx,kind==='tree');
+        if (kind==='tree') ctx.state.EXTRA_TREES.push([x,z,side>0?'palem':'ketapang_tier',.83,1.1,2]);
+      }
+    }
     for (const apron of verge.aprons) LMK.put(matPromGran,ext([apron],.01,.208),-1);
     for (const {x,z,kind,halfX,halfZ,idx,sign,narrow} of bays) {
       if (kind==='bed') bed(x,z,halfX,halfZ,idx);
@@ -1109,6 +1047,19 @@ export function initThamrinCorridor(ctx) {
       // w28934575 separates the EV parking area from Gedung Jaya. Keep the
       // single hardstand west of the canal and below the north outbuildings.
       LMK.put(matPromGran, box(frame(-565, 316.5, 0), 0, 0, 0.02, 18, 0.12, 53), -1);
+      const bank=frame(-556.28,316.5,0);
+      for(let i=0;i<=24;i++) {
+        const v=i*2.1-25.2;
+        LMK.put(matDarkRib,box(bank,0,v,.12,.093,1.11,.093),-1);
+        if(i===24) continue;
+        for(const y of [.49,.82,1.19]) LMK.put(matMarvesAlu,box(bank,0,v+1.05,y,.075,.062,2.1),-1);
+      }
+      for(const v of [-22,-13,-6,23]) {
+        const [x,z]=bank.P(-1.11,v);
+        if(blocked(x,z,1.1)) continue;
+        bed(x,z,.92,1.24,0,true);
+        ctx.state.EXTRA_TREES.push([x,z,'ketapang_tier',.9,1.2,2]);
+      }
       /* Sleek green-and-white Voltron EV Charging Canopy + charger pedestals */
       const fEv = frame(-564.0, 304.0, 0);
       LMK.put(matSarPureW, box(fEv, 0, 0, 3.65, 14.0, 0.36, 5.2), -1);
