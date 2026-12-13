@@ -289,10 +289,12 @@ export function emitStandaloneMinimarket({ frame, at, P, ang, l, mh, y1, fl, bra
        ======================================================================== */
     const stepD = Math.min(1.22, Math.max(0.72, frame.frontClearM - 0.65));
     const has3dCurb = apronD >= stepD + 1.55;
-    const motoCount = apronD >= 3.55 && l >= 6.5 ? Math.min(4, Math.max(2, Math.floor((l - 3.0) / 0.98))) : 0;
+    const motoCount = frame.vehicleAccess !== false && apronD >= 3.55 && l >= 6.5 ? Math.min(4, Math.max(2, Math.floor((l - 3.0) / 0.98))) : 0;
     const motoBayO = motoCount > 0 ? Math.min(apronD - 1.35, stepD + 1.25) : null;
     const motoStartEdge = pylonOnRight ? 0.85 : Math.max(0.85, l - 0.85 - motoCount * 0.92);
     const [mU0, mU1] = uRangeToFrame(ef, motoStartEdge, motoStartEdge + motoCount * 0.92);
+    const stalls = motoBayO !== null && ledger.tryReserve(motoStartEdge, motoStartEdge + motoCount * 0.92,
+      motoBayO - 0.95, motoBayO + 0.95, 'moto_stripes', 0.05);
 
     // Part 1 & 6 & 7 & 8: Raised ceramic veranda plinth + step + trolley ramp + 3D black-white kanstin curbs + yellow moto stall dividers!
     buildPlinthAndCurbRamp(sink, ef, {
@@ -303,17 +305,14 @@ export function emitStandaloneMinimarket({ frame, at, P, ang, l, mh, y1, fl, bra
       rampU: ef.uOf(l * 0.80),
       rampW: 1.48,
       curbO: has3dCurb ? apronD - 0.50 : null,
-      curbCutU0: fCut0,
-      curbCutU1: fCut1,
-      motoBayO,
-      motoCount,
+      curbCutU0: frame.vehicleAccess === false ? null : fCut0,
+      curbCutU1: frame.vehicleAccess === false ? null : fCut1,
+      motoBayO: stalls ? motoBayO : null,
+      motoCount: stalls ? motoCount : 0,
       motoStartU: mU0,
       tileCol: CERAMIC_1,
       lineCol: [0.95, 0.78, 0.14],
     });
-    if (motoBayO !== null) {
-      ledger.tryReserve(motoStartEdge, motoStartEdge + motoCount * 0.92, motoBayO - 0.95, motoBayO + 0.95, 'moto_stripes', 0.05);
-    }
 
     // Part 3: Recessed 4-bay aluminum storefront (`>= 0.45 m` depth behind concrete piers!)
     const sfW = Math.max(3.2, l * 0.94);
@@ -378,8 +377,8 @@ export function emitStandaloneMinimarket({ frame, at, P, ang, l, mh, y1, fl, bra
       rampU: ef.uOf(l * 0.22),
       rampW: 1.45,
       curbO: has3dCurb ? apronD - 0.50 : null,
-      curbCutU0: fCut0,
-      curbCutU1: fCut1,
+      curbCutU0: frame.vehicleAccess === false ? null : fCut0,
+      curbCutU1: frame.vehicleAccess === false ? null : fCut1,
       tileCol: [0.82, 0.81, 0.78],
     });
 
@@ -515,7 +514,7 @@ export function emitStandaloneMinimarket({ frame, at, P, ang, l, mh, y1, fl, bra
     surfaceTile: 0,
     doorU: mid,
     wantPylon: true,
-    wantAtm: (!isAlfa && l >= 8.5 && frame.frontClearM >= 2.8) || (isAlfa && l >= 11.5 && frame.frontClearM >= 3.4),
+    wantAtm: !!frame.retail?.atm,
     wantMotoShelter: !isAlfa && l >= 9.0 && frame.frontClearM >= 4.3,
     wantBollards: false,
     wantAquaLpg: true,

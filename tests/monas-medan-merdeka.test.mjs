@@ -3,6 +3,32 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
+import { gambirBays } from '../src/world/landmarks/monas-ring-outer-blocks.js';
+import { pointInPoly } from '../src/world/landmarks/monas-park-plan.js';
+import { createRoadCorridorIndex } from '../src/world/road-corridor-intel.js';
+
+for (const suffix of ['', '-canonical']) test(`Gambir ${suffix || 'default'}: parking stays inside the court, away from circulation`, t=>{
+  const rows=JSON.parse(gunzipSync(readFileSync(new URL(`../public/compiled/world${suffix}.json.gz`,import.meta.url))));
+  const q=rows[0].q;
+  const pts=a=>Array.from({length:a.length/2},(_,i)=>[q*a[2*i],q*a[2*i+1]]);
+  const parcel=pts(rows.find(r=>r.k==='a'&&r.id==='w1160588289').r[0]);
+  const roads=createRoadCorridorIndex(rows.filter(r=>r.k==='r'&&!r.y&&!r.underpass)
+    .map(r=>({...r,pts:pts(r.p)})));
+  const buildings=rows.filter(r=>r.k==='b'&&Math.abs(r.r[0][0]*q-315)<100&&Math.abs(r.r[0][1]*q+730)<220)
+    .map(r=>{const p=pts(r.r[0]);return [...p,p[0]];});
+  const bays=gambirBays(parcel,roads,buildings);
+  assert.ok(bays.some(b=>b.bus)&&bays.some(b=>!b.bus));
+  for (const [i,b] of bays.entries()) {
+    for (const dx of [-b.half,0,b.half]) for (const dz of [-b.depth,0,b.depth]) {
+      const x=b.x+dx,z=b.z+dz;
+      assert.ok(pointInPoly(x,z,parcel));
+      assert.ok(!buildings.some(p=>pointInPoly(x,z,p)));
+      assert.ok(roads.minGroundEdgeClearance(x,z,{maxDist:20,driveOnly:true})>.3);
+    }
+    for (const a of bays.slice(0,i)) assert.ok(Math.abs(b.x-a.x)>b.half+a.half||Math.abs(b.z-a.z)>b.depth+a.depth);
+  }
+  t.diagnostic(`${bays.length} clear bays, ${bays.filter(b=>b.bus).length} coach bays`);
+});
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = rel => readFileSync(new URL(rel, new URL('../', import.meta.url)), 'utf8');

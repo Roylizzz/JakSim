@@ -219,6 +219,26 @@ function watchReplayRoots(active) {
   }
 }
 const shadowRegistry = {
+  // Only the two streamers publish complete subtrees synchronously. Other
+  // scene edits still invalidate the desktop replay fast path.
+  publishCell(root, cell, mounted) {
+    if (DYN.scanF < 0 || ctx.state._rescanShadows) return;
+    if (root !== ctx.placeStreamer?.root && root !== ctx.streetStreamer?.root) return;
+    if (streamEdits && watchedRoots.includes(root)) streamEdits--;
+    if (mounted) {
+      cell.traverse(_registerCaster);
+    } else {
+      cell.traverse(o => {
+        if (o.userData._shEpoch !== _shEpoch) return;
+        o.userData._shEpoch = -1;
+        const list = o.userData._isDyn ? DYN.dynCast : DYN.staticCast;
+        const i = list.indexOf(o), j = DYN.cast.indexOf(o);
+        if (i >= 0) list.splice(i, 1);
+        if (j >= 0) DYN.cast.splice(j, 1);
+      });
+    }
+    ctx.state._staticVisDirty = true;
+  },
   appendRealBldg(mesh) {
     const rb = ctx.REAL_BLDG;
     if (!ctx.state.hydrationDone || ctx.state._rescanShadows || DYN.scanF < 0
@@ -870,17 +890,18 @@ try {
   }
 } catch (_) { _gpuTimerExt = null; }
 const _gpuRing = [];
-let _gpuCursor = 0, _gpuActive = -1;
+let _gpuCursor = 0, _gpuActive = -1, _gpuPollFrame = -1;
 function gpuTimerReset() {
   if (_gpuGl && !_gpuGl.isContextLost?.()) {
     for (let i = 0; i < _gpuRing.length; i++) {
       try { if (_gpuRing[i]?.q) _gpuGl.deleteQuery(_gpuRing[i].q); } catch (_) {}
     }
   }
+  _gpuPollFrame = -1;
   _gpuRing.length = 0;
   _gpuCursor = 0;
   _gpuActive = -1;
-  AQ.gpuMs = 0; AQ.shadowGpuMs = 0; AQ.postGpuMs = 0; AQ.passGpuMs = {}; AQ.gpuAcc = 0; AQ.gpuN = 0;
+  AQ.gpuMs = 0; AQ.shadowGpuMs = 0; AQ.postGpuMs = 0; AQ.passGpuMs = window.__passGpuMs = {}; AQ.gpuAcc = 0; AQ.gpuN = 0;
 }
 if (renderer.domElement) {
   renderer.domElement.addEventListener('webglcontextlost', () => { gpuTimerReset(); }, false);
@@ -934,7 +955,11 @@ function _gpuTimerPoll() {
 }
 function gpuTimerBegin(tag = 'post') {
   if (!_gpuTimerExt || !_gpuGl || ctx.state.contextLost || _gpuGl.isContextLost?.()) return false;
-  _gpuTimerPoll();
+  // Query availability cannot advance inside one synchronous render.
+  if (_gpuPollFrame !== ctx.state.frame) {
+    _gpuPollFrame = ctx.state.frame;
+    _gpuTimerPoll();
+  }
   if (!_gpuTimerExt || _gpuActive >= 0) return false;
   try {
     if (_gpuRing.length < 24) {

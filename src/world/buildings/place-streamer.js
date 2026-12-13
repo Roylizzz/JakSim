@@ -20,8 +20,8 @@ import { minimarketLogoGeo } from '../arch/minimarket-logo-geo.js';
  *  - Packed 26-Byte Indexed Vertices: Float32 pos (12B) + Int8 normal (3B) + Uint8 color (3B) +
  *    Int16 quantized aOrigin (6B @ 0.25m) + Uint8 aModFade (2B) + Uint16/32 indices + CPU array
  *    drop on GPU upload -> ~3.2x less VRAM & near-zero JS heap growth!
- *  - Incremental Multi-Frame Pump: BOTH building emission AND per-material GPU buffer baking yield
- *    cleanly inside a <= 2.4ms/frame budget so dense urban cells NEVER stall a single frame.
+ *  - Incremental pump: cooperative yields between buildings and material batches.
+ *    A single authored building or GPU upload can exceed the slice.
  */
 
 const SRGB_LUT = new Float32Array(256);
@@ -602,13 +602,14 @@ export class CellGeometryBuilder {
 /**
  * Spatial 210m LRU Place Streamer.
  * Streams detailed 6-layer cell meshes strictly within the active street-level viewport with a
- * strict <= 2.4ms/frame incremental budget across BOTH emit AND bake phases and deterministic
+ * shared, soft incremental budget across BOTH emit AND bake phases and deterministic
  * VRAM eviction via ctx.resources!
  */
 export class PlaceStreamer {
   constructor(ctx, opts) {
     this.ctx = ctx;
     this.cellSize = opts.cellSize || 210;
+    this._riseRadius = 260;
     this.maxCells = opts.maxCells || 36;
     this.pre = opts.pre;
     this.mats = opts.mats;
@@ -633,6 +634,7 @@ export class PlaceStreamer {
     this._workerInFlight = new Map(); // cellKey -> { cell, epoch, brandData, brandLen }
     this._readyQueue = []; // finished worker outputs waiting for frame-budgeted GPU staging (1 cell/frame)
     this._lastEpoch = 0;
+    this._indexBatch = 0;
 
     // Bounded off-thread vertex packing worker pool (zero-copy Transferable ArrayBuffers; sync fallback in Node/tests)
     this._packPool = null;
@@ -664,7 +666,7 @@ export class PlaceStreamer {
 
   indexBuildings(list) {
     const cs = this.cellSize;
-    const dirty = new Set();
+    const batch = ++this._indexBatch;
     for (let i = 0; i < list.length; i++) {
       const B = list[i];
       const gx = Math.floor(B.c[0] / cs);
@@ -672,17 +674,14 @@ export class PlaceStreamer {
       const k = gx + ',' + gz;
       let cell = this.cells.get(k);
       if (!cell) {
-        cell = { key: k, cx: (gx + 0.5) * cs, cz: (gz + 0.5) * cs, list: [], version: 0 };
+        cell = { key: k, cx: (gx + 0.5) * cs, cz: (gz + 0.5) * cs, list: [], version: 0, batch };
         this.cells.set(k, cell);
-      } else {
-        dirty.add(cell);
+      } else if (cell.batch !== batch) {
+        cell.batch = batch;
+        this._invalidateCell(cell);
       }
       cell.list.push(B);
     }
-    /* Late indexing (deferred building:part flushes after regional hydration) must not leave
-       already-baked cells permanently stale: invalidate exactly the touched cells so they
-       rebuild with the merged list. Boot-time bulk indexing creates fresh cells and costs nothing here. */
-    for (const cell of dirty) this._invalidateCell(cell);
   }
 
   _invalidateCell(cell) {
@@ -691,19 +690,30 @@ export class PlaceStreamer {
     const k = cell.key;
     const rec = this.active.get(k);
     if (rec) {
-      this.root.remove(rec.group);
-      this.ctx.resources?.disposeScope?.(rec.scopeName);
-      this.active.delete(k);
+      this._releaseCell(k, rec);
     }
     if (this._inProgress?.key === k) this._abandonInProgress();
     if (this._readyQueue.length) this._readyQueue = this._readyQueue.filter(item => item.cell.key !== k);
-    if (this._packPool && this._workerInFlight.has(k)) this._packPool.cancelWhere(item => item.tag === `place:${k}`);
+    // An already running pack cannot be canceled. Release its reservation now;
+    // the callback's identity check prevents it from removing the replacement.
+    if (this._workerInFlight.delete(k)) {
+      this.staleDroppedCount++;
+      this._packPool?.cancelWhere(item => item.tag === `place:${k}`);
+    }
   }
 
   setVisible(vis) {
     if (this.visible === vis) return;
     this.visible = vis;
     this.root.visible = vis;
+    if (this.ctx.state) this.ctx.state._staticVisDirty = true;
+  }
+
+  _releaseCell(key, rec) {
+    this.root.remove(rec.group);
+    this.ctx.shadowRegistry?.publishCell?.(this.root, rec.group, false);
+    this.ctx.resources?.disposeScope?.(rec.scopeName);
+    this.active.delete(key);
   }
 
   _evictOne(camX, camZ, incomingDistance) {
@@ -718,10 +728,7 @@ export class PlaceStreamer {
       }
     }
     if (!worstKey) return false;
-    const rec = this.active.get(worstKey);
-    this.root.remove(rec.group);
-    this.ctx.resources?.disposeScope?.(rec.scopeName);
-    this.active.delete(worstKey);
+    this._releaseCell(worstKey, this.active.get(worstKey));
     this.evictedCount++;
     return true;
   }
@@ -734,7 +741,18 @@ export class PlaceStreamer {
     this._inProgress = null;
   }
 
-  _pumpBuild(cell, budgetMs = 2.4) {
+  _startRise(cell, group, camX, camZ) {
+    // Remember first publication on the indexed cell, not the disposable LRU entry.
+    if (cell.revealed) return null;
+    cell.revealed = true;
+    if (this.ctx.REDUCED || Math.hypot(cell.cx-camX,cell.cz-camZ) >= this._riseRadius) return null;
+    group.scale.y = .02;
+    group.updateMatrix();
+    if (this.ctx.state) this.ctx.state.needRender = true;
+    return performance.now();
+  }
+
+  _pumpBuild(cell, budgetMs = 2.4, camX, camZ) {
     const t0 = performance.now();
     if (!this._inProgress || this._inProgress.key !== cell.key) {
       this._abandonInProgress();
@@ -762,7 +780,7 @@ export class PlaceStreamer {
       while (job.cursor < list.length) {
         this.emitBuildingDetail(list[job.cursor], bld);
         job.cursor++;
-        if ((job.cursor & 15) === 0 && (performance.now() - t0) >= budgetMs) {
+        if (performance.now() - t0 >= budgetMs) {
           this.lastBuildMs = +(performance.now() - t0).toFixed(2);
           return false;
         }
@@ -808,11 +826,14 @@ export class PlaceStreamer {
       }
     }
 
+    const riseStart = this._startRise(cell,job.group,camX,camZ);
     this.root.add(job.group);
+    this.ctx.shadowRegistry?.publishCell?.(this.root, job.group, true);
     this.active.set(cell.key, {
       cx: cell.cx,
       cz: cell.cz,
       group: job.group,
+      riseStart,
       scopeName: job.scopeName,
       tris: job.tris,
       drawCalls: job.drawCalls,
@@ -847,8 +868,9 @@ export class PlaceStreamer {
       );
       let primBuf = null;
       if (q.len > 0 && q.data) {
-        const sliced = q.data.slice(0, q.len);
-        primBuf = sliced.buffer;
+        // Exclusive queues die with this job. The worker reads primLen/siteLen,
+        // not the spare capacity. Shared template and geometry arrays still need copies.
+        primBuf = q.data.buffer;
         transfer.push(primBuf);
         totalBytes += primBuf.byteLength;
       }
@@ -894,8 +916,7 @@ export class PlaceStreamer {
     let siteBuf = null;
     const siteLen = bld.siteLen;
     if (siteLen > 0 && bld.siteData) {
-      const sCopy = bld.siteData.slice(0, siteLen);
-      siteBuf = sCopy.buffer;
+      siteBuf = bld.siteData.buffer;
       transfer.push(siteBuf);
       totalBytes += siteBuf.byteLength;
     }
@@ -920,9 +941,11 @@ export class PlaceStreamer {
         tag: `place:${cell.key}`,
         epoch,
         onDone: (res, err) => {
+          if (this._workerInFlight.get(cell.key) !== meta) return;
           this._workerInFlight.delete(cell.key);
           if (err || !res?.ok) return;
-          if (meta.epoch !== this._lastEpoch || meta.version !== cell.version) {
+          // A turn changes priority, not geometry. Recheck distance at mount.
+          if (meta.version !== cell.version) {
             this.staleDroppedCount++;
             return;
           }
@@ -1031,18 +1054,12 @@ export class PlaceStreamer {
       tris += rb.tris; drawCalls += rb.drawCalls; estBytes += rb.estBytes;
     }
 
-    // If attaching inside the active viewport, start a smooth 0.30s easeOutCubic vertical rise (zero abrupt pop-in!);
-    // if prefetched off-screen, mount cleanly at full 1.0 scale!
-    const inImmediateView = d < Math.max(260, (this.ctx.U?.uCullR?.value || 720) * 0.62);
-    if (inImmediateView) {
-      grp.scale.set(1, 0.02, 1);
-      grp.updateMatrix();
-    }
+    const riseStart = this._startRise(cell,grp,camX,camZ);
     this.root.add(grp);
+    this.ctx.shadowRegistry?.publishCell?.(this.root, grp, true);
     this.active.set(cell.key, {
-      cx: cell.cx, cz: cell.cz, group: grp, scopeName,
+      cx: cell.cx, cz: cell.cz, group: grp, scopeName, riseStart,
       tris, drawCalls, estBytes, lastUsed: this.frameStamp,
-      riseT: inImmediateView ? 0.0 : 1.0,
     });
     this.builtCount++;
     this.workerBuiltCount++;
@@ -1060,6 +1077,7 @@ export class PlaceStreamer {
 
     const cs = this.cellSize;
     const loadR = Math.min(Math.max(260, cullR * 0.56), 440);
+    this._riseRadius = Math.max(260,cullR*.62);
     const visR = Math.max(loadR + cs * 0.75, cullR * 1.05);
 
     const kin = this.ctx.worldStreamer?.getKinematics?.() || null;
@@ -1068,11 +1086,12 @@ export class PlaceStreamer {
       if (this._packPool) {
         this.staleDroppedCount += this._packPool.cancelWhere(item => item.epoch !== this._lastEpoch);
       }
-      this._readyQueue.length = 0;
     }
 
-    // 0) Frame-budgeted activation of at most ONE completed off-thread worker cell per frame (< 0.3ms!)
-    if (this._readyQueue.length > 0) {
+    const state = this.ctx.state;
+    const shared = typeof state?._frameStreamBudgetMs === 'number';
+    let budget = shared ? state._frameStreamBudgetMs : 2.2;
+    if (this._readyQueue.length > 0 && budget >= .35) {
       const _tAct = performance.now();
       const ready = this._readyQueue.shift();
       if (ready && Math.hypot(ready.cell.cx - camX, ready.cell.cz - camZ) <= loadR * 1.65) {
@@ -1080,41 +1099,48 @@ export class PlaceStreamer {
       } else {
         this.staleDroppedCount++;
       }
-      this.lastBuildMs = +(performance.now() - _tAct).toFixed(2);
+      this.lastBuildMs = performance.now() - _tAct;
+      budget = Math.max(0, budget - this.lastBuildMs);
+      if (shared) state._frameStreamBudgetMs = budget;
     }
 
-    // 1) Update visibility, LRU stamp, and smooth easeOutCubic reveal of active cells
+    const now = performance.now();
+    let farthest = 0;
     for (const rec of this.active.values()) {
       const d = Math.hypot(rec.cx - camX, rec.cz - camZ);
-      const vis = d < visR;
+      farthest = Math.max(farthest, d);
+      const vis = d < visR + (rec.group.visible ? cs * .1 : 0);
+      if (state && rec.group.visible !== vis) state._staticVisDirty = true;
       rec.group.visible = vis;
       if (vis) rec.lastUsed = this.frameStamp;
-      if (rec.riseT !== undefined && rec.riseT < 1.0) {
-        rec.riseT = Math.min(1.0, rec.riseT + 0.055);
-        const inv = 1.0 - rec.riseT;
-        const sy = 0.02 + 0.98 * (1.0 - inv * inv * inv);
-        rec.group.scale.set(1, sy, 1);
+      if (rec.riseStart != null) {
+        const remaining = vis ? Math.max(0,1-(now-rec.riseStart)/300) : 0;
+        rec.group.scale.y = 1-.98*remaining*remaining*remaining;
         rec.group.updateMatrix();
+        if (!remaining) {
+          rec.riseStart = null;
+          if (state) state._staticVisDirty = true;
+        } else if (state) state.needRender = true;
       }
     }
 
-    // Only pause main-thread emission during extreme pointer-drag spikes; off-thread worker baking keeps prefetching!
-    const _ptrsBusy = !!(this.ctx.ptrs && this.ctx.ptrs.size > 0);
-    const _camSpd = this.ctx.CAM ? Math.hypot(this.ctx.CAM.vel.x, this.ctx.CAM.vel.z) : 0;
-    if (_ptrsBusy && _camSpd > 38) return;
-
-    // 2) Continue an in-progress incremental cell build first
-    const _streamCap = Math.min(2.2, this.ctx.state?._frameStreamBudgetMs ?? 2.2);
+    // Workers cannot prefetch if drag blocks the producer entirely.
+    const v = this.ctx.CAM?.vel;
+    const dragging = this.ctx.ptrs?.size && v && Math.hypot(v.x,v.z) > 38;
+    const _streamCap = Math.min(dragging ? .65 : 2.2, budget);
     if (_streamCap < 0.35) return;
+    // Mirror _evictOne before spending CPU on a candidate. Do not actually
+    // evict a visible resident until a worker replacement is ready.
+    const admitR = this.active.size < this.maxCells ? Infinity : farthest - cs * .1;
     if (this._inProgress) {
       const c = this._inProgress.cell;
       const dCur = Math.hypot(c.cx - camX, c.cz - camZ);
       const dLead = kin?.leadActive ? Math.hypot(c.cx - kin.leadX, c.cz - kin.leadZ) : dCur;
-      if (Math.min(dCur, dLead) > loadR * 1.45) {
+      if (dCur >= admitR || Math.min(dCur, dLead) > loadR * 1.45) {
         this._abandonInProgress();
       } else {
         const _tPs = performance.now();
-        this._pumpBuild(c, _streamCap);
+        this._pumpBuild(c, _streamCap, camX, camZ);
         if (this.ctx.state && typeof this.ctx.state._frameStreamBudgetMs === 'number') {
           this.ctx.state._frameStreamBudgetMs = Math.max(0, this.ctx.state._frameStreamBudgetMs - (performance.now() - _tPs));
         }
@@ -1122,7 +1148,10 @@ export class PlaceStreamer {
       }
     }
 
-    // Avoid over-queuing worker pool
+    // A finished cell awaiting publication is neither active nor in flight.
+    // Drain those results before selecting more work (no duplicate dispatch).
+    if (this._readyQueue.length) return;
+    if (this.active.size < this.maxCells && this.active.size + this._workerInFlight.size >= this.maxCells) return;
     if (this._workerInFlight.size >= (this._packPool ? Math.max(2, this._packPool.size * 2) : 1)) return;
 
     // 3) Predictive frustum + velocity lookahead cell selection
@@ -1135,11 +1164,10 @@ export class PlaceStreamer {
     let nearestCamDist = loadR;
     for (let gx = gx0; gx <= gx1; gx++) {
       for (let gz = gz0; gz <= gz1; gz++) {
-        const k = gx + ',' + gz;
-        if (this.active.has(k) || this._workerInFlight.has(k)) continue;
-        const cell = this.cells.get(k);
-        if (!cell) continue;
+        const cell = this.cells.get(gx + ',' + gz);
+        if (!cell || this.active.has(cell.key) || this._workerInFlight.has(cell.key)) continue;
         const dCam = Math.hypot(cell.cx - camX, cell.cz - camZ);
+        if (dCam >= admitR) continue;
         const dPref = kin?.leadActive ? Math.hypot(cell.cx - targetX, cell.cz - targetZ) : dCam;
         const sc = Math.min(dCam, dPref * 1.05);
         if (sc < bestScore && dCam < loadR * 1.35) { bestScore = sc; nearest = cell; nearestCamDist = dCam; }
@@ -1153,7 +1181,7 @@ export class PlaceStreamer {
         }
       }
       const _tPs = performance.now();
-      this._pumpBuild(nearest, _streamCap);
+      this._pumpBuild(nearest, _streamCap, camX, camZ);
       if (this.ctx.state && typeof this.ctx.state._frameStreamBudgetMs === 'number') {
         this.ctx.state._frameStreamBudgetMs = Math.max(0, this.ctx.state._frameStreamBudgetMs - (performance.now() - _tPs));
       }
@@ -1198,10 +1226,8 @@ export class PlaceStreamer {
       this._packPool.dispose();
       this._packPool = null;
     }
-    for (const rec of this.active.values()) {
-      this.root.remove(rec.group);
-      this.ctx.resources?.disposeScope?.(rec.scopeName);
-    }
-    this.active.clear();
+    for (const [key, rec] of this.active) this._releaseCell(key, rec);
+    this.cells.clear();
+    this.root.removeFromParent();
   }
 }

@@ -1,0 +1,7 @@
+# Sarinah: Anjungan and west frontage
+
+- [PT Sarinah's 2025 gallery](https://www.sarinah.co.id/sarinah-casual-leasing-) places Anjungan on the M.H. Thamrin face. Its photos show long grey landings, timber-slat seat terraces, planted breaks, stair aisles and a freestanding cursive wordmark. [ANTARA's 2022 photo](https://www.antaranews.com/berita/3327750/sarinah-siapkan-program-menarik-bagi-pengunjung-pada-tahun-baru) shows the same material and relief sign, with the bulk of the glazing set back. The historic relief is not a wall across the outdoor entrance.
+- The three pedestrian routes, concrete risers and wood seats use stylized metre-scale dimensions matched to geometry and photo proportions, not a measured civil section. Compare against the two compiled roads and the OSM split podium/tower footprints (w97550317, w1514023978).
+- The existing brand's pixels were traced to a two-contour mesh with four cutouts, normalized to the width of the repo's PNG. Lobby fascia and one plaza sign are physically extruded, not a decorative rectangular billboard.
+- Public roof access is supported by [PT Sarinah's summary](https://sarinah.co.id/direksi); keep it to the west podium. The main tower still carries one separately modeled service roof, not duplicated equipment or an invented second public deck. Stair width and roof accessory exact positions are approximations.
+- This patch does not move mapped roads, transit, or businesses. The operator maps the Lily Pond and bicycle parking to its Sunda frontage; no guessed water feature was placed on the north/east.

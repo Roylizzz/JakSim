@@ -8,6 +8,9 @@ import {
   BRAND_COLS, BRAND_ROWS, buildJakartaBrandAtlas,
 } from './jakarta-retail-kits.js';
 import { loadParcelAssets } from './parcel-loader.js';
+import { canBindFrontage } from './site-frontage.js';
+import legacySites from './site-cohorts.json' with { type:'json' };
+import canonicalSites from './site-cohorts-canonical.json' with { type:'json' };
 import { createSiteSurfaceMaterial } from './site-surface-mat.js';
 import {
   preparePrimitiveTemplates, CellGeometryBuilder, PlaceStreamer,
@@ -132,6 +135,14 @@ export function initFacadeModules(ctx) {
     const parcelAssets = await parcelAssetsPromise;
     const parcelStore = parcelAssets?.store || null;
     ctx.PARCEL_STORE = parcelStore;
+    const outputs = parcelAssets?.meta?.outputs;
+    const cohort = outputs?.['public/compiled/parcels-canonical.bin.gz'] ? canonicalSites : legacySites;
+    const opts = new URLSearchParams(location.search);
+    const useSites = parcelStore && opts.get('cohorts') !== '0';
+    if (useSites && (cohort.version !== 1 || !Object.values(outputs || {}).includes(cohort.key) ||
+        !Object.values(outputs || {}).includes(cohort.world))) throw new Error('jakarta.auto / cohort / bind: stale JKP7 or world pack');
+    const mounts = useSites ? cohort.mounts : null;
+    if (opts.has('e2e')) ctx.siteFits = new Map();
 
     // Use unified RoadCorridorIntel (single source of truth, zero duplicate road grids!) with slim fallback
     const roadIntel = getRoadCorridorIntel(ctx);
@@ -625,6 +636,8 @@ export function initFacadeModules(ctx) {
     for (let i = 0; i < LIST.length; i++) {
       if ((i & 511) === 0 && performance.now() - _mt0 > 10) { await tick0(); _mt0 = performance.now(); }
       const B = LIST[i];
+      const mount = mounts?.[B.r.id];
+      if (mount && !ctx.siteBySource?.has(B.r.id) && canBindFrontage(B,mount)) B.siteFrontage = mount;
       const H = B.r.h;
       const prM = parcelStore ? parcelStore.readInto(B.r?.id, _tmpMacroRec) : null;
       const isCivicMacro = !!(prM && isInstitutionalCivic(prM.civicKind) && B.typ !== 'landmark');
@@ -690,6 +703,11 @@ export function initFacadeModules(ctx) {
       emitBuildingDetail: (B, bld) => emitBuildingDetail(B, bld, detailEnv),
     });
     streamer.indexBuildings(LIST);
+    ctx.resources?.createScope?.('place-stream')?.trackCleanup?.(() => {
+      streamer.disposeAll();
+      if (ctx.placeStreamer === streamer) ctx.placeStreamer = null;
+      if (window.__placeStreamer === streamer) window.__placeStreamer = undefined;
+    });
     ctx.placeStreamer = streamer;
     window.__placeStreamer = streamer;
     /* Expose tiny 1-tri placeholder meshes for lazy placeStreamer materials (`archSW`, `jktBrandSign`, `siteSurf`, `archC/M/W/P`) so Stage 0 compileAsync precompiles them in parallel -> ZERO 350ms mid-drag shader freezes when panning into retail cells! */

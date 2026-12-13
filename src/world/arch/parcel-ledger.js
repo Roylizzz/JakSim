@@ -10,7 +10,8 @@
  */
 
 /** Reservations that only make sense where a car can physically reach the lot. */
-export const VEHICLE_LEDGER_KINDS = Object.freeze(['car_bay', 'parking_gate', 'patwal', 'ambulance']);
+export const VEHICLE_LEDGER_KINDS = Object.freeze(['car_bay', 'parking_gate', 'patwal', 'ambulance',
+  'moto_bay', 'moto_shelter', 'moto_stripes', 'drive_thru', 'drive_thru_board', 'curb_cut']);
 
 /**
  * Canonical semantic surface domains & monotonic stacking priority.
@@ -279,6 +280,7 @@ export class ParcelOccupancyLedger {
   /** Reserve a rectangle if free; returns `true` if successfully reserved. */
   tryReserve(u0, u1, o0, o1, kind, pad = 0.12, ignoreKinds = null) {
     if (this.denied && this.denied.has(kind)) return false;
+    if (this.accepts && !this.accepts(u0, u1, o0, o1, kind)) return false;
     if (!this.isFree(u0, u1, o0, o1, pad, ignoreKinds)) return false;
     this.rects.push({
       u0: Math.min(u0, u1),

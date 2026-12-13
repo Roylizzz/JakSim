@@ -1,3 +1,4 @@
+import { buildArtotel, buildDafam, buildHongKongCafe, buildSundaBank } from './jalan-sunda.js';
 import * as THREE from 'three';
 import { mkOfficialLogoMat, mountLogoOnEdge, mountLogoOnFrame, mountLogoFlushOnRing, pickEdgeFacing } from './official-logos.js';
 import { midriseKit } from './midrise-kit.js';
@@ -14,7 +15,10 @@ export const KEBON_SIRIH_HOTELS_CURATION = {
   w485254681:  { n: 'MNC News Center · Kebon Sirih', h: 53, st: 3, t: 'office', own: true, note: 'MNC News Center (iNews / RCTI / MNCTV broadcast hub, Jl. Kebon Sirih): gedung berita & studio siaran beratap antena satelit.' },
   w1341579921: { n: 'NasDem Tower · Gondangdia', h: 92, st: 3, t: 'office', own: true, note: 'NasDem Tower (23 lantai, 92 m, Jl. R.P. Soeroso, Gondangdia): podium ACP putih, badan kaca perak-hitam ramping, mahkota helipad melayang bergaris LED biru, & logo resmi NasDem.' },
   w127341869:  { n: 'Menara Multimedia · Telkom Kebon Sirih', h: 74, st: 3, t: 'office', own: true, note: 'Menara Multimedia Telkom Indonesia (Jl. Kebon Sirih No. 10–12): menara telekomunikasi putih berpita jendela horizontal dengan kanopi biru MENARA MULTIMEDIA.' },
-  w317753794:  { n: 'Artotel Thamrin Jakarta (Mural Darbotz)', h: 32, st: 3, t: 'hotel', own: true, note: 'Artotel Thamrin (Aboday + Mural 360° Darbotz "Monster Goes Out at Night", Jl. Sunda No. 3): hotel butik seni berfasad mural monokrom-ungu kontras tinggi & neon ARTOTEL.' },
+  w317753794: { n: 'ARTOTEL Thamrin Jakarta', h: 32, st: 3, t: 'hotel', own: true, note: 'Jl. Sunda No. 3. Hotel karya Aboday, mural Darbotz, lobi kaca dan BART di lantai tujuh. Ornamen dan denah teras merupakan interpretasi.' },
+  w122152170: { n: 'Hotel Dafam Enkadeli Thamrin', h: 24.5, st: 3, t: 'hotel', own: true, note: 'Pintu lengkung dan tiga susun balkon berkanopi merah menghadap Jalan Sunda. Tinggi mengikuti estimasi OSM.' },
+  w383945591: { n: 'Hong Kong Cafe', h: 7, st: 3, t: 'restaurant', own: true, note: 'Jl. Sunda No. 5. Papan HC bundar di depan pelataran. Bentuk gerai dan atap perkiraan.' },
+  w397395408: { n: 'Bank Mandiri Jakarta Jalan Sunda', h: 7, st: 3, t: 'bank', own: true, note: 'Jl. Sunda No. 1. Jejak dan fungsi sesuai peta. Fasad serta tata parkir interpretasi.' },
   w497105904:  { n: 'Millennium Hotel Sirih Jakarta', h: 58, st: 3, t: 'hotel', own: true, note: 'Millennium Hotel Sirih Jakarta (15 lantai, 58 m, Jl. H. Fachrudin No. 3): fasad granit krem-gading bertingkat klasik 1994, porte-cochère luas, kolam podium tropis, & logo resmi Millennium.' },
   /* Ascott Jakarta (w121706082) owned canonically by thamrin-cfd-showcase.js */
   w668630194:  { n: 'ibis Styles Jakarta Tanah Abang', h: 63, st: 3, t: 'hotel', own: true, note: 'ibis Styles Jakarta Tanah Abang (Jl. H. Fachrudin): fasad blok geometris modern beraksen warna hijau-kuning-koral terinspirasi pasar tekstil & logo resmi ibis Styles.' },
@@ -121,7 +125,7 @@ export function initKebonSirihHotels(ctx) {
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(2, 2);
+    tex.repeat.set(1, 1);
     tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     return patch(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62, metalness: 0.04 }), 'artotelDarbotz', hoverable);
   })();
@@ -270,40 +274,16 @@ export function initKebonSirihHotels(ctx) {
   /* ============================================================================
      3) ARTOTEL THAMRIN (w317753794, 32 m — ABODAY + 360° DARBOTZ STREET-ART MURAL FACADE!)
      ============================================================================ */
-  addDet('w317753794', ({ r, fid, ring, o, cx, cz, scaleR }) => {
-    const H = 32.0;
-    LMK.put(matDarkSte, ext([scaleR(ring, 1.005)], 0, 4.4), fid);
-    /* Entire boutique hotel tower wrapped in custom 360-degree high-contrast Darbotz mural! */
-    LMK.put(matArtotelMural, ext([scaleR(ring, 0.996)], 4.4, H - 1.2), fid);
-    LMK.put(matDarkSte, ext([scaleR(ring, 1.010)], H - 1.2, H + 0.6), fid);
-    /* Signature asymmetrical protruding dark-framed boxy hotel windows breaking up the mural canvas */
-    for (const e of edges(ring, 10)) {
-      const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-      const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-      for (let fl = 0; fl < 7; fl++) {
-        const y = 6.0 + fl * 3.45;
-        const shift = (fl % 2) * 1.9;
-        for (let s = 2.4 + shift; s < e.l - 2.4; s += 4.8) {
-          LMK.put(matDarkSte,  box(e.fr, s, -0.32 * outS, y, 2.35, 1.95, 0.62), fid);
-          LMK.put(matHotWarmG, box(e.fr, s, -0.45 * outS, y + 0.16, 1.95, 1.62, 0.42), fid);
-        }
-      }
-    }
-    const sArt = mkOfficialLogoMat(ctx, null, {
-      mode: 'fascia', bg: '#14151a', accent: '#6c2cb8', wPx: 512, hPx: 256,
-      glowCol: 'vec3(1.15, 0.72, 1.45)', nightGain: 2.25,
-      extraDraw: (c, w, h) => {
-        c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.font = '900 88px "Helvetica Neue", Arial, sans-serif';
-        c.fillText('ARTOTEL', w * 0.5, h * 0.46);
-        c.fillStyle = '#b47cff'; c.font = '700 28px "Helvetica Neue", Arial, sans-serif';
-        c.fillText('THAMRIN · JAKARTA', w * 0.5, h * 0.78);
-      },
-    });
-    mountLogoFlushOnRing(ctx, scaleR(ring, 0.996), cx, cz, -1, 0, H - 3.6, 11.5, 4.4, sArt, {
-      minL: 8, off: 0.80, backing: { mat: matDarkSte, fid }, label: 'Artotel_Thamrin',
-    });
-  });
+  const sunda = {
+    white: matPureWhite, stone: matMncGran, ivory: matIvory, dark: matDarkSte, metal: matAluSilv,
+    glass: matHotWarmG, wood: woodLM, red: matTelRed, blue: matIhgBlue, gold: matSunYel,
+    soil: matDarkCharc, paving: matAndesite, mural: matArtotelMural,
+    neon: mk3DChannelMat(patch, rep, 'artotel', 0xec408b, 'vec3(1.25, 0.20, 0.61)'),
+  };
+  addDet('w317753794', b => buildArtotel(ctx,b,sunda));
+  addDet('w122152170', b => buildDafam(ctx,b,sunda));
+  addDet('w383945591', b => buildHongKongCafe(ctx,b,sunda));
+  addDet('w397395408', b => buildSundaBank(ctx,b,sunda));
 
   /* ============================================================================
      4) MILLENNIUM HOTEL SIRIH JAKARTA (w497105904, 58 m — FULL ARCHITECTURAL REDESIGN!)

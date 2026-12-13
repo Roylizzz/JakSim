@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { splitGeometryByGrid } from '../src/world/spatial-split.js';
+import { splitGeometryByGrid, landmarkDrawGroups } from '../src/world/spatial-split.js';
 
 const tri = (x, z) => [x, 0, z, x + 2, 0, z, x, 3, z + 2];
 function soup(origins) {
@@ -42,4 +42,31 @@ test('geometry that cannot or need not be split is left alone', () => {
   const indexed = soup([[10, 10], [3100, 40]]);
   indexed.setIndex([0, 1, 2, 3, 4, 5]);
   assert.equal(splitGeometryByGrid(indexed, 1024), null, 'indexed geometry is not handled');
+});
+
+test('dense landmark batches keep their LOD key and every primitive exactly once', () => {
+  const parts = [[0,0],[950,900],[0,900],[930,0],[20,20]].map(([x,z])=>{
+    const g = soup(Array(2600).fill([x,z]));
+    g.computeBoundingBox();
+    return g;
+  });
+  const batches = [...landmarkDrawGroups(new Map([['0,0', parts.slice()]]))];
+  assert.equal(batches.length,4);
+  assert.ok(batches.every(([key]) => key==='0,0'));
+  const all = batches.flatMap(([,group]) => group);
+  assert.equal(all.length,parts.length);
+  assert.deepEqual(new Set(all),new Set(parts));
+  assert.deepEqual(batches[0][1], [parts[0],parts[4]]);
+  const sparse = new Map([['0,0',parts.slice(0,2)]]);
+  assert.deepEqual([...landmarkDrawGroups(sparse)],[...sparse]);
+  const camera = new THREE.OrthographicCamera(-60,60,60,-60,1,2000);
+  camera.position.set(0,1000,0); camera.up.set(0,0,-1); camera.lookAt(0,0,0); camera.updateMatrixWorld();
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  const visible = batches.filter(([,group]) => {
+    const box = new THREE.Box3();
+    for (const g of group) box.union(g.boundingBox);
+    return frustum.intersectsSphere(box.getBoundingSphere(new THREE.Sphere()));
+  });
+  assert.equal(visible.length,1);
+  assert.deepEqual(visible[0][1],[parts[0],parts[4]]);
 });

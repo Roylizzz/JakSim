@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { monasFenceSet } from './monas-park-plan.js';
 import { mkOfficialLogoMat, mountLogoOnEdge, mountLogoOnFrame, mountLogoFlushOnRing } from './official-logos.js';
 
 /**
@@ -261,7 +262,7 @@ export function initMonasParkAndBI(ctx) {
 
   /* A1) PLAZA SELATAN MONAS (REVITALISASI MONAS SELATAN: w1160209468 & Kolam w28830076)
          Granite ceremonial framing, stepped viewing bleachers, twin lamp boulevards,
-         reflecting pool coping & water jets, and South Gate ceremonial portals! */
+         reflecting pool coping, water jets and a single south flagpole. */
   {
     const poolCx = -43.8, poolCz = -583.8, poolHW = 23.8, poolHD = 47.6;
     const plzCx  = -46.8, plzCz  = -455.0, plzHW  = 40.0, plzHD  = 58.0;
@@ -294,10 +295,7 @@ export function initMonasParkAndBI(ctx) {
     /* Central ceremonial stone medallion & perimeter stepped granite planter benches */
     LMK.put(monasMarble, new THREE.CylinderGeometry(8.6, 8.8, 0.14, 24).translate(plzCx, yG + 0.14, plzCz), monasId);
     LMK.put(matAndesite, new THREE.CylinderGeometry(6.8, 6.8, 0.16, 24).translate(plzCx, yG + 0.15, plzCz), monasId);
-    for (let fx = plzCx - 28; fx <= plzCx + 28; fx += 8.0) {
-      if (Math.abs(fx - plzCx) < 6) continue;
-      addFlagpole(fx, plzCz + plzHD - 5.5, yG + 0.08, 11.2, monasId, Math.PI * 0.5);
-    }
+    addFlagpole(plzCx, plzCz + plzHD - 9, yG + 0.11, 18, monasId, Math.PI * 0.5);
     for (const sd of [-1, 1]) {
       /* Raised granite edge planter & ceremonial steps along East/West edges of Plaza Selatan */
       LMK.put(stoneLM, new THREE.BoxGeometry(2.8, 0.54, plzHD * 1.88).translate(plzCx + sd * (plzHW - 1.2), yG + 0.25, plzCz), monasId);
@@ -315,13 +313,6 @@ export function initMonasParkAndBI(ctx) {
         LMK.put(woodLM, new THREE.BoxGeometry(0.65, 0.46, 2.3).translate(lx - sd * 1.5, yG + 0.26, z + 5.0), monasId);
         if (waSeats) waSeats.push({ x: lx - sd * 1.5, y: yG + 0.05, z: z + 5.0, yaw: sd > 0 ? Math.PI : 0, kind: 'monas', occ: -1 });
       }
-    }
-    /* Ceremonial South Gate Pylons on Jl. Medan Merdeka Selatan edge */
-    for (const sd of [-1, 1]) {
-      const gx = plzCx + sd * 16.5, gz = plzCz + plzHD - 1.5;
-      LMK.put(monasMarble, new THREE.BoxGeometry(3.2, 5.2, 2.4).translate(gx, yG + 2.6, gz), monasId);
-      LMK.put(goldM, new THREE.BoxGeometry(3.5, 0.36, 2.7).translate(gx, yG + 5.35, gz), monasId);
-      addFlagpole(gx + sd * 5.2, gz, yG, 13.5, monasId, Math.PI * 0.5);
     }
   }
 
@@ -402,21 +393,31 @@ export function initMonasParkAndBI(ctx) {
     putArchSign(sMrt, 9.6, 1.35, fr, 0, 7.55, yG + 5.10, 0);
   }
 
-  /* A4) 4 CLEAN HERITAGE PARK GATE PAVILIONS + TAMAN RUSA MONAS VIEWING FENCE
-         Replaces messy random 10m procedural buildings with crisp 4.5m park kiosks! */
-  const GATE_PAVS = [
-    [-335, -798, 0],     // West Park Pavilion (near Pesona Monas)
-    [-338, -1028, 0],    // NW Park Pavilion
-    [148, -1135, 0.2],   // NE Park Pavilion (near Masjid Istiqlal / Pertamina gate)
-    [275, -458, -0.35],  // SE Taman Rusa Gate Pavilion
-  ];
-  for (const [px, pz, ang] of GATE_PAVS) {
-    const f = frame(px, pz, ang);
-    LMK.put(monasMarble, box(f, 0, 0, 0.16, 10.5, 0.38, 7.2), monasId);
-    LMK.put(matWhiteClean, box(f, 0, 0, 0.54, 7.6, 3.2, 4.8), monasId);
-    LMK.put(woodLM, box(f, 0, 0, 3.74, 11.0, 0.24, 7.8), monasId);
-    LMK.put(matTerra, hipBox(f, 0, 0, 3.98, 11.4, 8.2, 2.35), monasId);
-    for (const u of [-4.4, 4.4]) for (const v of [-2.9, 2.9]) LMK.put(monasMarble, cyl(...f.P(u, v), 0.54, 3.2, 0.18, 0.18, 6), monasId);
+  // Match the existing fence piers. Keep leaves folded against the fence
+  // instead of inventing a guardhouse or blocking the pedestrian opening.
+  const fence=monasFenceSet(ctx);
+  for (const gate of fence.gaps) {
+    if (!gate.n) continue;
+    for (const end of [gate.a,gate.b]) {
+      const [x,z]=end;
+      LMK.put(goldM,cyl(x,z,3.91,.13,.079,.055,8),monasId);
+      LMK.put(goldM,new THREE.SphereGeometry(.115,8,6).translate(x,4.08,z),monasId);
+      const way=fence.perimeter.find(({p})=>p[0]===end || p.at(-1)===end);
+      if (!way) continue;
+      const next=way.p[0]===end?way.p[1]:way.p.at(-2);
+      const dx=next[0]-x,dz=next[1]-z;
+      const width=Math.min(Math.hypot(dx,dz)-.6,gate.w*.42,3.2);
+      if (width<1) continue;
+      const f=frame(x,z,Math.atan2(dz,dx));
+      const offset=(f.v[0]*(-37-x)+f.v[1]*(-909-z)>0?1:-1)*.31;
+      const n=Math.ceil(width/.17);
+      for (let i=0;i<=n;i++) {
+        const u=.46+width*i/n, top=2.22+.36*Math.sin(Math.PI*i/n);
+        LMK.put(w1Green,box(f,u,offset,.24,.04,top-.24,.055),monasId);
+        if (i%3===0) LMK.put(goldM,cyl(...f.P(u,offset),top,.095,.045,.014,5),monasId);
+      }
+      for (const y of [.28,1.94]) LMK.put(w1Green,box(f,.46+width/2,offset,y,width,.084,.085),monasId);
+    }
   }
   /* Taman Rusa Monas viewing terrace & stylized bronze deer accents (SE park lawn) */
   {

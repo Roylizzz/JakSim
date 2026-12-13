@@ -255,7 +255,6 @@ export function createCityBuildField(opts = {}) {
    */
   function step(dt, isCellVisible, snapReady = false) {
     const stepAmt = Math.max(0.001, Math.min(dt, 0.1) / riseDurationSec);
-    const lookaheadR = cellR + 110;
     let texDirty = false;
     let activeInView = false;
 
@@ -273,8 +272,8 @@ export function createCityBuildField(opts = {}) {
       const ix = idx - iz * size;
       const cx = x0 + (ix + 0.5) * cellW;
       const cz = z0 + (iz + 0.5) * cellD;
-      const inView = isCellVisible ? isCellVisible(cx, cz, lookaheadR) : true;
-      if (!inView) continue;
+      // Prefetch warms geometry, but only the camera can start the first reveal.
+      if (isCellVisible && !isCellVisible(cx, cz, cellR)) continue;
 
       const wait = frameWaiting[idx];
       const held = regionHold[idx] > 0;

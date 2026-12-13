@@ -133,17 +133,21 @@ export const INFERRED_TYP = Object.freeze({
   INSTITUSI: 9,
   STASIUN: 10,
   KANOPI: 11,
+  ANCILLARY: 12,
+  HELD: 13,
 });
 
 export const INFERRED_TYP_NAME = Object.freeze([
   '', 'kampung', 'rumah', 'rumah', 'ruko', 'komersial',
   'kantor', 'apartemen', 'hotel', 'institusi', 'stasiun', 'kanopi',
+  'ancillary', 'held',
 ]);
 
 export const INFERRED_TYP_LABEL = Object.freeze([
   'Bangunan', 'Rumah kampung', 'Rumah hunian', 'Rumah vila / pekarangan', 'Ruko / rumah toko',
   'Bangunan komersial', 'Perkantoran', 'Apartemen / hunian bertingkat', 'Hotel',
   'Institusi / fasilitas umum', 'Stasiun', 'Atap / kanopi',
+  'Struktur / fungsi belum pasti', 'Ditahan untuk pemeriksaan',
 ]);
 
 /** Urban-graph inferred landuse / zoning class enum (packed in JKP5 byte 37). */

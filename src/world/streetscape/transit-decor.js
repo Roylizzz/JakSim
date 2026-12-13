@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { instanceCells } from '../spatial-split.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attachCpuDropOnUpload, quantizeMobileGeometry } from '../tile-stream-manager.js';
 import { getRoadCorridorIntel } from '../road-corridor-intel.js';
@@ -67,62 +68,7 @@ export async function initTransitDecor(ctx) {
       const gmS = new THREE.Mesh(mergeGeometries(sG.map(g => clean(g))), sarGlowM); scene.add(gmS); }
     FT[id].note = 'Pencakar langit pertama Jakarta, 74 m, 15 lantai (Wikipedia). Pilaster tegak warna tanah, second skin motif batik di podium, Skydeck, kolam pantul & amfiteater (Kompas 2022).'; }
   await ctx.tick0?.();
-  /* ---------- STASIUN MRT BUNDARAN HI & THAMRIN: 6 PAVILIUN PINTU MASUK KACA + ESKALATOR TURUN + TOTEM BIRU-HIJAU MRT JAKARTA ---------- */
-  {
-    const mrtDark = patch(new THREE.MeshStandardMaterial({ color: 0x1d2229, roughness: 0.36, metalness: 0.56 }), 'mrtDark', hoverable);
-    const mrtNavy = patch(new THREE.MeshStandardMaterial({ color: 0x004b8d, roughness: 0.32, metalness: 0.25 }), 'mrtNavy', hoverable);
-    const mrtGreen = patch(new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.32, metalness: 0.18 }), 'mrtGreen', hoverable);
-    const mrtGlass = patch(new THREE.MeshStandardMaterial({ color: 0x5c9ac0, roughness: 0.08, metalness: 0.10, transparent: true, opacity: 0.66, depthWrite: false, side: THREE.DoubleSide }), 'mrtGlass', hoverable);
-    const mrtGlow = patch(new THREE.MeshStandardMaterial({ color: 0xeaf6ff, roughness: 0.18, emissive: 0x8fd6ff, emissiveIntensity: 0.06 }), 'mrtGlow', sh => {
-      sh.fragmentShader = rep(sh.fragmentShader, '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(0.95, 1.38, 1.75) * (0.04 + 1.55 * uNight);'); });
-    const M_DK = [], M_NV = [], M_GR = [], M_GL = [], M_LW = [], M_ST = [];
-    const inBldM = (x, z) => inBld(x, z, 1.2);
-    /* titik trotoar lebar Jl. M.H. Thamrin: 4 pintu Stasiun MRT Bundaran HI (barat: PI/Grand Hyatt, timur: Wisma Nusantara/Pullman) + 2 pintu MRT Sarinah/Thamrin */
-    const MRT_SPOTS = [
-      [-520.5, 1142, 0.04, 1],  // MRT Bundaran HI Pintu A (trotoar barat / Grand Hyatt)
-      [-520.5, 1068, 0.04, 1],  // MRT Bundaran HI Pintu B (trotoar barat / The Plaza)
-      [-463.5, 1138, 0.04, -1], // MRT Bundaran HI Pintu C (trotoar timur / Wisma Nusantara)
-      [-463.5, 1066, 0.04, -1], // MRT Bundaran HI Pintu D (trotoar timur / Pullman)
-      [-470.0, 468, 0.04, -1],  // MRT Thamrin Pintu E (trotoar timur / depan Sarinah)
-      [-514.0, 468, 0.04, 1],   // MRT Thamrin Pintu F (trotoar barat / seberang Sarinah)
-    ];
-    for (const [ax, az, yaw, sideDir] of MRT_SPOTS) {
-      /* snap otomatis di trotoar bila titik persis menyentuh aspal atau dinding gedung */
-      let cx = ax, cz = az, ok = false;
-      for (const [ox, oz] of [[0, 0], [sideDir * -2.2, 0], [sideDir * 2.2, 0], [sideDir * -4.2, 0], [0, 3], [0, -3]]) {
-        const tx = ax + ox, tz = az + oz;
-        if (!roadNear(tx, tz, -1, 1.3) && !roadNear(tx, tz + 5, -1, 1.1) && !roadNear(tx, tz - 5, -1, 1.1) && !inBldM(tx, tz)) { cx = tx; cz = tz; ok = true; break; }
-      }
-      if (!ok) continue;
-      const putM = (arr, w, h, d, lx, ly, lz, rx = 0) => {
-        const g = new THREE.BoxGeometry(w, h, d);
-        if (rx) g.rotateX(rx);
-        g.rotateY(yaw).translate(cx + lx, ly, cz + lz);
-        arr.push(clean(g));
-      };
-      /* 1) kerangka pelat granit + lubang tangga eskalator turun + anak tangga rapi */
-      putM(M_ST, 4.4, 0.26, 12.2, 0, 0.13, 0);
-      putM(M_DK, 3.1, 0.2, 8.8, 0, 0.24, -0.4); // lubang eskalator gelap
-      for (let s = 0; s < 6; s++) putM(M_ST, 2.7, 0.14, 0.55, 0, 0.26 - s * 0.03, 3.4 - s * 0.85);
-      /* 2) dinding kaca pengaman kiri-kanan & belakang tangga eskalator */
-      for (const sx of [-1.72, 1.72]) putM(M_GL, 0.08, 1.25, 10.2, sx, 0.88, -0.4);
-      putM(M_GL, 3.5, 1.25, 0.08, 0, 0.88, -5.5);
-      /* 3) kanopi melayang baja gelap + atap kaca laminasi biru-jernih + strip LED putih terang di plafon */
-      putM(M_DK, 4.7, 0.24, 12.8, 0, 3.65, 0);
-      putM(M_GL, 4.1, 0.1, 12.0, 0, 3.82, 0);
-      putM(M_LW, 3.6, 0.12, 11.4, 0, 3.5, 0);
-      for (const sx of [-1.88, 1.88]) for (const sz of [-5.2, 0, 5.2]) putM(M_DK, 0.22, 3.45, 0.22, sx, 1.92, sz);
-      /* 4) TOTEM MRT JAKARTA (pilar biru dongker + strip hijau emerald + kotak cahaya M bercahaya terang!) */
-      const tx0 = sideDir * 2.55, tz0 = 6.8;
-      putM(M_DK, 1.05, 0.35, 0.58, tx0, 0.18, tz0);       // umpak dasar hitam
-      putM(M_NV, 0.82, 3.4, 0.34, tx0, 2.05, tz0);        // badan biru MRT Jakarta
-      putM(M_GR, 0.2, 3.4, 0.37, tx0 + 0.26, 2.05, tz0);  // aksen hijau MRT Jakarta
-      putM(M_LW, 0.86, 0.92, 0.38, tx0, 4.22, tz0);       // lightbox M bercahaya terang di puncak totem
-      putM(M_NV, 0.9, 0.14, 0.42, tx0, 4.72, tz0);
-    }
-    const addMrt = (arr, m, cast = true) => { if (!arr.length) return; const me = new THREE.Mesh(mergeGeometries(arr), m); me.castShadow = cast; me.receiveShadow = true; scene.add(me); };
-    addMrt(M_ST, stoneLM, false); addMrt(M_DK, mrtDark, true); addMrt(M_NV, mrtNavy, true); addMrt(M_GR, mrtGreen, false); addMrt(M_GL, mrtGlass, false); addMrt(M_LW, mrtGlow, false);
-  }
+  /* MRT Bundaran HI portals: mrt-portals.js (OSM thresholds A-F + lift). */
   /* kanopi jumbo Atelier 6 (1987) di sudut Ramayana–Ganesha, ditopang rangka ruang Mero (Wikipedia): pelat atap + kisi diagonal rangka + kolom bulat */
   if (ctx.state.HOTELI) { const [cx, cz] = ctx.state.HOTELI.c, x0 = cx + 6, x1 = cx + 42, z0 = cz + 1, z1 = cz + 22, y = 8.2;
     put('roof', new THREE.BoxGeometry(x1 - x0, 0.25, z1 - z0).translate((x0 + x1) / 2, y + 1.3, (z0 + z1) / 2), ctx.state.HOTELI.id);
@@ -490,15 +436,27 @@ export async function initTransitDecor(ctx) {
         if (!inRing(px, pz, TR) || inPlaza(px, pz) || roadNear(px, pz, -1, 0.4) || inBld(px, pz, 0)) continue;
         G2.pole.push(new THREE.CylinderGeometry(0.08, 0.14, 4.4, 6).translate(px, 2.2, pz));
         G2.pole.push(new THREE.BoxGeometry(0.92, 0.08, 0.08).rotateY(Math.atan2(-tz, tx)).translate(px, 4.25, pz));
-        G2.lamp.push(new THREE.SphereGeometry(0.24, 8, 6).translate(px + tx * 0.42, 4.48, pz + tz * 0.42));
-        G2.lamp.push(new THREE.SphereGeometry(0.24, 8, 6).translate(px - tx * 0.42, 4.48, pz - tz * 0.42));
+        G2.lamp.push({ x: px + tx * 0.42, z: pz + tz * 0.42 }, { x: px - tx * 0.42, z: pz - tz * 0.42 });
         if (k % 2) { const bo = o - 0.15, bx = x - tz * bo * sd + tx * 3, bz = z + tx * bo * sd + tz * 3; if (!roadNear(bx, bz, -1, 0.4) && !inPlaza(bx, bz)) G2.bench.push(new THREE.BoxGeometry(1.8, 0.45, 0.5).rotateY(Math.atan2(-tz, tx)).translate(bx, 0.23, bz)); } } }
     const mk = (a, m, sh = true) => { if (!a.length) return; const g = mergeGeometries(a.map(g => clean(g))); g.computeBoundingSphere(); const me = new THREE.Mesh(g, m); me.castShadow = sh; me.receiveShadow = true; scene.add(me); };
     const lampM = patch(new THREE.MeshStandardMaterial({ color: 0xf8eed6, roughness: 0.26 }), 'parkLamp', sh => { sh.fragmentShader = rep(sh.fragmentShader, '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(1.12, 0.86, 0.48) * max(uNight, uStormDark * 0.90) * 4.4;'); });
     const paveParkM = patch(new THREE.MeshStandardMaterial({ color: 0x8d8b85, roughness: 0.84 }), 'parkPave');
     const hedgeParkM = patch(new THREE.MeshStandardMaterial({ color: 0x3b662e, roughness: 0.88 }), 'parkHedge');
     const benchParkM = patch(new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.68 }), 'parkBench');
-    mk(G2.stone, stoneLM); mk(G2.pave, paveParkM, false); mk(G2.hedge, hedgeParkM); mk(G2.pole, spireM, false); mk(G2.lamp, lampM, false); mk(G2.bench, benchParkM, false);
+    mk(G2.stone, stoneLM); mk(G2.pave, paveParkM, false); mk(G2.hedge, hedgeParkM); mk(G2.pole, spireM, false); mk(G2.bench, benchParkM, false);
+    if (G2.lamp.length) {
+      const bulb = new THREE.SphereGeometry(0.24, 8, 6);
+      const transform = new THREE.Matrix4();
+      for (const bin of instanceCells(G2.lamp, 384)) {
+        const lamps = new THREE.InstancedMesh(bulb, lampM, bin.length);
+        for (let i = 0; i < bin.length; i++) {
+          lamps.setMatrixAt(i, transform.makeTranslation(bin[i].x, 4.48, bin[i].z));
+        }
+        lamps.receiveShadow = true;
+        lamps.computeBoundingSphere();
+        scene.add(lamps);
+      }
+    }
     window.__monasPark = { lamps: G2.lamp.length, benches: G2.bench.length, paths: G2.pave.length }; }
   /* PAGAR & GERBANG AGUNG LANDMARK:
      1) Taman Monas (w628537709): pagar besi tombak 2,4 m + pilar batu tiap 12 m.

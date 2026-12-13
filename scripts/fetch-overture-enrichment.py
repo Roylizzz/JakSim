@@ -38,6 +38,7 @@ BBOX_LAT_MAX = -6.165
 OVERTURE_RELEASE = "2026-11-18.0"
 DATA_PATH = "public/data/jakpus.json.gz"
 OUT_PATH = "public/data/overture-enrichment.json.gz"
+INVENTORY_PATH = "sites/overture-places.json.gz"
 
 # Priority bonus when multiple Overture Places fall inside one building polygon
 CAT_PRIORITY = {
@@ -178,7 +179,7 @@ def main():
     for path in (DATA_PATH, __file__):
         with open(path, "rb") as source:
             fingerprint.update(source.read())
-    if not force and os.path.exists(OUT_PATH) and os.path.getsize(OUT_PATH) > 10000:
+    if not force and "--places-only" not in sys.argv and os.path.exists(INVENTORY_PATH) and os.path.exists(OUT_PATH) and os.path.getsize(OUT_PATH) > 10000:
         try:
             with gzip.open(OUT_PATH, "rt", encoding="utf-8") as f:
                 prev = json.load(f)
@@ -287,7 +288,8 @@ def main():
             taxonomy.primary AS tax_primary,
             confidence,
             ST_X(geometry) AS lon,
-            ST_Y(geometry) AS lat
+            ST_Y(geometry) AS lat,
+            id, operating_status
         FROM read_parquet('s3://overturemaps-us-west-2/release/{OVERTURE_RELEASE}/theme=places/type=place/*', hive_partitioning=1)
         WHERE bbox.xmin <= {bbox_lon_max} AND bbox.xmax >= {bbox_lon_min}
           AND bbox.ymin <= {bbox_lat_max} AND bbox.ymax >= {bbox_lat_min}
@@ -296,11 +298,30 @@ def main():
     """).fetchall()
     print(f"[fetch-overture] Fetched {len(places_rows)} Overture places in {time.time() - t1:.1f}s.", flush=True)
 
+    # Keep point evidence independent of the legacy nearest-wall join. Rebind
+    # against each atlas; a mall's eight display slots are not its inventory.
+    inventory = []
+    for name, brand, basic, tax, confidence, lon, lat, oid, status in places_rows:
+        if lon is None or lat is None or not (name or brand):
+            continue
+        x, z = to_xz(float(lon), float(lat))
+        inventory.append([oid, round(x, 2), round(z, 2), name or "", brand or "", basic or tax or "",
+                          round(confidence, 3), status])
+    if not inventory:
+        raise ValueError("empty Overture inventory")
+    inventory.sort()
+    with gzip.GzipFile(INVENTORY_PATH, "wb", mtime=0) as f:
+        f.write(json.dumps({"release": OVERTURE_RELEASE, "places": inventory},
+                           ensure_ascii=False, separators=(",", ":")).encode())
+    if "--places-only" in sys.argv:
+        print(f"[fetch-overture] {len(inventory)} places in {INVENTORY_PATH}")
+        return
+
     by_id = {}
     place_score = {}
     tenant_lists = defaultdict(list)
     places_joined = 0
-    for pname, bname, bcat, tcat, conf, lon, lat in places_rows:
+    for pname, bname, bcat, tcat, conf, lon, lat, _, _ in places_rows:
         if lon is None or lat is None:
             continue
         px, pz = to_xz(float(lon), float(lat))

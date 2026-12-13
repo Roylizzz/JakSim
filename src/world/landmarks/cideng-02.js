@@ -112,3 +112,4 @@ export function buildCideng02(ctx,{fid,ring},mint) {
   put3DText(LMK,ink,'SDN CIDENG 02 PAGI',x,3.305,z,...f.v,.30,.094,fid,.085,.064);
   plants.flush();
 }
+

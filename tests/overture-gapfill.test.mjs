@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
+import { intersection } from 'polyclip-ts';
 
 import { ParcelStore } from '../src/world/buildings/parcel-loader.js';
 import { footprintMatch, filterOvertureGapfill } from '../src/data/osm-loader.js';
@@ -116,6 +117,9 @@ test('2. Gap-fill buildings do not collide with OSM IDs, Monas, hole-aware water
   const osmIds = new Set();
   const osmBldgGrid = new Map();
   const waterGrid = new Map();
+  const park = rawOsm.find(r => r.k === 'a' && r.id === 'w628537709').r.map(f => unpackRing(f, qd));
+  const px = park[0].map(p => p[0]), pz = park[0].map(p => p[1]);
+  const west = Math.min(...px), east = Math.max(...px), north = Math.min(...pz), south = Math.max(...pz);
 
   const indexPoly = (grid, item) => {
     for (let gx = Math.floor(item.x0 / CS); gx <= Math.floor(item.x1 / CS); gx++) {
@@ -152,7 +156,6 @@ test('2. Gap-fill buildings do not collide with OSM IDs, Monas, hole-aware water
     if (osmIds.has(b.id)) idCollisions++;
     const ring = unpackRing(b.r[0], qd);
     const [cx, cz] = ringCentroid(ring);
-    if (cx >= -380 && cx <= 380 && cz >= -380 && cz <= 380) monasHits++;
     const key = `${Math.floor(cx / CS)},${Math.floor(cz / CS)}`;
     for (const wa of waterGrid.get(key) || []) {
       if (cx >= wa.x0 && cx <= wa.x1 && cz >= wa.z0 && cz <= wa.z1 && pointInRingSet(cx, cz, wa.rings)) { waterHits++; break; }
@@ -160,6 +163,8 @@ test('2. Gap-fill buildings do not collide with OSM IDs, Monas, hole-aware water
 
     const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    if (x1 > west && x0 < east && z1 > north && z0 < south &&
+        intersection(park, b.r.map(f => unpackRing(f, qd))).length) monasHits++;
     const seen = new Set();
     for (let gx = Math.floor(x0 / CS); gx <= Math.floor(x1 / CS); gx++) {
       for (let gz = Math.floor(z0 / CS); gz <= Math.floor(z1 / CS); gz++) {

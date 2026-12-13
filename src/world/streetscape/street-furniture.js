@@ -1,3 +1,4 @@
+import { isThamrinPromenade } from './thamrin-verge.js';
 import { pacificArrivalReserve } from './pacific-frontage-plan.js';
 import { clashesWithPacificArrival } from './pacific-clearance.js';
 import { openLoopKerb } from './scbd-loop.js';
@@ -495,6 +496,7 @@ loaderSet('Kerb & halte…', 0.74); await tick0();
   for (let ri = 0; ri < ROADS.length; ri++) {
     if ((ri & 127) === 0) await maybeYield();
     const rd = ROADS[ri], r = rd.r, cls = (ROADCLS[r.c] || [0, 0])[1];
+    const frontage = ctx.sudirmanFrontage;
     const wantKerb = !ctx.CFG?.mobileLite && DRIVE.has(r.c) && !r.y && !r.underpass && cls >= 2;
     const wantSw = swOut && (SW_ROADS.has(r.c) || r._precinctSw) && !r.y && !r.underpass && !/^motorway/.test(r.c || '') && rd.pl.L >= 10;
     if (!wantKerb && !wantSw) continue;
@@ -506,7 +508,8 @@ loaderSet('Kerb & halte…', 0.74); await tick0();
           /* Dorong kerb 4 cm bersih di LUAR tepi aspal (o = r.w/2 + 0.16, hw = 0.11 -> sisi dalam r.w/2 + 0.05) -> NOL z-flickering tepi jalan! */
           const o = r.w / 2 + 0.16, px = x + nx * o, pz = z + nz * o;
           const inHarmOpen = px > -785 && px < -668 && pz > -1822 && pz < -1718;
-          pts.push((inHarmOpen || roadNear(px, pz, ri, 0.8)) ? null : [px, pz, nx, nz, s]);
+          const track = sd===1 && frontage?.owned.has(r.id) && frontage.reserved(px,pz,.36);
+          pts.push((track || inHarmOpen || roadNear(px, pz, ri, 0.8)) ? null : [px, pz, nx, nz, s]);
         }
         if (wantSw) {
           /* Jalur pejalan kaki di tengah trotoar (r.w/2 + 1.05 m), DIJAMIN bebas badan jalan lain, busway, simpang, & gedung! */
@@ -568,8 +571,10 @@ loaderSet('Kerb & halte…', 0.74); await tick0();
         const kerbPts = r.id === GAMBIR_FRONTAGE && sd === -1 ? cutGambirKerb(pts, rd, sd) :
           openLoopKerb(openLoopKerb(pts, ctx.scbdLoop?.cuts.get(r.id) ?? ctx.scbdLoop?.accessCuts?.get(r.id)), ctx.scbdLoop?.extraCuts?.get(r.id));
         // Reuse interval clipping: the mall sides are -normal, opposite to Cideng.
-        const opened = openCidengKerb(kerbPts, ctx.pacificRoadEdges?.cuts.get(r.id), -sd);
-        for (const q of openCidengKerb(opened, ctx.cidengCuts?.get(r.id), sd)) { if (q) run.push(q); else flush(); } flush();
+        const mall = openCidengKerb(kerbPts, ctx.pacificRoadEdges?.cuts.get(r.id), -sd);
+        const opened = openCidengKerb(mall, frontage?.cuts.get(r.id), sd);
+        const clear = openCidengKerb(opened, ctx.thamrinFrontage?.cuts.get(r.id)?.get(sd), sd);
+        for (const q of openCidengKerb(clear, ctx.cidengCuts?.get(r.id), sd)) { if (q) run.push(q); else flush(); } flush();
       }
       if (wantSw) {
         let srun = [];
@@ -1472,7 +1477,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     }
   }
   const inCustomSterile = (x, z, pad = 0) => {
-    if (pacificArrivalReserve(x, z, pad)) return true;
+    if (pacificArrivalReserve(x, z, pad) || ctx.sudirmanFrontage?.reserved(x,z,pad) || ctx.thamrinFrontage?.reserved(x,z,pad)) return true;
     const arr = _STERILE_G.get(_sk(Math.floor(x / _ST_C), Math.floor(z / _ST_C)));
     if (!arr) return false;
     for (let i = 0; i < arr.length; i++) {
@@ -1567,6 +1572,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     }
     if (!DRIVE.has(r.c)) continue;
     for (let s = 6; s < L - 6; s += 15) for (const sd of [-1, 1]) { const [x, z, tx, tz] = pl.at(s), a = Math.atan2(-tz, tx), o = w / 2 - 0.35; if (roadNear(x + tz * sd * (o + 1.5), z - tx * sd * (o + 1.5), rd.ri ?? -2, 0.2)) continue;
+      if (ctx.sudirmanFrontage?.cuts.get(r.id)?.some(([a,b])=>s>a-.45 && s<b+.45)) continue;
       if (ctx.pacificRoadEdges?.cuts.get(r.id)?.some(([a,b,both]) => both && s > a - .45 && s < b + .45)) continue;
       add('grate', x + tz * sd * o, rd.y0 - 0.02, z - tx * sd * o, a, 0.9, 0.05, 0.45, [0.12, 0.12, 0.13]); }
     if (!side && !isTrunk) continue;
@@ -1595,7 +1601,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       /* Jalur hijau & pot planter tepi koridor protokol (Gatot Subroto, Gerbang Pemuda, Sudirman, Thamrin, Rasuna Said!) */
       for (let s = 8 + h1(seed * 1.7) * 10; s < L - 8; s += 18) for (const sd of [-1, 1]) {
         const [x, z, tx, tz] = pl.at(s), a = Math.atan2(-tz, tx), o = w / 2 + (isTrunk ? 2.8 : 2.2), px = x + tz * sd * o, pz = z - tx * sd * o;
-        if (park && sd === -1 && z < 4990) continue;
+        if ((park && sd === -1 && z < 4990) || isThamrinPromenade(r,px,pz)) continue;
         if (roadNear(px, pz, rdIdx, 2.2) || railNear(px, pz, 6.2) || inBld(px, pz, 1.1) || inParkingArea(px, pz) || inCustomSterile(px, pz, 0.35) || fastNearStop(px, pz, 9.0, 11.0) || window.__elevDeckAt?.(px, pz, 6.0)) continue;
         const qP = h1(seed + s * 0.29 + sd * 3.1);
         if (qP < 0.55) {
@@ -1607,7 +1613,8 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       }
     }
     for (let s = 25 + h1(seed) * 26; s < L - 10; s += main ? 52 : 95) for (const sd of [-1, 1]) {
-      const [x, z, tx, tz] = pl.at(s), a = Math.atan2(-tz, tx), o = w / 2 + (isTrunk ? 2.1 : 1.25), px = x + tz * sd * o, pz = z - tx * sd * o, q = h1(seed + s * 0.13 + sd);
+      const [x, z, tx, tz] = pl.at(s), a = Math.atan2(-tz, tx), promenade = isThamrinPromenade(r,x,z);
+      const o = w / 2 + (promenade ? .48 : isTrunk ? 2.1 : 1.25), px = x + tz * sd * o, pz = z - tx * sd * o, q = h1(seed + s * 0.13 + sd);
       if (park && sd === -1 && z < 4990) continue;
       if (roadNear(px, pz, rdIdx, isTrunk ? 0.8 : 0.1) || railNear(px, pz, 6.2) || inBld(px, pz, 0.9) || inCustomSterile(px, pz, 0.45) || window.__elevDeckAt?.(px, pz, 2.5)) continue;
       const nearCk = civicNear(px, pz, 52);
@@ -1629,10 +1636,10 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
           add('sep', x - tx * (zLen * 0.5 + 0.22), rd.y0 + 0.018, z - tz * (zLen * 0.5 + 0.22), a, 0.36, 0.014, zWid, [0.88, 0.88, 0.86]);
           add('sep', x + tx * (zLen * 0.5 + 0.22), rd.y0 + 0.018, z + tz * (zLen * 0.5 + 0.22), a, 0.36, 0.014, zWid, [0.88, 0.88, 0.86]);
         }
-      } else if (main && q < 0.32 && !inBld(px, pz, 1.5)) {
+      } else if (!promenade && main && q < 0.32 && !inBld(px, pz, 1.5)) {
         add('bench', px, 0.205, pz, a + (sd > 0 ? Math.PI : 0), 1, 1, 1, [0.55, 0.4, 0.26]);
         add('bin', px + tx * 1.85, 0.205, pz + tz * 1.85, a, 1, 1, 1, [1, 1, 1]);
-      } else if (main && q < 0.70) {
+      } else if (!promenade && main && q < 0.70) {
         add('bin', px, 0.205, pz, a, 1, 1, 1, [1, 1, 1]);
       }
     }
@@ -1640,7 +1647,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     if ((side || main) && r.n && L >= 28) {
       for (const e of [0, 1]) {
         const s = e ? L - 5.0 : 5.0;
-        const [x, z, tx, tz] = pl.at(s), o = w / 2 + 1.55, nxP = x + tz * o, nzP = z - tx * o;
+        const [x, z, tx, tz] = pl.at(s), o = w / 2 + (isThamrinPromenade(r,x,z) ? .46 : 1.55), nxP = x + tz * o, nzP = z - tx * o;
         if (railNear(nxP, nzP, 5.5) || roadNear(nxP, nzP, rdIdx, 0.25) || inBld(nxP, nzP, 0.8) || inCustomSterile(nxP, nzP, 0.35) || window.__elevDeckAt?.(nxP, nzP, 2.5) || nearPlate(nxP, nzP, 38)) continue;
         const pYaw = Math.atan2(-tz, tx);
         add('nameplate', nxP, 0.205, nzP, pYaw, 1, 1, 1, [1, 1, 1]);

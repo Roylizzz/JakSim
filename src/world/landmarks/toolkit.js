@@ -1,3 +1,5 @@
+import { landmarkDrawGroups } from '../spatial-split.js';
+import { indexStaticTriangles } from '../index-static-triangles.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attachCpuDropOnUpload, quantizeMobileGeometry } from '../tile-stream-manager.js';
@@ -966,12 +968,14 @@ const LMK = { bins: new Map(), lat: [],
       const keepPick = false;
       const skipFine = mLite;
       const skipDet = !!ctx.CFG?.mobileUltra;
-      for (const part of bSet.macro.values()) {
+      const dense = bSet === bSolid || bSet === bSolidDS;
+      for (const [, part] of landmarkDrawGroups(bSet.macro, dense)) {
         if (allowYield) yield;
         const g = mergeGeometries(part); if (!g) continue;
         ctx.sanitizeGeometry(g);
         quantizeMobileGeometry(g, { dropMeta: true });
         g.computeBoundingSphere();
+        if (g.attributes.aArchM && g.boundingSphere.radius < 1200) indexStaticTriangles(g);
         attachCpuDropOnUpload(g, keepPick);
         const m = new THREE.Mesh(g, baseMat);
         m.castShadow = m.receiveShadow = true;
@@ -982,13 +986,14 @@ const LMK = { bins: new Map(), lat: [],
       }
       bSet.macro.clear();
       const _flushDetGen = function* (cells, cfg, dropOnly = false) {
-        for (const [k, part] of cells) {
+        for (const [k, part] of landmarkDrawGroups(cells, dense && !dropOnly)) {
           if (dropOnly) { for (const sg of part) sg.dispose(); part.length = 0; continue; }
           if (allowYield) yield;
           const g = mergeGeometries(part); if (!g) continue;
           ctx.sanitizeGeometry(g);
           quantizeMobileGeometry(g, { dropMeta: true });
           g.computeBoundingSphere();
+          if (g.attributes.aArchM && g.boundingSphere.radius < 1200) indexStaticTriangles(g);
           attachCpuDropOnUpload(g, false);
           const hasRkAttr = !!g.attributes.aRkFade;
           const useMat = hasRkAttr ? rkMat : baseMat;

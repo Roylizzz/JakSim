@@ -315,6 +315,7 @@ export function compileCityBakes(RAW, outDir, opts = {}) {
   for (let i = 1; i < RAW.length; i++) {
     const r = RAW[i];
     if (r.k === 'b' && r.r && r.r[0]) {
+      if (r.siteRole === 'held' || r.siteRole === 'roof-child') continue;
       const ring = pts2(r.r[0], Qd);
       if (ring.length < 3) continue;
       bldgOuter.push(ring);

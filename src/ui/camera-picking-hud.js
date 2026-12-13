@@ -17,6 +17,14 @@ import {
   GROUP_KIND,
 } from '../world/buildings/civic-taxonomy.js';
 import { resolveJakartaDistrict } from '../world/buildings/regional-grammars/jakarta-districts.js';
+import { rdtrLabel } from '../world/buildings/rdtr-zoning.js';
+import { FIDELITY_TIER_NAME } from '../world/buildings/evidence-codes.js';
+import { getTenantRecord } from '../world/buildings/tenant-registry.js';
+import { lookupRealWorldLogoForSlot } from '../world/arch/realworld-registry.js';
+
+const RES_REASON_LABEL = ['', 'heuristik distrik', 'RDTR', 'RDTR + ukuran', 'ukuran mengoreksi RDTR', 'gang mengoreksi RDTR'];
+const TENANT_PROV_LABEL = ['', 'terverifikasi', 'data nama tempat', 'simulasi'];
+const _tipTenant = {};
 
 export function initCameraPickingHud(ctx) {
   const {
@@ -482,9 +490,25 @@ function renderTipDOM(container, fi) {
       || (r.t && r.t !== 'yes' ? r.t.replace(/_/g, ' ') : (pr && pr.inferredTyp > 0 ? INFERRED_TYP_LABEL[pr.inferredTyp] : null))
       || ({ kampung: 'Rumah kampung', rumah: 'Rumah hunian', ruko: 'Ruko', kantor: 'Perkantoran', apartemen: 'Apartemen', hotel: 'Hotel', komersial: 'Komersial', institusi: 'Institusi', stasiun: 'Stasiun' }[r.typ] || 'Bangunan'));
     ico = typIcon(r);
-    if (!name && pr?.placeName) name = pr.placeName;
+    if (!name && r.retail?.name) name = r.retail.name;
+    else if (!name && pr?.placeName && !r.retail?.interior) name = pr.placeName;
     else if (!name && pr?.roadName) name = `${cls} · ${pr.roadName}`;
     rows.push(['Kawasan', distLabel]);
+    if (r.retail) {
+      const {directory, chains, source, street, format, interior} = r.retail;
+      const other = chains.filter(chain => !directory?.some(item => item.chain === chain));
+      if (other.length) rows.push([interior ? 'Kandidat tenant' : 'Identitas gerai', other.join(', ')]);
+      if (source) {
+        const label = { footprint: 'Nama bangunan OSM', curated: 'Kurasi', overture: 'Overture', osm: 'Titik OSM' };
+        rows.push(['Sumber gerai', `${r.retail.verified ? 'Locator resmi' : label[source] || source} (${format})`]);
+      } else if (directory) rows.push(['Sumber tenant', directory[0].branch ? 'Locator resmi' : 'Direktori resmi mal']);
+      for (const item of directory || []) {
+        const where = [item.branch, item.wing, item.floor && `Lt. ${item.floor}`, item.zone].filter(Boolean);
+        rows.push([item.name, where.join(' / ')]);
+        if (item.driveThru) rows.push(['Drive-thru', 'Tercantum, posisi akses belum diketahui']);
+      }
+      if (street?.roadId) rows.push(['Muka gerai', `${street.name || street.roadId} (${street.access === 'vehicle-capable' ? 'jalan kendaraan' : 'pejalan kaki'})`]);
+    }
     if (pr?.placeName && r.n && pr.placeName.toLowerCase() !== String(r.n).toLowerCase()) {
       rows.push(['Tenant / Tempat', pr.placeName]);
     }
@@ -496,9 +520,19 @@ function renderTipDOM(container, fi) {
       const accSuffix = pr.frontAccess === FRONT_ACCESS.PED_ONLY ? ' · gang' : pr.isJunctionCorner ? ' · hook/simpang' : '';
       rows.push(['Jalan', pr.roadName + accSuffix]);
     }
-    if (pr && pr.resTierCode > 0 && RES_TIER_LABEL[pr.resTierCode]) {
-      rows.push(['Strata hunian', RES_TIER_LABEL[pr.resTierCode]]);
+    if (pr && pr.rdtrIdx > 0) {
+      rows.push(['Zonasi RDTR', `${rdtrLabel(pr.rdtrIdx)} (rencana)`]);
     }
+    if (pr && pr.resTierCode > 0 && RES_TIER_LABEL[pr.resTierCode]) {
+      const why = RES_REASON_LABEL[pr.resReason] || '';
+      rows.push(['Strata hunian', why ? `${RES_TIER_LABEL[pr.resTierCode]} (${why})` : RES_TIER_LABEL[pr.resTierCode]]);
+    }
+    const tenant = r.id ? getTenantRecord(r.id, _tipTenant) : null;
+    if (tenant) {
+      const logo = lookupRealWorldLogoForSlot(tenant.brandId);
+      rows.push(['Tenant', `${logo?.displayName || 'Toko tipologi'} · ${TENANT_PROV_LABEL[tenant.provenance]}`]);
+    }
+    if (pr && pr.fidelityTier >= 0) rows.push(['Tier fidelitas', FIDELITY_TIER_NAME[pr.fidelityTier]]);
     if (pr && pr.groupKind === GROUP_KIND.TOWNHOUSE_CLUSTER) {
       rows.push(['Blok', `Cluster Townhouse (${pr.groupSize} unit)`]);
     } else if (pr && pr.groupKind === GROUP_KIND.ESTATE_KOMPLEK) {
@@ -1015,6 +1049,8 @@ if (!REDUCED) {
 }
 if ($('#st')) $('#st').textContent = TREES.length.toLocaleString('id-ID'); if ($('#sp')) $('#sp').textContent = PEDS.length.toLocaleString('id-ID');
 window.__jaksimJump = (x, z, zoom, yaw, proj = 0, hour = null) => {
+  CAM.zoomTrack = null;
+  CAM.vel.x = CAM.vel.z = CAM.vel.yaw = CAM.vel.lz = 0;
   CAM.goal.x = CAM.cur.x = x;
   CAM.goal.z = CAM.cur.z = z;
   if (Number.isFinite(zoom)) CAM.goal.zoom = CAM.cur.zoom = zoom;

@@ -1,0 +1,342 @@
+{
+  "version": 1,
+  "source": "world.json.gz",
+  "key": "68463c1ff2acea418e65b5616e7a2b4b4d3ac34fe53dbb41b985cfe922ad3f83",
+  "world": "a2132f145d65b8053499ed77ab8959c4e19b2e4c8cf255b574bdee4af90bc6ca",
+  "total": 108369,
+  "parts": 209,
+  "unique": 108368,
+  "poolFlags": 0,
+  "groupCounts": {
+    "CIVIC_COMPOUND": 1911,
+    "KAMPUNG_ROW": 10146,
+    "ESTATE_KOMPLEK": 1034,
+    "TOWNHOUSE_CLUSTER": 876,
+    "RUKO_STRIP": 568
+  },
+  "environment": {
+    "street": {
+      "no-setback": 34104,
+      "facing": 50707,
+      "unknown": 21316,
+      "misaligned": 2112,
+      "no-ground-street": 130
+    },
+    "access": {
+      "vehicle-capable": 61929,
+      "pedestrian-only": 22882
+    },
+    "withPublicStrip": 44025,
+    "addressDiffers": 7,
+    "addressOnUnnamedWay": 15996
+  },
+  "routes": {
+    "protected": 20317,
+    "identity": 5827,
+    "civic": 8450,
+    "wide": 1027,
+    "house": 9857,
+    "access": 41310,
+    "row": 6606,
+    "estate": 3012,
+    "complex": 9416,
+    "cluster": 1379,
+    "other": 301,
+    "strip": 581,
+    "conflict": 286
+  },
+  "districts": {
+    "cbd_core": {
+      "protected": 1031,
+      "identity": 345,
+      "civic": 185,
+      "wide": 67,
+      "access": 516,
+      "house": 190,
+      "estate": 45,
+      "row": 112,
+      "complex": 799,
+      "conflict": 30,
+      "cluster": 19,
+      "other": 35,
+      "strip": 10
+    },
+    "tanah_abang_kampung": {
+      "protected": 3859,
+      "identity": 987,
+      "civic": 1799,
+      "house": 1894,
+      "access": 9620,
+      "row": 1430,
+      "complex": 1021,
+      "estate": 201,
+      "cluster": 165,
+      "wide": 300,
+      "strip": 174,
+      "conflict": 80,
+      "other": 11
+    },
+    "menteng_elite": {
+      "protected": 206,
+      "identity": 292,
+      "civic": 419,
+      "access": 712,
+      "house": 582,
+      "wide": 152,
+      "estate": 165,
+      "other": 28,
+      "row": 28,
+      "strip": 25,
+      "cluster": 3,
+      "complex": 803,
+      "conflict": 1
+    },
+    "cikini_sabang": {
+      "house": 400,
+      "identity": 264,
+      "protected": 1249,
+      "civic": 375,
+      "access": 807,
+      "row": 99,
+      "estate": 97,
+      "cluster": 8,
+      "wide": 51,
+      "other": 24,
+      "complex": 639,
+      "strip": 12
+    },
+    "pasar_baru_senen": {
+      "protected": 605,
+      "civic": 140,
+      "access": 271,
+      "conflict": 37,
+      "identity": 91,
+      "wide": 12,
+      "row": 52,
+      "house": 24,
+      "estate": 13,
+      "cluster": 4,
+      "complex": 139,
+      "other": 3,
+      "strip": 3
+    },
+    "tomang_kemanggisan": {
+      "protected": 6378,
+      "identity": 1185,
+      "civic": 2218,
+      "access": 13412,
+      "estate": 1020,
+      "cluster": 462,
+      "row": 2439,
+      "wide": 309,
+      "strip": 195,
+      "conflict": 117,
+      "house": 3001,
+      "other": 44,
+      "complex": 2301
+    },
+    "kebayoran_elite": {
+      "complex": 1219,
+      "protected": 1453,
+      "identity": 731,
+      "civic": 854,
+      "access": 3073,
+      "house": 795,
+      "estate": 524,
+      "row": 483,
+      "wide": 58,
+      "other": 9,
+      "strip": 63,
+      "cluster": 206,
+      "conflict": 6
+    },
+    "kebayoran_senopati": {
+      "complex": 536,
+      "protected": 492,
+      "identity": 511,
+      "civic": 402,
+      "access": 1181,
+      "estate": 184,
+      "house": 509,
+      "wide": 10,
+      "conflict": 1,
+      "other": 24,
+      "row": 205,
+      "cluster": 174,
+      "strip": 63
+    },
+    "benhil_setiabudi": {
+      "protected": 4654,
+      "complex": 1687,
+      "access": 11173,
+      "identity": 1360,
+      "civic": 1899,
+      "house": 2316,
+      "row": 1711,
+      "estate": 627,
+      "strip": 36,
+      "wide": 64,
+      "cluster": 326,
+      "other": 114,
+      "conflict": 14
+    },
+    "patra_kuningan": {
+      "complex": 272,
+      "identity": 61,
+      "civic": 159,
+      "house": 146,
+      "access": 545,
+      "estate": 136,
+      "protected": 390,
+      "other": 9,
+      "cluster": 12,
+      "row": 47,
+      "wide": 4
+    }
+  },
+  "candidates": 22462,
+  "pilot": {
+    "wide": 46,
+    "access": 209,
+    "estate": 22,
+    "cluster": 28,
+    "identity": 21,
+    "row": 9,
+    "civic": 42,
+    "protected": 23,
+    "conflict": 26,
+    "strip": 14,
+    "house": 11,
+    "complex": 14
+  },
+  "reasons": {
+    "no-apron": 13,
+    "setback": 2,
+    "geometry": 1
+  },
+  "accepted": {
+    "wide": 42,
+    "estate": 17,
+    "cluster": 25,
+    "row": 8,
+    "strip": 12,
+    "house": 10
+  },
+  "extendedApproaches": 53,
+  "compiled": 114,
+  "hash": "e28108b0540216503e298b92103e3306def176fb4d8d514661b95de91a966a7a",
+  "diagnostics": [
+    {
+      "site": "jakarta.auto.w492941269",
+      "entity": "frontage",
+      "stage": "fit",
+      "source": "w492941269",
+      "message": "no-apron"
+    },
+    {
+      "site": "jakarta.auto.w492941278",
+      "entity": "frontage",
+      "stage": "fit",
+      "source": "w492941278",
+      "message": "no-apron"
+    },
+    {
+      "site": "jakarta.auto.w492941280",
+      "entity": "frontage",
+      "stage": "fit",
+      "source": "w492941280",
+      "message": "no-apron"
+    },
+    {
+      "site": "jakarta.auto.w492941283",
+      "entity": "frontage",
+      "stage": "fit",
+      "source": "w492941283",
+      "message": "no-apron"
+    },
+    {
+      "site": "jakarta.auto.w496567384",
+      "entity": "frontage",
+      "stage": "fit",
+      "source": "w496567384",
+      "message": "setback"
+    },
+    {
+      "site": "jakarta.auto.w496567388",
+      "entity": "frontage",
+      "stage": "fit",
+      "source": "w496567388",
+      "message": "no-apron"
+    },
+    {
+      "site": "jakarta.auto.w496571255",
+      "entity": "frontage",
+      "stage": "fit",
+      "source": "w496571255",
+      "message": "no-apron"
+    },
+    {
+      "site": "jakarta.auto.w496571284",
+      "entity": "frontage",
+      "stage": "fit",
+      "source": "w496571284",
+      "message": "no-apron"
+    },
+    {
+      "site": "jakarta.auto.w496571356",
+      "entity": "frontage",
+      "stage": "fit",
+      "source": "w496571356",
+      "message": "no-apron"
+    },
+    {
+      "site": "jakarta.auto.w496571362",
+      "entity": "frontage",
+      "stage": "fit",
+      "source": "w496571362",
+      "message": "no-apron"
+    },
+    {
+      "site": "jakarta.auto.w498803222",
+      "entity": "frontage",
+      "stage": "fit",
+      "source": "w498803222",
+      "message": "setback"
+    },
+    {
+      "site": "jakarta.auto.w498803232",
+      "entity": "frontage",
+      "stage": "fit",
+      "source": "w498803232",
+      "message": "no-apron"
+    },
+    {
+      "site": "jakarta.auto.w498803281",
+      "entity": "frontage",
+      "stage": "fit",
+      "source": "w498803281",
+      "message": "no-apron"
+    },
+    {
+      "site": "jakarta.auto.w498803293",
+      "entity": "frontage",
+      "stage": "fit",
+      "source": "w498803293",
+      "message": "no-apron"
+    },
+    {
+      "site": "jakarta.auto.w498803386",
+      "entity": "frontage",
+      "stage": "fit",
+      "source": "w498803386",
+      "message": "no-apron"
+    },
+    {
+      "site": "jakarta.auto.w498803556",
+      "entity": "shell",
+      "stage": "geometry",
+      "source": "w498803556",
+      "message": "degenerate ring"
+    }
+  ]
+}

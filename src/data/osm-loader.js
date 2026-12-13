@@ -143,6 +143,19 @@ export function footprintMatch(a, b) {
   return { coverage: shared / A, containment: shared / Math.min(A, B), iou: shared / (A + B - shared) };
 }
 
+/* DPR public landscape: Overture's low-confidence, estimated-height roof detections
+   on Taman Energi's solar galleries, the apron and the wooded verge. Match each
+   detection AND its surveyed-in-game centre, never black out a park or a street.
+   See docs/research/dpr-gelora-senayan-gate1.md for evidence and limits. */
+const DPR_LANDSCAPE_OVERRIDES = new Map([
+  ['ov_4a9072daaf', [-2826,   2680,    'w121243536']],
+  ['ov_14810709df', [-2838.5, 2669.75, 'w121243536']],
+  ['ov_e52dd8f74b', [-2702.25,2729,    'dpr_perimeter_fence_gate']],
+  ['ov_336ba10ffb', [-2667,   2910.25, 'w367725570']],
+  ['ov_3a730938e9', [-2673.75,2936.25, 'w367725570']],
+  ['ov_7ea1b9c0a9', [-2680.625,2967.25,'w367725570']],
+]);
+
 export function filterOvertureGapfill(buildings, REC, Qd, reject = () => {}, meta = {}) {
   const CELL = 48;
   const addSeg = (grid, ax, az, bx, bz, pad, rec) => {
@@ -262,6 +275,17 @@ export function filterOvertureGapfill(buildings, REC, Qd, reject = () => {}, met
     const rejectCandidate = (reason, evidence = {}) => reject(gb, reason, {
       cx, cz, area, bbox: [xmin, zmin, xmax, zmax], ring: rg.slice(), ...evidence,
     });
+    const dpr = DPR_LANDSCAPE_OVERRIDES.get(gb.id);
+    if (dpr && gb.ovSrc === 'gob' && gb.cf === 'low' && !gb.prov?.osmSourceId &&
+        gb.heightSource === 'missing_procedural_estimate' &&
+        Math.abs(cx - dpr[0]) <= 1 && Math.abs(cz - dpr[1]) <= 1) {
+      dropped.bespokeCompound++;
+      rejectCandidate('bespokeCompound', {
+        zone: [dpr[0] - 1, dpr[0] + 1, dpr[1] - 1, dpr[1] + 1],
+        landmark: dpr[2],
+      });
+      continue;
+    }
     let compound = null;
     for (let c = 0; c < BESPOKE_COMPOUND_EXCL.length; c++) {
       const e = BESPOKE_COMPOUND_EXCL[c];
@@ -405,6 +429,7 @@ export async function initOsmData(ctx) {
   const DX = {};
   for (let i = 1; i < RAW.length; i++) {
     const r = RAW[i];
+    if (r.siteRole === 'held' || r.siteRole === 'roof-child') continue;
     if (REC[r.k]) REC[r.k].push(r);
     else if (r.k === 'trees') ctx.state.TREEDATA = r.d;
     else if (r.k === 'roof') ctx.state.ROOFD = r.d;

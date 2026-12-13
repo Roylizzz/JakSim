@@ -1,8 +1,10 @@
 import { istoraApproach } from './istora-arrival-plan.js';
 import { placeIstora } from './istora-arrival.js';
+import { MRT_PORTAL_SHELL_CURATION } from './mrt-portals-plan.js';
 import * as THREE from 'three';
 import { mkOfficialLogoMat, mountLogoOnFrame } from '../landmarks/official-logos.js';
 import { put3DText, mk3DChannelMat } from '../landmarks/text-3d.js';
+import { putSudirmanPromenade } from './sudirman-promenade.js';
 import { solveStationTrackEnvelope } from '../arch/rail-station-frame.js';
 
 /**
@@ -24,6 +26,7 @@ import { solveStationTrackEnvelope } from '../arch/rail-station-frame.js';
  */
 
 export const JAKSEL_LRT_STATIONS_CURATION = {
+  ...MRT_PORTAL_SHELL_CURATION,
   w1068919545: { n: 'Stasiun LRT Dukuh Atas BSI', h: 20, st: 5, t: 'train_station', own: true, note: 'Stasiun terminus layang LRT Jabodebek terintegrasi KRL, MRT, KA Bandara & TransJakarta di Dukuh Atas.' },
   w1238740849: { n: 'Stasiun LRT Setiabudi', h: 20, st: 5, t: 'train_station', own: true, note: 'Stasiun layang LRT Jabodebek koridor HR Rasuna Said berkanopi baja lengkung modern.' },
   w1239624793: { n: 'Stasiun LRT Rasuna Said', h: 20, st: 5, t: 'train_station', own: true, note: 'Stasiun layang LRT Jabodebek di depan Gama Tower & Rasuna Epicentrum.' },
@@ -374,42 +377,11 @@ export function initJakselEnvDetails(ctx) {
      3) UNDERGROUND MRT JAKARTA PHASE 1 CURBSIDE GLASS ENTRANCE PAVILIONS (Jl. Sudirman)
      ========================================================================= */
   {
-    const fidM = addFeat('m', { id: 'jaksel_mrt_pavilions', n: 'Paviliun Pintu Masuk MRT Jakarta (Sudirman)', t: 'train_station', h: 5 }, [-1800, 4050], 10);
     placeIstora(ctx,istora,{
       stone:matAndesite, silver:matLrtWhite, metal:matLrtDark, glass:matLrtGlass,
-      blue:matMrtBlue, warm:matWarmLed, logo:logoMrt,
+      blue:matMrtBlue, warm:matWarmLed, red:matLrtRed,
     });
-    const mrtStops = [
-      /* [x, z, yawRad, label] — positioned on wide Sudirman sidewalks, auto-validated vs drive roads! */
-      [-2916, 4878, 0.68, 'MRT Senayan Mastercard'],
-      [-1368, 3678, 0.64, 'MRT Bendungan Hilir'],
-      /* MRT Setiabudi Astra dual-side entrances are built in sudirman-mid-corridor.js */
-    ];
-    for (const [x0, z0, yaw, lbl] of mrtStops) {
-      let px = x0, pz = z0;
-      if (hitsDriveRoad(px, pz, 1.4)) {
-        const nx = -Math.sin(yaw), nz = Math.cos(yaw);
-        for (const d of [5, -5, 9, -9, 13, -13]) {
-          if (!hitsDriveRoad(x0 + nx * d, z0 + nz * d, 1.4)) { px = x0 + nx * d; pz = z0 + nz * d; break; }
-        }
-      }
-      if (hitsDriveRoad(px, pz, 1.0)) continue;
-      const frM = frame(px, pz, yaw);
-      /* Dinding batu granit pelindung tangga turun + kolom baja + kanopi kaca-perak miring khas MRT Jakarta! */
-      LMK.put(matAndesite, box(frM, 0, 0, -0.15, 11.4, 1.25, 4.2), fidM);
-      LMK.put(matLrtGlass, box(frM, 0, 0, 1.10, 10.6, 2.35, 3.6), fidM);
-      for (const du of [-5.0, 0, 5.0]) for (const dv of [-1.75, 1.75]) {
-        LMK.put(matLrtDark, box(frM, du, dv, -0.15, 0.24, 3.85, 0.24), fidM);
-      }
-      const gCan = new THREE.BoxGeometry(12.8, 0.34, 5.2);
-      gCan.rotateX(-0.08); gCan.rotateY(frM.ry); gCan.translate(px, 3.85, pz);
-      LMK.put(matLrtWhite, gCan, fidM);
-      LMK.put(matMrtBlue,  box(frM, 0, 0, 3.55, 12.2, 0.26, 4.8), fidM);
-      LMK.put(matWarmLed,  box(frM, 0, 0, 3.42, 10.4, 0.14, 2.6), fidM);
-      /* Totem identitas MRT biru-hijau di samping pintu masuk */
-      LMK.put(matMrtBlue, box(frM, 7.0, 0, -0.15, 0.95, 4.2, 0.35), fidM);
-      mountLogoOnFrame(ctx, frM, 0, 2.48, 3.72, 4.8, 1.15, 0, logoMrt, { mat: matMrtBlue, depth: 0.24, fid: fidM, label: lbl });
-    }
+    /* Senayan, Benhil, Setiabudi, Dukuh Atas & Bundaran HI portals: mrt-portals.js (OSM thresholds). */
   }
 
   /* =========================================================================
@@ -417,9 +389,11 @@ export function initJakselEnvDetails(ctx) {
      ========================================================================= */
   {
     const fidS = addFeat('m', { id: 'jaksel_sudirman_bikelane', n: 'Jalur Sepeda & Promenade Jl. Jend. Sudirman', t: 'streetscape', h: 1 }, [-1800, 4050], 10);
+    putSudirmanPromenade(ctx,fidS,{stone:matAndesite,paving:stoneLM,soil:matLrtDark,wood:matPhinisiTeak});
     const bkP = [], bkN = [];
     for (const rd of ROADS) {
       const r = rd.r;
+      if (ctx.sudirmanFrontage?.owned.has(r.id)) continue; // actual mapped cycle track + planted verge
       if (r.y || r.underpass || !/Sudirman/i.test(r.n || '') || !/primary|trunk/.test(r.c || '')) continue;
       const pMid = rd.pl.at(rd.pl.L * 0.5);
       if (pMid[1] < 2400 || pMid[1] > 5080) continue;

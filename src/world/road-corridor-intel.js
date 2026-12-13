@@ -14,6 +14,8 @@
  * real OpenStreetMap geometry (`public/data/jakpus.json.gz`).
  */
 
+import { SIDEWALK_ROAD_CLASSES, SIDEWALK_STRIP_M } from './buildings/civic-taxonomy.js';
+
 const DRIVE_ROAD_RE = /^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|residential|unclassified|living_street|service|busway)$/;
 const HIGHWAY_CORRIDOR_RE = /^(motorway|motorway_link|busway)$/;
 const ARTERIAL_CORRIDOR_RE = /^(motorway|motorway_link|trunk|trunk_link|busway)$/;
@@ -82,6 +84,8 @@ function normalizeRoadInput(roads) {
       id: r.id || `r_${i}`,
       c: cls,
       w,
+      widthKnown: Number.isFinite(r.w) && r.w > 0,
+      underpass: !!r.underpass,
       hw: w * 0.5,
       y: r.y || 0,
       bk: r.bk || '',
@@ -203,7 +207,7 @@ export function createRoadCorridorIndex(roads, opts = {}) {
      fields below hold the best hit; the public object is built once. JavaScriptCore on iPhone reclaimed the old
      per-call garbage too slowly and the tab hit its 2 GB jetsam limit mid-boot. */
   let _hSeg = null, _hDist = 0, _hQx = 0, _hQz = 0, _hTx = 0, _hTz = 0;
-  function _bestGroundClear(x, z, maxDist, driveOnly, highwayOnly, arterialOnly, excludeService, includeIds, excludeIds) {
+  function _bestGroundClear(x, z, maxDist, driveOnly, highwayOnly, arterialOnly, excludeService, includeIds, excludeIds, wall) {
     const range = Math.max(1, Math.ceil((maxDist + 10) / CELL_SZ));
     const gx0 = Math.floor(x / CELL_SZ);
     const gz0 = Math.floor(z / CELL_SZ);
@@ -230,6 +234,9 @@ export function createRoadCorridorIndex(roads, opts = {}) {
             else if (t > 1) t = 1;
           }
           const qx = ax + dx * t, qz = az + dz * t, rx = x - qx, rz = z - qz;
+          // Only frontage queries reject projections behind the wall. Clearance
+          // and collision tests must still see roads in every direction.
+          if (wall && wall.tx * rz - wall.tz * rx < 0) continue;
           const dist = Math.sqrt(rx * rx + rz * rz);
           const edgeClearance = dist - s.hw;
           if (edgeClearance < bestClear && edgeClearance <= maxDist) {
@@ -247,7 +254,7 @@ export function createRoadCorridorIndex(roads, opts = {}) {
     const o = qOpts || _NO_OPTS;
     const maxDist = o.maxDist ?? 24.0;
     const bestClear = _bestGroundClear(x, z, maxDist, o.driveOnly !== false, !!o.highwayOnly, !!o.arterialOnly,
-      !!o.excludeService, o.includeIds || null, o.excludeIds || null);
+      !!o.excludeService, o.includeIds || null, o.excludeIds || null, o.wall);
     const s = _hSeg;
     if (!s) return null;
     const dist = _hDist;
@@ -310,9 +317,10 @@ export function createRoadCorridorIndex(roads, opts = {}) {
   // Static lot placement, including footways and service access. Unlike point probes,
   // test each whole segment against the lot expanded by its half-width. The square
   // clearance corners are conservative. tx,tz is the lot's unit tangent.
-  function findGroundRoadAtFootprint(x, z, tx, tz, halfLen, halfWid, pad = 0) {
-    const rx = Math.abs(tx) * halfLen + Math.abs(tz) * halfWid + pad;
-    const rz = Math.abs(tz) * halfLen + Math.abs(tx) * halfWid + pad;
+  function findGroundRoadAtFootprint(x, z, tx, tz, halfLen, halfWid, pad = 0, includeSidewalks = false) {
+    const searchPad = includeSidewalks ? Math.max(pad, SIDEWALK_STRIP_M) : pad;
+    const rx = Math.abs(tx) * halfLen + Math.abs(tz) * halfWid + searchPad;
+    const rz = Math.abs(tz) * halfLen + Math.abs(tx) * halfWid + searchPad;
     const seen = new Set();
     for (let gx = Math.floor((x - rx) / CELL_SZ); gx <= Math.floor((x + rx) / CELL_SZ); gx++) {
       for (let gz = Math.floor((z - rz) / CELL_SZ); gz <= Math.floor((z + rz) / CELL_SZ); gz++) {
@@ -321,7 +329,9 @@ export function createRoadCorridorIndex(roads, opts = {}) {
           seen.add(s);
           const ax = (s.ax - x) * tx + (s.az - z) * tz, az = -(s.ax - x) * tz + (s.az - z) * tx;
           const bx = (s.bx - x) * tx + (s.bz - z) * tz, bz = -(s.bx - x) * tz + (s.bz - z) * tx;
-          const w = halfLen + s.hw + pad, d = halfWid + s.hw + pad;
+          // A side street can have a raised walk even when the front lane has none.
+          const margin = includeSidewalks && SIDEWALK_ROAD_CLASSES.includes(s.cls) ? searchPad : pad;
+          const w = halfLen + s.hw + margin, d = halfWid + s.hw + margin;
           if (Math.min(ax, bx) > w || Math.max(ax, bx) < -w || Math.min(az, bz) > d || Math.max(az, bz) < -d) continue;
           // The third separating axis is the normal of the segment in lot space.
           if (Math.abs(ax * bz - az * bx) <= w * Math.abs(bz - az) + d * Math.abs(bx - ax)) return s.id;
@@ -792,6 +802,7 @@ export function createRoadCorridorIndex(roads, opts = {}) {
     traceRoadIsland,
     roadCount: normalized.length,
     groundSegmentCount: groundSegments.length,
+    forEachGroundSegment: visit => groundSegments.forEach(visit),
     jpoSegmentCount: jpoSegments.length,
     getRoad: (id) => byId.get(id) || null,
     queryGroundRoad,

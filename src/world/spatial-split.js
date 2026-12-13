@@ -132,3 +132,46 @@ export function createGiantMeshSplitter(ctx, opts = {}) {
 
   return { run, stats };
 }
+
+// Split dense opaque landmark batches before merging, while primitive bounds
+// still exist. Keep each primitive intact and preserve source order in a bin.
+// The original key still owns LOD and streaming. Only draw bounds get tighter.
+export function* landmarkDrawGroups(cells, enabled = true) {
+  for (const entry of cells) {
+    const [key, part] = entry;
+    if (!enabled || part.length < 2) { yield entry; continue; }
+    let vertices = 0, x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const g of part) {
+      const { min, max } = g.boundingBox;
+      const x = (min.x + max.x) * 0.5, z = (min.z + max.z) * 0.5;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+      z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+      vertices += g.attributes.position.count;
+    }
+    if (vertices < 36000 || Math.max(x1-x0, z1-z0) < 320) { yield entry; continue; }
+    const xm = x1-x0 >= 320 ? (x1+x0)*0.5 : Infinity;
+    const zm = z1-z0 >= 320 ? (z1+z0)*0.5 : Infinity;
+    const bins = [[], [], [], []];
+    for (const g of part) {
+      const { min, max } = g.boundingBox;
+      const ix = (min.x + max.x) * 0.5 >= xm ? 1 : 0;
+      const iz = (min.z + max.z) * 0.5 >= zm ? 2 : 0;
+      bins[ix + iz].push(g);
+    }
+    part.length = 0;
+    for (const bin of bins) if (bin.length) yield [key, bin];
+  }
+}
+
+// Bucket complete instances once at build time. Each draw can then use
+// Three's native bounds for the viewing camera and each shadow camera.
+export function instanceCells(placements, size) {
+  const bins = new Map();
+  for (const p of placements) {
+    const key = Math.floor(p.x / size) + ',' + Math.floor(p.z / size);
+    let bin = bins.get(key);
+    if (!bin) bins.set(key, bin = []);
+    bin.push(p);
+  }
+  return bins.values();
+}

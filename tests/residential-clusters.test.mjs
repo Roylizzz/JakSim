@@ -139,7 +139,7 @@ test('1. Compiled JKP7 parcels.bin.gz encodes townhouse clusters, komplek estate
   assert.ok(nOpenCl >= 100, `expected >= 100 OPEN_CLUSTER houses, got ${nOpenCl}`);
   assert.ok(nFenced >= 5000, `expected >= 5000 FENCED_KOMPLEK houses, got ${nFenced}`);
   assert.ok(nElite >= 2000, `expected >= 2000 ELITE_WALLED villas, got ${nElite}`);
-  assert.ok(nPools >= 100, `expected >= 100 elite backyard pool villas, got ${nPools}`);
+  assert.equal(nPools, 0, 'no private pool source is bound to these parcels');
 
   assert.equal(isComplexRoadName('Jalan Komplek Polri Blok B'), true);
   assert.equal(isComplexRoadName('Jalan Pondok Karya IX'), true);

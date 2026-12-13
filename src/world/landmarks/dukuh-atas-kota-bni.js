@@ -995,33 +995,7 @@ export function initDukuhAtasKotaBni(ctx) {
           Replaces bare grey flat OSM `roof` sheds beside Jl. Sudirman north seam!
           Sleek angled stainless-steel & laminated glass escalator canopy + MRT blue/teal fascia!
      ========================================================================= */
-  const buildMrtEntrancePavilion = ({ fid, cx, cz, ring }) => {
-    const wf = wallFrame(ring, cx, cz);
-    const { fr, L, W } = wf;
-    const pL = Math.min(13.0, Math.max(8.5, L)), pW = Math.min(6.0, Math.max(4.4, W));
-    /* Granite perimeter curb & dark recessed escalator stairwell pit */
-    LMK.put(M.paveGranite, box(fr, 0, 0, -0.15, pL + 1.0, 0.42, pW + 1.0), fid);
-    LMK.put(M.hubCharc, box(fr, 0, 0, 0.22, pL - 1.2, 0.25, pW - 1.2), fid);
-    /* Laminated glass side balustrades & slim steel portal mullions */
-    for (const sd of [-1, 1]) {
-      LMK.put(M.darkGlass, box(fr, 0, sd * (pW * 0.44), 0.25, pL - 0.8, 3.25, 0.16), fid);
-      for (let u = -pL * 0.42; u <= pL * 0.42; u += pL * 0.28) {
-        LMK.put(M.acpSilver, box(fr, u, sd * (pW * 0.46), 0.20, 0.22, 3.65, 0.22), fid);
-      }
-    }
-    /* Iconic MRT Jakarta cantilevered crisp white/silver canopy + navy-blue & teal accent stripe */
-    LMK.put(M.acpWhite, box(fr, 0, 0, 3.72, pL + 1.8, 0.36, pW + 1.4), fid);
-    LMK.put(M.indocBlue, box(fr, 0, 0, 3.55, pL + 1.4, 0.22, pW + 1.2), fid);
-    LMK.put(M.bniTeal, box(fr, 0, 0, 4.08, pL + 1.2, 0.14, pW + 1.0), fid);
-    /* MRT Jakarta vertical entrance totem pole */
-    const [tx, tz] = fr.P(pL * 0.5 + 0.9, 0);
-    if (!hitsDriveRoad(tx, tz, 0.8)) {
-      LMK.put(M.indocBlue, box(fr, pL * 0.5 + 0.9, 0, -0.15, 0.52, 4.4, 0.72), fid);
-      LMK.put(M.bniTeal, box(fr, pL * 0.5 + 0.9, 0, 3.55, 0.56, 0.75, 0.76), fid);
-    }
-  };
-  addDet('w494142758', buildMrtEntrancePavilion);
-  addDet('w494142767', buildMrtEntrancePavilion);
+  /* Entrance roofs A-E and lifts: mrt-portals.js (OSM thresholds). */
 
   /* =========================================================================
      13) CONTEXTUAL URBAN ENVIRONMENT & INFRASTRUCTURE COMPOSITIONS:

@@ -105,3 +105,4 @@ for(const variant of ['','-canonical']) test('Pacific Place / Lot 6: fitted path
   }
   t.diagnostic(JSON.stringify({gap,tri,plants:plants.length,glyphs,samples}));
 });
+

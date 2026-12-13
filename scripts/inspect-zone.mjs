@@ -4,6 +4,8 @@ import zlib from 'node:zlib';
 import { buildOwnershipIndex, describeBuilding } from './lib/ownership-index.mjs';
 import { ParcelStore } from '../src/world/buildings/parcel-loader.js';
 import { createRoadCorridorIndex } from '../src/world/road-corridor-intel.js';
+import { assessStreetEdge } from '../src/world/arch/site-context.js';
+import { ringSignedArea } from '../src/world/arch/tectonic-kernel.js';
 import {
   CIVIC_KIND_NAME,
   DISTRICT_ID_LIST,
@@ -97,6 +99,7 @@ function loadWorld() {
         if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
       }
       const cx = (x0 + x1) * 0.5, cz = (z0 + z1) * 0.5;
+      if (ringSignedArea(ring)<0) ring.reverse();
       const item = { id: String(r.id), r, ring, cx, cz, x0, x1, z0, z1, A: areaAbs(ring) };
       bldgs.push(item);
       if (!bldgById.has(item.id)) bldgById.set(item.id, item);
@@ -106,7 +109,7 @@ function loadWorld() {
     } else if (r.k === 'r' && r.p?.length >= 4) {
       const pts = [];
       for (let k = 0; k + 1 < r.p.length; k += 2) pts.push([r.p[k] * Qd, r.p[k + 1] * Qd]);
-      roads.push({ id: r.id, c: r.c || '', w: r.w || 4.5, y: r.y || 0, n: r.n || '', pts });
+      roads.push({ id: r.id, c: r.c || '', w: r.w, y: r.y || 0, underpass:r.underpass, n: r.n || '', pts });
     } else if (r.k === 'l' && r.p?.length >= 4) {
       const pts = [];
       for (let k = 0; k + 1 < r.p.length; k += 2) pts.push([r.p[k] * Qd, r.p[k + 1] * Qd]);
@@ -122,7 +125,7 @@ function loadWorld() {
       areas.push({ id: String(r.id), t: r.t, n: r.n || '', cx: sx / cnt, cz: sz / cnt, A: Math.round(areaAbs(ring)) });
     }
   }
-  const roadIntel = createRoadCorridorIndex(roads);
+  const roadIntel = createRoadCorridorIndex(roads.filter(r=>!r.y && !r.underpass));
   const netIntel = createNetworkInterconnectIndex(roads, rails, stations);
   return { meta, store, overtureById, ownIdx, bldgs, bldgById, roads, rails, stations, areas, roadIntel, netIntel };
 }
@@ -132,14 +135,15 @@ function summarizeBuilding(item, world) {
   const own = describeBuilding(world.ownIdx, item.id);
   const ov = world.overtureById[item.id] || null;
   const nearRd = world.roadIntel.queryGroundRoad(item.cx, item.cz, { maxDist: 36 });
+  const frontage = assessStreetEdge(item.ring,rec,world.roadIntel);
   const tollInfo = world.netIntel.queryTollCorridor(item.cx, item.cz, 90);
   const railInfo = world.netIntel.queryRailCorridor(item.cx, item.cz, 140);
   const stationInfo = world.netIntel.queryNearestStation(item.cx, item.cz, 450);
   const buswayNearby = world.netIntel.hasBuswayNearby(item.cx, item.cz, 28);
   const privSetbackM = Number(Math.max(0, (rec.frontClearM || 0) - (rec.publicStripM || 0)).toFixed(2));
   const roadCrossSection = solveRoadCrossSection({
-    cls: nearRd ? nearRd.cls : '',
-    widthM: nearRd ? nearRd.hw * 2 : 5.0,
+    cls: frontage.cls || nearRd?.cls || '',
+    widthM: frontage.width ?? (nearRd ? nearRd.hw * 2 : 5.0),
     roadClass: rec.roadClass || 0,
     isTollAdjacent: !!(tollInfo && tollInfo.edgeClearM <= 26),
     hasBuswayNearby: buswayNearby,
@@ -199,6 +203,7 @@ function summarizeBuilding(item, world) {
       frontConfidence: Number((rec.frontConfidence || 0).toFixed(2)),
     },
     road: {
+      frontage,
       streetName: rec.roadName || '',
       roadClass: rec.roadClass || 0,
       junctionDistM: rec.junctionDistM ?? 255,
@@ -325,7 +330,10 @@ if (args.id) {
     console.log(`  District : ${result.district} (${result.districtLabel}) | Bespoke: ${result.isBespokeOwned} ${result.ownerModules.join(', ')}`);
     console.log(`  Identity : typ=${result.inferredTyp} | lu=${result.inferredLu} | civic=${result.civicKind} | h=${result.heightM}m (${result.heightSource})`);
     console.log(`  Parcel   : frontEdge=${result.parcel.frontEdge} | setback=${result.parcel.privateSetbackM}m (pubStrip=${result.parcel.publicStripM}m) | sideL/R=${result.parcel.sideClearL}/${result.parcel.sideClearR}m | rear=${result.parcel.rearClearM}m | party=${result.parcel.partyWallMaskHex} | fence=${result.parcel.fenceStyle} | group=${result.parcel.groupKind}(${result.parcel.groupSize})`);
-    console.log(`  Road     : "${result.road.streetName}" cls=${result.road.roadClass} (${result.road.nearestGroundClass}, w=${result.road.nearestGroundWidthM}m, hierarchy=${result.road.crossSection.roadHierarchy}, sw=${result.road.crossSection.sidewalkW}m, busway=${result.road.crossSection.hasBusway}) | access=${result.parcel.frontAccess} conf=${result.parcel.frontConfidence} | juncDist=${result.road.junctionDistM}m`);
+    const f = result.road.frontage;
+    console.log(`  JKP7     : "${result.road.streetName}" cls=${result.road.roadClass} access=${result.parcel.frontAccess} conf=${result.parcel.frontConfidence} juncDist=${result.road.junctionDistM}m`);
+    console.log(`  Frontage : ${f.status}` + (f.roadId ?
+      ` ${f.roadId} "${f.name || '(unnamed)'}" ${f.side} ${f.cls} w=${f.width}m ${f.access} driveway=${f.driveway} public=${f.publicStripM}m usable<=${f.availableDepthM.toFixed(2)}m` : ''));
     if (result.network?.toll || result.network?.rail || result.network?.station) {
       const tStr = result.network.toll ? `${result.network.toll.name}(${result.network.toll.edgeClearM}m${result.network.toll.isElevated ? ',elev' : ''})` : 'none';
       const rStr = result.network.rail ? `${result.network.rail.name}[${result.network.rail.railKind}](${result.network.rail.edgeClearM}m${result.network.rail.isElevated ? ',elev' : ''})` : 'none';

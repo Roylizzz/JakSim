@@ -4,6 +4,8 @@ import {
 import {
   resolveMultiTenantHub,
 } from '../arch/realworld-registry.js';
+import { emitSiteFrontage } from './site-frontage.js';
+import { recordTenant } from './tenant-registry.js';
 import {
   emitApartmentFacade, emitApartmentEntrance, emitApartmentRooftop,
 } from './jakarta-apartment-kits.js';
@@ -68,6 +70,7 @@ const WIN = {
   4: [1, 0, 0], 5: [5.0, 0.45, 0.7], 6: [3.4, 0.34, 0.42], 7: [3.4, 0.34, 0.42],
 };
 
+const _tenantOut = { provenance: 0 };
 const h1 = x => { x = Math.sin(x * 127.1) * 43758.5453; return x - Math.floor(x); };
 
 const CONC = [0.72, 0.69, 0.64], DARK = [0.22, 0.24, 0.27], WOOD = [0.48, 0.34, 0.22];
@@ -291,6 +294,7 @@ function emitOfficeCompoundInfrastructure({ typ, H, l, m, cw, frame, ledger, sin
 const _tmpMacroParcel = { civicKind: 0 };
 
 export function emitBuildingMacro(B, bld, env) {
+  if (B.siteFrontage) return;
   const { areaR, centroid, inRing, MAST, parcelStore } = env;
   const { r, seed, mh, fac, top, typ, A, holes = [], machRing = null, machH = 0 } = B;
   const H = r.h, st = r.st, glass = st === 2;
@@ -560,6 +564,12 @@ export function emitBuildingDetail(B, bld, env) {
 
   // O(1) Precompiled ParcelFrame + shared 2D ParcelOccupancyLedger (coordinated with Wave 1C kits!)
   const frame = solveParcelFrame(B, parcelStore, roadNear, ctx);
+  let frontageMounted = false;
+  if (B.siteFrontage) {
+    const fit = emitSiteFrontage(B,frame,B.siteFrontage,bld,sink);
+    frontageMounted = fit === B.siteFrontage[0];
+    ctx?.siteFits?.set(r.id,fit);
+  }
   const ledger = frame
     ? (frame.ledger || (frame.ledger = new ParcelOccupancyLedger(frame.l, frame.frontClearM)))
     : null;
@@ -568,9 +578,10 @@ export function emitBuildingDetail(B, bld, env) {
   const hasStreetFront = !frame || frame.trustedStreetFront !== false;
   const rClrFront = frame ? frame.frontClearM : 3.5;
   const civicKind = frame ? (frame.civicKind || 0) : 0;
-  const effectiveName = String(r.n || r._parcelPlaceName || frame?.placeName || '').trim();
+  const effectiveName = String(r.n || r.retail?.name || (r.retail?.interior ? '' : r._parcelPlaceName || frame?.placeName || '')).trim();
+  const exteriorName = r.retail?.interior ? '' : effectiveName;
   /* A mapped chain outlet (OSM/Overture name) up to 18 m is the chain's own building even when the classifier guessed office or house. */
-  if ((typ === 'ruko' || typ === 'rumah' || typ === 'kampung' || typ === 'kantor') && r.h <= 18 && namedChainOutlet(effectiveName)) typ = 'komersial';
+  if ((typ === 'ruko' || typ === 'rumah' || typ === 'kampung' || typ === 'kantor') && r.h <= 18 && namedChainOutlet(exteriorName)) typ = 'komersial';
   const isCivicKit = typ !== 'landmark' && typ !== 'stasiun' && typ !== 'kanopi' && (isInstitutionalCivic(civicKind) || civicKind === CIVIC_KIND.SPBU);
   const resolvedDistrict = r.district || (frame && DISTRICT_ID_LIST[frame.districtId]) || 'general_urban';
   const districtDna = getDistrictArchitectureProfile(resolvedDistrict, frame ? frame.roadClass : 1);
@@ -646,6 +657,12 @@ export function emitBuildingDetail(B, bld, env) {
         for (let j = Math.ceil((y0 + 0.1) / fl); j * fl < y1 - 0.6; j++) if (j * fl > mh + 3) o.push(j * fl);
         return o;
       };
+
+      if (B.siteFrontage) {
+        if (!(frontageMounted && isCanonFront) && !(isBaseRing && k<16 && (frame?.partyWallMask & (1<<k)))) frames();
+        per += l;
+        continue;
+      }
 
       /* Mid/High-Rise 3D Clay Articulation (H > 14m): emit real recessed structural piers, spandrels & mullions
          on primary 1-2 street-facing facades of kantor, hotel, apartemen & komersial towers so Clay Render (`g`)
@@ -723,7 +740,9 @@ export function emitBuildingDetail(B, bld, env) {
             subzone: r.subzone || null,
             ktKit: r.ktKit || null,
             sgKit: r.sgKit || null,
-            brandHint: r.brandHint || '',
+            verified: !!r.retail?.verified,
+            namedPlace: !!(effectiveName || r.retail),
+            noSimulated: !!(r._parcelIsBespoke || frame?.isBespokeOwned),
             ktSide: r.ktSide || null,
             district: resolvedDistrict,
             roadClass: frame ? frame.roadClass : 1,
@@ -755,8 +774,9 @@ export function emitBuildingDetail(B, bld, env) {
                   ? (q(0) < 0.72 ? stripBaseIdx : distPal[(frame.groupId + 1) % distPal.length])
                   : distPal[Math.floor(q(0) * distPal.length)];
               const paint = PAINT[palIdx % PAINT.length].map(v => v * (0.94 + 0.08 * q(60)));
-              const bayMeta = regionMeta ? { ...regionMeta, brandHint: i === 0 && isCanonFront ? regionMeta.brandHint : '' } : null;
-              const brand = pickRukoBrand(i === 0 && isCanonFront ? effectiveName : '', q(88), r.zone, bayMeta);
+              const bayMeta = regionMeta;
+              const brand = pickRukoBrand(i === 0 && isCanonFront ? exteriorName : '', q(88), r.zone, bayMeta, _tenantOut);
+              recordTenant(r.id, brand, _tenantOut.provenance, !!bayMeta?.noSimulated);
               const maxCanCap = r.region === 'kyai_tapa' ? 2.85 : (regProf?.canopyMaxD || 1.95);
               const maxCan = Math.max(0.85, Math.min(maxCanCap, edgeClr - 0.50));
               emitRukoUnit({
@@ -1372,7 +1392,9 @@ export function emitBuildingDetail(B, bld, env) {
             subzone: r.subzone || null,
             ktKit: r.ktKit || null,
             sgKit: r.sgKit || null,
-            brandHint: r.brandHint || '',
+            verified: !!r.retail?.verified,
+            namedPlace: !!(effectiveName || r.retail),
+            noSimulated: !!(r._parcelIsBespoke || frame?.isBespokeOwned),
             ktSide: r.ktSide || null,
             district: resolvedDistrict,
             roadClass: frame ? frame.roadClass : 1,
@@ -1383,14 +1405,14 @@ export function emitBuildingDetail(B, bld, env) {
           };
           if (ground && mh < 0.5 && isCanonFront && hasStreetFront && !handledCommercialBrand && frame) {
             // 1) Multi-Tenant Mall / Plaza Podium Storefront Strip + Cinema XXI / CGV / Cinepolis Marquee
-            const mallHub = (l >= 14.0 && H >= 6.5 && !r.lm)
-              ? resolveMultiTenantHub(effectiveName, {
+            const mallHub = (l >= 14.0 && H >= 6.5 && !r.lm && !r.retail?.name)
+              ? resolveMultiTenantHub(r.n || (r.retail?.interior ? '' : effectiveName), {
                   isLargeMallHint: (A >= 1400 || (r._parcelPlaceDensity || 0) >= 2) && H >= 8.0 && l >= 18.0,
                   district: resolvedDistrict,
                   hash01: hs(213),
                 })
               : null;
-            if (mallHub && emitMallMultiTenantStrip({
+            if (mallHub && !mallHub.inferred && emitMallMultiTenantStrip({
               hub: mallHub, at, add, P, ang, l, mh, y0, y1, H, rClrR: edgeClr,
               DARK, WHITE, BRAND_SIGNS, frame, bld, hs,
             })) {
@@ -1406,8 +1428,23 @@ export function emitBuildingDetail(B, bld, env) {
               emittedCommercialCanopy = true;
               break;
             }
-            const brand = pickCommercialBrand(effectiveName, hs(188), l, H, A, mh, r.t, regionMetaC);
+            const brand = pickCommercialBrand(exteriorName, hs(188), l, H, A, mh, r.t, regionMetaC, _tenantOut);
+            recordTenant(r.id, brand, _tenantOut.provenance, regionMetaC.noSimulated);
             if (brand) {
+              // An inline outlet owns the wall, not a freestanding restaurant
+              // or the public strip. Fit a fascia without a projecting yard.
+              if (r.retail && (r.retail.format === 'inline' || edgeClr < 2 || l < 6)) {
+                const sw = Math.min(4.8,l-.5,(y1-y0-2.4)*2);
+                if (sw >= 1 && edgeClr >= .2) {
+                  const y = Math.min(y1-sw/2-.18, mh+2.8);
+                  at('box',l/2,0,y,sw+.12,sw/2+.12,.14,brand.c1);
+                  const [x,z] = P(l/2,.15);
+                  BRAND_SIGNS.push([x,y+sw/4+.06,z,ang,sw,sw/2,brand.id]);
+                }
+                frames();
+                handledCommercialBrand = true;
+                break;
+              }
               if (brand.kit === 'automotive_showroom' || r.ktKit === 'automotive_showroom') {
                 emitAutomotiveShowroom({ frame, at, P, ang, l, mh, y1, brand, hs, bld });
                 handledCommercialBrand = true;
@@ -1471,7 +1508,8 @@ export function emitBuildingDetail(B, bld, env) {
             }
           }
           // Non-chain / larger commercial mall or showroom facade: mount 2.00:1 lightbox FLUSH onto anchored canopy fascia or wall (ZERO floating, ZERO stretching!)
-          const cBr = (ground && mh < 0.5 && isCanonFront && hasStreetFront && !handledCommercialBrand && l >= 4.5 && H <= 18) ? pickRukoBrand(effectiveName, hs(88) * 1.2, r.zone, regionMetaC) : null;
+          const cBr = (ground && mh < 0.5 && isCanonFront && hasStreetFront && !handledCommercialBrand && l >= 4.5 && H <= 18) ? pickRukoBrand(exteriorName, hs(88) * 1.2, r.zone, regionMetaC, _tenantOut) : null;
+          if (cBr) recordTenant(r.id, cBr, _tenantOut.provenance, regionMetaC.noSimulated);
           if (cBr) {
             if (edgeClr >= 1.35 && (!ledger || !ledger.hasKind('canopy'))) {
               const canD = Math.min(2.6, Math.max(1.05, edgeClr - 0.65));
@@ -1535,6 +1573,7 @@ export function emitBuildingDetail(B, bld, env) {
           at('box', l / 2, -0.04, y1 - 1.2, l + 0.35, 1.22, 0.68, conc);
           break;
         }
+        case 'ancillary':
         case 'institusi': {
           frames();
           for (const [u] of cells) for (const [yc] of rows) at('box', u, -0.04, yc + wh / 2 + 0.16, ww + 0.6, 0.12, 0.52, conc);
@@ -1546,6 +1585,7 @@ export function emitBuildingDetail(B, bld, env) {
     }
   }
 
+  if (B.siteFrontage || r.siteRole === 'ancillary') return;
   // Ground-level canonical entrance canopies, porte-cocheres & living compound security/parking infrastructure
   // (Executed BEFORE emitBuildingPerimeterDressing so priority structures reserve `frame.ledger` slots first!)
   const isSecondaryWing = frame && frame.compoundRole === COMPOUND_ROLE.SECONDARY_WING;

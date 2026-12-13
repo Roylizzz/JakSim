@@ -6,6 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import { intersection } from 'polyclip-ts';
 import { buildOwnershipIndex } from './lib/ownership-index.mjs';
 import { normalizeSite } from './world-compiler/site-manifest.mjs';
+import { syncCohorts } from './compile-site-cohorts.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 export const output = resolve(root,'src/world/landmarks/pacific-place.site.json');
@@ -103,6 +104,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   else if (existsSync(receipt)) inputs.canonical = JSON.parse(readFileSync(receipt)).canonical;
   syncArtifact(receipt,inputs);
   const bytes = syncArtifact(output,pack);
+  syncCohorts(ownership,process.argv.includes('--check'));
   console.log(JSON.stringify({version:1,site:pack.site,hash:pack.hash,cells:pack.cells,bytes,
     legacy:sources,canonical:canonical?.sources ?? null}));
 }

@@ -88,3 +88,17 @@ test('zoom respects slab limits, min/max and queued translation', () => {
     }
   }
 });
+
+test('pan, orbit and zoom agree through irregular frame intervals', () => {
+  function move(intervals) {
+    const cam = setup();
+    Object.assign(cam.goal, { x: -350, z: 2500, yaw: 1.2, zoom: 4 });
+    for (const dt of intervals) tick(cam, dt);
+    return cam;
+  }
+  const regular = move(Array(12).fill(1 / 60));
+  const uneven = move([0.013, 0.042, 0.01, 0.035, 0.05, 0.022, 0.028]);
+  for (const key of ['x','z','zoom','yaw']) {
+    assert.ok(Math.abs(regular.cur[key] - uneven.cur[key]) < 1e-9, key);
+  }
+});

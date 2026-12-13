@@ -1,10 +1,12 @@
 import { buildPacificFrontage } from './scbd-pacific-frontage.js';
+import { buildExchange } from './scbd-idx.js';
 import { putExchangeDisplay } from './scbd-exchange-media.js';
 import { putPacificDisplay } from './scbd-pacific-media.js';
 import { putPacificTenants } from './scbd-pacific-tenants.js';
 import { buildGatotRefuge } from './scbd-gatot-refuge.js';
 import { district8West } from './district8-west.js';
 import { scbdPlantingScope } from './scbd-planting-batch.js';
+import { mandiriLobby, mandiriHall, mandiriLink, mandiriScreen } from './scbd-mandiri.js';
 import { buildArthaArrival } from './scbd-artha-arrival.js';
 import { buildLanghamTower } from './langham-tower.js';
 import { D8_OUTDOOR_DECKS } from './scbd-outer-district-plan.js';
@@ -23,6 +25,7 @@ import { registerSitePack } from '../arch/site-context.js';
 import { buildPcpWestCanopy } from './scbd-pcp-arrival.js';
 import { buildPcpLeisureDeck, buildPcpArrivalName } from './scbd-pcp-terrace.js';
 import { buildEnergyShaft, buildEnergyArrival, buildEnergyGate, buildSequis } from './scbd-lot11.js';
+import { buildSequisCenter } from './scbd-sequis-center.js';
 import { buildDiscoveryPodium, buildDiscoveryTower } from './scbd-discovery.js';
 import { initScbdUnderpass } from './scbd-underpass.js';
 import { exchangeCourts, pacificLink } from './scbd-sudirman-arrival.js';
@@ -40,12 +43,12 @@ import { createJakartaUrbanProps } from './jakarta-urban-props.js';
  *     landscaped podium), Black Owl & Indonesia Eximbank.
  *   * Pacific Place: 190 m One Pacific Place / Ritz-Carlton North, paired 180 m
  *     Pacific Place Apartments, common garden, three covered approaches and South Lobby.
- *   * Bursa Efek Indonesia (IDX / BEI): REC.p overlap skipped cleanly via LMSKIP, twin chamfered octagonal
- *     Prambanan granite+glass towers (140m), enclosed skybridge, 3 curved white sail-wings, & street-facing corner LED + three fascia strips.
+ *   * Bursa Efek Indonesia (IDX / BEI): REC.p overlap skipped cleanly via LMSKIP, paired triangular wings,
+ *     low central atrium, west plant yard and one corner LED with three fascia strips.
  *   * Core Skyscrapers & Podiums: Discovery SCBD + Catwalk deck, Equity Tower (DP Architects 3D diamond
  *     diagrid) + podium, Pacific Century Place / FWD Tower (Takenaka) + executive podium + west glass canopy,
  *     Sequis Tower (KPF 4 Banyan super-tubes + terraced green podiums) + Sequis Center, The Energy Building (KPF),
- *     Bapindo Plaza / Menara Mandiri pitched-roof atrium, Gedung Artha Graha (Mansard dome), Graha Niaga / CIMB Niaga.
+ *     Bapindo Plaza / Menara Mandiri assembly hall, Gedung Artha Graha (Mansard dome), Graha Niaga / CIMB Niaga.
  *   * Plus full SCBD District Realm via `scbd-district-env.js`: Habitat Park, SCBD Park Lot 6-8 (all 13 pavilions),
  *     SCBD Park Lot 8 and Bengkel Space Lot 14, 18 Parc Place, Capital Residence (3 Prambanan crowns), Electronic City, The H Club,
  *     Apartemen Kusuma Candra, Élysée, Masjid Al-Kautsar, Sudirman Frontage (Plaza Asia, Menara Sudirman,
@@ -74,7 +77,7 @@ export const SCBD_SEMANGGI_CURATION = {
   w1506002548: { n: 'Pacific Place East Porte-Cochère', h: 6.45, st: 2, t: 'roof', own: true, note: 'Kanopi kaca-baja pintu timur dengan jalur landai.' },
 
   /* Bursa Efek Indonesia (IDX / BEI) & Core SCBD Skyscrapers + Podiums */
-  w228375370:  { n: 'Bursa Efek Indonesia (IDX / BEI)', h: 140, st: 1, t: 'commercial', own: true, note: 'Menara kembar oktagonal Prambanan granit-kaca (140 m), skybridge kaca, layar LED sudut, tiga pita fasad & 3 patung layar putih ikonik.' },
+  w228375370:  { n: 'Bursa Efek Indonesia (IDX / BEI)', h: 140, st: 1, t: 'commercial', own: true, note: 'Menara kembar granit-kaca terinspirasi Prambanan (140 m), atrium podium, plaza Sudirman dan layar LED sudut dengan tiga pita fasad.' },
   w227442906:  { n: 'Equity Tower SCBD', h: 220, st: 2, t: 'office', own: true, note: 'Menara perkantoran Grade-A 44 lantai (220 m) karya DP Architects dengan kisi X-diagrid kristal perak pada 4 sudut chamfer, tulang batu sampanye, & helipad hijau H di atap datar.' },
   w1244589743: { n: 'Equity Tower Podium', h: 32.07, st: 2, t: 'office', own: true, note: 'Lobi, arkade kafe, akses servis dan gedung parkir P1 sampai P8 Equity Tower.' },
   w122159999:  { n: 'The Energy Building SCBD', h: 217, st: 2, t: 'office', own: true, note: 'Menara KPF, 43 lantai, dua tingkat atap dengan sirip diagonal dan lobi kaca. Soehanna Hall berada di lantai 2.' },
@@ -84,13 +87,15 @@ export const SCBD_SEMANGGI_CURATION = {
   w656621440:  { n: 'Sequis Tower North Podium', h: 12, st: 2, t: 'commercial', own: true, note: 'Podium bersirip di sisi barat laut Sequis Tower.' },
   w656621441:  { n: 'The Energy West Podium', h: 15, st: 2, t: 'commercial', own: true, note: 'Sayap barat kompleks The Energy dengan bidang atap bersegmen.' },
   w656621442:  { n: 'The Energy North Wing', h: 11.5, st: 2, t: 'commercial', own: true, note: 'Sayap utara dengan atap terang di samping The Energy.' },
-  w122159930:  { n: 'Sequis Center SCBD', h: 42, st: 2, t: 'office', own: true, note: 'Gedung perkantoran modernis melengkung Sequis Center menghadap koridor Jl. Jend. Sudirman.' },
+  w122159930:  { n: 'Sequis Center SCBD', h: 42, st: 2, t: 'office', own: true, note: 'Bekas S. Widjojo Center dengan peneduh GRC sarang lebah dan pelataran di sisi Sudirman.' },
   w498714773:  { n: 'Pacific Century Place (FWD / Citibank Tower) SCBD', h: 211, st: 2, t: 'office', own: true, note: 'Menara LEED Platinum 40 lantai (211 m) karya Takenaka + PDW berkisi surya horizontal perak, cutout huruf Citi & FWD, serta dinding monumen travertine PACIFIC CENTURY PLACE.' },
   w1244589742: { n: 'Pacific Century Place Executive Podium', h: 24, st: 2, t: 'office', own: true, note: 'Podium kantilever gelap beralur horizontal Pacific Century Place Lot 10 dengan huruf cutout FWD.' },
   w943484447:  { n: 'Pacific Century Place West Louvered Canopy', h: 10.5, st: 2, t: 'roof', own: true, note: 'Kanopi drop-off kisi baja putih kantilever di pelataran barat Pacific Century Place.' },
   w1244589744: { n: 'Discovery SCBD Jakarta (ex-Alila SCBD)', h: 120, st: 2, t: 'hotel', own: true, note: 'Hotel dengan fasad kaca berlapis bilah aluminium dan peneduh horizontal, menghadap Pacific Place.' },
   w513514528:  { n: 'Discovery SCBD Podium, Catwalk Pool & Le Burger', h: 15.5, st: 2, t: 'hotel', own: true, note: 'Akses utama di timur, restoran di selatan, kolam renang dan kolam air panas mengapit dek kayu di sayap barat.' },
-  w114060789:  { n: 'Bapindo Plaza / Menara Mandiri Atrium & Podium', h: 31.5, st: 1, t: 'office', own: true, note: 'Podium & atrium beratap limasan gelap Bapindo Plaza di belakang menara kembar Menara Mandiri.' },
+  w114060789:  { n: 'Menara Mandiri · Gedung Parkir & Assembly Hall', h: 31.5, st: 1, t: 'parking', own: true, note: 'Gedung parkir delapan tingkat dan balai pertemuan di belakang menara kembar.' },
+  w656621436:  { n: 'Menara Mandiri · Selasar', h: 10, st: 1, t: 'roof', own: true, note: 'Penghubung ke parkir di atas jalur servis. Elevasi selasar perkiraan.' },
+  ov_beed6b3544: { n: '', h: 12, st: 1, t: 'service', own: true, note: 'Layar sudut Menara Mandiri di Sudirman. Tapak Overture dan tinggi layar perkiraan.' },
   w656621435:  { n: 'Menara Mandiri Central Atrium', h: 12, st: 1, t: 'office', own: true, note: 'Atrium kaca penghubung Menara Mandiri 1 & 2.' },
   w122152224:  { n: 'Gedung Artha Graha SCBD · Lot 25', h: 125, st: 1, t: 'office', own: true, note: 'Menara 29 lantai dengan kubah mansard, kolom granit pada pendekatan barat dan vestibul berbingkai.' },
   w521807756:  { n: 'Graha Niaga (Menara CIMB Niaga)', h: 110, st: 1, t: 'office', own: true, note: 'Menara perkantoran granit krem-perunggu CIMB Niaga menghadap Jl. Jend. Sudirman.' },
@@ -105,7 +110,7 @@ export async function initScbdSemanggi(ctx) {
   const { frame, safeInset, hollowParapet, polyLimasan, edges, tris } = ctx.LK;
   const {
     LMK, REC, ROADS, addDet, addFeat, archGlassPBR, archSolidPBR, box, cyl, ext,
-    matAndesite, matCyanGlass, orient, patch, pts2, rep, spireM, w1Bronze, w1Champ, w1PO, w1Pool, woodLM,
+    matAndesite, matCyanGlass, patch, rep, spireM, w1Bronze, w1Champ, w1PO, w1Pool, woodLM,
   } = ctx;
 
   /* CRITICAL FIX: Skip OSM REC.p generic extrusions of IDX Tower 1 (w176438166) & Tower 2 (w176438165)
@@ -250,7 +255,7 @@ export async function initScbdSemanggi(ctx) {
   const matRevGlass    = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x2a606c, roughness: 0.06, metalness: 0.22, ...w1PO }), 'revGls3', { floorH: 4.0, bayW: 2.0, envBoost: 2.00, nightLit: 1.28 });
   const matPewterGlass = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x283340, roughness: 0.06, metalness: 0.24, ...w1PO }), 'pwtGls3', { floorH: 4.0, bayW: 2.0, envBoost: 1.92, nightLit: 1.28 });
   const matBronzeGlass = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x2f2a27, roughness: 0.06, metalness: 0.26, ...w1PO }), 'brzGls3', { floorH: 4.0, bayW: 2.1, envBoost: 1.92, nightLit: 1.32 });
-  const matIdxGlass    = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x1d5468, roughness: 0.06, metalness: 0.20, ...w1PO }), 'idxGls2', { floorH: 3.9, bayW: 2.2, envBoost: 1.95, nightLit: 1.26 });
+  const matIdxGlass    = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x415e71, roughness: 0.06, metalness: 0.20, ...w1PO }), 'idxGls2', { floorH: 3.9, bayW: 2.2, envBoost: 1.95, nightLit: 1.26 });
   const matEnergyGlass = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x5684a3, roughness: 0.04, metalness: 0.28, ...w1PO }), 'nrgGls4', { floorH: 4.1, bayW: 1.5, envBoost: 2.38, nightLit: 1.34 });
   const matEnergyChar  = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x3a3631, roughness: 0.44, metalness: 0.26 }), 'nrgChr',  { scale: 0.34, wetK: 0.16 });
   const matSequisGlass = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x2f687d, roughness: 0.05, metalness: 0.20, ...w1PO }), 'seqGls3', { floorH: 4.2, bayW: 2.1, envBoost: 2.06, nightLit: 1.34 });
@@ -1221,13 +1226,7 @@ export async function initScbdSemanggi(ctx) {
 
   await ctx.tick0?.();
   /* =========================================================================
-     4) BURSA EFEK INDONESIA / INDONESIA STOCK EXCHANGE (IDX / BEI — w228375370 + EXACT OSM RINGS w176438166 & w176438165!)
-        REBUILT 1:1 TO VERIFIED PHOTOS (06_idx_bursa.jpg & 01_pp_scbd_panoramio.jpg) & GOOGLE EARTH!
-        - ZERO ugly 8-sided cylinder silos, ZERO pointy rocket cones, ZERO dark void floor!
-        - Exact 13- & 18-vertex stepped Prambanan granite + cobalt-teal glass Twin Towers (144 m)
-        - 4-Tier Stepped Prambanan Ziggurat Granite & Glass Crown Lanterns!
-        - Crenellated stepped beige granite entry podium + 3D Red Sphere IDX Portal + vaulted skylight atrium!
-        - Sculpted curved spline white triple sail-wings + architectural glazed truss skybridge!
+     4) BURSA EFEK INDONESIA / INDONESIA STOCK EXCHANGE. SCBD Lot 2.
      ========================================================================= */
   if (ctx.yieldStreamSlice) await ctx.yieldStreamSlice();
   const northBeds = scbdPlantingScope(ctx,'scbd-north-gate');
@@ -1236,42 +1235,13 @@ export async function initScbdSemanggi(ctx) {
     graphite:matScbdDark,bronze:w1Bronze,clear:matIceGlass,charcoal:matRoofMech,
     warm:woodLM,white:mat3DWhite,aqua:mat3DEmerald,lawn:matGreenTer,
   },putFrame3DText,addHelipadClean);
-  addDet('w228375370', ({ fid, cx, cz, ring, f }) => {
+  addDet('w228375370', ({ fid, ring }) => {
     /* 1) Stepped Beige Granite Grand Podium + Warm Terrace Roof + Vaulted Glass Central Trading Atrium */
     LMK.put(matIdxGranite, ext([scaleR(ring, 0.995)], -0.15, 6.2), fid);
     LMK.put(matIdxGlass,   ext([scaleR(ring, 0.980)], 6.2, 16.8), fid);
     LMK.put(matIdxGranite, hollowParapet(ring, 16.4, 19.6, 0.0, 1.8), fid);
     /* Warm pale limestone podium roof deck (replaces the old dark-navy void floor!) */
     LMK.put(matScbdCream,  ext([safeInset(ring, 1.55)], 16.4, 17.85), fid);
-
-    /* Pull EXACT stepped Prambanan OSM footprints for Tower 1 (w176438166) & Tower 2 (w176438165) from REC.p! */
-    const getRecRing = (id) => {
-      const r = REC?.p?.find(x => x.id === id);
-      if (!r || !r.r?.[0]) return null;
-      const pts = pts2 ? pts2(r.r[0]) : [];
-      return (pts.length >= 4 && orient) ? orient([pts])[0] : null;
-    };
-    const rT1 = getRecRing('w176438166');
-    const rT2 = getRecRing('w176438165');
-    const centroidOf = rg => {
-      let sx = 0, sz = 0; for (const p of rg) { sx += p[0]; sz += p[1]; }
-      return [sx / rg.length, sz / rg.length];
-    };
-    const t1 = rT1 ? centroidOf(rT1) : [-2048.1, 4386.3];
-    const t2 = rT2 ? centroidOf(rT2) : [-2087.2, 4469.1];
-    const mx = (t1[0] + t2[0]) * 0.5, mz = (t1[1] + t2[1]) * 0.5;
-    const dx = t2[0] - t1[0], dz = t2[1] - t1[1], span = Math.hypot(dx, dz), ang = Math.atan2(dz, dx);
-
-    /* Glazed Barrel-Vaulted Central Trading Atrium Skylight running between Tower 1 & Tower 2 on podium roof! */
-    const fAtrium = frame(mx, mz, ang);
-    const gVault = new THREE.CylinderGeometry(10.5, 10.5, span * 0.52, 18, 1, false, 0, Math.PI)
-      .rotateZ(Math.PI * 0.5).rotateY(fAtrium.ry).scale(1, 0.56, 1).translate(mx, 17.8, mz);
-    LMK.put(matCyanGlass, (gVault.index ? gVault.toNonIndexed() : gVault), fid);
-    for (let u = -span * 0.24; u <= span * 0.24 + 0.1; u += 6.2) {
-      const [rx, rz] = fAtrium.P(u, 0);
-      const gR = new THREE.TorusGeometry(10.65, 0.22, 6, 18, Math.PI).rotateY(fAtrium.ry + Math.PI * 0.5).scale(1, 0.56, 1).translate(rx, 17.8, rz);
-      LMK.put(matIdxGranite, (gR.index ? gR.toNonIndexed() : gR), fid);
-    }
 
     // NW portal belongs to the podium edge, not to the line between towers.
     const fPort = northGate.exchange(fid);
@@ -1289,75 +1259,10 @@ export async function initScbdSemanggi(ctx) {
     }
     exchangeCourts(northBeds.ctx,fid,fPort,arrivalMaterials);
 
-    /* 3 Sculpted Curved Concave-Crescent White Sail-Wings on Sudirman/PP Glass Atrium Facade (ref 01_pp_scbd_panoramio.jpg!) */
-    const sSail = new THREE.Shape();
-    sSail.moveTo(0, 0);
-    sSail.quadraticCurveTo(3.2, 5.2, 0.4, 11.4);
-    sSail.quadraticCurveTo(6.8, 6.4, 8.6, 4.2);
-    sSail.quadraticCurveTo(4.2, 3.2, 0, 0);
-    for (let k = -1; k <= 1; k++) {
-      const [sx, sz] = fAtrium.P(k * 5.8, -28.5);
-      const gSail = new THREE.ExtrudeGeometry(sSail, { depth: 0.55, bevelEnabled: false, curveSegments: 14 });
-      gSail.translate(-3.5, 0, -0.27);
-      gSail.rotateY(fAtrium.ry);
-      gSail.translate(sx, 7.5, sz);
-      LMK.put(matScbdWhite, (gSail.index ? gSail.toNonIndexed() : gSail), fid);
-    }
-
-    /* 2) TWIN STEPPED PRAMBANAN GRANITE & COBALT-GLASS TOWERS (Tower 1 & Tower 2, 144 m — ZERO CYLINDER SILOS!) */
-    for (const [tRing, tc] of [[rT1, t1], [rT2, t2]]) {
-      const baseRing = tRing || [
-        [tc[0] - 22, tc[1] - 22], [tc[0] + 22, tc[1] - 22], [tc[0] + 22, tc[1] + 22], [tc[0] - 22, tc[1] + 22],
-      ];
-      /* Main stepped shaft (y = 17.5..122 m): deep reflective cobalt-teal glass + stepped beige granite piers & spandrels! */
-      LMK.put(matIdxGlass,   ext([scaleR(baseRing, 0.965)], 17.5, 122.0), fid);
-      /* Rhythmic granite corner masonry piers at every stepped polygon vertex (matches 06_idx_bursa.jpg!) */
-      for (let i = 0; i < baseRing.length; i++) {
-        const p = baseRing[i], q = baseRing[(i + 1) % baseRing.length];
-        const vx = tc[0] + (p[0] - tc[0]) * 0.985, vz = tc[1] + (p[1] - tc[1]) * 0.985;
-        LMK.put(matIdxGranite, box(frame(vx, vz, ang), 0, 0, 17.5, 2.35, 104.5, 2.35), fid);
-        const edgeL = Math.hypot(q[0] - p[0], q[1] - p[1]);
-        if (edgeL > 10.0) {
-          const nDiv = Math.max(2, Math.floor(edgeL / 5.5));
-          for (let d = 1; d < nDiv; d++) {
-            const px = p[0] + (q[0] - p[0]) * (d / nDiv), pz = p[1] + (q[1] - p[1]) * (d / nDiv);
-            LMK.put(matIdxGranite, box(frame(tc[0] + (px - tc[0]) * 0.98, tc[1] + (pz - tc[1]) * 0.98, ang), 0, 0, 17.5, 1.05, 104.5, 1.05), fid);
-          }
-        }
-      }
-      /* Horizontal granite spandrel ledges + twin mid-tower accent stone cornice rings */
-      for (let y = 24.0; y <= 118.0; y += 7.4) {
-        LMK.put(matIdxGranite, hollowRim(baseRing, y, y + 0.72, 0.992, 0.945), fid);
-      }
-      /* 4-TIER STEPPED PRAMBANAN ZIGGURAT GRANITE & GLASS CROWN (y = 122..145 m — ZERO POINTY ROCKET CONE!) */
-      LMK.put(matIdxGranite,  hollowRim(baseRing, 121.0, 124.2, 0.995, 0.88), fid);
-      LMK.put(matIdxGlass,    ext([scaleR(baseRing, 0.88)], 122.0, 129.0), fid);
-      LMK.put(matIdxGranite,  hollowRim(baseRing, 127.8, 130.6, 0.90, 0.72), fid);
-      LMK.put(matScbdRimWarm, hollowRim(baseRing, 129.8, 130.5, 0.905, 0.88), fid);
-      LMK.put(matIdxGlass,    ext([scaleR(baseRing, 0.72)], 129.0, 135.5), fid);
-      LMK.put(matIdxGranite,  hollowRim(baseRing, 134.5, 137.0, 0.74, 0.52), fid);
-      LMK.put(matScbdCream,   ext([scaleR(baseRing, 0.52)], 135.5, 141.0), fid);
-      LMK.put(matIdxGlass,    ext([scaleR(baseRing, 0.535)], 136.6, 139.8), fid);
-      LMK.put(matIdxGranite,  ext([scaleR(baseRing, 0.30)], 141.0, 144.2), fid);
-      LMK.put(spireM, cyl(tc[0], tc[1], 144.2, 10.5, 0.24, 0.06, 8), fid);
-    }
-
-    /* 3) Architectural Multi-Bay Glazed Truss Skybridge (y = 64..74 m) linking Tower 1 & Tower 2 + BOLD 3D "IDX" & "BURSA EFEK INDONESIA"! */
-    const bFr = frame(mx, mz, ang), bSpan = span * 0.58;
-    LMK.put(matIdxGranite, box(bFr, 0, 0, 64.0, bSpan, 1.35, 13.6), fid);
-    LMK.put(matIdxGlass,   box(bFr, 0, 0, 65.35, bSpan - 0.6, 7.2, 12.6), fid);
-    LMK.put(matIdxGranite, box(bFr, 0, 0, 72.55, bSpan, 1.45, 13.8), fid);
-    for (const sd of [-1, 1]) {
-      LMK.put(matScbdRimWarm, box(bFr, 0, sd * 6.82, 73.75, bSpan - 1.0, 0.24, 0.34), fid);
-    }
-    for (let k = -4; k <= 4; k += 2) {
-      const [pxI, pzI] = fAtrium.P(k * 7.5, -18.5);
-      pushWindTree(pxI, pzI, k % 4 === 0 ? 3 : 11, 0.65, 0.4, 17.95);
-    }
-    for (let u = -bSpan * 0.44; u <= bSpan * 0.44 + 0.1; u += 4.8) {
-      for (const sd of [-1, 1]) LMK.put(matScbdDark, box(bFr, u, sd * 6.45, 65.2, 0.34, 7.4, 0.34), fid);
-    }
-    void f;
+    buildExchange(ctx,fid,fPort,{
+      glass:matIdxGlass,stone:matIdxGranite,metal:matScbdSilver,pale:matScbdCream,
+      clear:ctx.w1SkyGlass,roof:matRoofMech,dark:matScbdDark,red:mat3DRed,white:mat3DWhite,
+    });
   });
 
   await ctx.tick0?.();
@@ -1527,22 +1432,9 @@ export async function initScbdSemanggi(ctx) {
     });
   }
 
-  addDet('w122159930', ({ fid, cx, cz, ring }) => {
-    /* SEQUIS CENTER (42 m): curved silver-teal corporate office facing Jl. Sudirman + 3D "SEQUIS" on curved facade + full light MEP roofscape! */
-    const H = 42.0;
-    const rfSc = rectFrameOf(ring);
-    recessedShell(ring, PLINTH_EMBED_Y, 8.0, matScbdSilver, matSequisGlass, fid, { recess: 0.55, baseH: 1.4, topBand: 1.2, spandrels: false });
-    LMK.put(matSequisGlass, ext([scaleR(ring, 0.95)], 8.0, H - 3.5), fid);
-    for (let y = 12.0; y <= H - 4.0; y += 4.2) LMK.put(matScbdSilver, ext([scaleR(ring, 0.965)], y, y + 0.65), fid);
-    addCleanCrown(ring, cx, cz, H - 3.5, matScbdSilver, matScbdRimCool, fid, { crownH: 4.0, oSc: 0.965, iSc: 0.87 });
-    LMK.put(matScbdSilver, ext([scaleR(ring, 0.86)], H - 2.9, H - 2.4), fid);
-    const rbSc = safeRoofBox(scaleR(ring, 0.85), { margin: 1.4, maxW: 22.0, maxD: 14.0 });
-    if (rbSc && rbSc.pw >= 6 && rbSc.pd >= 5) {
-      d8RoofProps.putRoofMepYard(rbSc.cx, rbSc.cz, rbSc.ang, H - 2.35, rbSc.pw * 0.86, rbSc.pd * 0.84, { screenMat: matScbdSilver, screenH: 2.4, fid });
-    }
-    putFrame3DText(rfSc, 0, -(rfSc.hW * 0.96 + 0.25), H - 2.6, -1, 'SEQUIS', 2.4, 0.36, mat3DWhite, fid, { track: 0.14, carrierMat: matScbdDark });
-    putFrame3DText(rfSc, 0, +(rfSc.hW * 0.96 + 0.25), H - 2.6, +1, 'SEQUIS', 2.4, 0.36, mat3DWhite, fid, { track: 0.14, carrierMat: matScbdDark });
-  });
+  addDet('w122159930', b => buildSequisCenter(southwayBeds.ctx,b,{
+    ...lot11,accent:mat3DEmerald,
+  },putFrame3DText));
 
   if (ctx.yieldStreamSlice) await ctx.yieldStreamSlice();
   addDet('w513514530', b => {
@@ -1643,36 +1535,15 @@ export async function initScbdSemanggi(ctx) {
       { fid: site.fid, label: 'Discovery SCBD lobby art' })));
   addDet('w1244589744', site => buildDiscoveryTower(ctx, site, discoveryMaterials));
 
-  /* BAPINDO PLAZA / MENARA MANDIRI PITCHED-ROOF ATRIUM & PARKING PODIUM (recessed glazing + ribbed glass skylight crown + shoulder MEP yards!) */
-  addDet('w114060789', ({ fid, cx, cz, ring }) => {
-    const H = 22.0;
-    const rf = rectFrameOf(ring);
-    recessedShell(ring, PLINTH_EMBED_Y, H, matScbdCream, matPewterGlass, fid, {
-      recess: 0.60, baseH: 2.2, topBand: 2.4, floorH: 3.8, spandrelH: 0.95,
-    });
-    LMK.put(matScbdCream, hollowParapet(ring, H - 0.8, H + 1.2, 0.0, 1.4), fid);
-    LMK.put(matSlateRoof, polyLimasan(insetRing(ring, 0.45), H + 0.6, 9.6, 0.0, 18.0, 5), fid);
-    /* Central monumental ribbed glass atrium skylight lantern crowning the Bapindo Plaza hipped roof + twin screened MEP yards */
-    LMK.put(matScbdSilver, box(rf, 0, 0, H + 9.2, 26.0, 1.25, 22.0), fid);
-    LMK.put(matCyanGlass,  box(rf, 0, 0, H + 10.45, 24.0, 1.65, 20.0), fid);
-    for (let u = -11.0; u <= 11.01; u += 4.4) {
-      LMK.put(matScbdSilver, box(rf, u, 0, H + 10.45, 0.34, 1.82, 20.4), fid);
-    }
-    for (let v = -9.0; v <= 9.01; v += 4.5) {
-      LMK.put(matScbdSilver, box(rf, 0, v, H + 10.45, 24.4, 1.82, 0.34), fid);
-    }
-    for (const su of [-1, 1]) {
-      const [mx, mz] = rf.P(su * 26.0, 0);
-      d8RoofProps.putRoofMepYard(mx, mz, rf.a, H + 4.2, 13.0, 16.0, { screenMat: matScbdCream, screenH: 2.2, fid });
-    }
-    putRing3DText(ring, cx, cz, 1, 0, H - 2.1, 'mandiri', 2.2, 0.34, mat3DRoyalBlue, fid, { carrierMat: matScbdCream });
-  });
-
-  addDet('w656621435', ({ fid, ring }) => {
-    recessedShell(ring, PLINTH_EMBED_Y, 11.5, matScbdCream, matCyanGlass, fid, {
-      recess: 0.55, baseH: 1.8, topBand: 1.4, spandrels: false,
-    });
-  });
+  // One shared arrival, rear parking with elevated link and roadside LED.
+  const mandiriSite = {
+    glass:matCyanGlass, metal:matScbdSilver, paving:matScbdCream, dark:matScbdDark,
+    roof:matRoofMech, stone:matAndesite, soil:matGreenTer, light:mat3DWhite,
+  };
+  addDet('w114060789', site=>mandiriHall(ctx,site,mandiriSite));
+  addDet('w656621435', site=>mandiriLobby(ctx,site,mandiriSite));
+  addDet('w656621436', site=>mandiriLink(ctx,site,mandiriSite));
+  addDet('ov_beed6b3544', site=>mandiriScreen(ctx,site,mandiriSite));
 
   /* GEDUNG ARTHA GRAHA (w122152224 — 112 m Chamfered Granite Tower + Golden Illuminated Arched Mansard + TRUE 3D Gold "AGI"!) */
   addDet('w122152224', ({ fid, cx, cz, ring }) => {

@@ -6,6 +6,9 @@ import { ParcelOccupancyLedger } from '../../src/world/arch/parcel-ledger.js';
 import { validateComplexContract } from '../../src/world/arch/spatial-contract.js';
 import { lookupRealWorldLogoForSlot } from '../../src/world/arch/realworld-registry.js';
 import { pointInRing, distToRingBoundary, ringSignedArea } from '../../src/world/arch/tectonic-kernel.js';
+import { createRoadCorridorIndex } from '../../src/world/road-corridor-intel.js';
+import { APRON_EDGE_GAP_M, APRON_MAX_DEPTH_M } from '../../src/world/arch/parcel-apron.js';
+import { solveRoadCrossSection } from '../../src/world/arch/network-interconnect.js';
 
 const schema = JSON.parse(readFileSync(new URL('../../sites/site.schema.json', import.meta.url)));
 const check = new Ajv().compile(schema);
@@ -242,7 +245,26 @@ export function normalizeSite(m, world, ownership) {
   for (const [id,e] of of('asset')) {
     const host = nodes[e.parent];
     if (proof(id,e.proof) === 'unknown') fail(id,'unsupported asset');
-    if (e.kit === 'channel.v1') {
+    if (e.kit === 'frontage.v1') {
+      const faces = links(e.parent,'faces');
+      const family = e.tags[0]==='wide' ? 'commercial' : e.tags[0]==='strip' ? 'ruko' : 'house';
+      if (host.type !== 'structure' || faces.length !== 1 || !e.anchor || e.elevation !== host.elevation ||
+          !(e.width >= 2.95 && e.width <= 17.6 && e.depth >= .85 && e.depth <= APRON_MAX_DEPTH_M[family]) ||
+          e.tags.length !== 1 || !['row','cluster','estate','house','strip','wide'].includes(e.tags[0]) ||
+          reservations.has(e.parent)) fail(id,'invalid or duplicate frontage');
+      const [x,z] = e.anchor, road = shape(nodes[faces[0].to]);
+      const index = createRoadCorridorIndex([{id:'road',pts:road.line,w:road.width,c:road.kind,y:road.y}]);
+      const hit = index.queryGroundRoad(x,z,{maxDist:24,driveOnly:false});
+      const ring = shape(host)[0][0], sign = Math.sign(ringSignedArea(ring));
+      const {sidewalkW}=solveRoadCrossSection({cls:road.kind,widthM:road.width});
+      if (!hit || hit.isHighway || Math.abs(road.y-e.elevation)>.5 ||
+          hit.edgeClearance+eps < e.depth+sidewalkW+APRON_EDGE_GAP_M || !ring.some(([ax,az],i) => {
+        const [bx,bz] = ring[(i+1)%ring.length], len = Math.hypot(bx-ax,bz-az);
+        return Math.hypot((ax+bx)/2-x,(az+bz)/2-z)<eps && len >= e.width+.49 &&
+          sign*((bz-az)*hit.nx-(bx-ax)*hit.nz) <= -.8*len;
+      })) fail(id,'frontage detached or not facing ground street');
+      reservations.set(e.parent,true);
+    } else if (e.kit === 'channel.v1') {
       const display = links(id,'displays'), brand = nodes[display[0]?.to];
       const logo = lookupRealWorldLogoForSlot(brand?.slot);
       const matches = brand && links(display[0].to,'identifies').some(r =>

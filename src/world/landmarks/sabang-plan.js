@@ -9,7 +9,6 @@ export const MIDRISE = {
   w120492076: {n: 'XLSmart Sabang', H: 21, fl: 5, style: 'ribbon', wall: 'white', trim: 'red', accent: 'red', roof: 'plant', face: [0.3, -0.96], sign: 'XLSMART'},
   w120691332: {n: 'Menara Ravindo', H: 42, fl: 11, style: 'curtain', wall: 'sand', trim: 'dark', accent: 'sand', roof: 'plant', face: [0.71, 0.71], sign: 'MENARA RAVINDO'},
   w127339913: {n: 'Badan Pertanahan Nasional', H: 17.5, fl: 4, style: 'grid', wall: 'sand', trim: 'white', accent: 'clay', roof: 'brown', face: [1, 0.01], sign: 'BADAN PERTANAHAN NASIONAL'},
-  w122152170: {n: 'Hotel Dafam Enkadeli Thamrin', H: 24.5, fl: 7, style: 'hotel', wall: 'white', trim: 'slate', accent: 'orange', roof: 'deck', face: [-1, 0.01], sign: 'DAFAM ENKADELI', blade: 'orange'},
   w495324477: {n: 'Oria Hotel', H: 35, fl: 8, style: 'hotel', wall: 'sand', trim: 'white', accent: 'wood', roof: 'deck', face: [0.04, -1], sign: 'ORIA HOTEL', blade: 'wood'},
   w495324488: {n: 'Hotel Tamarin', H: 28, fl: 8, style: 'balcony', wall: 'cream', trim: 'white', accent: 'clay', roof: 'plant', face: [0.04, -1], sign: 'TAMARIN HOTEL', t: 'gold'},
   w485813947: {n: 'Kementerian ATR/BPN', H: 14, fl: 4, style: 'grid', wall: 'white', trim: 'white', accent: 'sage', roof: 'brown', face: [-1, 0.05], sign: 'KEMENTERIAN ATR/BPN', t: 'gold'},
@@ -71,7 +70,7 @@ export const MIDRISE = {
   w483401818: {n: 'Cemara 6 Galeri', H: 10.5, fl: 3, style: 'balcony', wall: 'white', trim: 'wood', accent: 'wood', roof: 'terra', face: [-0.7, -0.71], sign: 'CEMARA 6 GALERI', t: 'gold'},
   w497093166: {n: 'Deret Wahid Hasyim Barat', H: 7, fl: 2, style: 'ribbon', wall: 'cream', trim: 'white', accent: 'clay', roof: 'terra', face: [0, -1]},
   w483591579: {n: 'Soto Ceker Pak Gendut', H: 10.5, fl: 3, style: 'ribbon', wall: 'orange', trim: 'white', accent: 'red', roof: 'plant', face: [-0.99, 0.15], sign: 'SOTO CEKER', signBg: 'red'},
-  w492694929: {n: 'BART Thamrin', H: 7, fl: 2, style: 'curtain', wall: 'dark', trim: 'wood', accent: 'orange', roof: 'deck', face: [-1, 0.01], sign: 'BART', t: 'gold'},
+  w492694929: {n: 'Bangunan Jalan Timor', H: 7, fl: 2, style: 'curtain', wall: 'dark', trim: 'wood', accent: 'orange', roof: 'deck', face: [-1, 0.01]},
   w485252714: {n: 'Dafam Express Jaksa', H: 14, fl: 4, style: 'hotel', wall: 'white', trim: 'slate', accent: 'orange', roof: 'plant', face: [-0.95, -0.3], sign: 'DAFAM EXPRESS', blade: 'orange'},
   w483591594: {n: 'HokBen Sabang', H: 10.5, fl: 3, style: 'grid', wall: 'red', trim: 'white', accent: 'red', roof: 'plant', face: [-0.99, 0.15], logo: 'hokben'},
   w483401797: {n: 'Erian Hotel', H: 14, fl: 4, style: 'hotel', wall: 'cream', trim: 'clay', accent: 'wood', roof: 'plant', face: [0.04, -1], sign: 'ERIAN HOTEL', blade: 'wood'},
@@ -178,5 +177,10 @@ export function planSabang(roads, blds, lots) {
     if (!/^(living_street|residential|service)$/.test(r.c || '')) continue;
     for (let s = 1; s < r.l.length; s++) { const a = r.l[s - 1], b = r.l[s], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!L) continue; const tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L; for (let d = 4; d < L - 2; d += 11) for (const side of [-1, 1]) { const o = r.w / 2 + 0.5, x = r2(a[0] + tx * d - tz * side * o), z = r2(a[1] + tz * d + tx * side * o); if (!ZONES.some(Z => x > Z.x[0] && x < Z.x[1] && z > Z.z[0] && z < Z.z[1]) || lots.some(W => inPoly(W, x, z))) continue; if (K.road(x, z) > 0.25 && K.bld(x, z) > 0.55) alley.push([x, z, r2(Math.atan2(tz, tx)), alley.length]); } }
   }
+  // Keep the south-side doors, parking aisles and planted forecourts on
+  // Jalan Sunda clear of a second automatic bed or tree across the entrance.
+  for (const key of Object.keys(streets)) streets[key] = streets[key].filter(([x,z]) =>
+    !(x >= -335 && x <= -272 && z >= 537.8 &&
+      z < (x < -329 ? 556 : x < -321 ? 540 : x < -311 ? 569 : x < -291 ? 544 : 553)));
   return { K, streets, alley, median };
 }

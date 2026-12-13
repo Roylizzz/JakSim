@@ -30,12 +30,19 @@ import {
   isModernClusterName,
 } from '../src/world/buildings/civic-taxonomy.js';
 import { buildOwnershipIndex } from './lib/ownership-index.mjs';
+import { applySiteRoles, buildSiteIndex, resolveSiteOwnership, roadBetween } from './world-compiler/site-ownership.mjs';
+import { compileRetail, retailInputs } from './world-compiler/site-retail.mjs';
 import { PLACE_PINS } from '../src/data/place-pins.js';
 import {
   resolveJakartaDistrict,
   resolveResidentialTier,
   isEliteResidentialDistrict,
 } from '../src/world/buildings/regional-grammars/jakarta-districts.js';
+import { RDTR_CODE_PJ, rdtrCodeIndex, resolveRdtrResidentialTier } from '../src/world/buildings/rdtr-zoning.js';
+import {
+  RES_REASON, FIDELITY_TIER_NAME, NAMED_PLACE_MIN_CONF, EVIDENCE_MAGIC, EVIDENCE_VERSION,
+  EVIDENCE_HEADER_BYTES, EVIDENCE_STRIDE, fidelityTier, packEvidence,
+} from '../src/world/buildings/evidence-codes.js';
 
 /**
  * Build-Time Jakarta Urban Graph, Parcel Metadata & Site Surface Trim-Sheet Compiler (JKP5).
@@ -55,6 +62,7 @@ const CANONICAL = process.argv.includes('--canonical');
 const DATA_PATH = CANONICAL ? 'public/data/jakpus-canonical.json.gz' : EXPANDED ? 'public/data/jakpus-expanded.json.gz' : 'public/data/jakpus.json.gz';
 const ENRICH_PATH = 'public/data/overture-enrichment.json.gz';
 const GAPFILL_PATH = 'public/data/overture-gapfill.json.gz';
+const RDTR_PATH = 'data/rdtr/rdtr-zoning.json.gz';
 const OWNERSHIP_LIB_PATH = 'scripts/lib/ownership-index.mjs';
 const SCRIPT_PATH = 'scripts/compile-parcels.mjs';
 const OUT_DIR = 'public/compiled';
@@ -62,8 +70,10 @@ const VARIANT = CANONICAL ? 'canonical' : EXPANDED ? 'expanded' : 'core';
 const variantFile = (base, ext) => VARIANT === 'core' ? `${base}.${ext}` : `${base}-${VARIANT}.${ext}`;
 const META_PATH = path.join(OUT_DIR, variantFile('parcels-meta', 'json'));
 const PARCELS_PATH = path.join(OUT_DIR, variantFile('parcels', 'bin.gz'));
+const EVIDENCE_PATH = path.join(OUT_DIR, variantFile('parcels-evidence', 'bin.gz'));
 const TRIM_PATH = path.join(OUT_DIR, variantFile('site-trim', 'bin.gz'));
 const WORLD_PATH = path.join(OUT_DIR, variantFile('world', 'json.gz'));
+const AUDIT_PATH = path.join(OUT_DIR, variantFile('site-audit', 'json.gz'));
 const COVERAGE_PATH = path.join(OUT_DIR, variantFile('coverage', 'json.gz'));
 const PARCEL_MAGIC = 0x37504b4a; // 'JKP7' little-endian
 const VERSION = 7;
@@ -72,6 +82,7 @@ const RECORD_STRIDE = 48;
 
 const hasEnrichFile = fs.existsSync(ENRICH_PATH);
 const hasGapfillFile = fs.existsSync(GAPFILL_PATH);
+const hasRdtrFile = fs.existsSync(RDTR_PATH);
 const ifStale = process.argv.includes('--if-stale');
 const digest = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
@@ -84,8 +95,11 @@ for (const file of fs.readdirSync('src', { recursive: true }).filter(f => f.ends
 }
 hash.update(digest('package-lock.json'));
 hash.update(fs.readFileSync(OWNERSHIP_LIB_PATH));
+hash.update(fs.readFileSync('scripts/world-compiler/site-ownership.mjs'));
+for (const file of ['scripts/world-compiler/site-retail.mjs', ...retailInputs]) hash.update(digest(file));
 if (hasEnrichFile) hash.update(fs.readFileSync(ENRICH_PATH));
 if (hasGapfillFile) hash.update(fs.readFileSync(GAPFILL_PATH));
+if (hasRdtrFile) hash.update(fs.readFileSync(RDTR_PATH));
 const sha256 = hash.digest('hex');
 
 if (ifStale && fs.existsSync(META_PATH)) {
@@ -96,7 +110,7 @@ if (ifStale && fs.existsSync(META_PATH)) {
       prev.sha256 === sha256 &&
       prev.parcels?.collisions === 0 &&
       prev.parcels?.stride === RECORD_STRIDE &&
-      [PARCELS_PATH, TRIM_PATH, WORLD_PATH, COVERAGE_PATH].every(f => prev.outputs?.[f] === digest(f))
+      [PARCELS_PATH, EVIDENCE_PATH, TRIM_PATH, WORLD_PATH, COVERAGE_PATH, AUDIT_PATH].every(f => fs.existsSync(f) && prev.outputs?.[f] === digest(f))
     ) {
       console.log('[compile-parcels] Up-to-date (sha256 match), skipping.');
       process.exit(0);
@@ -183,6 +197,35 @@ function compileParcels(RAW) {
   const META = RAW[0];
   const Qd = META.q;
 
+  // RDTR zoning prior (planning intent). Rings are projected once into world XZ and bucketed on a 64 m grid.
+  const RDTR_CS = 64;
+  const RDTR_G = new Map();
+  let rdtrMeta = null;
+  if (hasRdtrFile) {
+    const snap = JSON.parse(zlib.gunzipSync(fs.readFileSync(RDTR_PATH)).toString('utf8'));
+    rdtrMeta = snap.meta;
+    const [LON0, LAT0, KX, KZ] = META.o;
+    for (const f of snap.features) {
+      const code = rdtrCodeIndex(f.z);
+      if (!code) continue;
+      const rings = f.r.map(ring => ring.map(([lon, lat]) => [(lon - LON0) * KX, -(lat - LAT0) * KZ]));
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (const [x, z] of rings[0]) {
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (z < z0) z0 = z; if (z > z1) z1 = z;
+      }
+      const poly = { id: f.id, code, kb: f.kb, kdb: f.kdb, rings, x0, x1, z0, z1 };
+      for (let gx = Math.floor(x0 / RDTR_CS); gx <= Math.floor(x1 / RDTR_CS); gx++) {
+        for (let gz = Math.floor(z0 / RDTR_CS); gz <= Math.floor(z1 / RDTR_CS); gz++) {
+          const k = gx + ',' + gz;
+          let arr = RDTR_G.get(k);
+          if (!arr) { arr = []; RDTR_G.set(k, arr); }
+          arr.push(poly);
+        }
+      }
+    }
+  }
+
   // Load optional Overture Maps 2026 enrichment sidecar + live ownership-index bespoke/curated registries
   let overtureById = {};
   let overtureLuRaw = [];
@@ -195,7 +238,9 @@ function compileParcels(RAW) {
       throw new Error('Invalid enrichment sidecar', { cause: e });
     }
   }
-  const bespokeOwnedIds = new Set();
+  // These compound shells are built from REC.p by katedral-istiqlal-hi,
+  // not registered through the single-building `own: true` tables.
+  const bespokeOwnedIds = new Set(['w974882100','w538319726']);
   const curatedIdentityById = new Map();
   try {
     const ownIdx = buildOwnershipIndex(process.cwd(), {acceptedRecords:RAW});
@@ -452,13 +497,6 @@ function compileParcels(RAW) {
     return [bestD, bestCls, bestTx, bestTz, bestRn, bestAcc, bestSw, bestDeadEnd];
   }
 
-  // Does a public ground road cut between point A and point B? (prevents civic compounds jumping across streets!)
-  function roadBetween(ax, az, bx, bz) {
-    const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
-    const [d] = queryRoad(mx, mz, 8);
-    return d < 0.8;
-  }
-
   function pip(x, z, poly) {
     let inside = false;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -466,6 +504,35 @@ function compileParcels(RAW) {
       if (((zi > z) !== (zj > z)) && (x < ((xj - xi) * (z - zi)) / (zj - zi + 1e-12) + xi)) inside = !inside;
     }
     return inside;
+  }
+
+  // Even-odd over every ring, so RDTR courtyard holes stay outside.
+  function rdtrAt(x, z) {
+    const arr = RDTR_G.get(`${Math.floor(x / RDTR_CS)},${Math.floor(z / RDTR_CS)}`);
+    if (!arr) return null;
+    let road = null;
+    for (let i = 0; i < arr.length; i++) {
+      const p = arr[i];
+      if (x < p.x0 || x > p.x1 || z < p.z0 || z > p.z1) continue;
+      let inside = false;
+      for (let ri = 0; ri < p.rings.length; ri++) if (pip(x, z, p.rings[ri])) inside = !inside;
+      if (!inside) continue;
+      if (p.code !== RDTR_CODE_PJ) return p;
+      road = road || p;
+    }
+    return road;
+  }
+
+  // Centroid first; a centroid on a road polygon or a plan gap retries interior points toward each vertex.
+  function rdtrForBuilding(cx, cz, ring) {
+    const c = rdtrAt(cx, cz);
+    if (c && c.code !== RDTR_CODE_PJ) return [c, 1];
+    const step = Math.max(1, Math.floor(ring.length / 8));
+    for (let k = 0; k < ring.length; k += step) {
+      const p = rdtrAt(cx + (ring[k][0] - cx) * 0.6, cz + (ring[k][1] - cz) * 0.6);
+      if (p && p.code !== RDTR_CODE_PJ) return [p, 2];
+    }
+    return c ? [c, 1] : [null, 0];
   }
 
   // 2) Spatial building grid (24m cells) for fast neighbor clearance & compound/strip adjacency
@@ -549,6 +616,7 @@ function compileParcels(RAW) {
     const placeConf = curId ? 1.5 : (ovEnr ? (ovEnr.cf || 0.5) : 0);
     const hasOverturePlace = !!(ovEnr && (ovEnr.n || ovEnr.br || ovEnr.cat));
     const placeDensityTier = ovEnr ? Math.min(7, (ovEnr.pc | 0)) : 0;
+    const [rdtrPoly, rdtrJoin] = RDTR_G.size ? rdtrForBuilding(cx, cz, ring) : [null, 0];
 
     const entry = {
       idx: i, r, ring, A, x0, x1, z0, z1, cx, cz, civicKind, osmLuType, osmLuName, ovLuCode,
@@ -556,6 +624,10 @@ function compileParcels(RAW) {
       isBespokeOwned, isCuratedIdentity, hasOverturePlace, hasOvertureHeight,
       hasOvertureLu: ovLuCode > 0 && !osmLuType,
       placeDensityTier, placeNameRaw, placeConf, placeNameIdx: 0,
+      rdtrIdx: rdtrPoly ? rdtrPoly.code : 0, rdtrJoin,
+      rdtrKb: rdtrPoly && Number.isFinite(rdtrPoly.kb) ? rdtrPoly.kb : -1,
+      rdtrKdb: rdtrPoly && Number.isFinite(rdtrPoly.kdb) ? rdtrPoly.kdb : -1,
+      resReason: 0,
       districtId: DISTRICT_CODE[resolveJakartaDistrict(cx, cz, 'mixed', { isHighRise: effH >= 28 })] ?? 0,
       frontEdge: 255, secEdge: 255, frontCm: 0, secClr: 65000,
       sideLDm: 250, sideRDm: 250, rearClearDm: 250, roadClass: 0,
@@ -594,6 +666,10 @@ function compileParcels(RAW) {
   }
 
   const nPoiBound = nAreaBound;
+  // Clipping only shrinks the bounds already indexed in BG. Recompute
+  // frontage and party-wall indices on the final polygon, never the source.
+  const siteIndex = buildSiteIndex(RAW, parsed);
+  const spatial = resolveSiteOwnership(parsed, siteIndex);
 
   // 2b) 100m verticality cell pass so cbd_core district resolves real Thamrin/Sudirman/SCBD/Rasuna Said clusters at build time
   {
@@ -940,6 +1016,12 @@ function compileParcels(RAW) {
     b.fmz = fmz;
   }
 
+  // Resolve identities before grouping. A standalone outlet must not join
+  // a house row or lend its frontage to an adjoining strip.
+  const retail = compileRetail(RAW, parsed, siteIndex, pip);
+  const independent = b => b.r.siteRole || b.mall || b.r.retail?.format === 'standalone' ||
+    b.r.retail?.format === 'street-lot';
+
   // 4) Urban Block, Ruko Strip & Civic Compound Connected-Component Graph (O(N) Union-Find!)
   const N = parsed.length;
   const ufParent = new Int32Array(N);
@@ -981,7 +1063,7 @@ function compileParcels(RAW) {
   // Pass 4A: Civic Compounds (group same-civic buildings <= 16m apart, OR unnamed annex wings <= 10m inside same block without a road between!)
   for (let i = 0; i < N; i++) {
     const a = parsed[i];
-    if (!isInstitutionalCivic(a.civicKind)) continue;
+    if (!isInstitutionalCivic(a.civicKind) || independent(a)) continue;
     const gx0 = Math.floor((a.x0 - 16) / BCS), gx1 = Math.floor((a.x1 + 16) / BCS);
     const gz0 = Math.floor((a.z0 - 16) / BCS), gz1 = Math.floor((a.z1 + 16) / BCS);
     for (let gx = gx0; gx <= gx1; gx++) {
@@ -990,14 +1072,17 @@ function compileParcels(RAW) {
         if (!arr) continue;
         for (let j = 0; j < arr.length; j++) {
           const b = arr[j];
-          if (b.idx <= i) continue;
+          if (b.idx === i || independent(b)) continue;
           const sameCivic = b.civicKind === a.civicKind;
-          const unnamedAnnex = b.civicKind === CIVIC_KIND.NONE && !b.r.n && b.A >= 35 && b.A <= Math.max(900, a.A * 1.4) && (+b.r.h || 4) <= Math.max(18, (+a.r.h || 8) + 4);
+          if (sameCivic && b.idx < i) continue;
+          const unnamedAnnex = b.civicKind === CIVIC_KIND.NONE && !b.r.n && !b.placeNameRaw && !b.r.retail &&
+            !b.envelope && (!b.r.t || b.r.t === 'yes') && b.A >= 35 && b.A <= Math.max(900, a.A * 1.4) &&
+            (+b.r.h || 4) <= Math.max(18, (+a.r.h || 8) + 4);
           if (!sameCivic && !unnamedAnnex) continue;
           const maxD = sameCivic ? 16.0 : 9.5;
           const gap = polyGap(a, b, maxD);
           if (gap > maxD) continue;
-          if (roadBetween(a.cx, a.cz, b.cx, b.cz)) continue;
+          if (roadBetween(siteIndex.roads,a,b)) continue;
           ufUnion(i, b.idx, GROUP_KIND.CIVIC_COMPOUND);
         }
       }
@@ -1029,7 +1114,7 @@ function compileParcels(RAW) {
 
   for (let i = 0; i < N; i++) {
     const a = parsed[i];
-    if (ufKind[ufFind(i)] === GROUP_KIND.CIVIC_COMPOUND) continue;
+    if (independent(a) || ufKind[ufFind(i)] === GROUP_KIND.CIVIC_COMPOUND) continue;
     if (a.roadClass < 1 || a.frontCm > 1600) continue;
     const hA = +a.r.h || 4;
     if (hA > 24) continue;
@@ -1046,7 +1131,7 @@ function compileParcels(RAW) {
         for (let j = 0; j < arr.length; j++) {
           const b = arr[j];
           if (b.idx <= i) continue;
-          if (ufKind[ufFind(b.idx)] === GROUP_KIND.CIVIC_COMPOUND) continue;
+          if (independent(b) || ufKind[ufFind(b.idx)] === GROUP_KIND.CIVIC_COMPOUND) continue;
           if (b.roadClass < 1 || b.frontCm > 1600) continue;
           const hB = +b.r.h || 4;
           if (Math.abs(hA - hB) > (isRukoCand ? 9.0 : 5.0)) continue;
@@ -1092,6 +1177,7 @@ function compileParcels(RAW) {
       for (const [ck, cnt] of counts) if (cnt > domCnt) { domCnt = cnt; domCivic = ck; }
       // Elect PRIMARY_FRONT = highest road-access + area score among civic members
       g.members.sort((u, v) => {
+        if (!u.civicKind !== !v.civicKind) return u.civicKind ? -1 : 1;
         const sU = (u.r.n ? 40 : 0) + u.roadClass * 14 - Math.min(25, u.frontCm * 0.01) * 1.4 + Math.min(40, Math.sqrt(u.A));
         const sV = (v.r.n ? 40 : 0) + v.roadClass * 14 - Math.min(25, v.frontCm * 0.01) * 1.4 + Math.min(40, Math.sqrt(v.A));
         return sV - sU;
@@ -1156,16 +1242,19 @@ function compileParcels(RAW) {
 
     if (r.rf === 2 || t === 'roof') {
       typ = INFERRED_TYP.KANOPI; tSrc = INFER_SOURCE.OSM_EXPLICIT;
-    } else if (t === 'train_station' || /\bstasiun\b/i.test(n)) {
+    } else if (r.retail?.name || b.mall) {
+      typ = INFERRED_TYP.KOMERSIAL;
+      tSrc = r.retail?.source === 'footprint' || t === 'mall' ? INFER_SOURCE.OSM_EXPLICIT : INFER_SOURCE.OSM_CONTEXT;
+    } else if (t === 'train_station' || (t === 'transportation' && /^(halte|shelter|terminal|damri)\b/i.test(n)) || /\bstasiun\b/i.test(n)) {
       typ = INFERRED_TYP.STASIUN; tSrc = t ? INFER_SOURCE.OSM_EXPLICIT : INFER_SOURCE.OSM_CONTEXT;
     } else if (t === 'hotel' || (/\bhotel\b|\binn\b|\bwisma\b/i.test(n) && h >= 8)) {
       typ = INFERRED_TYP.HOTEL; tSrc = t ? INFER_SOURCE.OSM_EXPLICIT : INFER_SOURCE.OSM_CONTEXT;
-    } else if (/apartments|dormitory/.test(t) || /\b(apartemen|apartment|residence|suites|rusun|rumah susun|condominium)\b/i.test(n)) {
-      typ = h >= 11 ? INFERRED_TYP.APARTEMEN : INFERRED_TYP.RUMAH;
-      tSrc = t ? INFER_SOURCE.OSM_EXPLICIT : INFER_SOURCE.OSM_CONTEXT;
     } else if (/school|kindergarten|university|college|hospital|government|townhall|embassy|governor|village_office|community|military|church|mosque|public|civic|police|fire_station/.test(t)) {
       typ = h >= 32 ? INFERRED_TYP.KANTOR : INFERRED_TYP.INSTITUSI;
       tSrc = INFER_SOURCE.OSM_EXPLICIT;
+    } else if (/apartments|dormitory/.test(t) || /\b(apartemen|apartment|residence|suites|rusun|rumah susun|condominium)\b/i.test(n)) {
+      typ = h >= 11 ? INFERRED_TYP.APARTEMEN : INFERRED_TYP.RUMAH;
+      tSrc = t ? INFER_SOURCE.OSM_EXPLICIT : INFER_SOURCE.OSM_CONTEXT;
     } else if (/clinic|pharmacy|bank/.test(t)) {
       typ = h >= 26 ? INFERRED_TYP.KANTOR : INFERRED_TYP.KOMERSIAL;
       tSrc = INFER_SOURCE.OSM_EXPLICIT;
@@ -1262,6 +1351,9 @@ function compileParcels(RAW) {
     } else if (b.osmLuType === 6 || b.osmLuType === 8) {
       lu = INFERRED_LU.TRANSIT_IND;
       lSrc = INFER_SOURCE.OSM_EXPLICIT;
+    } else if (b.mall) {
+      lu = distName === 'cbd_core' ? INFERRED_LU.COM_CBD : INFERRED_LU.COM_STRIP;
+      lSrc = INFER_SOURCE.OSM_CONTEXT;
     } else if (b.ovLuCode > 0) {
       lu = b.ovLuCode === INFERRED_LU.RES_SUBURBAN
         ? mapResLuForDistrict(distName, b.A, h, b.frontAccess, streetCue)
@@ -1313,7 +1405,7 @@ function compileParcels(RAW) {
       nextLuSrc[i] = b.luSource;
 
       // Keep explicit OSM landuse & explicit OSM building tags immutable
-      const lockLu = b.luSource === INFER_SOURCE.OSM_EXPLICIT;
+      const lockLu = b.mall || b.luSource === INFER_SOURCE.OSM_EXPLICIT;
       const lockTyp = b.typSource <= INFER_SOURCE.OSM_CONTEXT || b.groupKind === GROUP_KIND.CIVIC_COMPOUND || b.groupKind === GROUP_KIND.RUKO_STRIP;
       if (lockLu && lockTyp) continue;
 
@@ -1396,10 +1488,15 @@ function compileParcels(RAW) {
     }
   }
 
+  applySiteRoles(parsed, spatial);
+  writePack(AUDIT_PATH, { spatial, retail });
+  console.log('[retail]', retail.formats);
+  console.log('[site-ownership]', spatial.counts);
+
   // 4C-4: Finalize resTier, block-coherent clusterStyle, and street-context eligibility flags
   const inferredTypCounts = {};
   const inferredLuCounts = {};
-  let nCommercialStreet = 0, nResidentialBlock = 0, nGraphPropagated = 0;
+  let nCommercialStreet = 0, nResidentialBlock = 0, nGraphPropagated = 0, nRdtrTier = 0;
   for (let i = 0; i < N; i++) {
     const b = parsed[i];
     const h = +b.r.h || 4;
@@ -1410,7 +1507,11 @@ function compileParcels(RAW) {
 
     if (b.inferredTyp === INFERRED_TYP.KAMPUNG || b.inferredTyp === INFERRED_TYP.RUMAH || b.inferredTyp === INFERRED_TYP.VILLA) {
       const zHint = b.inferredLu === INFERRED_LU.RES_ELITE ? 'villa' : b.inferredLu === INFERRED_LU.RES_KAMPUNG ? 'kampung' : 'mixed';
-      const tierStr = resolveResidentialTier(distName, zHint, typName, b.A, h);
+      const gang = b.frontAccess === FRONT_ACCESS.PED_ONLY || b.inferredTyp === INFERRED_TYP.KAMPUNG;
+      const rdtrTier = resolveRdtrResidentialTier(b.rdtrIdx, b.A, h, zHint, gang);
+      const tierStr = rdtrTier ? rdtrTier.tier : resolveResidentialTier(distName, zHint, typName, b.A, h);
+      b.resReason = rdtrTier ? RES_REASON[rdtrTier.reason] : RES_REASON['district-heuristic'];
+      if (rdtrTier) nRdtrTier++;
       b.resTierCode = tierStr === 'elite_villa' ? RES_TIER_CODE.ELITE_VILLA
         : tierStr === 'middle_class' ? RES_TIER_CODE.MIDDLE_CLASS
         : RES_TIER_CODE.KAMPUNG_GANG;
@@ -1690,12 +1791,8 @@ function compileParcels(RAW) {
       (b.isCommercialStreet ? 64 : 0) |
       (b.isResidentialBlock ? 128 : 0);
     dv.setUint8(off + 39, inferMeta);
-    const hasBackyardPool =
-      b.resTierCode === RES_TIER_CODE.ELITE_VILLA &&
-      b.A >= 220 &&
-      b.rearClearDm >= 55 &&
-      !b.rearFacesRoad &&
-      (((idLo ^ idHi) >>> 0) % 100) < 42;
+    // Reserve the bit for an observed pool attached to the parcel.
+    const hasBackyardPool = b.hasBackyardPool;
     if (hasBackyardPool) nBackyardPoolVillas++;
     const clusterMeta =
       (b.fenceStyle & 3) |
@@ -1739,6 +1836,39 @@ function compileParcels(RAW) {
 
   const gz = zlib.gzipSync(Buffer.from(buf), { level: 9 });
   fs.writeFileSync(PARCELS_PATH, gz);
+
+  // Evidence sidecar: one 4-byte row per JKP7 record, same order, so JKP7 consumers stay untouched.
+  const evBuf = new ArrayBuffer(EVIDENCE_HEADER_BYTES + N * EVIDENCE_STRIDE);
+  const evDv = new DataView(evBuf);
+  evDv.setUint32(0, EVIDENCE_MAGIC, true);
+  evDv.setUint16(4, EVIDENCE_VERSION, true);
+  evDv.setUint16(6, EVIDENCE_STRIDE, true);
+  evDv.setUint32(8, N, true);
+  const tierCounts = { A: 0, B: 0, C: 0, D: 0 };
+  const rdtrJoinCounts = [0, 0, 0];
+  const resReasonCounts = {};
+  for (let i = 0; i < N; i++) {
+    const b = parsed[i];
+    const trustedFront = b.frontAccess !== FRONT_ACCESS.NONE && (b.frontConf / 255) >= FRONT_CONFIDENCE_MIN_STREET;
+    const tier = fidelityTier({
+      bespoke: b.isBespokeOwned,
+      named: !!b.placeNameRaw && b.placeConf >= NAMED_PLACE_MIN_CONF,
+      context: trustedFront || b.rdtrIdx > 0,
+    });
+    tierCounts[FIDELITY_TIER_NAME[tier]]++;
+    rdtrJoinCounts[b.rdtrJoin]++;
+    if (b.resReason) resReasonCounts[b.resReason] = (resReasonCounts[b.resReason] || 0) + 1;
+    packEvidence(evDv, EVIDENCE_HEADER_BYTES + i * EVIDENCE_STRIDE, {
+      rdtrIdx: b.rdtrIdx, kb: b.rdtrKb, tier, join: b.rdtrJoin, reason: b.resReason,
+    });
+  }
+  const evGz = zlib.gzipSync(Buffer.from(evBuf), { level: 9 });
+  fs.writeFileSync(EVIDENCE_PATH, evGz);
+  console.log(
+    `[compile-parcels] ${path.basename(EVIDENCE_PATH)} (JKE1): tiers=${JSON.stringify(tierCounts)} ` +
+    `rdtrJoin(none/centroid/interior)=${rdtrJoinCounts.join('/')} rdtrTier=${nRdtrTier} reasons=${JSON.stringify(resReasonCounts)} ` +
+    `${(evGz.length / 1024).toFixed(1)} KB`
+  );
   console.log(
     `[compile-parcels] ${path.basename(PARCELS_PATH)} (JKP7, 64-bit hash): ${N} bldgs, ${(gz.length / 1024).toFixed(1)} KB ` +
     `(strings=${roadNames.length - 1}, namedAddr=${nNamedStreet}, bespoke=${nBespokeOwned}, ovPlaces=${nOvPlacesBound}, ovHeights=${nOvHeightsBound}, ovLu=${nOvLuBound}, ` +
@@ -1749,6 +1879,12 @@ function compileParcels(RAW) {
   );
   return {
     count: N, stride, hashBits: 64, dupOsmParts: dupIds, collisions, bytesGz: gz.length,
+    evidence: {
+      stride: EVIDENCE_STRIDE, version: EVIDENCE_VERSION, bytesGz: evGz.length, tiers: tierCounts,
+      rdtrJoin: { none: rdtrJoinCounts[0], centroid: rdtrJoinCounts[1], interior: rdtrJoinCounts[2] },
+      rdtrResidentialTier: nRdtrTier, resReasons: resReasonCounts,
+      rdtrSource: rdtrMeta ? { service: rdtrMeta.service, fetchedAt: rdtrMeta.fetchedAt, count: rdtrMeta.count, sha256: rdtrMeta.sha256 } : null,
+    },
     roadNames: roadNames.length - 1, stringTableEntries: roadNames.length - 1, namedStreetBindings: nNamedStreet,
     bespokeOwned: nBespokeOwned, curatedIdentities: nCuratedId,
     overturePlacesBound: nOvPlacesBound, overtureHeightsBound: nOvHeightsBound,
@@ -2025,17 +2161,23 @@ for (const k of ACCOUNTED_KINDS) {
   if (retained + rej !== sourceRows.length) throw new Error(`Unaccounted ${k}: source=${sourceRows.length} retained=${retained} rejected=${rej} generated=${generatedRows.length}`);
 }
 const writePack = (file, data) => fs.writeFileSync(file, zlib.gzipSync(JSON.stringify(data)));
-writePack(WORLD_PATH, RAW);
 writePack(COVERAGE_PATH, { sourceCount, accepted, rejected, entityAccounting });
 console.log('[fusion]', { sourceCount, accepted, dropped: RAW[0].gapfill?.dropped });
 const parcelMeta = compileParcels(RAW);
+// Keep a single footprint for all world consumers. The source snapshot
+// remains immutable; only the derived world uses fractional grid units.
+for (const r of RAW) if (r.siteClip) {
+  r.r = r.siteClip.map(ring => ring.flatMap(([x,z]) => [x/RAW[0].q,z/RAW[0].q]));
+  r.siteClip = true;
+}
+writePack(WORLD_PATH, RAW);
 if (parcelMeta.count !== accepted) throw new Error('Parcel count diverged from world');
 const trimMeta = compileSiteTrimSheet();
 
 fs.writeFileSync(META_PATH, JSON.stringify({
   version: VERSION,
   sha256,
-  outputs: Object.fromEntries([PARCELS_PATH, TRIM_PATH, WORLD_PATH, COVERAGE_PATH].map(f => [f, digest(f)])),
+  outputs: Object.fromEntries([PARCELS_PATH, EVIDENCE_PATH, TRIM_PATH, WORLD_PATH, COVERAGE_PATH, AUDIT_PATH].map(f => [f, digest(f)])),
   ts: RAW[0]?.ts || null,
   parcels: parcelMeta,
   siteTrim: trimMeta,

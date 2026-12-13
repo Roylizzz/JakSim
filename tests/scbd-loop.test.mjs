@@ -114,3 +114,4 @@ for(const suffix of ['','-canonical']) test('SCBD loop: native crossing ribbons 
   await verifyEdges(ctx,captured,data,decode,inside,t);
   t.diagnostic(JSON.stringify({paths:ctx.scbdLoop.added.size,cuts:ctx.scbdLoop.cuts.size,ribbons:zebra.length-1}));
 });
+

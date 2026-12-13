@@ -1688,13 +1688,7 @@ export function initMonasMerdekaCorridors(ctx) {
   /* 3E) JL. MEDAN MERDEKA TIMUR (exact diagonal taper [282,-1185] -> [384,-820] -> [468,-530]), STASIUN GAMBIR & KRL UNDERPASSES */
   {
     const xTimur = z => z < -820 ? (384.0 + (-820.0 - z) * (-102.0 / 365.0)) : (384.0 + (z + 820.0) * (84.0 / 290.0));
-    /* Stasiun Gambir West Drop-Off & Damri Plaza (-0.18..0.14 m embedded asphalt + canopy lights + Bluebird taxis!) */
-    LMK.put(matAsphDark, new THREE.BoxGeometry(34.0, 0.32, 134.0).translate(310.0, -0.02, -775.0), -1);
-    LMK.put(monasPlazaMat, new THREE.BoxGeometry(7.8, 0.34, 130.0).translate(328.5, -0.01, -775.0), -1);
-    for (let gz = -828; gz <= -722; gz += 12.0) {
-      putParkedCar(314.0, gz, 0, (Math.abs(Math.round(gz)) % 24 === 0) ? matCarBlue : matCarSilver, 0.16, false);
-      putBoulevardLamp(324.0, gz + 5.0, Math.PI * 0.5, false, 6.8);
-    }
+    // Gambir west apron and concourse share one owner in monas-ring-outer-blocks.
     /* Diagonal Jl. Medan Merdeka Timur east sidewalk & PJU lamps following exact OSM carriageway alignment */
     for (let lz = -1175; lz <= -545; lz += 28.0) {
       const tx = xTimur(lz) + 8.5;

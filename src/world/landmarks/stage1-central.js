@@ -13,6 +13,7 @@ import { initKaretHotels } from './karet-hotels.js';
 import { initGrandSahid } from './grand-sahid.js';
 import { initPlazaIndonesiaSurroundings } from './plaza-indonesia-surroundings.js';
 import { initDukuhAtasKotaBni } from './dukuh-atas-kota-bni.js';
+import { initMrtPortals } from '../streetscape/mrt-portals.js';
 import { initHeritageNorthWest } from './heritage-north-west.js';
 import { initPasarBaruDistrict } from './pasar-baru-district.js';
 import { initMerdekaSelatanCivic } from './merdeka-selatan-civic.js';
@@ -63,6 +64,7 @@ export function getCentralLandmarkTasks(ctx) {
     ['grandSahid', () => initGrandSahid(ctx)],
     ['plazaIndonesiaSurroundings', () => initPlazaIndonesiaSurroundings(ctx)],
     ['dukuhAtasKotaBni', () => initDukuhAtasKotaBni(ctx)],
+    ['mrtPortals', () => initMrtPortals(ctx)],
     ['sabang', () => initSabang(ctx)],
     ['juandaCorridor', () => initJuandaCorridor(ctx)],
     ['mabesadVeteran', () => initMabesadVeteran(ctx)],

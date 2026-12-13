@@ -4,6 +4,9 @@ import {
   INFERRED_TYP_NAME,
   INFERRED_LU_NAME,
   DISTRICT_ID_LIST,
+  FRONT_ACCESS,
+  FRONT_CONFIDENCE_MIN_STREET,
+  classifyRoadAccess,
 } from '../buildings/civic-taxonomy.js';
 import {
   resolveJakartaDistrict,
@@ -13,7 +16,8 @@ import {
 } from '../buildings/regional-grammars/jakarta-districts.js';
 import { solveParcelFrame } from '../buildings/parcel-composer.js';
 import { getRoadCorridorIntel } from '../road-corridor-intel.js';
-import { registerParcelExclusion } from './parcel-ledger.js';
+import { registerParcelExclusion, VEHICLE_LEDGER_KINDS } from './parcel-ledger.js';
+import { APRON_EDGE_GAP_M } from './parcel-apron.js';
 import {
   resolveRealWorldCivic,
   resolveMultiTenantHub,
@@ -79,6 +83,40 @@ export function registerSitePack(ctx, pack) {
   for (const id of ids) owners.set(id,pack);
 }
 
+// A postal street may have been inherited from a nearby named road. Match the
+// actual street edge instead. Facing it is not evidence of a gate or driveway.
+export function assessStreetEdge(ring, parcel, roads) {
+  const k = parcel.edgeIdx ?? parcel.frontEdge;
+  const wallClear = parcel.roadClearM ?? parcel.frontClearM;
+  if (!roads || !ring?.[k] || k === 255 || !parcel.roadClass || !Number.isFinite(wallClear) ||
+      !(parcel.frontConfidence >= FRONT_CONFIDENCE_MIN_STREET) ||
+      (parcel.frontAccess !== FRONT_ACCESS.VEHICLE && parcel.frontAccess !== FRONT_ACCESS.PED_ONLY))
+    return {status:'unknown'};
+  if (k < 16 && (parcel.partyWallMask & (1 << k))) return {status:'party-wall'};
+  const a = ring[k], b = ring[(k+1)%ring.length];
+  const len = Math.hypot(b[0]-a[0],b[1]-a[1]);
+  if (!(len >= 1.5)) return {status:'short-edge'};
+  const tx=(b[0]-a[0])/len, tz=(b[1]-a[1])/len;
+  const x=(a[0]+b[0])/2, z=(a[1]+b[1])/2;
+  const hit=roads.queryGroundRoad(x,z,{maxDist:24,driveOnly:false,wall:{tx,tz}});
+  const road = hit && roads.getRoad(hit.roadId);
+  if (!road || hit.isHighway || road.underpass || Math.abs(road.y)>.5)
+    return {status:'no-ground-street'};
+  if (!road.widthKnown || !hit.cls) return {status:'unknown'};
+  // A perpendicular dead end can project onto the wall normal at its endpoint.
+  if (tx*hit.nz-tz*hit.nx < .8 || Math.abs(tx*hit.tx+tz*hit.tz)<.8) return {status:'misaligned'};
+  const width=hit.hw*2;
+  const cross=solveRoadCrossSection({cls:hit.cls,widthM:width,roadClass:parcel.roadClass});
+  const reserved=Math.max(parcel.publicStripM || 0,cross.sidewalkW);
+  const clear=Math.min(hit.edgeClearance,wallClear);
+  const depth=Math.max(0,clear-reserved-APRON_EDGE_GAP_M);
+  const vehicle=parcel.frontAccess===FRONT_ACCESS.VEHICLE && hit.isDrive &&
+    classifyRoadAccess(hit.cls,width)===FRONT_ACCESS.VEHICLE;
+  return {status:depth>0?'facing':'no-setback',roadId:hit.roadId,name:road.n || null,cls:hit.cls,width,
+    access:vehicle?'vehicle-capable':'pedestrian-only',driveway:'unknown',
+    publicStripM:reserved,availableDepthM:depth,side:hit.tx*hit.nz-hit.tz*hit.nx>0?'right':'left'};
+}
+
 /**
  * Query complete urban intelligence for a single building (`identity`, `parcel`, `road`, `env`).
  * Works both inside the live WebGL runtime AND in headless Node unit tests!
@@ -135,22 +173,34 @@ export function getBuildingSiteContext(ctx, idOrRec, opts = {}) {
     roadIntel ? roadIntel.queryGroundRoad(x, z, { maxDist }) : null
   );
 
+  const frontage = assessStreetEdge(ring,src,roadIntel);
+  const vehicleAccess = frontage.status === 'facing' && frontage.access === 'vehicle-capable';
+  if (frame && !vehicleAccess) {
+    // The live network can veto a stale JKP7 vehicle hint, never promote one.
+    frame.vehicleAccess = false;
+    frame.ledger.deny(VEHICLE_LEDGER_KINDS);
+    frame.sec?.ledger.deny(VEHICLE_LEDGER_KINDS);
+  }
   const claimApron = (pad = 0.25, kind = 'bespoke_apron') => {
-    if (!ctx || !frame || privateSetbackM < 0.8 || frame.l < 2.0) return false;
-    const d = Math.min(8.5, Math.max(0.8, privateSetbackM - 0.15));
+    if (!ctx || !frame || frontage.status !== 'facing' || frame.l < 2 || !Number.isFinite(pad) || pad < 0) return false;
+    const d = Math.min(8.5, frontage.availableDepthM, frame.maxOAt(0), frame.maxOAt(frame.l));
+    if (d < .8) return false;
     const [acx, acz] = frame.P(frame.l * 0.5, d * 0.5);
-    registerParcelExclusion(ctx, acx, acz, frame.l * 0.5 + pad, d * 0.5 + pad, frame.ang, kind);
+    const margin = Math.min(pad, APRON_EDGE_GAP_M);
+    if (roadIntel.findGroundRoadAtFootprint(acx,acz,...frame.t,frame.l/2+margin,d/2+margin,frontage.publicStripM,true) ||
+        !frame.ledger.tryReserve(0,frame.l,0,d,kind)) return false;
+    registerParcelExclusion(ctx, acx, acz, frame.l/2+margin, d/2+margin, frame.ang, kind);
     return true;
   };
 
-  const nearRoadNow = nearestGroundRoad(cx, cz, 32);
+  const nearRoadNow = frontage.roadId ? null : nearestGroundRoad(cx, cz, 32);
   const tollInfo = netIntel ? netIntel.queryTollCorridor(cx, cz, 90) : null;
   const railInfo = netIntel ? netIntel.queryRailCorridor(cx, cz, 140) : null;
   const stationInfo = netIntel ? netIntel.queryNearestStation(cx, cz, 450) : null;
   const buswayNearby = netIntel ? netIntel.hasBuswayNearby(cx, cz, 28) : false;
   const roadCrossSection = solveRoadCrossSection({
-    cls: nearRoadNow?.cls || '',
-    widthM: nearRoadNow ? nearRoadNow.hw * 2 : 5.0,
+    cls: frontage.cls || nearRoadNow?.cls || '',
+    widthM: frontage.width ?? (nearRoadNow ? nearRoadNow.hw * 2 : 5.0),
     roadClass: src.roadClass | 0,
     isTollAdjacent: !!(tollInfo && tollInfo.edgeClearM <= 26),
     hasBuswayNearby: buswayNearby,
@@ -201,10 +251,11 @@ export function getBuildingSiteContext(ctx, idOrRec, opts = {}) {
       hasBackyardPool: !!src.hasBackyardPool,
       frontAccess: src.frontAccess,
       frontConfidence: src.frontConfidence ?? 0,
-      trustedStreetFront: frame ? frame.trustedStreetFront : (src.roadClass > 0 && (src.frontConfidence ?? 0) >= 0.45),
-      vehicleAccess: frame ? frame.vehicleAccess : (src.frontAccess === 1),
+      trustedStreetFront: !!frontage.roadId,
+      vehicleAccess,
     },
     road: {
+      frontage,
       name: String(src.roadName || ''),
       roadClass: src.roadClass | 0,
       isCommercialStreet: !!src.isCommercialStreet,
@@ -233,6 +284,7 @@ export function getBuildingSiteContext(ctx, idOrRec, opts = {}) {
       claimApron,
     },
     realWorld: {
+      retail: r.retail || null,
       effectiveName: String(r.n || src.placeName || ''),
       civic: resolveRealWorldCivic(String(r.n || src.placeName || ''), civicKind),
       multiTenantHub: resolveMultiTenantHub(String(r.n || src.placeName || ''), {

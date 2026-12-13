@@ -126,6 +126,30 @@ test('desktop leaf replay matches forced full caster scan and drops listeners wh
   }
 });
 
+test('published cell swaps release detached casters without rescanning scene during or after replay', t => {
+  const {c, append, mesh, tick, scans, car} = replayFixture(t);
+  const root = c.placeStreamer.root;
+  const group = new T.Group(), first = mesh(), second = mesh();
+  group.add(first, second);
+  root.add(group);
+  c.shadowRegistry.publishCell(root, group, true);
+  assert.equal(append(), true);
+  tick();
+  assert.ok(c.DYN.staticCast.includes(first) && c.DYN.staticCast.includes(second));
+  c.tileStream.pendingCount = 0;
+  tick();
+  root.remove(group);
+  c.shadowRegistry.publishCell(root, group, false);
+  tick();
+  assert.equal(scans(), 1);
+  assert.equal(c.DYN.cast.includes(first) || c.DYN.staticCast.includes(second), false);
+  assert.deepEqual(c.DYN.dynCast, [car]);
+  const before = c.DYN.sig;
+  c.shadowRegistry.markDirty();
+  tick();
+  assert.equal(c.DYN.sig, before);
+});
+
 test('concurrent street/place replacements and unrelated invalidations keep full registry sync', t => {
   const {c, append, mesh, tick, scans} = replayFixture(t);
   for (const root of [c.streetStreamer.root,c.placeStreamer.root,c.scene]) {

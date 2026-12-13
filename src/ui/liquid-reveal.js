@@ -7,93 +7,80 @@ const vertexShader = `
   void main() { gl_Position=vec4(position.xy,0.,1.); }
 `;
 
-// The shared optical profile. Each gesture supplies a screen-space normal,
-// tangent and moving lead curve, never a separate sweep animation.
+// One meniscus in CSS pixels. The two gestures supply the cut function
+// and its analytic gradient. Positive distance is exposed panel ink.
 const seamGLSL = `
-uniform float sweepVelocity;
 float bell(float x) { return exp(-x*x); }
-struct GlassSeam { vec2 displacement; vec2 normal; float focusBlur; float gain; };
-GlassSeam seamAt(float d, float along, float progress, float aperture,
-                 vec2 acrossTravel, vec2 alongEdge, float curvature) {
-  // Work in CSS pixels, perpendicular to the curved front. The visible
-  // panel lies on the positive side. A convex cylindrical surface pulls
-  // texture coordinates towards the crest, enlarging type across it.
-  float c=clamp(curvature,-.82,.82);
-  float invArc=inversesqrt(1.+c*c);
-  vec2 normal=(acrossTravel-c*alongEdge)*invArc;
-  vec2 tangent=(alongEdge+c*acrossTravel)*invArc;
-  float u=d*invArc/37.;
-  float alongSpot=along-mix(.84,.16,progress);
-  float spot=bell((alongSpot+.064*u)/.238);
-  float cap=bell(.76*u);
-  float power=aperture*mix(.78,1.,spot);
-  // Both the projected image and the caustic use this surface gradient.
-  float slope=1.19*u*cap;
-  float bow=alongSpot*spot*cap;
-  vec2 shift=-power*(normal*(22.4*slope)+tangent*(48.*bow));
-  // The crest is a lens, never an emissive strip. Compute the actual
-  // texture-area Jacobian in CSS pixels before diverging discard/return.
-  // Fragment Y runs upward, while panel Y runs down. A rigid translation
-  // has determinant 1; only an optically enlarged patch concentrates light.
-  vec2 dx=vec2(1.,0.)+ratio*dFdx(shift);
-  vec2 dy=vec2(0.,1.)-ratio*dFdy(shift);
-  float area=abs(determinant(mat2(dx,dy)));
-  float gain=power*cap*smoothstep(.04,.64,1.-area);
-  // The seam travels against the normal when opening. Put a short
-  // wake in exposed ink on either stroke; leave the central caustic
-  // and the settled side unfiltered, even at peak speed.
-  float wake=u*sign(sweepVelocity);
-  float shoulder=bell((wake-.49)/.255)+.39*bell((wake+.46)/.225);
-  float gate=smoothstep(.14,.34,abs(u))*(1.-smoothstep(.72,1.,abs(u)));
-  float blur=power*abs(sweepVelocity)*shoulder*gate;
-  return GlassSeam(shift,normal,blur,gain);
+struct GlassSeam {
+  vec2 normal;
+  vec2 displacement;
+  float exposure;
+  float focusBlur;
+  float specular;
+  float glow;
+  float focus;
+};
+GlassSeam seamAt(float cut, vec2 gradient, float aperture, vec2 along) {
+  float invArc=inversesqrt(dot(gradient,gradient));
+  vec2 normal=gradient*invArc;
+  float d=cut*invArc;
+  float exposure=smoothstep(-.85,.85,d);
+  // Roll the sampled controls into the edge, then release at full scale.
+  // Along the inward normal the UV advances at ~1/3 speed at the lip.
+  float radius=clamp(d,0.,46.);
+  float cap=bell(radius/24.)*(1.-smoothstep(32.,46.,radius));
+  vec2 shift=-normal*aperture*(.74*radius)*cap;
+  // The most curved part catches a narrow reflection. A grazing angle
+  // only reflects a trace, so the highlight breaks up as the lip turns.
+  float incidence=-dot(normal,along);
+  float catchLight=aperture*mix(.16,1.,bell((incidence-.16)/(.052+.18*abs(normal.x))));
+  float specular=catchLight*bell((d-1.)/1.15);
+  float glow=catchLight*bell(d/6.8);
+  float focus=aperture*cap*(1.-smoothstep(5.,20.,radius));
+  // The inside shoulder goes out of focus where the glass bends. Keep
+  // the crest sharp, and fully resolve the snapshot by 15 CSS pixels.
+  // Reversing over the same seam must give the same optical profile.
+  float blur=aperture*smoothstep(1.,5.,d)*(1.-smoothstep(7.,15.,d));
+  return GlassSeam(normal,shift,exposure,blur,specular,glow,focus);
 }
 
-// Compact, asymmetric aperture following the normal in CSS pixels. Use
-// explicit LOD in the shoulder branch: a derivative there may straddle
-// the unfiltered crest. Keep the fold sampler below the rigid clock.
-vec4 dragInk(vec4 ink, vec2 st, GlassSeam lens, float topPx) {
+// A compact, even aperture, widest across the roll. Explicit mip levels
+// keep the radius in CSS pixels without derivatives across the branch.
+// Blur only the captured panel colour; retain exact premultiplied coverage
+// at the centre. The sharp reflection is added afterwards by coatGlass.
+vec4 focusInk(vec4 ink, vec2 st, GlassSeam lens, float topPx) {
   float b=lens.focusBlur;
-  if(b<.015) return ink;
-  vec2 axis=-sign(sweepVelocity)*lens.normal;
-  vec2 a=axis*(.95+1.35*b)/size;
-  vec2 t=vec2(-axis.y,axis.x)*(.45+.32*b)/size;
-  vec2 lo=vec2(0.,topPx/size.y);
-  float lod=max(0.,log2(float(textureSize(panel,0).x)/size.x)+.55*b);
-  vec4 soft=.22*textureLod(panel,clamp(st-.57*a+.36*t,lo,vec2(1.)),lod)
-           +.30*textureLod(panel,clamp(st-.16*a-.72*t,lo,vec2(1.)),lod)
-           +.31*textureLod(panel,clamp(st+.41*a+.66*t,lo,vec2(1.)),lod)
-           +.17*textureLod(panel,clamp(st+.99*a-.27*t,lo,vec2(1.)),lod);
-  return mix(ink,soft,.85*b);
+  if(b<.015 || ink.a<=0.) return ink;
+  vec2 n=lens.normal;
+  vec2 major=n*(.95+1.35*b)/size;
+  vec2 minor=vec2(-n.y,n.x)*(.55+.95*b)/size;
+  vec2 lo=vec2(0.,(topPx+2.)/size.y);
+  float lod=max(0.,log2(float(textureSize(panel,0).x)/size.x)+1.45*b);
+  vec4 sum=textureLod(panel,clamp(st-major,lo,vec2(1.)),lod)
+          +textureLod(panel,clamp(st+major,lo,vec2(1.)),lod)
+          +textureLod(panel,clamp(st-minor,lo,vec2(1.)),lod)
+          +textureLod(panel,clamp(st+minor,lo,vec2(1.)),lod);
+  if(sum.a>0.) ink.rgb=mix(ink.rgb,sum.rgb*(ink.a/sum.a),.95*b);
+  return ink;
 }
 
-// Filter the SAME displaced, premultiplied HUD texture as the controls.
-// Four soft neighbours resolve the glyph/road outline on both axes; flat
-// panels (of any colour) have zero contrast and cannot receive a glint.
-float panelLuma(vec3 rgb) { return dot(rgb,vec3(.2126,.7152,.0722)); }
-float nearby(vec2 uv, vec2 floorUV) {
-  return panelLuma(textureLod(panel,clamp(uv,floorUV,vec2(1.)),1.18).rgb);
-}
+// Screen reflected light into the refracted snapshot, in premultiplied
+// space. Lit type and icon strokes scatter into the bevel. Never change
+// coverage, paint over empty texels or illuminate the city independently.
 vec4 coatGlass(vec4 ink, vec2 st, GlassSeam lens, vec3 theme, float topPx) {
-  if(lens.gain<.008) return ink;
-  vec2 uv=clamp(st,vec2(0.,topPx/size.y),vec2(1.));
-  vec2 floorUV=vec2(0.,(topPx+1.5)/size.y);
-  vec2 a=lens.normal*(1.45+1.04*lens.gain)/size;
-  vec2 b=vec2(-lens.normal.y,lens.normal.x)*1.66/size;
-  float l=nearby(uv-a,floorUV), r=nearby(uv+a,floorUV);
-  float t=nearby(uv-b,floorUV), d=nearby(uv+b,floorUV);
-  float y=panelLuma(ink.rgb);
-  float high=max(y,max(max(l,r),max(t,d)));
-  float low=min(y,min(min(l,r),min(t,d)));
-  float contrast=smoothstep(.018,.36,high-low);
-  float relief=smoothstep(.005,.42,high-y);
-  float focus=contrast*lens.gain;
-  vec3 jade=mix(theme,vec3(.028,1.,.49),.83);
-  vec3 pearl=mix(jade,vec3(1.,1.,.96),smoothstep(.16,.96,y)*.75);
-  // A green shoulder hugs shadow-side contours, bright ink retains a
-  // pale centre. Never write extra alpha into empty or translucent space.
-  vec3 lit=mix(pearl,jade,relief*.76);
-  ink.rgb=mix(ink.rgb,lit*ink.a,focus*mix(.92,.68,relief));
+  if(max(lens.glow,lens.focus)<.003) return ink;
+  vec2 lo=vec2(0.,(topPx+2.)/size.y);
+  vec2 axis=lens.normal*2.1/size;
+  vec3 scatter=.5*(textureLod(panel,clamp(st-axis,lo,vec2(1.)),1.48).rgb+
+                   textureLod(panel,clamp(st+axis,lo,vec2(1.)),1.48).rgb);
+  const vec3 luma=vec3(.2126,.7152,.0722);
+  float light=dot(max(scatter,ink.rgb),luma);
+  float edge=smoothstep(.015,.21,abs(dot(scatter-ink.rgb,luma)));
+  vec3 jade=mix(theme,vec3(.045,1.,.465),.90);
+  vec3 pearl=mix(jade,vec3(1.,1.,.97),.82);
+  vec3 reflection=pearl*lens.specular*(.83+.4*edge)
+                 +jade*(lens.glow*(.22+.48*light)+.84*edge*lens.focus);
+  ink.rgb+=(vec3(ink.a)-ink.rgb)*min(vec3(1.),reflection);
   return ink;
 }
 `;
@@ -123,16 +110,13 @@ void main() {
   float inset=min(p.x,size.x-p.x);
   float aperture=energy*smoothstep(1.,19.,inset)*smoothstep(0.,18.,h-row);
 
-  // The leading edge is a glass roll, not a line over a moving rectangle.
-  // Derive the texture displacement AND the reflection from the same profile.
-  // At equal progress the roll stays in the same place when direction reverses.
-  // Let the focal point travel from the first exposed footer controls
-  // to the weather tabs, then roll off under the undistorted time strip.
-  float angle=4.35*x-3.15*opened;
-  float arch=(10.*sin(angle)+23.*(x-.5))*smoothstep(0.,45.,h);
-  float crest=h*(.68-.65*opened)+arch;
-  float slope=(43.5*cos(angle)+23.)*smoothstep(0.,45.,h)/size.x;
-  GlassSeam lens=seamAt(row-crest,x,opened,aperture,vec2(0.,1.),vec2(1.,0.),slope);
+  // The uncovered rows feed through a curved opening immediately under
+  // the time strip. Sample only the empty lower gutter on the closed side.
+  float angle=6.28*(x-.10-.82*opened);
+  float flex=smoothstep(0.,35.,h)*(1.-smoothstep(.80,1.,opened));
+  float crest=(11.+7.5*sin(angle)+7.*(x-.5))*flex;
+  float slope=(47.1*cos(angle)+7.)*flex/size.x;
+  GlassSeam lens=seamAt(row-crest,vec2(-slope,1.),aperture,vec2(1.,0.));
   if(p.y<lift || p.y>=size.y || p.x<0. || p.x>=size.x) discard;
   // A rigid texel-aligned translation only. No displacement, softening,
   // implicit derivatives from the neighbouring curl, or rescaling.
@@ -143,10 +127,15 @@ void main() {
   }
   vec2 uvInk=(p+lens.displacement)/size;
   vec4 ink=sampleRow(uvInk);
-  ink=dragInk(ink,uvInk,lens,header+.5);
-  color=coatGlass(ink,uvInk,lens,sweepColor,header+.5);
+  ink=focusInk(ink,uvInk,lens,header+.5);
+  ink=coatGlass(ink,uvInk,lens,sweepColor,header+.5);
+  float exposed=mix(1.,lens.exposure,energy);
+  if(exposed<1.) {
+    vec4 gutter=textureLod(panel,vec2(p.x,header-4.)/size,0.);
+    ink=mix(gutter,ink,exposed);
+  }
+  color=ink;
 }`;
-
 const fragmentShader = `
 precision highp float;
 uniform sampler2D panel, city;
@@ -160,7 +149,6 @@ vec3 sceneAt(vec2 uv) { return texture(city,uv).rgb; }
 void main() {
   vec2 uv=(gl_FragCoord.xy-origin)/crop;
   vec2 p=vec2(uv.x,1.-uv.y)*crop/ratio-insetPx;
-  float x=clamp(p.x/size.x,0.,1.);
   float se=4.*reveal*(1.-reveal);
   float h=mix(header,size.y,opened);
   float top=p.y-(size.y-h);
@@ -170,34 +158,17 @@ void main() {
   float dx=front-(mirror>0.?p.x:size.x-p.x);
   float side=min(top,h-top);
   float edge=min(min(p.x,size.x-p.x),side);
-  // During global hide/show the front runs across the full height of both
-  // snapshots, including the clock, all rows and the minimap caption.
-  vec2 room=min(uv,1.-uv)*crop/ratio;
-  float insideY=smoothstep(-18.,10.,side);
-  float guard=smoothstep(0.,25.,min(room.x,room.y));
-  // Offset the focal axis into the already exposed ink. Centering it
-  // on dx=0 clips half the magnifier and leaves most of it on the city.
-  float focusInset=min(31.,size.x*.20)*smoothstep(0.,.28,reveal);
-  GlassSeam lens=seamAt(dx-focusInset,ht,reveal,se*insideY,vec2(-mirror,0.),vec2(0.,1.),
-    -se*(68.6*cos(4.9*ht+reveal*4.)+47.*cos(9.4*ht-3.*reveal)-112.*(ht-.5))/max(h,1.));
-  vec2 delta=lens.displacement*vec2(1.,-1.)*ratio/crop*guard;
-  float opticalZone=se*insideY*bell((dx-focusInset)/63.)*guard;
-  if((edge < -1. || dx < -1.) && opticalZone<.002) discard;
-  vec2 cityPos=uv+delta;
-  vec3 bg=sceneAt(cityPos);
-  float smear=lens.focusBlur*guard;
-  if(smear>.015) {
-    // The city texture has the opposite Y origin. Give its reflected
-    // detail the same sweep direction without the old wide fog disc.
-    vec2 a=lens.normal*vec2(-1.,1.)*sign(sweepVelocity)*(.9+1.4*smear)*ratio/crop;
-    vec3 soft=.28*sceneAt(cityPos-a*.63)+.44*sceneAt(cityPos+a*.36)+.28*sceneAt(cityPos+a);
-    bg=mix(bg,soft,.78*smear);
-  }
+  // The dock and minimap share this profile, mirrored around the viewport.
+  // Use the derivative of front, not a separate focal animation or inset.
+  float slope=se*(68.6*cos(4.9*ht+reveal*4.)+47.*cos(9.4*ht-3.*reveal)-112.*(ht-.5))/max(h,1.);
+  GlassSeam lens=seamAt(dx,vec2(-mirror,slope),se*smoothstep(0.,7.,side),vec2(0.,1.));
+  if(edge < -1. || lens.exposure<=0.) discard;
+  vec3 bg=sceneAt(uv);
   vec2 local=vec2(p.x,top)+lens.displacement;
   vec2 loc=clamp(local/size,vec2(0.),vec2(1.));
   vec4 ink=texture(panel,loc);
-  ink=dragInk(ink,loc,lens,0.);
-  float cut=smoothstep(-.85,.85,dx)*smoothstep(-.65,.65,edge);
+  ink=focusInk(ink,loc,lens,0.);
+  float cut=lens.exposure*smoothstep(-.65,.65,edge);
   ink=coatGlass(ink,loc,lens,sweepColor,0.)*cut;
   color=vec4(ink.rgb+(1.-ink.a)*bg,1.);
 }`;
@@ -289,7 +260,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
   let show=1, open=Number(!initialFold), goalShow=show, goalOpen=open;
   let rowsOnly=false, rowMaterial, visibilityMaterial;
   let version=0, pending=false, failed=false, watchdog=0, panels=[];
-  let previousRow, rowMs, speed=0, fromSpeed=0;
+  let previousRow, rowMs;
   let start=0, fromShow, fromOpen, duration, ratio, bufW, bufH, tri, uniforms;
   const viewport=new THREE.Vector4(), scissor=new THREE.Vector4();
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
@@ -303,7 +274,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     clearTimeout(watchdog);
     ctx.renderHudLiquid=undefined;
     pending=false;
-    show=goalShow; open=goalOpen; speed=0;
+    show=goalShow; open=goalOpen;
     if (!scope.disposed) commit();
     document.body.classList.remove('liquid-active','liquid-mini');
     dock.classList.remove('rows-moving');
@@ -342,7 +313,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     geo.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0, 3,-1,0, -1,3,0],3));
     uniforms={};
     for(const k of ['size','crop','origin','insetPx']) uniforms[k]={ value:new THREE.Vector2() };
-    for(const k of ['panel','city','header','ratio','opened','mirror','reveal','sweepVelocity']) uniforms[k]={ value:null };
+    for(const k of ['panel','city','header','ratio','opened','mirror','reveal']) uniforms[k]={ value:null };
     uniforms.sweepColor={value:new THREE.Color()};
     visibilityMaterial=new THREE.RawShaderMaterial({
       name:'HudLiquid', vertexShader, fragmentShader, uniforms, glslVersion:THREE.GLSL3,
@@ -358,7 +329,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
   }
   function retarget() {
     start=null;
-    fromShow=show; fromOpen=open; fromSpeed=speed;
+    fromShow=show; fromOpen=open;
     const span=Math.max(Math.abs(goalShow-show),Math.abs(goalOpen-open));
     if (span<.001) return stop();
     duration=(fromShow===goalShow?(goalOpen?820:750):goalShow?845:735)*Math.max(.32,Math.sqrt(span));
@@ -429,13 +400,6 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     const k=t*t*(3.-2.*t)+.85*t*t*(1.-t)*(1.-t);
     show=fromShow+(goalShow-fromShow)*k;
     open=fromOpen+(goalOpen-fromOpen)*k;
-    // Exact derivative of k, normalized against a full 800 ms swipe.
-    // A reversal retains this frame's aperture, then lets it cross zero
-    // instead of flipping the tap direction in one frame.
-    const dk=t*(1-t)*(6+1.7*(1-2*t));
-    const travel=rowsOnly?goalOpen-fromOpen:goalShow-fromShow;
-    const carry=Math.max(0,1-t*duration/95);
-    speed=Math.max(-1,Math.min(1,travel*dk*520/duration+fromSpeed*carry*carry));
     const oldClear=renderer.autoClear;
     const oldTest=renderer.getScissorTest();
     renderer.getViewport(viewport);
@@ -445,7 +409,6 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
       renderer.setScissorTest(true);
       const u=uniforms;
       u.ratio.value=ratio;
-      u.sweepVelocity.value=speed;
       u.reveal.value=show;
       tri.material=rowsOnly?rowMaterial:visibilityMaterial;
       // Capture before drawing either panel, even if their gutters overlap.

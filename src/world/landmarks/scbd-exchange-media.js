@@ -12,10 +12,13 @@ export function putExchangeDisplay(ctx,fid,f,{metal,glass,stone,dark}) {
   const sill=5.72, v=-4.22, join=-32.25;
   const art=(w,h,draw)=>ctx.mkArchSign(w,h,'idx-podium-'+h,draw,'vec3(1.0,0.985,0.97)',.62,0);
   const ribbon=art(448,22,(c,w,h)=>{
-    c.fillStyle='#253650'; c.fillRect(0,0,w,h);
-    for(let i=0;i<36;i++){
-      c.fillStyle=i%9===8?'#ed8f61':'#6698ac';
-      c.fillRect(i*12+8,6,4+i%3,10);
+    // One house identity, never live prices or a fabricated current sponsor.
+    c.fillStyle='#15243b'; c.fillRect(0,0,w,h);
+    c.fillStyle='#f4e1b6'; c.textBaseline='middle'; c.textAlign='center';
+    c.font='bold 15px sans-serif'; c.fillText('INDONESIA STOCK EXCHANGE',w/2,h/2);
+    for(const x of [0,w-101]){
+      c.fillStyle='#ce9a55'; c.fillRect(x,6,101,3);
+      c.fillStyle='#718495'; c.fillRect(x,12,101,3);
     }
   });
   // The western bay returns to the existing stone. Back the upper
@@ -60,13 +63,16 @@ export function putExchangeDisplay(ctx,fid,f,{metal,glass,stone,dark}) {
   hero.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   hero.computeVertexNormals();
   const face=art(480,192,(c,w,h)=>{
-    c.fillStyle='#162039'; c.fillRect(0,0,w,h);
-    c.fillStyle='#eb8e5f'; c.beginPath(); c.arc(275,87,65,0,2*Math.PI); c.fill();
-    for(let k=0;k<44;k++) {
-      const x=k*11, y=100-38*Math.cos(x*.019)+16*Math.sin(x*.044);
-      c.fillStyle='#366482'; c.fillRect(x,y,11,h-y);
-      c.fillStyle='#202f48'; c.fillRect(x,y+24,8,h-y);
+    c.fillStyle='#142137'; c.fillRect(0,0,w,h);
+    // Folded brass ribbons crossing the return follow the continuous UV.
+    for(let i=0;i<7;i++){
+      c.fillStyle=i%2?'#a7753d':'#f2c574';
+      c.beginPath();c.moveTo(90+i*27,h);c.lineTo(259+i*24,0);
+      c.lineTo(274+i*24,0);c.lineTo(108+i*27,h);c.fill();
     }
+    c.fillStyle='#f9efd7'; c.font='bold 62px sans-serif';
+    c.textBaseline='middle'; c.fillText('IDX',16,73);
+    c.fillStyle='#e6b86a'; c.fillRect(18,112,98,4);
   });
   // LMK forwards marked UV geometry to the same atlas as the flat strips.
   put(face,hero);

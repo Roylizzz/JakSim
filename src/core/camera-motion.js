@@ -40,8 +40,7 @@ export function zoomCameraAbout(cam, cfg, bounds, k, sx, sy, width, height) {
   return ratio;
 }
 
-// No allocations in the frame loop. The original damping/timing remains
-// unchanged for pan, focus, auto-navigation, rotation and the lens itself.
+// Exact critical damping for a fixed goal and frequency across uneven frame times.
 export function stepCameraMotion(cam, keys, dt, t, reduced) {
   if (dt <= 0) return;
   const { cur: c, goal: g, vel: v } = cam;
@@ -57,12 +56,16 @@ export function stepCameraMotion(cam, keys, dt, t, reduced) {
     cam.zoomTrack = null;
     v.x = v.z = 0;
   }
-  const w = MathUtils.lerp(2.4, 9.5, MathUtils.smoothstep(t, 0.4, 3.4)), n = 3, h = dt / n;
-  for (let s = 0; s < n; s++) for (let ki = follow ? 2 : 0; ki < keys.length; ki++) {
+  const w = MathUtils.lerp(2.4, 9.5, MathUtils.smoothstep(t, 0.4, 3.4));
+  const decay = Math.exp(-w * dt);
+  for (let ki = follow ? 2 : 0; ki < keys.length; ki++) {
     const key = keys[ki], lens = key === 'lz', wk = lens ? w * 0.74 : w;
     const goal = lens ? Math.log(g.zoom) : g[key], cur = lens ? Math.log(c.zoom) : c[key];
-    v[key] += (wk * wk * (goal - cur) - 2 * wk * v[key]) * h;
-    const next = cur + v[key] * h;
+    if (goal === cur && v[key] === 0) continue;
+    const falloff = lens ? Math.exp(-wk * dt) : decay;
+    const offset = cur - goal, step = (v[key] + wk * offset) * dt;
+    const next = goal + (offset + step) * falloff;
+    v[key] = (v[key] - wk * step) * falloff;
     if (lens) c.zoom = Math.exp(next); else c[key] = next;
   }
   if (follow) {

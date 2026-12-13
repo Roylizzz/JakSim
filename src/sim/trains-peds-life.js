@@ -2235,10 +2235,9 @@ const tryClaimHailSlot = (p) => {
 };
 
 function interpolatePeds(alpha = 1.0) {
-  const { CAM } = ctx;
   const n = _humanPool.count;
   _pedAlphaLast = alpha;
-  if (!n || (CAM && CAM.cur && CAM.cur.zoom <= 0.85)) {
+  if (!n || !pedMesh.visible) {
     pedMesh.count = 0;
     umbMesh.count = 0;
     umbMesh.visible = false;
@@ -2287,7 +2286,7 @@ function interpolatePeds(alpha = 1.0) {
     _uploadRange(pedAttr2, vis);
     if (pedMesh.instanceColor) _uploadRange(pedMesh.instanceColor, vis);
   }
-  umbMesh.visible = nUmb > 0 && (!CAM || !CAM.cur || CAM.cur.zoom > 0.88);
+  umbMesh.visible = nUmb > 0;
   umbMesh.count = nUmb;
   if (umbMesh.visible) {
     _uploadRange(umbMesh.instanceMatrix, nUmb);

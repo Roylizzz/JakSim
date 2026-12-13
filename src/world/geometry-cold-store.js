@@ -79,6 +79,8 @@ export function createGeometryColdStore(ctx, opts = {}) {
     _cellSphere.radius = r;
     return _frustum.intersectsSphere(_cellSphere);
   };
+  const byStagePriority = (a, b) => a._stagePrio - b._stagePrio;
+  const byWarmPriority = (a, b) => a._prio - b._prio;
   const _isCellProtected = (cx, cz, r) => {
     if (_hasFrustum && _isCellInFrustum(cx, cz, r)) return true;
     const camX = ctx.CAM?.cur?.x, camZ = ctx.CAM?.cur?.z;
@@ -373,10 +375,10 @@ export function createGeometryColdStore(ctx, opts = {}) {
           const inF = _frustum.intersectsSphere(se.world);
           se._stagePrio = (inF ? 0 : 10000) + Math.hypot(se.world.center.x - tx, se.world.center.z - tz);
         }
-        stageQueue.sort((a, b) => a._stagePrio - b._stagePrio);
+        stageQueue.sort(byStagePriority);
       }
       let stagedN = 0, stagedBytes = 0;
-      const keep = [];
+      let kept = 0;
       for (let i = 0; i < stageQueue.length; i++) {
         const se = stageQueue[i];
         if (se.dead || !se.stagedBufs) continue;
@@ -392,11 +394,10 @@ export function createGeometryColdStore(ctx, opts = {}) {
           stagedN++;
           stagedBytes += se.bytes;
         } else {
-          keep.push(se);
+          stageQueue[kept++] = se;
         }
       }
-      stageQueue.length = 0;
-      for (let i = 0; i < keep.length; i++) stageQueue.push(keep[i]);
+      stageQueue.length = kept;
     }
 
     buildField.beginFrame();
@@ -439,7 +440,7 @@ export function createGeometryColdStore(ctx, opts = {}) {
     // 1) Visible & lookahead warms ALWAYS take strict priority over background packs across all pool workers!
     const poolBusyTotal = pool.inFlight + pool.queued;
     if (_warmCands.length && poolBusyTotal < 64) {
-      if (_warmCands.length > 1) _warmCands.sort((a, b) => a._prio - b._prio);
+      if (_warmCands.length > 1) _warmCands.sort(byWarmPriority);
       let started = 0, startedBytes = 0;
       for (let i = 0; i < _warmCands.length && started < maxWarmsPerFrame && (pool.inFlight + pool.queued) < 64; i++) {
         const e = _warmCands[i];
@@ -466,8 +467,8 @@ export function createGeometryColdStore(ctx, opts = {}) {
       for (let i = 0; i < toEvict.length && i < maxPerSweep; i++) evict(toEvict[i]);
     }
     // Advance 64x64 Tectonic Diorama Rise field strictly for unrevealed incoming cells (0.000 ms steady-state GPU!)
-    const snapFrozen = typeof window !== 'undefined' && Boolean(window.__bench?.freeze);
-    const res = buildField.step(dtSec, _isCellInFrustum, snapFrozen);
+    const snapFrozen = typeof window !== 'undefined' && Boolean(window.__bench?.freeze && !window.__bench.liveRise);
+    const res = buildField.step(dtSec, _isCellInFrustum, snapFrozen || ctx.REDUCED);
     if (res.texDirty || buildTexDirty) {
       buildTex.needsUpdate = true;
       buildTexDirty = false;

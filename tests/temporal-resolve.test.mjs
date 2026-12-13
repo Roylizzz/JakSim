@@ -36,7 +36,7 @@ test('one LSB background change cannot toggle full window AA', {skip: !process.e
         out vec4 result;
         float lum(vec3 c){ return dot(c,vec3(.2126,.7152,.0722)); }
         void main(){
-          float uFxaaOn=1., rW=1., uZoomG=.3;
+          float uFxaaOn=1., rW=1., uZoomG=.3; bool fullBokeh=false;
           vec2 sUv0=vec2(.5), px=vec2(.2);
           vec3 hdr0=texture(tDiffuse,sUv0).rgb;
           ${fragment}

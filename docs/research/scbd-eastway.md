@@ -52,3 +52,4 @@ paint containment, shrub candidate clearances and empty portal volumes.
 It does not establish browser appearance, the final count of accepted shrubs
 or the actual routing of every AI vehicle. Inspect both faces at street level,
 then pan through Northway and Southway from above before release.
+

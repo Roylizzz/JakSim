@@ -158,3 +158,4 @@ export function putScbdLoopEdges(ctx, fid, mats, inBld, reservations) {
     if(arm && arm.r.w===6.7 && arm.pl.p[0][0]===-1958 && arm.pl.p[0][1]===5214 && arm.pl.L>15) hatch(local(arm,7.4),arm.y0+.028,7.0);
   }
 }
+
