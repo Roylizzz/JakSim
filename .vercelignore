@@ -1,5 +1,7 @@
 # Source-only / legacy / dev artifacts excluded from Vercel deployment
-/data/
+# data/rdtr feeds compile-parcels (RDTR prior); without it the build compiles a different world.
+/data/*
+!/data/rdtr/
 /jakpus_osm.json.gz
 /jakpus_osm_detail.json.gz
 /docs/

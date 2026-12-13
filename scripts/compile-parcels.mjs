@@ -83,6 +83,8 @@ const RECORD_STRIDE = 48;
 const hasEnrichFile = fs.existsSync(ENRICH_PATH);
 const hasGapfillFile = fs.existsSync(GAPFILL_PATH);
 const hasRdtrFile = fs.existsSync(RDTR_PATH);
+// RDTR is a tracked input: compiling without it yields a different world, which surfaces later as stale site cohorts.
+if (!hasRdtrFile) throw new Error(`compile-parcels: missing ${RDTR_PATH}; check .vercelignore or the checkout`);
 const ifStale = process.argv.includes('--if-stale');
 const digest = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 // Output artifacts are recompressed on every build machine; gzip bytes vary across Node/zlib versions, so artifact identity must hash the decompressed payload.
