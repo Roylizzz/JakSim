@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
+import { ASHTA_FRONT, ASHTA_BASES } from '../src/world/landmarks/ashta-podium-plan.js';
 import {
   obbCorners, obbOverlap, inPoly, distToPolyline,
 } from '../src/world/landmarks/club-olympus-plan.js';
@@ -45,8 +46,8 @@ const sampleObb = (o, steps = 6) => {
   return pts;
 };
 
-test('all 81 SCBD outer district curated buildings exist in jakpus.json.gz, are wired, and have ZERO duplicate owners', () => {
-  assert.equal(SCBD_OUTER_CURATION_IDS.length, 81);
+test('all 87 SCBD outer district curated buildings exist in jakpus.json.gz, are wired, and have ZERO duplicate owners', () => {
+  assert.equal(SCBD_OUTER_CURATION_IDS.length, 87);
   assert.ok(stage1SouthSrc.includes('initScbdOuterDistrict'), 'stage1-south.js must wire initScbdOuterDistrict');
   assert.ok(osmBldgsSrc.includes('SCBD_OUTER_DISTRICT_CURATION'), 'osm-buildings.js must spread SCBD_OUTER_DISTRICT_CURATION');
   assert.ok(treesBakeSrc.includes('SCBD_OUTER_NIGHT_LAMPS'), 'trees-wind-bakes.js must bake SCBD_OUTER_NIGHT_LAMPS into Stage-0 LMAP');
@@ -102,8 +103,10 @@ test('all District 8 outdoor podium decks and SCBD ground civic pads sit strictl
 
   // Sibling synthesized ASHTA / Langham roundabout footprints (zero overlap allowed!)
   const siblingBoxes = [
-    ['syn_ashta_north',    mkObb(-2281.0, 4992.0, 0, 66, 40)],
-    ['syn_ashta_conn',     mkObb(-2292.0, 5030.5, 0, 28, 41)],
+    ...Object.entries(ASHTA_BASES).map(([id,{width,v0,v1}])=>{
+      const {cx,cz,ang}=ASHTA_FRONT, v=(v0+v1)/2;
+      return [id,mkObb(cx-Math.sin(ang)*v,cz+Math.cos(ang)*v,ang,width,v1-v0)];
+    }),
     ['ashta_water_wall',   mkObb(-2310.0, 5118.5, 0.21, 24, 3.5)],
     ['langham_roundabout', mkObb(-2302.0, 4872.0, 0, 27, 27)],
     ['langham_gate_kit',   mkObb(-2294.0, 4802.0, 0,  8,  8)],

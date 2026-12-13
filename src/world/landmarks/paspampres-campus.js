@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import * as P from './paspampres-site-plan.js';
+import { initEnclekVerge } from './enclek-verge.js';
+import { buildEnclekMural } from './enclek-mural.js';
 import { put3DText, measure3DText } from './text-3d.js';
 import { mkOfficialLogoMat, mountLogoOnFrame } from './official-logos.js';
 import { parkVehicle } from '../../sim/parked-cars.js';
@@ -21,8 +23,8 @@ export function createPaspampresCampus(ctx) {
   const asphalt = solid(0x303236, 'psAsphalt', 0.92), paint = solid(0xd9dbd4, 'psPaint', 0.8), paver = solid(0x8b857b, 'psPaver', 0.85);
   const yard = solid(0x595a5c, 'psYard', 0.93);
   const paverRed = solid(0x9c5347, 'psPaverRed', 0.82), pool = solid(0x2f9fc4, 'psPool', 0.06, 0.2), poolRim = solid(0xdcd9cf, 'psPoolRim', 0.6);
-  const olive = solid(0x4f5a34, 'psOlive', 0.7), muralPink = solid(0xd9678a, 'psMuralPink'), muralBlue = solid(0x7fb4d6, 'psMuralBlue');
-  const turf = solid(0x4c6b35, 'psTurf', 0.95), leaf = solid(0x3f7d3a, 'psLeaf'), timber = solid(0x8a4a2c, 'psTimber'), flagRed = solid(0xd1202c, 'psFlagRed');
+  const olive = solid(0x4f5a34, 'psOlive', 0.7);
+  const turf = solid(0x4c6b35, 'psTurf', 0.95), flagRed = solid(0xd1202c, 'psFlagRed');
   const glass = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x263a44, roughness: 0.08, metalness: 0.12 }), 'psGlass', { floorH: 3.4, bayW: 1.8, envBoost: 1.4, nightLit: 0.9 });
   const glassBlue = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x2c5578, roughness: 0.07, metalness: 0.18 }), 'psGlassB', { floorH: 3.4, bayW: 1.2, envBoost: 1.5, nightLit: 0.8 });
 
@@ -533,24 +535,6 @@ export function createPaspampresCampus(ctx) {
     }
   }
 
-  /* kampung mural wall on the Enclek XIV edge of the compound, with benches and pots */
-  function mural(fid) {
-    const { x0, x1, z: [z0, z1] } = P.MURAL, l = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(z1 - z0, x1 - x0), fr = frame(x0, z0, a);
-    for (let k = 0, u = 0; u < l - 0.1; k++, u += 5.5) {
-      const w = Math.min(5.5, l - u);
-      LMK.put(k % 3 === 0 ? muralPink : k % 3 === 1 ? muralBlue : white, box(fr, u + w / 2, 0, -0.15, w, 2.35, 0.25), fid);
-      for (let s = 0.8; s < w; s += 1.5) { const [bx, bz] = fr.P(u + s, -0.14); LMK.put(leaf, new THREE.CircleGeometry(0.7, 10, 0, Math.PI).rotateY(fr.ry + Math.PI).translate(bx, 0.2, bz), fid); }
-    }
-    LMK.put(stone, box(fr, l / 2, 0, 2.2, l, 0.12, 0.34), fid);
-    const [tx, tz] = fr.P(l / 2, -0.14);
-    text(white, fid, 'KEBERSIHAN DAN KEINDAHAN', tx, 1.75, tz, Math.sin(a), -Math.cos(a), 0.42, 9);
-    for (let u = 4; u < l - 3; u += 9) {
-      LMK.put(timber, box(fr, u, -0.75, 0.55, 2.2, 0.12, 0.45), fid);
-      for (const d of [-0.9, 0.9]) LMK.put(timber, box(fr, u + d, -0.75, 0, 0.12, 0.55, 0.4), fid);
-      for (const d of [2, 2.8]) { const [px, pz] = fr.P(u + d, -0.6); C(rfBrown, fid, px, pz, 0, 0.45, 0.22, 0.3); shrub(px, pz, 0.55, undefined, 0.45); }
-    }
-  }
-
   function vegetation(fid) {
     const species = ['ketapang_tier', 'ketapang_tier', 'ketapang_tier', 'glodokan', 'angsana', 'glodokan', 'palem', 'tabebuya'];
     for (const [x0, x1, z0, z1] of P.CANOPY) for (let x = x0; x <= x1; x += 4.8) for (let z = z0; z <= z1; z += 4.8) {
@@ -592,7 +576,8 @@ export function createPaspampresCampus(ctx) {
       fences(anchorFid);
       gate(anchorFid);
       masts(anchorFid);
-      mural(anchorFid);
+      const muralPath = initEnclekVerge(ctx, anchorFid, { white, black, paver, stone, steel, asphalt, turf, rfBrown });
+      buildEnclekMural(ctx, anchorFid, muralPath, { stone, cream, white });
       vegetation(anchorFid);
       for (let x = -1090; x <= -1076; x += 1.1) bike(anchorFid, x, -902.5 - 4);
     },

@@ -3,11 +3,14 @@
 export function createLateShrubIntake({ cells, cfgs, cellSize, allow = () => true }) {
   const cfgByKind = new Map(cfgs.map(cfg => [cfg.key, cfg]));
   const owners = new Set(), positions = new Set(), appended = [];
-  const maxOwners = 32, maxRows = 256;
+  // Previously 32 x 256 rows. A 3-plant court shouldn't spend a full
+  // 256-plant bed's budget. Bound source keys and physical rows separately.
+  const maxOwners = 64, maxRows = 256, maxTotalRows = 8192;
   let accepted = 0, disposed = false;
   function enqueue(key, rows) {
     if (disposed || typeof key !== 'string' || !key.length || key.length > 96 ||
-        !Array.isArray(rows) || rows.length > maxRows || owners.has(key) || owners.size >= maxOwners) return 0;
+        !Array.isArray(rows) || rows.length > maxRows || owners.has(key) || owners.size >= maxOwners ||
+        accepted + rows.length > maxTotalRows) return 0;
     const bins = new Map();
     let n = 0;
     for (const row of rows) {

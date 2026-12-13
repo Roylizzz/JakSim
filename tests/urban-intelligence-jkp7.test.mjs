@@ -86,6 +86,11 @@ test('2. Compiled JKP7 parcels.bin.gz fuses Overture 2026 + ownership-index besp
   assert.ok(canonicalMeta.parcels.overturePlacesBound >= 8000, 'canonical parcels must still bind non-height Overture place context');
 });
 
+test('a feature index alone cannot supply a parcel before its store loads', () => {
+  const ctx = { BID: new Map([['w504917322', 42]]) };
+  assert.equal(getBuildingSiteContext(ctx, 'w504917322'), null);
+});
+
 test('3. getBuildingSiteContext & queryZoneSiteContexts unify JKP7 identity, parcel frame, road intelligence & apron claiming', () => {
   const meta = JSON.parse(fs.readFileSync('public/compiled/parcels-meta.json', 'utf8'));
   const rawBuf = zlib.gunzipSync(fs.readFileSync('public/compiled/parcels.bin.gz'));
@@ -114,6 +119,7 @@ test('3. getBuildingSiteContext & queryZoneSiteContexts unify JKP7 identity, par
     PARCEL_STORE: store,
     roadIntel,
     MODB: sampleBldgs,
+    BID: new Map([['w156926485', 42]]),
     CUSTOM_STERILE_RECTS: [],
   };
 

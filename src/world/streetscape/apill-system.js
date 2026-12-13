@@ -14,7 +14,7 @@
  * Performance & Sync Invariants:
  *   - Zero new `patch()` shader keys (reuses single existing `'sig'` patch key).
  *   - 3 static structural InstancedMeshes (galvanized steel, matte-black housing/visors, yellow-black accents)
- *     + 1 dynamic emissive lens InstancedMesh covering ALL vehicle & pedestrian lenses citywide!
+ *     + 1 dynamic emissive lens InstancedMesh per occupied cell and signal type.
  *   - 100% synchronized with `UnifiedJunctionController`: dirty-flagged per-frame update uploads
  *     `instanceColor` ONLY when at least one signal changes aspect (zero lag, zero wasted uploads).
  *   - Semantic LHT placement strictly on LEFT sidewalk curb behind kanstin (0.000 m carriageway intrusion),
@@ -22,6 +22,8 @@
  */
 
 import * as THREE from 'three';
+import { instanceCells } from '../spatial-split.js';
+import { indexStaticTriangles } from '../index-static-triangles.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 function prepNonIndexed(geo) {
@@ -418,16 +420,22 @@ export function buildUnifiedApillSystem({
       m.receiveShadow = true;
       m.matrixAutoUpdate = false;
       m.updateMatrix();
-      m.frustumCulled = false; // City-wide instanced APILL spans full Jakarta slab
+      if (cnt) m.computeBoundingSphere();
       scene.add(m);
     }
     if (mLens.instanceColor) mLens.instanceColor.needsUpdate = true;
     return { mSteel, mDark, mAccent, mLens, cap, list, lastCode: new Int8Array(cap).fill(-1) };
   };
 
-  const cantGroup = makeInstGroup(cantGeos, cantPlacements, EXTRA_CAP);
-  const strGroup  = makeInstGroup(strGeos, strPlacements, EXTRA_CAP);
-  const pedGroup  = makeInstGroup(pedGeos, pedPlacements, EXTRA_CAP);
+  const makeCells = (geos, list) => {
+    for (const g of Object.values(geos)) indexStaticTriangles(g, 16);
+    const cells = [];
+    for (const bin of instanceCells(list, 1536)) cells.push(makeInstGroup(geos, bin, 0));
+    return { cells, list, geos, extra: null };
+  };
+  const cantGroup = makeCells(cantGeos, cantPlacements);
+  const strGroup = makeCells(strGeos, strPlacements);
+  const pedGroup = makeCells(pedGeos, pedPlacements);
 
   /* Dishub ATCS Controller Cabinets (1 InstancedMesh draw call citywide!) */
   let cabMesh = null;
@@ -482,13 +490,20 @@ export function buildUnifiedApillSystem({
     if (tooClose(x, z, 6.5)) return true;
     const isPed = !!opts.pedOnly;
     const isCant = !isPed && (opts.armLen === undefined || opts.armLen >= 2.5);
-    const grp = isPed ? pedGroup : (isCant ? cantGroup : strGroup);
+    const type = isPed ? pedGroup : (isCant ? cantGroup : strGroup);
+    // Keep late additions separate so existing cells never need repacking.
+    if (!type.extra) {
+      type.extra = makeInstGroup(type.geos, [], EXTRA_CAP);
+      type.cells.push(type.extra);
+    }
+    const grp = type.extra;
     if (grp.list.length >= grp.cap) return false;
 
     const idx = grp.list.length;
     const y = sampleGroundY(x, z);
     const rec = { x, y, z, yaw, junctionId: bestJ.id, armIdx: bestArmIdx, kind: isPed ? 'ped' : 'veh', landmark: true };
     grp.list.push(rec);
+    type.list.push(rec);
     usedPositions.push([x, z]);
     _P.set(x, y, z);
     _Q.setFromAxisAngle(_UP, yaw);
@@ -499,6 +514,7 @@ export function buildUnifiedApillSystem({
     grp.mLens.setMatrixAt(idx, _M);
     grp.mLens.setColorAt(idx, _C.setRGB(1, 0, 0));
     grp.mSteel.count = grp.mDark.count = grp.mAccent.count = grp.mLens.count = idx + 1;
+    for (const mesh of [grp.mSteel, grp.mDark, grp.mAccent, grp.mLens]) mesh.computeBoundingSphere();
     grp.mSteel.instanceMatrix.needsUpdate = true;
     grp.mDark.instanceMatrix.needsUpdate = true;
     grp.mAccent.instanceMatrix.needsUpdate = true;
@@ -512,42 +528,42 @@ export function buildUnifiedApillSystem({
    * Dirty-flagged authoritative per-frame visual synchronizer (zero redundant GPU uploads!).
    */
   let _syncUpdates = 0;
+  function syncGroup(grp, isPed, blinkOn) {
+    const list = grp.list;
+    const last = grp.lastCode;
+    let dirty = false;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      const vis = junctionController.getArmVisualState(p.junctionId, p.armIdx);
+      let code, r, g, b;
+      if (isPed) {
+        if (vis.ped === 'G') { code = 2; r = 0; g = 0; b = 1; }
+        else if (vis.ped === 'y') { code = blinkOn ? 3 : 4; r = 0; g = 0; b = blinkOn ? 1 : 0.1; }
+        else { code = 0; r = 1; g = 0; b = 0; }
+      } else {
+        if (vis.veh === 'g') { code = 2; r = 0; g = 0; b = 1; }
+        else if (vis.veh === 'y') { code = 1; r = 0; g = 1; b = 0; }
+        else { code = 0; r = 1; g = 0; b = 0; }
+      }
+      if (last[i] !== code) {
+        last[i] = code;
+        grp.mLens.setColorAt(i, _C.setRGB(r, g, b));
+        dirty = true;
+      }
+    }
+    if (dirty && grp.mLens.instanceColor) {
+      grp.mLens.instanceColor.needsUpdate = true;
+      _syncUpdates++;
+    }
+  }
+
   function updateSignals() {
     if (!junctionController) return;
     const blinkOn = (Math.floor(junctionController.simTime * 2.5) & 1) === 0;
 
-    const syncGroup = (grp, isPed) => {
-      const list = grp.list;
-      const last = grp.lastCode;
-      let dirty = false;
-      for (let i = 0; i < list.length; i++) {
-        const p = list[i];
-        const vis = junctionController.getArmVisualState(p.junctionId, p.armIdx);
-        let code, r, g, b;
-        if (isPed) {
-          if (vis.ped === 'G') { code = 2; r = 0; g = 0; b = 1; }
-          else if (vis.ped === 'y') { code = blinkOn ? 3 : 4; r = 0; g = 0; b = blinkOn ? 1 : 0.1; }
-          else { code = 0; r = 1; g = 0; b = 0; }
-        } else {
-          if (vis.veh === 'g') { code = 2; r = 0; g = 0; b = 1; }
-          else if (vis.veh === 'y') { code = 1; r = 0; g = 1; b = 0; }
-          else { code = 0; r = 1; g = 0; b = 0; }
-        }
-        if (last[i] !== code) {
-          last[i] = code;
-          grp.mLens.setColorAt(i, _C.setRGB(r, g, b));
-          dirty = true;
-        }
-      }
-      if (dirty && grp.mLens.instanceColor) {
-        grp.mLens.instanceColor.needsUpdate = true;
-        _syncUpdates++;
-      }
-    };
-
-    syncGroup(cantGroup, false);
-    syncGroup(strGroup, false);
-    syncGroup(pedGroup, true);
+    for (let i = 0; i < cantGroup.cells.length; i++) syncGroup(cantGroup.cells[i], false, blinkOn);
+    for (let i = 0; i < strGroup.cells.length; i++) syncGroup(strGroup.cells[i], false, blinkOn);
+    for (let i = 0; i < pedGroup.cells.length; i++) syncGroup(pedGroup.cells[i], true, blinkOn);
   }
 
   /* Initial immediate sync so frame 0 renders exact authoritative aspects! */

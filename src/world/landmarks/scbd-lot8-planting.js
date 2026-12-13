@@ -85,7 +85,7 @@ const SIDES = [
 ];
 
 function kerbPlanting(ctx) {
-  const index = ctx.roadIntel;
+  const index = ctx.roadIntel, walk = ctx.scbdLoop?.parkEast;
   if (!index?.getRoad || !ctx.streetStreamer?.enqueueShrubs) return;
   for (const [side,sign,ids] of SIDES) {
     const rows = [];
@@ -98,6 +98,7 @@ function kerbPlanting(ctx) {
         if (!p || Math.abs(p.tz)<0.75) continue;
         const off = sign*Math.sign(p.tz)*(r.hw+0.875);
         const x = p.x+p.tz*off, z = p.z-p.tx*off;
+        if (walk?.id===id && Math.abs(z-walk.z)<2.55) continue;
         if (!parkVerge(x,z) || Math.hypot(x+2050.5,z-4937.9)<1.75 ||
             (x<-2044 && z>=4788 && z<=4796) ||
             (x>-1887 && [4856,4872,4888].some(k => Math.abs(z-k)<3.7)) ||

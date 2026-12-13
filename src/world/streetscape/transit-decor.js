@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { instanceCells } from '../spatial-split.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attachCpuDropOnUpload, quantizeMobileGeometry } from '../tile-stream-manager.js';
 import { getRoadCorridorIntel } from '../road-corridor-intel.js';
@@ -490,15 +491,27 @@ export async function initTransitDecor(ctx) {
         if (!inRing(px, pz, TR) || inPlaza(px, pz) || roadNear(px, pz, -1, 0.4) || inBld(px, pz, 0)) continue;
         G2.pole.push(new THREE.CylinderGeometry(0.08, 0.14, 4.4, 6).translate(px, 2.2, pz));
         G2.pole.push(new THREE.BoxGeometry(0.92, 0.08, 0.08).rotateY(Math.atan2(-tz, tx)).translate(px, 4.25, pz));
-        G2.lamp.push(new THREE.SphereGeometry(0.24, 8, 6).translate(px + tx * 0.42, 4.48, pz + tz * 0.42));
-        G2.lamp.push(new THREE.SphereGeometry(0.24, 8, 6).translate(px - tx * 0.42, 4.48, pz - tz * 0.42));
+        G2.lamp.push({ x: px + tx * 0.42, z: pz + tz * 0.42 }, { x: px - tx * 0.42, z: pz - tz * 0.42 });
         if (k % 2) { const bo = o - 0.15, bx = x - tz * bo * sd + tx * 3, bz = z + tx * bo * sd + tz * 3; if (!roadNear(bx, bz, -1, 0.4) && !inPlaza(bx, bz)) G2.bench.push(new THREE.BoxGeometry(1.8, 0.45, 0.5).rotateY(Math.atan2(-tz, tx)).translate(bx, 0.23, bz)); } } }
     const mk = (a, m, sh = true) => { if (!a.length) return; const g = mergeGeometries(a.map(g => clean(g))); g.computeBoundingSphere(); const me = new THREE.Mesh(g, m); me.castShadow = sh; me.receiveShadow = true; scene.add(me); };
     const lampM = patch(new THREE.MeshStandardMaterial({ color: 0xf8eed6, roughness: 0.26 }), 'parkLamp', sh => { sh.fragmentShader = rep(sh.fragmentShader, '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(1.12, 0.86, 0.48) * max(uNight, uStormDark * 0.90) * 4.4;'); });
     const paveParkM = patch(new THREE.MeshStandardMaterial({ color: 0x8d8b85, roughness: 0.84 }), 'parkPave');
     const hedgeParkM = patch(new THREE.MeshStandardMaterial({ color: 0x3b662e, roughness: 0.88 }), 'parkHedge');
     const benchParkM = patch(new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.68 }), 'parkBench');
-    mk(G2.stone, stoneLM); mk(G2.pave, paveParkM, false); mk(G2.hedge, hedgeParkM); mk(G2.pole, spireM, false); mk(G2.lamp, lampM, false); mk(G2.bench, benchParkM, false);
+    mk(G2.stone, stoneLM); mk(G2.pave, paveParkM, false); mk(G2.hedge, hedgeParkM); mk(G2.pole, spireM, false); mk(G2.bench, benchParkM, false);
+    if (G2.lamp.length) {
+      const bulb = new THREE.SphereGeometry(0.24, 8, 6);
+      const transform = new THREE.Matrix4();
+      for (const bin of instanceCells(G2.lamp, 384)) {
+        const lamps = new THREE.InstancedMesh(bulb, lampM, bin.length);
+        for (let i = 0; i < bin.length; i++) {
+          lamps.setMatrixAt(i, transform.makeTranslation(bin[i].x, 4.48, bin[i].z));
+        }
+        lamps.receiveShadow = true;
+        lamps.computeBoundingSphere();
+        scene.add(lamps);
+      }
+    }
     window.__monasPark = { lamps: G2.lamp.length, benches: G2.bench.length, paths: G2.pave.length }; }
   /* PAGAR & GERBANG AGUNG LANDMARK:
      1) Taman Monas (w628537709): pagar besi tombak 2,4 m + pilar batu tiap 12 m.

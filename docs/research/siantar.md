@@ -1,0 +1,7 @@
+# Siantar, south edge behind Tarakan
+
+**Visual anchor.** [April 2025 Street View, looking southeast along Jalan Siantar](https://www.google.com/maps/@?api=1&map_action=pano&pano=R-_-NcRo-ZzSfXH14tUVOA&heading=125) shows a blue seascape wall, parked motorcycles and small carts toward the hospital connector. The graphic is an original, non-emissive rendering of waves, fish, a turtle and a whale on the local sign atlas. No photographic texture, invented shop name, event banner or permanent pop-up tent. The number of motorcycles is a time-of-day example, not capacity. Cart position, dimensions and finishes are estimates.
+
+**Placement.** Relative to w641746861's tangent, the verge occupies the south side from about x −1967 to −1918. The transverse section leaves the mapped 3 m road open, then a separate gutter, a 1.45 m clear walk and a deeper pocket for bikes and carts. This leaves the eastern hospital approach and bridge owner untouched. The north side is the waterway. No new school gateway opens onto Siantar: the [education registry](https://sekolah.data.kemendikdasmen.go.id/profil-sekolah/F0FEA994-2BF5-E011-94DD-070D5012B13D) places the front address on Jalan Lematang.
+
+**QA.** Both compiled worlds: check the generated vertices and motorcycle envelopes against the actual filleted road, the more complete canonical water polygon, the school and the hospital; verify native parked anchors, an unobstructed walkway, and two atlas cells rather than a billboard material. Camera: `__jaksimJump(-1943,-1265,17,2.81,0,9)` or reverse from the hospital side.

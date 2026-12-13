@@ -153,7 +153,7 @@ class SceneRenderPass extends Pass {
     const oldAutoClear = renderer.autoClear;
     renderer.autoClear = true;
     renderer.setRenderTarget(this.rt);
-    renderer.clear(true, true, false);
+    // WebGLRenderer clears both attachments via autoClear on render.
     renderer.render(this.scene, this.camera);
     this.lastCalls = renderer.info.render.calls;
     this.lastTris = renderer.info.render.triangles;
@@ -2385,6 +2385,7 @@ class CloudOverlayPass extends Pass {
           lc[0] = cc.x; lc[1] = cc.z; lc[2] = cc.zoom; lc[3] = cc.yaw; lc[4] = cc.proj; lc[5] = nightV; lc[6] = stormV; lc[7] = ovV; lc[8] = sumSt;
           /* CPU-precompute nearest coalescence neighbor (temporal low-pass + hysteresis) + 41x12 lobe table once/frame! */
         const clArr = U.uCl.value, metaArr = cloudU.uClMeta.value, stArr = cloudU.uClState.value, animArr = cloudU.uClAnim.value, exArr = cloudU.uClExtra.value, mgArr = this.clMerge;
+        const viewMask = cloudViewMask(ctx.state.cam, clArr, metaArr, stArr, this.cloudVP);
         const ld = this.lobeData, wvx = cloudU.uClWindV.value.x, wvz = cloudU.uClWindV.value.y, wForceNow = Math.max(0, Math.min(1.45, cloudU.uClWindV.value.z || 0.24));
         const nowM = performance.now();
         /* Allow full real-time coalescence speed (up to 0.25s step) even during 150ms idle ticks so merging never slows 3x! */
@@ -2440,6 +2441,8 @@ class CloudOverlayPass extends Pass {
             curMg.w = Math.max(0, curMg.w - curMg.w * wStep - dtM * 0.04);
           }
 
+          // Keep coalescence current offscreen. Only visible rows enter the march.
+          if ((viewMask & (1 << i)) === 0) continue;
           /* Pack all 42 texels for cloud row i into this.lobeData (texel 40 = curFlat/curDens/curEdge/curDet, texel 41 = evapK/overcastK) */
           const rowOff = i * 42 * 4;
           const putL = (slot, x, y, z, w) => { const o = rowOff + slot * 4; ld[o] = x; ld[o + 1] = y; ld[o + 2] = z; ld[o + 3] = w; };
@@ -2538,9 +2541,8 @@ class CloudOverlayPass extends Pass {
           putL(40, clObj ? clObj.curFlat : ex.x, clObj ? clObj.curDens : 1.78, clObj ? clObj.curEdge : 1.48, clObj ? clObj.curDet : 1.38);
           putL(41, clObj ? (clObj.evapK || 0) : 0, cloudU.uOvercastK.value || 0, 0, 0);
         }
-        // Keep every cloud's wind/merge simulation current, even when off-screen.
-        vu.uCloudViewMask.value = cloudViewMask(ctx.state.cam, clArr, metaArr, stArr, this.cloudVP);
-        this.lobeTex.needsUpdate = true;
+        vu.uCloudViewMask.value = viewMask;
+        if (viewMask) this.lobeTex.needsUpdate = true;
         const baseSteps = CFG.mobileLite ? 16 : Math.min(CFG.cloudSteps || 24, aqHi ? 18 : 24);
         vu.uClSteps.value = baseSteps;
         vu.uClMaxHit.value = Math.min(CFG.cloudMaxPerPx || 2, 2);
@@ -3289,10 +3291,19 @@ const GRADE = new ShaderPass({
       if (_badF(hdr0.r) || _badF(hdr0.g) || _badF(hdr0.b)) hdr0 = vec3(0.0);
       hdr0 = clamp(hdr0, 0.0, 48.0);
       if (heatK > 0.02) hdr0 += vec3(0.016, 0.012, 0.004) * heatK * hotM;
+      /* The sun sits at infinity: keep its disc + heat plume out of the miniature tilt-shift blur and top scrim */
+      float sunKeep = uSunHeat.z > 1e-4 ? 1.0 - smoothstep(2.2, 4.5, length((vUv - uSunHeat.xy) * vec2(uAsp, 1.0) / uSunHeat.z)) : 0.0;
+      float scTilt = scrimAt(vUv) * uScrim * (1.0 - sunKeep);
+      float tsTilt = smoothstep(uBand, uBand + 0.34, abs(vUv.y - uFocus)) * uStr * (1.0 - sunKeep);
+      float cocTilt = clamp(max(tsTilt, scTilt * 1.05), 0.0, 1.35);
+      float bMix = 0.0;
+      float cocPx = cocTilt * uMaxPx;
+      // At full bokeh weight the filtered scene is completely replaced.
+      bool fullBokeh = uBokehOn > 0.5 && cocPx >= 4.6;
       /* [FUSED LUMA-EDGE AA (FXAA-LITE) + SUB-PIXEL LOW-PASS AA — ZERO REDUNDANT CAS SHARPENING]
          Combines directional luma-edge smoothing with FXAA 3.11 sub-pixel aliasing low-pass blending
          (0 extra FBO/pass, zero CAS edge-halo bug when TAA is active with uFxaaOn=0!). */
-      if (uFxaaOn > 0.5 && rW > 0.01) {
+      if (uFxaaOn > 0.5 && rW > 0.01 && !fullBokeh) {
         vec3 sN = max(texture2D(tDiffuse, sUv0 + vec2(0.0, px.y)).rgb, vec3(0.0));
         vec3 sS = max(texture2D(tDiffuse, sUv0 - vec2(0.0, px.y)).rgb, vec3(0.0));
         vec3 sE = max(texture2D(tDiffuse, sUv0 + vec2(px.x, 0.0)).rgb, vec3(0.0));
@@ -3353,15 +3364,8 @@ const GRADE = new ShaderPass({
         }
       }
       /* [2-STAGE LINEAR HDR OPTICAL BOKEH COMPOSITE] Full-res 4-tap soften bridges 0.25..4.5px seamlessly into half-res Vogel optical bokeh! */
-      /* The sun sits at infinity: keep its disc + heat plume out of the miniature tilt-shift blur and top scrim */
-      float sunKeep = uSunHeat.z > 1e-4 ? 1.0 - smoothstep(2.2, 4.5, length((vUv - uSunHeat.xy) * vec2(uAsp, 1.0) / uSunHeat.z)) : 0.0;
-      float scTilt = scrimAt(vUv) * uScrim * (1.0 - sunKeep);
-      float tsTilt = smoothstep(uBand, uBand + 0.34, abs(vUv.y - uFocus)) * uStr * (1.0 - sunKeep);
-      float cocTilt = clamp(max(tsTilt, scTilt * 1.05), 0.0, 1.35);
-      float bMix = 0.0;
-      float cocPx = cocTilt * uMaxPx;
       if (uBokehOn > 0.5 && cocPx > 0.25) {
-        if (cocPx < 5.5) {
+        if (!fullBokeh) {
           float mr = clamp(cocPx * 0.28, 0.15, 1.35);
           vec3 ms = (
             max(texture2D(tDiffuse, clamp(sUv0 + vec2( mr,  mr) * px, px, vec2(1.0) - px)).rgb, vec3(0.0)) +

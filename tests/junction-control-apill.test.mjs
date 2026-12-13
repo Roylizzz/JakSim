@@ -392,3 +392,39 @@ test('6. Camera-Independent Simulation Invariants & Unified Synchronized 3D APIL
   assert.match(py, /tags\.get\("highway"\) == "stop"/, 'expand_jaksel_osm.py must extract OSM highway=stop');
   assert.match(py, /tags\.get\("highway"\) == "give_way"/, 'expand_jaksel_osm.py must extract OSM highway=give_way');
 });
+
+test('APILL bounds reject distant junctions while lamps and late anchors stay synchronized', async () => {
+  const THREE = await import('three');
+  const { buildUnifiedApillSystem } = await import('../src/world/streetscape/apill-system.js');
+  const scene = new THREE.Scene();
+  const signalized = [100, 4000].map((x, id) => ({
+    id, x, z: 20, arms: [{ stopX: x, stopZ: 20, stopTx: 0, stopTz: -1, roadWidth: 9 }],
+  }));
+  const states = [{ veh: 'g' }, { veh: 'r' }];
+  const junctionController = { signalized, simTime: 0, getArmVisualState: id => states[id], getAuditSnapshot: () => ({}) };
+  const sys = buildUnifiedApillSystem({ scene, patch: m => m, junctionController });
+  const { cantGroup } = sys.groups;
+  assert.equal(cantGroup.cells.length, 2);
+  const [near, far] = cantGroup.cells;
+  const camera = new THREE.OrthographicCamera(-50, 50, 50, -50, 0.1, 200);
+  camera.position.set(100, 5, 100);
+  camera.updateMatrixWorld();
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  for (const key of ['mLens', 'mDark', 'mSteel', 'mAccent']) {
+    assert.ok(near[key].frustumCulled && frustum.intersectsObject(near[key]));
+    assert.ok(far[key].frustumCulled && !frustum.intersectsObject(far[key]));
+  }
+  const v = near.mLens.instanceColor.version;
+  states[1].veh = 'y';
+  sys.updateSignals();
+  assert.equal(near.mLens.instanceColor.version, v);
+  assert.deepEqual(Array.from(far.mLens.instanceColor.array), [0,1,0]);
+  assert.ok(sys.attachLandmarkApill(4018, 20, 0));
+  assert.ok(!frustum.intersectsObject(cantGroup.extra.mLens));
+  assert.ok(sys.attachLandmarkApill(118, 20, 0));
+  assert.ok(frustum.intersectsObject(cantGroup.extra.mLens));
+  sys.updateSignals();
+  assert.equal(sys.getAudit().apillTotalPoles, 4);
+  assert.deepEqual(Array.from(cantGroup.extra.mLens.instanceColor.array.slice(0, 6)), [0,1,0,0,0,1]);
+});

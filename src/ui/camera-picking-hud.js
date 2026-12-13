@@ -1015,6 +1015,8 @@ if (!REDUCED) {
 }
 if ($('#st')) $('#st').textContent = TREES.length.toLocaleString('id-ID'); if ($('#sp')) $('#sp').textContent = PEDS.length.toLocaleString('id-ID');
 window.__jaksimJump = (x, z, zoom, yaw, proj = 0, hour = null) => {
+  CAM.zoomTrack = null;
+  CAM.vel.x = CAM.vel.z = CAM.vel.yaw = CAM.vel.lz = 0;
   CAM.goal.x = CAM.cur.x = x;
   CAM.goal.z = CAM.cur.z = z;
   if (Number.isFinite(zoom)) CAM.goal.zoom = CAM.cur.zoom = zoom;

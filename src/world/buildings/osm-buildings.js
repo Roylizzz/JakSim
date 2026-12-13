@@ -1,3 +1,4 @@
+import { ashtaOverlaps } from '../landmarks/ashta-podium-plan.js';
 import { petojoRoadTrimTarget } from '../arch/petojo-road-clearance.js';
 import { STREET_LOTS } from '../../data/street-lots.js';
 import { blockFinish, planMassing } from './massing-variants.js';
@@ -12,6 +13,7 @@ import { DUKUH_ATAS_KOTA_BNI_CURATION } from '../landmarks/dukuh-atas-kota-bni-p
 import { KOTA_BNI_EXTRA_CURATION } from '../landmarks/kota-bni-plan.js?curation-only';
 import { GRAND_SAHID_CURATION } from '../landmarks/grand-sahid.js?curation-only';
 import { MONAS_RING_OUTER_BLOCKS_CURATION } from '../landmarks/monas-ring-outer-blocks.js?curation-only';
+import { CIDENG_NEIGHBOURHOOD_CURATION } from '../landmarks/cideng-neighbourhood.js?curation-only';
 import { PETOJO_SCHOOL_CLUSTER_CURATION } from '../landmarks/petojo-school-cluster.js?curation-only';
 import { PASAR_BARU_CURATION } from '../landmarks/pasar-baru-district.js?curation-only';
 import { ENCLEK_FRONTAGES_CURATION } from '../landmarks/enclek-frontages.js?curation-only';
@@ -607,7 +609,9 @@ const ISTANA_WING_NAMES = {
 const ISTANA_WING_IDS = new Set(Object.keys(ISTANA_WING_NAMES));
 /* Kurasi bangunan terverifikasi GPS di koridor Jl. Petojo Melintang, Jl. Kesehatan, Tanah Abang I–II, Cideng, Tomang, & Central Park */
 const PETOJO_CURATION = {
+  w155110159: { n:'SDN Cideng 02 Pagi', h:10.65, st:2, t:'school', own:true, note:'Jl. Lematang No. 2, NPSN 20104498. Dua lantai, teras hijau, atap genteng dan halaman kegiatan. Tinggi perkiraan.' },
   ...PETOJO_SCHOOL_CLUSTER_CURATION,
+  ...CIDENG_NEIGHBOURHOOD_CURATION,
   w484269173: { own: true, n: 'Kantor Kelurahan Petojo Selatan', h: 15, st: 3, t: 'village_office', note: 'Kantor Kelurahan Petojo Selatan No. 19, empat lantai (Pergub 31/2024). Serambi timur menghadap Enclek IX. Tinggi taksiran.' },
   w501940769: { own: true, n: 'PT Realta Chakradarma', h: 10.6, st: 3, t: 'office', note: 'Jl. Petojo Melintang No. 25A. Kisi perak dan dua pita panel R; tinggi di balik kisi merupakan taksiran.' },
   w501940768: { own: true, n: '', h: 3.48, st: 3, t: 'yes', note: 'Tetangga selatan No. 25A, atap genteng limasan di sudut Enclek IV. Tinggi taksiran.' },
@@ -678,9 +682,13 @@ const PETOJO_CURATION = {
   w497064887: { n: 'Klinik Indrayana', h: 16, st: 3, t: 'clinic', note: 'Fasilitas medis Klinik Indrayana (-6.17624, 106.81694, Jl. Tanah Abang II / Petojo Selatan).' },
   w501876687: { n: 'PT PAL Indonesia (Persero)', h: 11, st: 3, t: 'office', note: 'Kantor Perwakilan Jakarta PT PAL Indonesia (-6.17571, 106.81698, Jl. Tanah Abang II): 3 lantai.' },
   /* Ekspansi Barat: Cideng, RSUD Tarakan, Wisma Abadi, Tomang Raya, Slipi, Mall Taman Anggrek, Podomoro City (Central Park / Neo Soho / APL Tower / SOHO Capital / Mediterania) */
+  w497132082: { own:true, n:'Lynt Hotel Jakarta', h:31.28, st:3, t:'hotel', note:'Cideng Timur 35 / Semboja. Delapan lantai menurut Pulauintan; balkon menghadap Semboja dan teras atap. Tinggi taksiran.' },
+  w156898979: { own:true, n:'Bank Victoria KCU Cideng', h:16.03, st:3, t:'bank', note:'Jl. Cideng Timur 33. KCU menurut direktori bank; tinggi dan muka gedung taksiran.' },
+  w492499533: { own:true, n:'Kompleks Pendidikan Sangihe 26', h:13.37, st:3, t:'school', note:'SDN Cideng 07 dan SKB 23 terdaftar di alamat ini. Sayap jalan; pembagian ruang dan tinggi taksiran.' },
+  w492499532: { own:true, n:'Kompleks Pendidikan Sangihe 26 · Sayap Dalam', h:12.58, st:3, t:'school', note:'Sayap halaman dalam, akses servis dari Talaud. Pembagian ruang dan tinggi taksiran.' },
   w492535915: { n: 'RSUD Tarakan (Sky Hospital)', h: 72, st: 3, t: 'hospital', own: true, note: 'RSUD Tarakan Jakarta Pusat — Rumah Sehat untuk Jakarta (Jl. Kyai Caringin No. 7, Cideng): Sky Hospital 18 lantai (72 m) berfasad kaca biru-abu & spandrel hijau mint-sage, kubah kaca sudut melengkung, papan nama resmi + logo salib DKI, helipad atap, skybridge, & IGD 24 Jam.' },
   w492507079: { n: 'RSUD Tarakan · Gedung B (Rawat Jalan & Parkir)', h: 20, st: 3, t: 'hospital', own: true, note: 'Gedung B / Rawat Jalan & Parkir Bertingkat RSUD Tarakan Jakarta Pusat, terhubung langsung via Skybridge tertutup ke Sky Hospital.' },
-  w493578079: { n: 'Wisma Abadi', h: 16.5, st: 3, t: 'office', note: 'Wisma Abadi (Jl. Kyai Caringin No. 29–31, seberang Kali Cideng & RSUD Tarakan): gedung perkantoran 4 lantai berfasad pita putih bersih & jendela kaca horizontal menerus.' },
+  w493578079: { n: 'Wisma Abadi', h: 16.5, st: 3, t: 'office', note: 'Wisma Abadi (Jl. Balikpapan Raya No. 29–31, seberang Kali Cideng & RSUD Tarakan): gedung perkantoran 4 lantai berfasad pita putih bersih & jendela kaca horizontal menerus.' },
   w277664694: { n: 'Central Park Mall', h: 35, st: 3, t: 'commercial', own: true, note: 'Central Park Mall Podomoro City (DP Architects): mal fasad kisi putih melengkung, Laguna Conical Rotunda miring berlogo bunga CP, Tribeca Park, & 3 menara Central Park Residences.' },
   w463407970: { n: 'Central Park 2 (ex-Neo Soho)', h: 34, st: 3, t: 'commercial', own: true, note: 'Central Park 2 Podomoro City (2026 rebrand dari Neo Soho, DP Architects): podium melengkung gelap berlayar perisai frosted 2026, logo [APL] | Central Park 2 & AZ·KO, Level 5 Sky-Park ber-pod organik, SOHO Residence, & Eco Skywalk.' },
   w1502558096: { n: 'Central Park · Gerbang Masuk Utama & Pos Security S. Parman', h: 5.2, st: 1, t: 'commercial', own: true, note: 'Kanopi gerbang masuk kendaraan utama Jl. Letjen S. Parman ke Central Park & Podomoro City: pulau beton, pos penjagaan kaca, dispenser karcis cashless mobil & jalur khusus motor, palang ANPR, & portal batas tinggi.' },
@@ -1616,7 +1624,16 @@ for (const r of REC.p) {
   r.n = cur.n; r.h = cur.h; if (cur.mh) r.mh = cur.mh; if (cur.rf !== undefined) r.rf = cur.rf; r.st = cur.st; r.t = cur.t; r.hs = cprov.hs; r.heightSource = cprov.heightSource; r.hNote = cur.note;
   if (cur.own) r.lm = { kind: 'own', note: cur.note };
 }
+const ashtaDuplicate = ashtaOverlaps(REC.b, pts2);
 for (const r of REC.b) { if (r.n === 'Menara BCA' || r.n === 'Kempinski Private Apartment') r.st = 2; if (r.n === 'Wisma Nusantara' || r.n === 'Sarinah') r.st = 3;
+  if (ashtaDuplicate(r)) { r._skipOverlap = true; continue; }
+  // Two low-confidence gapfills cover the open SDN Cideng 02 yard.
+  // Leave any later authoritative replacement alone. See docs/research/cideng-02.md.
+  if ((r.id === 'ov_49b38868cb' || r.id === 'ov_692a7e807a') &&
+      r.cf === 'low' && r.heightSource === 'missing_procedural_estimate') {
+    r._skipOverlap = true;
+    continue;
+  }
   if (MONAS_PARK_CLEANUP_IDS.has(r.id)) { r._skipOverlap = true; continue; }
   if (r.n === 'Hotel Indonesia Kempinski') { r.h = 52; r.hs = 3; r.heightSource = 'curated_bespoke_override'; r.hNote = 'Ramayana Wing 14 lantai 52 m, Ganesha Wing 8 lantai (Wikipedia/setiapgedung.id); lobi 2 lantai: asumsi.'; }
   if (NOTABLE_LANDMARK_CURATION[r.id]) { const p = NOTABLE_LANDMARK_CURATION[r.id], pv = inferCuratedProvenance(p); r.n = p.n; r.h = p.h; if (p.mh) r.mh = p.mh; r.st = p.st; r.t = p.t; r.hs = pv.hs; r.heightSource = pv.heightSource; r.hNote = p.note; if (p.own) r.lm = { kind: 'own', note: p.note }; continue; }

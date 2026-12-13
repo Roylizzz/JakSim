@@ -54,11 +54,13 @@ test('SCBD district env curates Wave P4 Tulodong/Masjid Nurul Iman buildings and
   assert.doesNotMatch(env, /Math\.random\(/);
 });
 
-test('SCBD towers replace bare flat green/grey roof slabs with sky-gardens, pools, and louvered MEP yards', () => {
+test('SCBD towers choose separate office utility roofs and occupied residential decks', () => {
   const sem = src('scbd-semanggi.js');
   const mq = src('semanggi-quadrant.js');
   assert.match(sem, /putRoofPoolAndCourt/);
-  assert.match(sem, /putRoofSkyGarden/);
+  assert.match(sem,/district8West\(/);
+  assert.match(src('district8-west.js'),/residence/i);
+  assert.doesNotMatch(sem,/putRoofSkyGarden/); // no shared fake garden kit on the named towers
   assert.match(sem, /TREASURY TOWER/);
   assert.match(sem, /PROSPERITY TOWER/);
   assert.match(sem, /EQUITY TOWER/);
@@ -88,7 +90,7 @@ test('SCBD Wave 2 architectural 3D signage, rooftop gardens, Sudirman gate arch,
   assert.match(env, /SCBD PARK/);
   assert.match(env, /SUDIRMAN MANSION/);
   assert.match(env, /PLAZA ASIA/);
-  assert.match(env, /THE CAPITAL/);
+  assert.match(src('scbd-residential.js'), /THE CAPITAL RESIDENCE/);
   assert.match(src('scbd-parc18-frontage.js'), /18 PARC/);
   assert.match(kit, /putJakartaApillSignal/);
   assert.match(kit, /putWayfindingGantryRPPJ/);
@@ -97,9 +99,15 @@ test('SCBD Wave 2 architectural 3D signage, rooftop gardens, Sudirman gate arch,
   assert.match(kit, /Taman Widya Chandra/);
   assert.match(env, /MASJID NURUL ISLAM/);
   assert.match(env, /THE H CLUB/);
-  assert.match(sem, /H&M/);
-  assert.match(up,  /putWayfindingGantryRPPJ/);
-  assert.match(up,  /matPucukRed/);
+  const signs = JSON.parse(src('pacific-place.site.json')).signs;
+  assert.equal(signs['hm.sign'].text, 'H&M');
+  assert.equal(signs['cgv.sign'].text, 'CGV');
+  assert.match(sem, /if\s*\(isPrimaryWest\)\s*putPacificTenants\(LMK,\s*fPyl,\s*fid,\s*pp\.site\.signs,/);
+  // Nov 2022 imagery: the wayfinding pair is on the west headwall.
+  // The exit has planting, not a second gantry or duplicate box shrubs.
+  assert.match(up, /JL\. GATOT SUBROTO/);
+  assert.match(up, /JL\. WIDYA CHANDRA/);
+  assert.doesNotMatch(up, /putWayfindingGantryRPPJ|matPucukRed/);
   assert.doesNotMatch(up, /Math\.random\(/);
 });
 
@@ -135,13 +143,16 @@ test('SCBD Wave 4 multi-source photo reconstructions, Lot 17/23 auto-phase parki
   assert.doesNotMatch(env, /fCrest\.toWorldGeo/);
   assert.match(env, /'BOTTEGA'/);
   assert.match(env, /'akasta'/);
-  assert.match(env, /'BATIK KURING'/);
+  // Never pin an SCBD Park restaurant to a house on Tulodong Bawah X.
+  assert.doesNotMatch(env, /Batik Kuring/i);
+  assert.match(env, /w498717439:\s*\{[^}]*t: 'residential'/);
   for (const id of ['w498717451', 'w498717453', 'w498717440', 'w498717436', 'w517813596', 'w528667397']) {
     assert.match(env, new RegExp(`${id}:\\s*\\{[^}]*own:\\s*true`));
   }
-  /* Pacific Place widened 18.2m pylon + coffered timber porte-cochere + IDX Charging Bull + Sequis gatehouse */
+  /* Pacific Place widened 18.2m pylon + coffered timber porte-cochere + IDX approach + Sequis gatehouse */
   assert.match(sem, /BoxGeometry\(18\.2/);
-  assert.match(sem, /Charging Bull/);
+  assert.doesNotMatch(sem, /fBull/);
+  assert.match(sem, /exchangeCourts\(northBeds\.ctx,fid,fPort/);
   assert.match(sem, /fSeqGt/);
   /* Parking lots raised cleanly above ground.js pa (0.138 m) + auto-phase + Sports Court raised (0.225 m) + zero Bundaran double-build */
   assert.match(kit, /ext\(\[ring\], PLINTH_EMBED_Y, 0\.138\)/);
@@ -189,4 +200,36 @@ test('Simpang Susun Semanggi unified 1961/2017 interchange, 4 bypass stitches, b
   assert.match(quad, /w481949841\s*:/);
   assert.match(trees, /semNorthSouthFill/);
   assert.doesNotMatch(trees, /PAL_SEMANGGI\s*=\s*\[[^\n]*\[0\.\d+,\s*(10|6)\]/);
+});
+
+test('Pacific Place west tenant shapes seat on the carrier, clear each other and the upper crest',async t=>{
+  const {putPacificTenants}=await import('../src/world/landmarks/scbd-pacific-tenants.js');
+  const {createEdgeFrame}=await import('../src/world/arch/tectonic-kernel.js');
+  const edge=createEdgeFrame(-2000,4500,0,-1,-1,0);
+  const signs=JSON.parse(src('pacific-place.site.json')).signs;
+  const out=[];
+  let tris=0;
+  const LMK={put(m,g,fid){
+    assert.equal(fid,74);
+    const p=g.attributes.position;
+    assert.ok(p.array.every(Number.isFinite));
+    tris+=p.count/3;
+    g.computeBoundingBox();
+    const {min,max}=g.boundingBox;
+    assert.ok(min.z>4496.8&&max.z<4503.2&&min.y>6&&max.y<16);
+    out.push({m,back:-max.x-2000,front:-min.x-2000,base:min.y,top:max.y});
+    g.dispose();
+  }};
+  putPacificTenants(LMK,edge,74,signs,'red','white','trim');
+  const [trim,carrier,script,cinema,...subtitle]=out;
+  assert.equal(trim.m,'trim');
+  assert.equal(carrier.m,'white');
+  assert.ok(trim.back<0 && carrier.back<trim.front && script.back<carrier.front);
+  assert.ok(script.front>carrier.front+.14 && script.base>carrier.base && script.top<carrier.top);
+  assert.ok(cinema.back<0 && cinema.front>.15 && cinema.top>14.8);
+  assert.equal(subtitle.length,7);
+  assert.ok([script,cinema,...subtitle].every(b=>b.m==='red'));
+  assert.ok(subtitle.every(b=>b.base>carrier.top && b.top<cinema.base && b.back<0));
+  assert.ok(tris<2200);
+  t.diagnostic(tris+' triangles for two marks, mount and cinema subtitle');
 });

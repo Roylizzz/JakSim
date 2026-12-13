@@ -6,7 +6,7 @@ import {
 
 /**
  * Async loader & O(1) typed lookup for precompiled Jakarta urban graph & parcel metadata
- * (public/compiled/parcels.bin.gz, JKP5 format, 40-byte records + UTF-8 street-name table)
+ * (public/compiled/parcels.bin.gz, JKP7 format, 48-byte records + UTF-8 string table)
  * and 1024x512 site surface trim sheet (public/compiled/site-trim.bin.gz, 4x2 tiles of 256x256).
  * Isolated from src/core/compiled-loader.js so both systems compose cleanly without collisions.
  */

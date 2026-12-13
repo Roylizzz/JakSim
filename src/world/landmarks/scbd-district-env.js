@@ -1,4 +1,9 @@
+import { buildHabitatArrival, buildHabitatShelter, buildHabitatSkywalk } from './scbd-habitat-edge.js';
+import { tulodongX } from './scbd-tulodong-x.js';
+import { createScbdSuites } from './scbd-suites.js';
 import { buildScbdPromenade } from './scbd-promenade.js';
+import { submitScbdPlanting } from './scbd-planting-batch.js';
+import { createScbdResidential } from './scbd-residential.js';
 import { createEastFrontages } from './scbd-east-frontages.js';
 import { PARC_TOWERS, buildParcTower, buildMotoplexScbd } from './scbd-parc18-frontage.js';
 import { createScbdParkShells } from './scbd-park-shells.js';
@@ -10,7 +15,7 @@ import {
 import { put3DText } from './text-3d.js';
 import { mkOfficialLogoMat, mountLogoFlushOnRing, mountLogoOnFrame } from './official-logos.js';
 import { createJakartaUrbanProps } from './jakarta-urban-props.js';
-import { grandLuckyPlan, buildGrandLuckyApproach } from './scbd-grandlucky.js';
+import { grandLuckyPlan, buildGrandLuckyApproach, buildGrandLuckyRoof, buildGrandLuckyGate, buildDanayasa } from './scbd-grandlucky.js';
 import { buildAshtaDistrict8 } from './ashta-district8.js';
 
 /**
@@ -32,7 +37,7 @@ import { buildAshtaDistrict8 } from './ashta-district8.js';
  *     flat dark roof + official triple-arc & 3D lettering), The H Club (northwest arc + stacked white channel letters),
  *     Apartemen Kusuma Candra, Elysee SCBD (3D gold), Masjid Al-Kautsar (white multi-dome + twin minarets).
  *  5. Bundaran SCBD Landscaped Reflecting Fountain Monument + EV Hubs + Shuttle Shelters + 11 Curated
- *     Surrounding SCBD Buildings (Lot 12 Annex w493605762, Garage w122159948, Masjids, Halte, MK House, etc.).
+ *     Surrounding SCBD Buildings (PLN GIS Danayasa w493605762, Garage w122159948, Masjids, Halte, MK House, etc.).
  */
 
 export const SCBD_ENV_CURATION = {
@@ -51,7 +56,8 @@ export const SCBD_ENV_CURATION = {
   w123422055:  { n: 'SCBD Fairgrounds / Bengkel Space · Lot 14', h: 12.3, st: 2, t: 'commercial', own: true, note: 'Kompleks kuliner dan hiburan Fairgrounds, termasuk Bottega dan Bengkel Space. Posisi persis pintu tiap tenant belum terverifikasi.' },
 
   /* Habitat Park, SCBD Park (Lot 6-8) & 18 Parc Place */
-  w1244186471: { n: 'Habitat Park SCBD (Paviliun Botani & Kori)', h: 8, st: 2, t: 'commercial', own: true, note: 'Taman botani & oasis urban Habitat Park SCBD Lot 6 lengkap aula gelombang membran putih 7-bay, konservatori kaca berusuk, kolam koi & portal kayu-baja.' },
+  w1244186471: { n: 'Habitat Park SCBD', h: 8, st: 2, t: 'commercial', own: true, note: 'Habitat Park, Lot 6. Akses pengunjung berkarcis, terpisah dari jalur servis. Detail dan dimensi paviliun perkiraan.' },
+  ov_a2021a76ea: { n: '', h: 3.6, st: 1, t: 'roof', own: true, note: 'Jejak Overture sisi utara Lot 6 dipangkas di batas jalur servis. Bentuk naungan dan tinggi perkiraan.' },
   w228375703: { n: 'SCBD Park · ALVA Experience Center / west hall', h: 10, st: 2, t: 'commercial', own: true, note: 'ALVA di sisi barat Lot 6, OSM n3722288372. Tenant lain tidak disimpulkan.' },
   w228375704: { n: 'SCBD Park · East Hall', h: 11, st: 2, t: 'commercial', own: true, note: 'Aula timur, sisi pejalan kaki di barat. Partisi atap interpretasi.' },
   w1047093428: { n: 'SCBD Park · Dining Gallery', h: 9.5, st: 2, t: 'commercial', own: true, note: 'Galeri di timur koridor pejalan kaki; pembagian ruang interpretasi.' },
@@ -77,10 +83,10 @@ export const SCBD_ENV_CURATION = {
   w528667326:  { n: 'Motoplex SCBD (Piaggio / Vespa Gallery)', h: 10, st: 2, t: 'commercial', own: true, note: 'Galeri otomotif kontemporer Motoplex SCBD berfasad arang tajam bersudut miring dengan jendela showroom kaca tinggi & pita brand warna.' },
 
   /* East SCBD: Capital Residence, Electronic City, H Club, Kusuma Candra, Elysee, Masjid Al-Kautsar */
-  w228320888:  { n: 'The Capital Residence Podium & Checkerboard Courtyard', h: 20, st: 1, t: 'apartments', own: true, note: 'Podium granit kolonade The Capital Residence SCBD lengkap pelataran papan catur hitam-putih, clubhouse pergola & dinding penahan palem raja.' },
-  w1244589755: { n: 'The Capital Residence (Towers 1 & 2)', h: 161, st: 2, t: 'apartments', own: true, note: 'Menara residensial mewah 38 lantai berkaca gelap-perunggu, pilaster balkon putih & mahkota ziggurat persegi 3 tingkat bercahaya hangat.' },
-  w1244589756: { n: 'The Capital Residence (Tower 3)', h: 148, st: 2, t: 'apartments', own: true, note: 'Menara barat The Capital Residence SCBD bermahkota ziggurat persegi 3 tingkat.' },
-  w189016559:  { n: 'SCBD Suites (The Capital Complex)', h: 112, st: 2, t: 'apartments', own: true, note: 'Menara apartemen mewah SCBD Suites berfasad granit hangat & mahkota ziggurat persegi di timur Capital Residence.' },
+  w228320888:  { n: 'The Capital Residence · Podium', h: 20, st: 1, t: 'apartments', own: true, note: 'Podium parkir dan pengelola enam lantai, pelataran kotak-kotak di barat dan deret palem di tepi selatan.' },
+  w1244589755: { n: 'The Capital Residence · Menara Kembar', h: 161, st: 2, t: 'apartments', own: true, note: 'Dua menara hunian bertaut, kaca gelap dan mahkota berundak tiga terinspirasi Prambanan. Tinggi model perkiraan.' },
+  w1244589756: { n: 'The Capital Residence · Menara Barat', h: 148, st: 2, t: 'apartments', own: true, note: 'Menara tunggal sisi barat di atas podium Lot 24. Tinggi model perkiraan.' },
+  w189016559:  { n: 'SCBD Suites · Lot 23B', h: 103, st: 2, t: 'apartments', own: true, note: 'Hunian Lot 23B yang terpisah dari Capital; tinggi CTBUH 103 m merupakan estimasi.' },
   w121870254: { n: 'Electronic City SCBD', h: 15.10, st: 2, t: 'retail', own: true, note: 'Gerai Lot 22. Bidang biru, huruf timbul bertingkat, sayap perak dan deret kaca. Susunan utilitas dan tinggi perkiraan.' },
   w528667369: { n: 'MK House SCBD', h: 12.25, st: 2, t: 'hotel', own: true, note: 'Penginapan dengan kisi putih, dua jendela atap, carport dan gerbang hitam. Orientasi ke akses barat.' },
   ov_0e12ec00b3: { n: '', h: 5.90, st: 1, t: 'commercial', own: true, note: 'Jejak Overture di sisi selatan Lot 8. Fasad servis interpretatif, tanpa atribusi penyewa.' },
@@ -95,15 +101,16 @@ export const SCBD_ENV_CURATION = {
   w528667373: { n: '', h: 5.57, st: 1, t: 'residential', own: true, note: 'Tulodong Bawah VIII. Teras ke utara; fungsi rinci belum pasti.' },
   w528667374: { n: '', h: 5.44, st: 1, t: 'residential', own: true, note: 'Tulodong Bawah VIII. Teras ke utara dan bentuk atap perkiraan.' },
   w492281468: { n: 'The H Club SCBD', h: 14, st: 2, t: 'commercial', own: true, note: 'Fasad hitam melengkung dan tanda putih ke jalan masuk barat laut. Atap terang dan sisi servis interpretasi.' },
-  w1244589758: { n: 'Apartemen Kusuma Candra - Tower 3', h: 87.5, st: 1, t: 'apartments', own: true, note: 'Menara tertinggi (23 lantai) Apartemen Kusuma Candra bergaya Mediterania modern beratap limasan terakota.' },
-  w1244589757: { n: 'Apartemen Kusuma Candra - Tower 2', h: 66.5, st: 1, t: 'apartments', own: true, note: 'Menara tengah (17 lantai) Apartemen Kusuma Candra beratap genteng terakota menghadap kolam laguna.' },
-  w1244589759: { n: 'Apartemen Kusuma Candra - Tower 1', h: 28, st: 1, t: 'apartments', own: true, note: 'Menara rendah (6 lantai) Apartemen Kusuma Candra bergaya resor Mediterania dengan kolam renang laguna.' },
+  ov_0339ecc17f: { n: 'Teras kolam Kusuma Candra', h: 1.0, st: 1, t: 'swimming_pool', own: true, note: 'Kolam bersudut dan kolam kecil di halaman Lot 20, bukan gedung tiga lantai. Dimensi tepi air perkiraan.' },
+  w1244589758: { n: 'Apartemen Kusuma Candra · Menara Barat', h: 87.5, st: 1, t: 'apartments', own: true, note: 'Sayap tinggi Lot 20 bergaya Mediterania dengan balkon masuk dan atap limasan terakota.' },
+  w1244589757: { n: 'Apartemen Kusuma Candra · Menara Tengah', h: 66.5, st: 1, t: 'apartments', own: true, note: 'Sayap berbentuk siku dengan deret balkon dan genteng terakota menghadap halaman bersama.' },
+  w1244589759: { n: 'Apartemen Kusuma Candra · Menara Timur', h: 28, st: 1, t: 'apartments', own: true, note: 'Gedung rendah di sisi Jalan Widya Chandra V dengan bukaan lengkung dan lisplang krem.' },
   w498717449:  { n: 'Élysée SCBD', h: 24, st: 2, t: 'commercial', own: true, note: 'Pusat gaya hidup & fine dining melengkung Élysée SCBD Lot 21 berfasad batu kapur, kisi perunggu, kaca menjorok & lettering 3D emas.' },
   w521807766:  { n: 'Masjid Al-Kautsar SCBD', h: 12, st: 1, t: 'mosque', own: true, note: 'Masjid utama kawasan SCBD bergaya klasik putih berkubah jamak perak-putih & dua menara ramping di samping Gedung Artha Graha.' },
 
   /* Wave P3: Curated Surrounding SCBD Buildings (replaces generic procedural filler blocks!) */
-  w493605762:  { n: 'SCBD Lot 12 West Service & Retail Annex', h: 8.2, st: 2, t: 'commercial', own: true, note: 'Bangunan ritel & servis pendukung Lot 12 di sisi barat GrandLucky Superstore berfasad krem-arang kontemporer.' },
-  w122159948:  { n: 'SCBD Lot 12 Structured Parking Garage', h: 10.5, st: 1, t: 'parking', own: true, note: 'Gedung parkir bertingkat berkisi beton & baja gelap di tepi barat laut Lot 12 SCBD.' },
+  w493605762:  { n: 'PLN GIS Danayasa', h: 10, st: 2, t: 'service', own: true, note: 'Bangunan PLN di Jl. Tulodong Atas 3, sebelah barat GrandLucky. Dinding panel biru dan bata, atap pelana rendah.' },
+  w122159948:  { n: 'Garasi belakang Menara Sudirman', h: 10.5, st: 1, t: 'parking', own: true, note: 'Gedung parkir bertingkat berkisi beton & baja gelap di belakang Menara Sudirman.' },
   w520234585:  { n: 'East SCBD Corporate Office Tower', h: 56, st: 2, t: 'office', own: true, note: 'Menara perkantoran kaca perak-biru & pracetak modern 14 lantai di tepi timur kawasan SCBD.' },
   w157344788:  { n: 'East SCBD Commercial & Conference Hall', h: 13.5, st: 2, t: 'commercial', own: true, note: 'Gedung komersial batu travertine & tirai kaca menjorok di koridor timur SCBD.' },
   w656621439:  { n: 'West SCBD Commercial Pavilion South', h: 12, st: 2, t: 'commercial', own: true, note: 'Paviliun komersial modern travertine & baja gelap di koridor barat Sequis-Sudirman.' },
@@ -120,14 +127,16 @@ export const SCBD_ENV_CURATION = {
   w528667398:  { n: 'Tulodong Bawah Garden Office', h: 8.5, st: 2, t: 'office', own: true, note: 'Kantor butik travertine & taman atap di sisi timur Jl. Tulodong Bawah VI.' },
   w528667363:  { n: 'Tulodong Bawah Courtyard Villa North', h: 8.5, st: 2, t: 'residential', own: true, note: 'Hunian modern-tropis beratap limasan terakota di sisi timur Hyundai / 18 Parc Place.' },
   w528667393:  { n: 'Widya Chandra South Residence', h: 8.8, st: 2, t: 'residential', own: true, note: 'Kediaman modern-tropis beratap limasan & teras hijau di sisi tenggara The H Club SCBD.' },
-  w498717439:  { n: 'Batik Kuring SCBD Heritage Dining Pavilion', h: 8.5, st: 1, t: 'restaurant', own: true, note: 'Restoran Batik Kuring SCBD beratap joglo limasan terakota bertingkat & kolom kayu jati menghadap Jl. Widya Chandra V (terverifikasi Street View).' },
-  w498717440:  { n: 'Batik Kuring East Dining Wing', h: 6.4, st: 1, t: 'restaurant', own: true, note: 'Sayap dining timur beratap limasan terakota di kompleks kuliner Widya Chandra V.' },
-  w498717436:  { n: 'Widya Chandra V Heritage Pavilion', h: 6.2, st: 1, t: 'restaurant', own: true, note: 'Paviliun kuliner & taman beratap genteng terakota di sisi timur Batik Kuring SCBD.' },
+  w498717437: { n: '', h: 3.67, st: 1, t: 'service', own: true, note: 'Bangunan kecil di ujung gang. Batas timur dimundurkan agar tidak menutup jalan.' },
+  w498717438: { n: '', h: 5.5, st: 1, t: 'residential', own: true, note: 'Persil sempit di timur gang Tulodong Bawah X. Atap dan pagar interpretasi.' },
+  w498717439: { n: '', h: 8.5, st: 1, t: 'residential', own: true, note: 'Rumah sudut Tulodong Bawah X dengan lis putih, jendela berkisi hitam, pagar geser dan tembok abu-abu di gang.' },
+  w498717440: { n: '', h: 6.4, st: 1, t: 'residential', own: true, note: 'Halaman belakang terbuka di antara dua sayap sempit pada tapak OSM. Bentuk atap interpretasi.' },
+  w498717436: { n: 'Paviliun Widya Chandra V', h: 6.2, st: 1, t: 'commercial', own: true, note: 'Paviliun rendah beratap genteng terakota. Penghuni belum terverifikasi.' },
   w498717451:  { n: 'AKASTA Jakarta (SCBD Lot 21)', h: 9.6, st: 2, t: 'commercial', own: true, note: 'Venue fine dining & teater kontemporer AKASTA Jakarta SCBD Lot 21 berfasad arang, kisi kayu hangat, kanopi putih bertingkat & lettering 3D emas.' },
   w498717453:  { n: 'SCBD Lot 21 South Dining Annex', h: 7.4, st: 2, t: 'commercial', own: true, note: 'Paviliun gaya hidup & dining kontemporer di selatan AKASTA / Élysée SCBD Lot 21.' },
   w517813596:  { n: 'Widya Chandra Boutique Lounge', h: 8.4, st: 2, t: 'commercial', own: true, note: 'Paviliun lounge modern arang-kayu & taman atap di sisi timur The H Club SCBD.' },
-  w528667397:  { n: 'Widya Chandra Garden Pavilion', h: 6.8, st: 2, t: 'commercial', own: true, note: 'Paviliun komersial travertine & atap taman di selatan kompleks Kusuma Candra.' },
-  w228320886:  { n: 'East SCBD Corporate Annex North', h: 10.5, st: 2, t: 'office', own: true, note: 'Sayap perkantoran kaca-perak dengan taman atap di sisi timur The Capital Residence.' },
+  w528667397:  { n: '', h: 6.8, st: 2, t: 'commercial', own: true, note: 'Bangunan rendah menghadap Jalan Tulodong Bawah X. Teras dan kanopi perkiraan; fungsi khusus belum diketahui.' },
+  w228320886:  { n: '', h: 10.5, st: 2, t: 'office', own: true, note: 'Bangunan rendah di sisi jalur servis. Tata muka dan detail atap perkiraan; penyewa tidak teridentifikasi.' },
   w520234587:  { n: 'Artha Graha East Garden Annex', h: 9.2, st: 2, t: 'office', own: true, note: 'Paviliun perkantoran granit & kaca gelap di sisi selatan Masjid Al-Kautsar / Artha Graha.' },
   w124080197:  { n: 'Masjid Nurul Iman Senopati', h: 7.5, st: 1, t: 'mosque', own: true, note: 'Masjid lingkungan Masjid Nurul Iman di sisi selatan Lot 17 SCBD - Jl. Tulodong Atas berkubah hijau & serambi bersih.' },
 };
@@ -234,7 +243,7 @@ export function initScbdDistrictEnv(ctx, H) {
   };
 
   /* Helper: GrandLucky 3D Sculpted Yellow-and-Red Visor Cap Emblem + 3D "GrandLucky" / "SUPERSTORE" */
-  const putGrandLucky3DSign = (ef, uCenter, yBase, scale, fid) => {
+  const putGrandLucky3DSign = (ef, uCenter, yBase, scale, fid, free = false) => {
     const chMain = 1.45 * scale;
     const chSub  = 0.52 * scale;
     /* Red channel letters with a white return on the dark canopy. */
@@ -250,9 +259,9 @@ export function initScbdDistrictEnv(ctx, H) {
       LMK.put(mat3DWhite, rim, owner);
       LMK.put(m, g, owner);
     }};
-    const wMain = put3DText(channel, mat3DRed, 'GrandLucky', tx, yBase + .63*scale, tz, ef.nx, ef.nz, chMain, .18*scale, fid, .10, .14);
+    const wMain = put3DText(free ? LMK : channel, free ? matGlRoyalBlue : mat3DRed, 'GrandLucky', tx, yBase + .63*scale, tz, ef.nx, ef.nz, chMain, .18*scale, fid, .10, .14);
     const [sx, sz] = ef.P(uCenter + 1.55 * scale, 0.06);
-    put3DText(LMK, mat3DWhite, 'SUPERSTORE', sx, yBase - 0.08 * scale, sz, ef.nx, ef.nz, chSub, 0.14 * scale, fid, 0.22, 0.14);
+    put3DText(LMK, free ? mat3DRed : mat3DWhite, 'SUPERSTORE', sx, yBase - 0.08 * scale, sz, ef.nx, ef.nz, chSub, 0.14 * scale, fid, 0.22, 0.14);
     /* 3D Sculpted GrandLucky Yellow Dome + Red Curved Visor Cap Emblem on left! */
     const capU = uCenter + 1.55 * scale - wMain * 0.5 - 1.55 * scale;
     const sCrown = new THREE.Shape();
@@ -501,26 +510,18 @@ export function initScbdDistrictEnv(ctx, H) {
     LMK.put(matGlRoyalBlue, hollowParapet(ring, 7.35, 9.75, 0.06, 1.15), fid);
     LMK.put(matGlCream,     hollowParapet(ring, 9.72, H + 0.45, 0.14, 1.25), fid);
     LMK.put(matGlCream,     ext([insetRing(ring, 1.05)], 9.55, 10.12), fid);
-    /* 3) Matte architectural pale standing-seam roof + dark seam ribs + solar PV array + glass clerestory monitor & screened HVAC yards (eliminates chrome glare in w4_12!) */
-    const fGlNE = frame(-2395.5, 4756.5, -0.59);
-    const fGlSW = frame(-2413.6, 4803.8, -0.59);
-    LMK.put(matGlCream,     box(fGlNE, 0, 0, 9.95, 44.0, 0.36, 28.0), fid);
-    LMK.put(matGlCream,     box(fGlSW, 0, 0, 9.95, 36.0, 0.36, 24.0), fid);
-    for (let u = -18.0; u <= 18.01; u += 3.0) LMK.put(matGlCharcoal, box(fGlNE, u, 0, 10.32, 0.14, 0.12, 26.8), fid);
-    for (let u = -14.0; u <= 14.01; u += 3.0) LMK.put(matGlCharcoal, box(fGlSW, u, 0, 10.32, 0.14, 0.12, 22.8), fid);
-    LMK.put(matGlCharcoal,  box(fGlNE, 0, -4.5, 10.32, 28.0, 0.96, 6.2), fid);
-    LMK.put(matCyanGlass,   box(fGlNE, 0, -4.5, 11.26, 26.4, 0.48, 5.2), fid);
-    scbdProps.putRoofSolarArray(...fGlSW.P(+8.0, 0), -0.59, 10.34, 14.0, 18.0, { fid });
-    scbdProps.putRoofMepYard(...fGlSW.P(-8.0, 0), -0.59, 10.32, 14.0, 16.0, { screenMat: matGlCream, screenH: 1.85, fid });
-    scbdProps.putRoofMepYard(...fGlNE.P(0, +8.5), -0.59, 10.32, 24.0, 7.5, { screenMat: matGlCream, screenH: 1.55, fid });
-
-    buildGrandLuckyApproach(ctx, plan, fid, {
+    const finishes = {
       metal:matGlCharcoal, trim:matGlCream, glass:matCafeGlass, silver:matScbdSilver,
-      light:matWarmBulb, base:matAndesite, red:mat3DRed,
-    }, (f,u,v,y,scale) => {
+      light:matWarmBulb, base:matAndesite, red:mat3DRed, roof:matRoofMech,
+      blue:matGlRoyalBlue, amber:matGateYel, soil:matGreenTer,
+    };
+    const sign = (f,u,v,y,scale,free) => {
       const edge=createEdgeFrame(...f.P(0,v), ...f.u, ...f.v, 0, f.length);
-      putGrandLucky3DSign(edge,u,y,scale,fid);
-    });
+      putGrandLucky3DSign(edge,u,y,scale,fid,free);
+    };
+    buildGrandLuckyRoof(ctx,ring,fid,finishes);
+    buildGrandLuckyApproach(ctx,plan,fid,finishes,sign);
+    buildGrandLuckyGate(ctx,fid,finishes,sign);
   });
 
   const lotMaterials = {
@@ -534,12 +535,14 @@ export function initScbdDistrictEnv(ctx, H) {
   /* =========================================================================
      3) HABITAT PARK, SCBD PARK (LOT 6-8) & 18 PARC PLACE SCBD
      ========================================================================= */
+  const habitatMats = {
+    timber: matWarmDeck, paving: stoneLM, iron: matScbdDark, stone: matAndesite, glass: matCafeGlass,
+    cream: matGlCream, brass: matAshtaBrass, light: matWarmBulb, roof: matGlCharcoal,
+    soil: matAndesite, letter: mat3DWhite, water: matWaterRef,
+  };
+  addDet('ov_a2021a76ea', b => buildHabitatShelter(ctx, b, habitatMats));
   addDet('w1244186471', ({ fid, ring }) => {
-    /* HABITAT PARK SCBD (Lot 6 North — REBUILT 1:1 TO REAL 2025 PHOTOS step_658.png!):
-       - Eliminates flat cream-white box pavilions & empty green gaps!
-       - Signature ELEVATED CURVED TIMBER-AND-BLACK-STEEL SKYWALK BRIDGE winding over garden & curved koi/duck pond!
-       - Circular WHITE CANTILEVER DISC CANOPY PAVILION overlooking curved tan-stone-bordered dark-water koi/duck pond!
-       - Warm cedar-wood & dark sloped-metal-roof Kori/Saola dining pavilions + modern white modular container booths! */
+    buildHabitatArrival(ctx, fid, habitatMats, putFrame3DText);
     const rf = rectFrameOf(ring);
     LMK.put(matWarmDeck,  ext([ring], 0.02, 0.34), fid);
     LMK.put(matCafeGlass, ext([insetRing(ring, 0.70)], 0.34, 4.6), fid);
@@ -549,36 +552,16 @@ export function initScbdDistrictEnv(ctx, H) {
     putSafeRoofPack(ring, 5.28, fid, { margin: 1.5, maxW: rf.L * 0.48, maxD: rf.W * 0.42, screenH: 0.65, skylight: true });
     LMK.put(matWarmBulb,  hollowRimMiter(ring, 4.42, 4.54, 0.15, 0.28), fid);
 
-    /* Center-North 7-Bay Warm Cedar-Timber & Dark Sloped Standing-Seam Botanical Hall (-1959, 4690) */
-    const fTens = frame(-1959.0, 4690.0, 0.0);
-    const tL = 44.0, tW = 16.0, nBays = 7, bayL = tL / nBays;
-    LMK.put(stoneLM,       box(fTens, 0, 0, 0.04, tL + 4.8, 0.28, tW + 4.8), fid);
-    LMK.put(matWarmDeck,   box(fTens, 0, 0, 0.26, tL + 1.4, 0.16, tW + 1.4), fid);
-    LMK.put(matCafeGlass,  box(fTens, 0, 0, 0.40, tL - 3.6, 3.85, tW - 3.4), fid);
-    LMK.put(matGlCharcoal, box(fTens, 0, 0, 4.18, tL + 2.2, 0.34, tW + 2.2), fid);
-    for (let k = 0; k < nBays; k++) {
-      const u = -tL * 0.5 + (k + 0.5) * bayL;
-      /* Stepped pitched dark-slate metal & cedar-soffit pavilion roof bays (eliminates flat cream slab!) */
-      LMK.put(matWarmDeck,   box(fTens, u, 0, 4.46, bayL * 0.90, 0.22, tW + 1.6), fid);
-      LMK.put(matGlCharcoal, box(fTens, u, 0, 4.66, bayL * 0.84, 0.48, tW * 0.86), fid);
-      LMK.put(matScbdSilver, box(fTens, u, 0, 5.14, bayL * 0.52, 0.34, tW * 0.52), fid);
-      LMK.put(matCyanGlass,  box(fTens, u, 0, 5.46, bayL * 0.40, 0.18, tW * 0.34), fid);
-      for (const sd of [-1, 1]) LMK.put(matScbdDark, box(fTens, u - bayL * 0.46, sd * (tW * 0.44), 0.38, 0.24, 3.85, 0.24), fid);
-    }
-    for (const sd of [-1, 1]) LMK.put(matWarmBulb, box(fTens, 0, sd * (tW * 0.48), 4.02, tL - 1.0, 0.16, 0.22), fid);
-
-    /* East Kori / Saola Timber-and-Dark-Gable Cafe Pavilion (-1906, 4693 — replaces flat white rectangle!) */
-    const fEast = frame(-1906.0, 4693.0, 0.0);
-    LMK.put(stoneLM,       box(fEast, 0, 0, 0.04, 18.8, 0.24, 20.6), fid);
-    LMK.put(matWarmDeck,   box(fEast, 0, 0, 0.22, 16.4, 0.22, 18.2), fid);
-    LMK.put(matCafeGlass,  box(fEast, 0, 0, 0.44, 12.6, 3.85, 14.2), fid);
-    for (let u = -7.2; u <= 7.21; u += 2.4) {
-      LMK.put(matWarmDeck, box(fEast, u, +8.4, 0.44, 0.22, 3.85, 0.34), fid);
-      LMK.put(matWarmDeck, box(fEast, u, -8.4, 0.44, 0.22, 3.85, 0.34), fid);
-    }
-    LMK.put(matScbdDark,   box(fEast, 0, 0, 4.25, 17.6, 0.32, 19.4), fid);
-    LMK.put(matGlCharcoal, polyLimasan([[-1915.0, 4683.2], [-1897.0, 4683.2], [-1897.0, 4702.8], [-1915.0, 4702.8]], 4.54, 2.45, 0.25, 4.2, 4), fid);
-    LMK.put(matWarmBulb,   box(fEast, 0, 0, 4.14, 13.6, 0.14, 15.2), fid);
+    // Retreat behind the southern edge of w1244186484 and stop before the east-west walk.
+    const fEast = frame(-1906, 4694, 0);
+    LMK.put(stoneLM,       box(fEast, 0, 0, PLINTH_EMBED_Y, 18.8, 0.46, 15.0), fid);
+    LMK.put(matWarmDeck,   box(fEast, 0, 0, 0.31, 16.4, 0.13, 14.2), fid);
+    LMK.put(matCafeGlass,  box(fEast, 0, 0, 0.44, 12.6, 3.85, 10.2), fid);
+    for (let u = -7.2; u <= 7.21; u += 2.4)
+      for (const sd of [-1, 1]) LMK.put(matWarmDeck, box(fEast, u, sd * 6.4, 0.44, 0.22, 3.85, 0.34), fid);
+    LMK.put(matScbdDark,   box(fEast, 0, 0, 4.25, 17.6, 0.32, 14.2), fid);
+    LMK.put(matGlCharcoal, polyLimasan([[-1915, 4686.75], [-1897, 4686.75], [-1897, 4701.25], [-1915, 4701.25]], 4.54, 2.45, 0.25, 4.2, 4), fid);
+    LMK.put(matWarmBulb,   box(fEast, 0, 0, 4.14, 13.6, 0.14, 10.4), fid);
 
     /* SW Signature WHITE CIRCULAR CANTILEVER DISC CANOPY PAVILION overlooking Koi/Duck Pond (-1994, 4722 — 1:1 step_658.png top-right!) */
     const swX = -1994.0, swZ = 4722.0;
@@ -615,75 +598,20 @@ export function initScbdDistrictEnv(ctx, H) {
       LMK.put(matScbdDark,  box(fMod, 0, 0, 3.16, 7.2, 0.18, 3.6), fid);
     }
 
-    /* Elevated Dark Stone Retaining Perimeter + Cohesive Stone Plaza Network + Curved Organic Koi/Duck Pond & Elevated Curved Timber Skywalk! */
-    LMK.put(matAndesite, box(frame(-1961.0, 4711.0, 0.0), 0, 0, PLINTH_EMBED_Y, 132.0, 0.32, 68.0), fid);
-    LMK.put(matGreenTer, box(frame(-1961.0, 4711.0, 0.0), 0, 0, 0.14, 128.0, 0.10, 64.0), fid);
-    /* Connected main stone courtyard aprons & meandering footpaths eliminating empty lawn gaps */
-    LMK.put(stoneLM,     box(frame(-1960.0, 4706.5, 0.0), 0, 0, 0.18, 114.0, 0.12, 9.0), fid);
-    LMK.put(stoneLM,     box(frame(-1988.0, 4705.0, 0.0), 0, 0, 0.18, 6.8, 0.12, 52.0), fid);
-    LMK.put(stoneLM,     box(frame(-1932.0, 4706.0, 0.0), 0, 0, 0.18, 6.4, 0.12, 48.0), fid);
-    LMK.put(stoneLM,     box(frame(-1960.0, 4722.0, 0.0), 0, 0, 0.18, 56.0, 0.12, 22.0), fid);
-    /* Organic curved tan-concrete-bordered Koi & Duck Pond (double-lobed spline pool with stone boulders, 1:1 step_658.png!) */
-    LMK.put(matAshtaTrav, cyl(-1969.0, 4722.0, 0.24, 0.36, 11.4, 11.0, 24), fid);
-    LMK.put(matWaterRef,  cyl(-1969.0, 4722.0, 0.42, 0.14, 9.6, 9.6, 24), fid);
-    LMK.put(matAshtaTrav, cyl(-1957.0, 4725.5, 0.24, 0.34, 7.6, 7.2, 20), fid);
-    LMK.put(matWaterRef,  cyl(-1957.0, 4725.5, 0.42, 0.14, 6.2, 6.2, 20), fid);
-    for (const [rx, rz, rr] of [[-1972.0, 4720.0, 1.05], [-1964.5, 4724.5, 0.85], [-1958.0, 4726.0, 0.92]]) {
-      LMK.put(matAndesite, cyl(rx, rz, 0.38, 0.48, rr, rr * 0.72, 9), fid);
-    }
-    /* SIGNATURE ELEVATED CURVED TIMBER-AND-BLACK-STEEL SKYWALK BRIDGE winding above the Koi Pond & Garden (step_658.png top-left!) */
-    {
-      const nSeg = 14;
-      const ptsSky = [];
-      for (let k = 0; k <= nSeg; k++) {
-        const t = k / nSeg;
-        const sx = -2002.0 + t * 72.0;
-        const sz = 4717.5 + Math.sin(t * Math.PI * 1.45) * 9.5;
-        const sy = 0.34 + Math.sin(t * Math.PI) * 2.55;
-        ptsSky.push([sx, sy, sz]);
-      }
-      for (let k = 0; k < nSeg; k++) {
-        const a = ptsSky[k], b = ptsSky[k + 1];
-        const dx = b[0] - a[0], dz = b[2] - a[2], segL = Math.hypot(dx, dz);
-        const mx = (a[0] + b[0]) * 0.5, mz = (a[2] + b[2]) * 0.5, my = (a[1] + b[1]) * 0.5;
-        const angS = Math.atan2(dz, dx);
-        const fS = frame(mx, mz, angS);
-        LMK.put(matScbdDark, box(fS, 0, 0, my - 0.16, segL + 0.32, 0.18, 2.55), fid);
-        LMK.put(matWarmDeck, box(fS, 0, 0, my + 0.02, segL + 0.24, 0.12, 2.38), fid);
-        for (const sd of [-1, 1]) {
-          LMK.put(matScbdDark, box(fS, 0, sd * 1.18, my + 1.02, segL + 0.18, 0.07, 0.08), fid);
-          LMK.put(matScbdDark, box(fS, 0, sd * 1.18, my + 0.54, segL + 0.18, 0.05, 0.06), fid);
-          LMK.put(matScbdDark, box(fS, 0, sd * 1.18, my + 0.12, 0.08, 0.94, 0.08), fid);
-        }
-        if (k % 2 === 1 && my > 0.65) {
-          for (const sd of [-1, 1]) {
-            const [cxS, czS] = fS.P(0, sd * 1.05);
-            LMK.put(matScbdDark, cyl(cxS, czS, 0.12, my - 0.18, 0.13, 0.11, 8), fid);
-          }
-        }
-      }
-    }
-    /* Lush dense floral parterres & shaded lawn umbrellas eliminating empty green gaps */
-    for (const [fx, fz, fl, fw] of [
-      [-1998.0, 4701.0, 14.0, 2.8], [-1976.0, 4701.0, 16.0, 2.8], [-1946.0, 4701.0, 16.0, 2.8],
-      [-1922.0, 4701.0, 12.0, 2.8], [-1996.0, 4733.0, 16.0, 2.8], [-1954.0, 4735.0, 22.0, 2.8],
-      [-1916.0, 4712.0, 12.0, 2.8], [-2014.0, 4712.0, 14.0, 2.8], [-1912.0, 4732.0, 16.0, 3.0],
-    ]) {
-      scbdProps.putFloralParterreBed(fx, fz, 0.0, fl, fw, { fid });
-    }
-    const fHabGaz = frame(-1942.0, 4695.0, 0.0);
-    LMK.put(matWarmDeck, box(fHabGaz, 0, 0, 0.10, 7.2, 0.24, 5.4), fid);
-    for (const sx of [-3.0, 3.0]) for (const sz of [-2.1, 2.1]) LMK.put(matScbdDark, box(fHabGaz, sx, sz, 0.34, 0.18, 2.9, 0.18), fid);
-    LMK.put(matWarmDeck, box(fHabGaz, 0, 0, 3.22, 7.8, 0.20, 6.0), fid);
-
-    /* Recessed Habitat Park Timber-Steel Entrance Portal + TRUE 3D "HABITAT PARK" lettering */
-    const fGateH = frame(-1960.0, 4679.2, 0.0);
-    LMK.put(matScbdDark, box(fGateH, -5.8, 0, PLINTH_EMBED_Y, 0.48, 4.55, 0.65), fid);
-    LMK.put(matScbdDark, box(fGateH, +5.8, 0, PLINTH_EMBED_Y, 0.48, 4.55, 0.65), fid);
-    LMK.put(matWarmDeck, box(fGateH, 0, 0, 4.2, 13.0, 0.55, 1.25), fid);
-    LMK.put(matWarmBulb, box(fGateH, 0, 0, 4.08, 11.2, 0.10, 0.24), fid);
-    putFrame3DText(fGateH, 0, -0.66, 4.78, -1, 'HABITAT PARK', 0.92, 0.20, mat3DWhite, fid, { track: 0.14 });
-    putFrame3DText(fGateH, 0, +0.66, 4.78, +1, 'HABITAT PARK', 0.92, 0.20, mat3DWhite, fid, { track: 0.14 });
+    // Fit the garden *inside* the service ring, not a rectangular podium under all four lanes.
+    const lawn=[[-2025.4,4683.05],[-1950,4684.4],[-1896.2,4686.55],[-1892,4690],[-1892,4732],
+      [-1896,4735.3],[-1938,4735.3],[-1980,4738.8],[-2026,4736],[-2027,4734]];
+    LMK.put(matAndesite, ext([lawn], PLINTH_EMBED_Y, .17), fid);
+    LMK.put(matGreenTer, ext([ctx.LK.safeInset(lawn,.22)], .17, .24), fid);
+    // A single flush T/P-shaped stone network: no overlapping planes under the ticket gate.
+    const promenade=[[-2017,4702],[-1991.4,4702],[-1991.4,4684],[-1984.6,4684],[-1984.6,4702],
+      [-1961.25,4702],[-1961.25,4700.4],[-1956.75,4700.4],[-1956.75,4702],
+      [-1935.2,4702],[-1935.2,4685.5],[-1928.8,4685.5],[-1928.8,4702],[-1903,4702],[-1903,4711],
+      [-1928.8,4711],[-1928.8,4713],[-1932,4713],[-1932,4733],[-1988,4733],[-1988,4731],
+      [-1991.4,4731],[-1991.4,4711],[-2017,4711]];
+    LMK.put(stoneLM, ext([promenade], .18, .30), fid);
+    /* ELEVATED CURVED TIMBER-AND-BLACK-STEEL SKYWALK BRIDGE */
+    buildHabitatSkywalk(ctx, fid, habitatMats);
   });
 
   // Grounded halls, coffee house and promenade shops. Keep registrations here for ownership tooling.
@@ -751,81 +679,25 @@ export function initScbdDistrictEnv(ctx, H) {
         CAPITAL RESIDENCE, ELECTRONIC CITY (REBUILT 1:1!), THE H CLUB,
         APARTEMEN KUSUMA CANDRA, ÉLYSÉE SCBD, & MASJID AL-KAUTSAR (REBUILT 1:1!)
      ========================================================================= */
-  addDet('w228320888', ({ fid, cx, cz, ring }) => {
-    /* THE CAPITAL RESIDENCE PODIUM (FIXED: recessed >= 0.65 m glazing behind monumental granite colonnade!) */
-    const rf = rectFrameOf(ring), H = 16.5;
-    recessedShell(ring, PLINTH_EMBED_Y, H, matScbdDark, matPewterGlass, fid, {
-      recess: 0.68, baseH: 1.2, topBand: 1.6, floorH: 5.0, finSpacing: 6.2, finMat: matScbdSilver, finThick: 1.25, finProj: 1.25,
-    });
-    LMK.put(matScbdSilver, hollowParapet(ring, H - 0.8, H + 1.2, 0.0, 1.4), fid);
-    LMK.put(matRoofMech,   ext([insetRing(ring, 1.3)], H - 0.5, H + 0.15), fid);
-    const fChk = frame(cx - 5.5, cz + 2.5, Math.PI * 0.25);
-    const tile = 2.7;
-    for (let iu = -2; iu <= 2; iu++) {
-      for (let iv = -2; iv <= 2; iv++) {
-        LMK.put((iu + iv) & 1 ? matScbdDark : matScbdWhite, box(fChk, iu * tile, iv * tile, H + 0.16, tile - 0.05, 0.14, tile - 0.05), fid);
-      }
-    }
-    LMK.put(w1Pool,         box(rf, +12.0, -14.0, H + 0.18, 22.0, 0.22, 10.5), fid);
-    LMK.put(matPewterGlass, box(rf, -14.0, -14.0, H + 0.18, 18.0, 8.5, 14.0), fid);
-    LMK.put(matScbdSilver,  box(rf, -14.0, -14.0, H + 8.70, 21.5, 0.45, 16.5), fid);
-    for (let u = -23.0; u <= -5.0; u += 2.2) LMK.put(matScbdSilver, box(rf, u, -14.0, H + 8.75, 0.24, 0.55, 16.0), fid);
-    const fWalk = frame(-1842.0, 4602.0, 0.02);
-    LMK.put(matScbdSilver, box(fWalk, 0, 0, 0.0, 3.8, 0.25, 34.0), fid);
-    LMK.put(matCyanGlass,  box(fWalk, 0, 0, 4.2, 4.4, 0.28, 34.0), fid);
-    for (let dv = -15; dv <= 15; dv += 5.0) LMK.put(matScbdSilver, box(fWalk, 0, dv, 0.25, 0.22, 4.0, 0.22), fid);
-    const fRet = frame(-1798.0, 4645.5, 0.02);
-    LMK.put(matAndesite,  box(fRet, 0, 0, 0.0, 96.0, 2.8, 7.5), fid);
-    LMK.put(matGreenTer,  box(fRet, 0, 0, 2.8, 94.0, 0.45, 6.2), fid);
-    /* Real volumetric rooftop palms & resort sky-garden on Capital Residence podium + bold 3D Gold "THE CAPITAL" */
-    for (const [du, dv] of [[-22, +8], [-10, +14], [+12, +12], [+24, +6], [+24, -10], [-24, -4]]) {
-      const [pxC, pzC] = rf.P(du, dv);
-      pushWindTree(pxC, pzC, 3, 0.60, 0.3, H + 0.24);
-    }
-    putRing3DText(outsetRing(ring, 0.12), cx, cz, 0, 1, 13.8, 'THE CAPITAL', 2.25, 0.34, mat3DGold, fid, { track: 0.16, carrierMat: matScbdDark });
-  });
+  const residentialBeds = [];
+  const residence = createScbdResidential(ctx, {
+    tint: matBronzeGlass, glass: matPewterGlass, panel: matScbdSilver,
+    warm: matCapWarmWash, dark: matScbdDark, metal: matGlCharcoal,
+    stone: matAndesite, trim: matScbdWhite, cream: matKusumaCream,
+    brick: matRedBrick, tile: matKusumaTile, roof: matRoofMech, gold: mat3DGold,
+    wood: matWarmDeck, water: w1Pool, soil: matGreenTer,
+  }, residentialBeds);
+  for (const id of [
+    'w228320888', 'w1244589755', 'w1244589756',
+    'w1244589758', 'w1244589757', 'w1244589759', 'ov_0339ecc17f',
+    'w228320886', 'w528667397',
+  ]) addDet(id, data => residence(id, data, SCBD_ENV_CURATION[id].h));
+  submitScbdPlanting(ctx, 'scbd-east-residences', residentialBeds);
 
-  const buildCapitalZigguratCrown = (tx, tz, ang, yBase, wBase, fid) => {
-    const tf = frame(tx, tz, ang);
-    const tiers = [
-      [0.0,  5.6, wBase * 0.92, wBase * 0.80],
-      [5.6,  5.2, wBase * 0.72, wBase * 0.60],
-      [10.8, 4.4, wBase * 0.52, wBase * 0.40],
-    ];
-    for (const [dy, th, ow, iw] of tiers) {
-      LMK.put(matBronzeGlass, box(tf, 0, 0, yBase + dy, ow - 0.6, th - 0.4, ow - 0.6), fid);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        LMK.put(matCapWarmWash, box(tf, sx * (ow * 0.46), sz * (ow * 0.46), yBase + dy, ow * 0.14, th, ow * 0.14), fid);
-      }
-      LMK.put(matCapWarmWash, box(tf, 0, 0, yBase + dy + th - 0.85, ow + 0.55, 0.95, ow + 0.55), fid);
-      LMK.put(matRoofMech,    box(tf, 0, 0, yBase + dy + th - 0.45, iw, 0.45, iw), fid);
-    }
-    LMK.put(matCapWarmWash, box(tf, 0, 0, yBase + 15.2, wBase * 0.30, 1.8, wBase * 0.30), fid);
-  };
-
-  addDet('w1244589755', ({ fid, ring }) => {
-    const rf = rectFrameOf(ring), H = 144.0;
-    LMK.put(matBronzeGlass, ext([scaleR(ring, 0.94)], 15.5, H), fid);
-    for (let y = 20.0; y <= H - 3.0; y += 5.4) LMK.put(matScbdWhite, ext([scaleR(ring, 0.958)], y, y + 0.62), fid);
-    addVerticalFins(rf, rf.L * 0.94, rf.W * 0.94, 15.5, H, 10, 6, matScbdWhite, fid, 0.72, 0.88);
-    LMK.put(matScbdWhite, hollowRim(ring, H - 1.0, H + 2.2, 0.97, 0.88), fid);
-    for (const sd of [-1, 1]) {
-      const [px, pz] = rf.P(sd * (rf.L * 0.25), 0);
-      buildCapitalZigguratCrown(px, pz, rf.a, H + 1.8, Math.min(rf.W * 0.96, 25.0), fid);
-    }
-  });
-
-  for (const [id, H] of [['w1244589756', 132.0], ['w189016559', 98.0]]) {
-    addDet(id, ({ fid, cx, cz, ring }) => {
-      const rf = rectFrameOf(ring);
-      LMK.put(matScbdSilver,  ext([scaleR(ring, 0.98)], -0.15, 14.0), fid);
-      LMK.put(matBronzeGlass, ext([scaleR(ring, 0.93)], 14.0, H), fid);
-      for (let y = 18.0; y <= H - 3.0; y += 5.4) LMK.put(matScbdWhite, ext([scaleR(ring, 0.952)], y, y + 0.62), fid);
-      addVerticalFins(rf, rf.L * 0.92, rf.W * 0.92, 14.0, H, 6, 6, matScbdWhite, fid, 0.72, 0.88);
-      LMK.put(matScbdWhite, hollowRim(ring, H - 1.0, H + 2.0, 0.96, 0.86), fid);
-      buildCapitalZigguratCrown(cx, cz, rf.a, H + 1.6, Math.min(rf.L, rf.W) * 0.94, fid);
-    });
-  }
+  addDet('w189016559', createScbdSuites(ctx, {
+    trim:matKusumaCream, metal:matGlCharcoal, glass:matCafeGlass, shadow:matPewterGlass,
+    stone:matAndesite, roof:matRoofMech, water:w1Pool, soil:matGreenTer,
+  }));
 
   const eastFrontage = createEastFrontages(ctx, {
     cream: matGlCream, silver: matScbdSilver, panel: matScbdWhite, blue: matEcBlue,
@@ -843,60 +715,6 @@ export function initScbdDistrictEnv(ctx, H) {
 
   // THE H CLUB faces the curved arrival drive.
   addDet('w492281468', data => parkShell('w492281468', data, SCBD_ENV_CURATION.w492281468.h));
-
-  /* APARTEMEN KUSUMA CANDRA (3 Modern Mediterranean Terracotta-Roof Towers + Street-View Terracotta-Stone Arched Podium + Wrought-Iron Gold-Tipped Fence + Courtyard Lagoon Pool!) */
-  for (const [id, H, hasPool] of [['w1244589758', 84.0, true], ['w1244589757', 64.0, false], ['w1244589759', 26.0, false]]) {
-    addDet(id, ({ fid, ring }) => {
-      const rf = rectFrameOf(ring);
-      /* Photo-verified Jl. Widya Chandra V podium (step_628_shot_1/2): warm terracotta-brown rusticated stone base + heavy cream cornices & arched bays! */
-      recessedShell(ring, PLINTH_EMBED_Y, 10.0, matRedBrick, matBronzeGlass, fid, {
-        recess: 0.62, baseH: 1.0, topBand: 1.2, floorH: 4.4, finSpacing: 5.0, finMat: matRedBrick, finThick: 0.72,
-      });
-      LMK.put(matKusumaCream, ext([outsetRing(ring, 0.34)], 4.2, 5.15), fid);
-      LMK.put(matKusumaCream, ext([outsetRing(ring, 0.40)], 9.1, 10.2), fid);
-      LMK.put(matBronzeGlass, ext([scaleR(ring, 0.935)], 10.0, H), fid);
-      for (let y = 10.2; y <= H - 1.5; y += 3.6) LMK.put(matKusumaCream, ext([scaleR(ring, 0.985)], y, y + 1.15), fid);
-      addEdgeFins(scaleR(ring, 0.985), 10.0, H, 5.6, matKusumaCream, fid, 0.85, 0.95);
-      LMK.put(matKusumaTile, polyLimasan(outsetRing(ring, 0.45), H - 0.1, Math.min(7.5, Math.min(rf.L, rf.W) * 0.26), 0.55, 5.5, 4), fid);
-      if (hasPool) {
-        const px = -1702, pz = 4826;
-        if (!hitsScbdRoad(px, pz, 2.0)) {
-          /* Fully realized Kusuma Candra Mediterranean Resort Lagoon Pool Deck, Timber Cabanas & Pastel Floral Garden! */
-          LMK.put(matAndesite,    cyl(px, pz, PLINTH_EMBED_Y, 0.42, 16.2, 16.0, 26), fid);
-          LMK.put(matWarmDeck,    cyl(px, pz, 0.24, 0.14, 15.0, 15.0, 26), fid);
-          LMK.put(matKusumaCream, cyl(px, pz, 0.34, 0.22, 12.2, 12.0, 24), fid);
-          LMK.put(w1Pool,         cyl(px, pz, 0.44, 0.14, 10.2, 10.2, 24), fid);
-          for (let k = 0; k < 4; k++) {
-            const a = (k / 4) * Math.PI * 2 + 0.45;
-            scbdProps.putFloralParterreBed(px + Math.cos(a) * 14.8, pz + Math.sin(a) * 14.8, a + Math.PI * 0.5, 6.2, 1.8, { fid });
-          }
-          const fCab = frame(px + 11.5, pz - 9.5, 0.55);
-          LMK.put(matScbdDark, box(fCab, -2.4, -1.6, 0.34, 0.18, 2.8, 0.18), fid);
-          LMK.put(matScbdDark, box(fCab, +2.4, -1.6, 0.34, 0.18, 2.8, 0.18), fid);
-          LMK.put(matScbdDark, box(fCab, -2.4, +1.6, 0.34, 0.18, 2.8, 0.18), fid);
-          LMK.put(matScbdDark, box(fCab, +2.4, +1.6, 0.34, 0.18, 2.8, 0.18), fid);
-          LMK.put(matWarmDeck, box(fCab, 0, 0, 3.12, 5.6, 0.18, 3.8), fid);
-        }
-        /* Photo-verified Jl. Widya Chandra V Black Wrought-Iron & Cream Stucco Pier Perimeter Fence (step_628_shot_1/2!) */
-        if (!hitsScbdRoad(-1660, 4784, 1.0)) {
-          scbdProps.putCompoundFenceSegment(-1658.0, 4774.0, -1646.0, 4824.0, {
-            pierMat: matKusumaCream, railMat: matHClubObs, pierSpacing: 5.5, fenceH: 1.85, gateGapCenter: 0.5, gateGapW: 8.5, fid,
-          });
-        }
-        /* Photo-verified Curved Cream Stucco Entrance Monument Wall with Classical Niche, Floral Medallion, 3D Gold "KUSUMA CANDRA" & Purple Planter (step_377_shot_1!) */
-        const fKcM = frame(-1722.0, 4840.0, 0.42);
-        if (!hitsScbdRoad(fKcM.cx, fKcM.cz, 1.0)) {
-          LMK.put(matAndesite,    box(fKcM, 0, 0, PLINTH_EMBED_Y, 8.6, 0.42, 4.4), fid);
-          LMK.put(matKusumaCream, box(fKcM, 0, -0.4, 0.26, 6.8, 3.25, 1.65), fid);
-          LMK.put(matAshtaTrav,   box(fKcM, 0, -0.4, 3.48, 7.2, 0.28, 1.95), fid);
-          LMK.put(matScbdDark,    box(fKcM, 0, +0.36, 2.05, 1.85, 1.15, 0.28), fid); // classical niche recess
-          LMK.put(mat3DGold,      cyl(...fKcM.P(0, +0.48), 1.48, 0.14, 0.48, 0.48, 12), fid); // floral medallion
-          putFrame3DText(fKcM, 0, +0.48, 0.68, +1, 'KUSUMA CANDRA', 0.46, 0.12, mat3DGold, fid, { track: 0.10 });
-          scbdProps.putFloralParterreBed(...fKcM.P(0, +1.55), 0.42, 6.4, 1.6, { fid });
-        }
-      }
-    });
-  }
 
   /* ÉLYSÉE SCBD (w498717449 — REBUILT 1:1 to Street View step_391_shot_1 & Satellite step_383.png:
      Pure bright-white stepped curved concrete terraces, glass balcony balustrades, fluted bronze-wood columns, Zaza's timber pergola & bright white curved roof!) */
@@ -964,25 +782,12 @@ export function initScbdDistrictEnv(ctx, H) {
   /* =========================================================================
      5) WAVE P3: CURATED SURROUNDING SCBD BUILDINGS (eliminates jarring generic filler blocks!)
      ========================================================================= */
-  /* Lot 12 West Service & Retail Annex (w493605762 — directly beside GrandLucky Superstore; clean silver standing-seam roof + skylight + screened MEP, eliminates black box w/ 3 dots!) */
-  addDet('w493605762', ({ fid, ring }) => {
-    const H = 8.2;
-    LMK.put(matAndesite, ext([ring], PLINTH_EMBED_Y, 0.55), fid);
-    recessedShell(ring, 0.55, H - 0.8, matGlCream, matAshtaGlass, fid, {
-      recess: 0.60, baseH: 0.45, topBand: 1.2, floorH: 3.8, finSpacing: 5.5, finMat: matGlCharcoal, finThick: 0.34,
-    });
-    LMK.put(matGlCream,    hollowParapet(ring, H - 0.9, H + 0.55, 0.10, 1.10), fid);
-    LMK.put(matScbdSilver, ext([insetRing(ring, 1.0)], H - 0.5, H + 0.14), fid);
-    const rbL12 = safeRoofBox(ring, { margin: 1.6, maxW: 36.0, maxD: 16.0 });
-    if (rbL12 && rbL12.pw >= 8) {
-      const fA = frame(rbL12.cx, rbL12.cz, rbL12.ang);
-      LMK.put(matGlCream,   box(fA, -rbL12.pw * 0.18, 0, H + 0.16, rbL12.pw * 0.48, 0.65, 3.6), fid);
-      LMK.put(matCyanGlass, box(fA, -rbL12.pw * 0.18, 0, H + 0.80, rbL12.pw * 0.44, 0.32, 3.0), fid);
-      scbdProps.putRoofMepYard(...fA.P(+rbL12.pw * 0.26, 0), rbL12.ang, H + 0.16, rbL12.pw * 0.34, rbL12.pd * 0.72, { screenMat: matGlCream, screenH: 1.55, fid });
-    }
-  });
+  addDet('w493605762', b => buildDanayasa(ctx,b,{
+    silver:matScbdSilver, glass:matCafeGlass, roof:matRoofMech, blue:matGlRoyalBlue,
+    metal:matGlCharcoal, trim:matGlCream, brick:matRedBrick, base:matAndesite, white:mat3DWhite,
+  },putFrame3DText));
 
-  /* Lot 12 NW Structured Parking Garage (w122159948) */
+  /* Menara Sudirman rear garage (w122159948) */
   addDet('w122159948', ({ fid, ring }) => {
     const H = 10.5;
     LMK.put(matAndesite, ext([ring], PLINTH_EMBED_Y, 1.0), fid);
@@ -991,7 +796,12 @@ export function initScbdDistrictEnv(ctx, H) {
     });
     LMK.put(matScbdSilver, hollowParapet(ring, H - 0.6, H + 0.75, 0.0, 1.1), fid);
     LMK.put(matRoofMech,   ext([insetRing(ring, 1.0)], H - 0.4, H + 0.12), fid);
-    putSafeRoofPack(ring, H + 0.12, fid, { margin: 1.8, maxW: 12.0, maxD: 8.0, screenH: 1.2 });
+    // Dark open deck with a pale L-return at the northwest head,
+    // rather than another invented screened roof pack.
+    const g = frame(-2500.25,4693,-.641);
+    LMK.put(matGlCream,box(g,-4.5,-5.4,H+.10,13.8,1.47,2.34),fid);
+    LMK.put(matGlCream,box(g,-10.2,-2.2,H+.10,2.46,1.42,4.12),fid);
+    LMK.put(matScbdSilver,box(g,0,-4.1,H+.1,4.54,1.68,5.1),fid);
   });
 
   /* East SCBD Corporate Tower (w520234585, 56 m) & Senopati-SCBD Boutique Office (w881012940, 32 m) */
@@ -1080,10 +890,8 @@ export function initScbdDistrictEnv(ctx, H) {
     ['w528667398', 8.5, 'garden',  matAshtaTrav],
     ['w528667363', 8.5, 'limasan', matKusumaCream],
     ['w528667393', 8.8, 'limasan', matKusumaCream],
-    ['w228320886', 10.5, 'solar',  matScbdSilver],
     ['w520234587', 9.2, 'garden',  matScbdCream],
     ['w517813596', 8.4, 'garden',  matHClubObs],
-    ['w528667397', 6.8, 'garden',  matAshtaTrav],
   ]) {
     addDet(vid, ({ fid, ring }) => {
       LMK.put(matAndesite, ext([ring], PLINTH_EMBED_Y, 0.65), fid);
@@ -1140,24 +948,21 @@ export function initScbdDistrictEnv(ctx, H) {
     });
   }
 
-  /* BATIK KURING / WIDYA CHANDRA HERITAGE JOGLO DINING PAVILIONS (w498717439, w498717440, w498717436 — verified Street View step_628_shot_2:
-     Warm cream stucco + dark timber colonnade + multi-tier terracotta-tiled hipped Joglo roofs + gold 3D "BATIK KURING"!) */
-  for (const [bkId, bH, isHero] of [['w498717439', 7.2, true], ['w498717440', 6.4, false], ['w498717436', 6.2, false]]) {
-    addDet(bkId, ({ fid, cx, cz, ring }) => {
-      LMK.put(matAndesite,  ext([outsetRing(ring, 0.45)], PLINTH_EMBED_Y, 0.52), fid);
-      recessedShell(ring, 0.52, bH, matKusumaCream, matCafeGlass, fid, {
-        recess: 0.62, baseH: 0.85, topBand: 1.05, spandrels: false, finSpacing: 3.8, finMat: matWarmDeck, finThick: 0.36,
-      });
-      LMK.put(matWarmDeck,   ext([outsetRing(ring, 0.65)], bH - 0.35, bH + 0.18), fid);
-      LMK.put(matKusumaTile, polyLimasan(outsetRing(ring, 0.72), bH + 0.14, isHero ? 3.8 : 2.9, 0.38, 4.2, 4), fid);
-      if (isHero) {
-        const rUpper = scaleR(ring, 0.46);
-        LMK.put(matWarmDeck,   ext([rUpper], bH + 3.4, bH + 4.5), fid);
-        LMK.put(matKusumaTile, polyLimasan(outsetRing(rUpper, 0.45), bH + 4.4, 2.4, 0.18, 1.2, 4), fid);
-        putRing3DText(outsetRing(ring, 0.68), cx, cz, 0, -1, bH - 0.42, 'BATIK KURING', 0.92, 0.20, mat3DGold, fid, { outOff: 0.14, track: 0.14, carrierMat: matWarmDeck });
-      }
+  // Paired residential frontages and the service return by Tulodong 18.
+  const txMats={white:matScbdWhite,stone:matAshtaBasalt,gray:matAndesite,metal:matScbdDark,
+    tile:matKusumaTile,glass:matCafeGlass,timber:matWarmDeck};
+  for (const id of ['w498717437','w498717438','w498717439','w498717440'])
+    addDet(id, b=>tulodongX(ctx,id,b,txMats));
+
+  addDet('w498717436', ({ fid, ring }) => {
+    const bH=6.2;
+    LMK.put(matAndesite,ext([outsetRing(ring,.45)],PLINTH_EMBED_Y,.52),fid);
+    recessedShell(ring,.52,bH,matKusumaCream,matCafeGlass,fid,{
+      recess:.62,baseH:.85,topBand:1.05,spandrels:false,finSpacing:3.8,finMat:matWarmDeck,finThick:.36,
     });
-  }
+    LMK.put(matWarmDeck,ext([outsetRing(ring,.65)],bH-.35,bH+.18),fid);
+    LMK.put(matKusumaTile,polyLimasan(outsetRing(ring,.72),bH+.14,2.9,.38,4.2,4),fid);
+  });
 
   /* Halte TransJakarta Senayan Bank Jakarta (w1214084116) */
   addDet('w1214084116', ({ fid, ring }) => {
@@ -1236,7 +1041,7 @@ export function initScbdDistrictEnv(ctx, H) {
     }
 
     const evHubs = [
-      [-2142, 4760, 1.57], // Equity Tower SPKLU Dayagreen
+      [-2078.2, 4759.5, -1.54], // Equity Tower SPKLU Dayagreen, east service loop
       [-2286, 4712, 0.30], // The Energy Charge+
       [-1850, 4768, 1.57], // Electronic City Starvo
       [-2042, 4888, 1.57], // PCP / SCBD Park EV Hub

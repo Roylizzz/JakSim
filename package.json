@@ -10,13 +10,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "node scripts/compile-world.mjs --if-stale",
+    "predev": "node scripts/compile-world.mjs --if-stale && node scripts/compile-sites.mjs --check",
     "dev": "vite --host 127.0.0.1 --port 8098",
     "fetch:enrichment": "uv run --with duckdb python3 scripts/fetch-overture-enrichment.py",
     "fetch:gapfill": "uv run --with duckdb --with shapely python3 scripts/fetch-overture-gapfill.py",
     "compile:world": "node scripts/compile-world.mjs",
+    "compile:sites": "node scripts/compile-sites.mjs",
     "compile:parcels": "node scripts/compile-parcels.mjs",
-    "prebuild": "node scripts/compile-world.mjs --if-stale",
+    "prebuild": "node scripts/compile-world.mjs --if-stale && node scripts/compile-sites.mjs --check",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 8098",
     "pretest": "node scripts/compile-world.mjs --if-stale",
@@ -33,6 +34,7 @@
     "three": "0.180.0"
   },
   "devDependencies": {
+    "ajv": "8.20.0",
     "playwright": "1.65.1",
     "vite": "^6.3.5"
   }

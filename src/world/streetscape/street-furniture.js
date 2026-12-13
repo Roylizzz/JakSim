@@ -1,6 +1,11 @@
+import { pacificArrivalReserve } from './pacific-frontage-plan.js';
+import { clashesWithPacificArrival } from './pacific-clearance.js';
+import { openLoopKerb } from './scbd-loop.js';
+import { westwayRefuge } from '../vegetation/scbd-westway-refuge.js';
 import { blocksParkApproach } from '../landmarks/scbd-promenade-plan.js';
 import { SCBD_COURTS } from '../landmarks/scbd-court-ids.js';
 import { EQUITY_WAY, crossingPlates, hasParkWalk } from './scbd-park-crossings.js';
+import { openCidengKerb } from './cideng-network.js';
 import { cutGambirKerb, GAMBIR_FRONTAGE } from './gambir-crossovers.js';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -88,7 +93,7 @@ function _buildStaticBandMesh(unitList, mat, streetDepthMat, CELL_S, C, uIdxArr,
   return mesh;
 }
 
-function _createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, unitList, mat, streetDepthMat, SHRUB_CFG, CELL_S, maxResidentBytes }) {
+export function createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, unitList, mat, streetDepthMat, SHRUB_CFG, CELL_S, maxResidentBytes }) {
   const _dropInstCpu = function dropStreetInstCpu() { this.array = null; };
   const C = new THREE.Color(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), Mx = new THREE.Matrix4();
   const _frust = new THREE.Frustum(), _vpM4 = new THREE.Matrix4(), _sph = new THREE.Sphere();
@@ -137,6 +142,7 @@ function _createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, unitLi
     mesh.visible = true;
     mesh.updateMatrixWorld(true);
     streetStreamRoot.add(mesh);
+    ctx.shadowRegistry?.publishCell?.(streetStreamRoot, mesh, true);
     entry.mesh = mesh;
     entry.lastFrame = curFrame;
     mountedLazy++;
@@ -148,6 +154,7 @@ function _createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, unitLi
     const m = entry.mesh;
     if (!m) return;
     streetStreamRoot.remove(m);
+    ctx.shadowRegistry?.publishCell?.(streetStreamRoot, m, false);
     if (typeof m.dispose === 'function') m.dispose(); // frees InstancedMesh GPU instanceMatrix/instanceColor buffers!
     m.geometry?.dispose?.();
     entry.mesh = null;
@@ -208,7 +215,11 @@ function _createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, unitLi
         }
         if (entry.mesh) {
           entry.mesh.visible = inView;
-          if (entry.cast) entry.mesh.castShadow = inView && ppmNow >= entry.castZ * tierMul;
+          if (entry.cast) {
+            const cast = inView && ppmNow >= entry.castZ * tierMul;
+            if (ctx.state && entry.mesh.castShadow !== cast) ctx.state._staticVisDirty = true;
+            entry.mesh.castShadow = cast;
+          }
           if (inView) { entry.lastFrame = curFrame; visCnt++; }
         } else if (inView) {
           entry._d2 = (entry.cx - camX) ** 2 + (entry.cz - camZ) ** 2;
@@ -217,18 +228,20 @@ function _createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, unitLi
       }
       visibleLazy = visCnt;
 
-      // Defer new cell builds during fast pan/drag glide or when shared per-frame mount budget is already exhausted
+      // Avoid a bare streetscape throughout a continuous pan. Start at most
+      // one batch while moving and only from the remaining shared budget.
       const _ptrsBusy = !!(ctx.ptrs && ctx.ptrs.size > 0);
       const _camSpd = ctx.CAM ? Math.hypot(ctx.CAM.vel.x, ctx.CAM.vel.z) : 0;
       const _budgetLeft = ctx.state?._frameStreamBudgetMs ?? 2.4;
       let built = 0;
-      if (_wantCands.length && _budgetLeft > 0.35 && !((_ptrsBusy && _camSpd > 18) || _camSpd > 45)) {
-        if (_wantCands.length > 2) _wantCands.sort((a, b) => a._d2 - b._d2);
+      const moving = (_ptrsBusy && _camSpd > 18) || _camSpd > 45;
+      if (_wantCands.length && _budgetLeft > 0.35) {
+        if (_wantCands.length > 1) _wantCands.sort((a, b) => a._d2 - b._d2);
         const t0 = performance.now();
         const capMs = Math.min(2.2, _budgetLeft);
-        for (let i = 0; i < _wantCands.length && built < 3; i++) {
+        for (let i = 0; i < _wantCands.length && built < (moving ? 1 : 3); i++) {
           const cand = _wantCands[i];
-          if (residentBytes + cand.estBytes > maxResidentBytes) break;
+          if (residentBytes + cand.estBytes > maxResidentBytes) continue;
           if (mountLazyCell(cand, curFrame)) { built++; visibleLazy++; }
           if (performance.now() - t0 >= capMs) break;
         }
@@ -281,6 +294,7 @@ export async function initStreetFurniture(ctx) {
     ARCH, ATLAS_N, BUS_E, Buckets, CELL, DRIVE, DX, GPU, HALTE_OSM, ISTANA_BOUND, JPO_CLEAR, LENGGANG, MA_BOUND, MODB, MODS, OCC, PIERS, PL, Qd, R, RAILPL, REC, ROADCLS, ROADS, SD, SIDEWALK, SIGNALS, SIGP, SW, SX0, SZ0, T3, TOMANG_UP_BUSWAY_ID, TOMANG_UP_GORE_ID, TREES, areaR, centroid, chunkInstanced, chunkKey, colorize, fillAttr, groundMat, hj, inRing, leafAtlas, loaderSet, nearParallelFly3D, orient, patch, pts2, rep, rr, scene, setMeta, sigState, tick0
   } = ctx;
   const roadIntel = getRoadCorridorIntel(ctx);
+  const tactileRefuge = westwayRefuge(roadIntel);
   const _sfP = {}; let _sfT0 = performance.now();
   const _sfMark = (k) => { const n = performance.now(); _sfP[k] = Math.round(n - _sfT0); _sfT0 = n; };
   let _yt0 = performance.now(), _yCnt = 0;
@@ -551,8 +565,11 @@ loaderSet('Kerb & halte…', 0.74); await tick0();
             }
             cd.vCnt += simp.length * 6;
           } run = []; };
-        const kerbPts = r.id === GAMBIR_FRONTAGE && sd === -1 ? cutGambirKerb(pts, rd, sd) : pts;
-        for (const q of kerbPts) { if (q) run.push(q); else flush(); } flush();
+        const kerbPts = r.id === GAMBIR_FRONTAGE && sd === -1 ? cutGambirKerb(pts, rd, sd) :
+          openLoopKerb(openLoopKerb(pts, ctx.scbdLoop?.cuts.get(r.id) ?? ctx.scbdLoop?.accessCuts?.get(r.id)), ctx.scbdLoop?.extraCuts?.get(r.id));
+        // Reuse interval clipping: the mall sides are -normal, opposite to Cideng.
+        const opened = openCidengKerb(kerbPts, ctx.pacificRoadEdges?.cuts.get(r.id), -sd);
+        for (const q of openCidengKerb(opened, ctx.cidengCuts?.get(r.id), sd)) { if (q) run.push(q); else flush(); } flush();
       }
       if (wantSw) {
         let srun = [];
@@ -1455,6 +1472,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     }
   }
   const inCustomSterile = (x, z, pad = 0) => {
+    if (pacificArrivalReserve(x, z, pad)) return true;
     const arr = _STERILE_G.get(_sk(Math.floor(x / _ST_C), Math.floor(z / _ST_C)));
     if (!arr) return false;
     for (let i = 0; i < arr.length; i++) {
@@ -1549,6 +1567,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     }
     if (!DRIVE.has(r.c)) continue;
     for (let s = 6; s < L - 6; s += 15) for (const sd of [-1, 1]) { const [x, z, tx, tz] = pl.at(s), a = Math.atan2(-tz, tx), o = w / 2 - 0.35; if (roadNear(x + tz * sd * (o + 1.5), z - tx * sd * (o + 1.5), rd.ri ?? -2, 0.2)) continue;
+      if (ctx.pacificRoadEdges?.cuts.get(r.id)?.some(([a,b,both]) => both && s > a - .45 && s < b + .45)) continue;
       add('grate', x + tz * sd * o, rd.y0 - 0.02, z - tx * sd * o, a, 0.9, 0.05, 0.45, [0.12, 0.12, 0.13]); }
     if (!side && !isTrunk) continue;
     // This pass uses (+tz,-tx), the reverse of the landmark frames. Keep
@@ -2782,12 +2801,15 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     const bandIdx = PIER_STATIC.has(u) ? 0 : MACRO_STATIC.has(u) ? 1 : MID_STATIC.has(u) ? 2 : 3;
     if (mLiteStr && !isInst && !isParked && bandIdx === 3) continue;
     const list = I[u];
+    const clearRefuge = !!tactileRefuge && ['planter','bench','shrub','shrubBloom','shrubGrass'].includes(u);
     const parkKeep = isParked
       ? Math.min(1, ((u === 'car' || u === 'roadCar') ? maxStreetParkedCars : maxStreetParkedMotos) / Math.max(1, list.length))
       : 1;
     for (let n = 0; n < list.length; n++) {
       if ((n & 1023) === 0) await maybeYield();
       const q = list[n];
+      if (n < curCut && clashesWithPacificArrival(u, q)) continue;
+      if (clearRefuge && q[1]<1 && tactileRefuge.blocksFurniture(q[0],q[2])) continue;
       if (n < curCut && keep < 1 && h1(n * 0.618 + 0.13) > keep) continue;
       if (isParked && parkKeep < 1 && h1(n * 0.7548 + 0.31) > parkKeep) continue;
       const roadMaxY = (isPklUnit || u === 'ojolHub' || u === 'tent') ? 99 : 1.6;
@@ -2905,7 +2927,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
   streetStreamRoot.updateMatrix();
   scene.add(streetStreamRoot);
   const maxResidentBytes = (ctx.CFG?.memLean ? 12 : (mLiteStr ? 20 : 48)) * 1048576;
-  const streetStreamer = _createStreetStreamer({
+  const streetStreamer = createStreetStreamer({
     ctx, scene, streetStreamRoot, lazyCells, unitList, mat, streetDepthMat, SHRUB_CFG, CELL_S: LAZY_CELL_S, maxResidentBytes,
   });
   ctx.streetStreamer = streetStreamer;

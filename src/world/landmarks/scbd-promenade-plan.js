@@ -67,6 +67,10 @@ export const PARK_WALK_BOUNDS = [
 // Only those perpendicular 4.3 x 2.9 service bays that would block a link.
 // The other side of the road and adjacent bays retain the old rules.
 const mouths = {
+  // Habitat: narrow one-way connector, not a parking aisle. Projected
+  // stalls on either flank cover the Eastway sidewalk, tapered landings
+  // or the planted returns. Keep the neighbouring parking area untouched.
+  w1244186485: [[-1955,-1910,4660.5,4683]],
   w1244186474: paths.filter(p=>p.way==='w1244186474').map(p=>p.bounds),
   w453680652: [paths.find(p=>p.host==='w528667325').bounds, PARK_WALK_BOUNDS.at(-1)],
   w453679030: [[-1970.15,-1969,4755.25,4759]],

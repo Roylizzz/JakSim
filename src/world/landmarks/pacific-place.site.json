@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "site": "jakarta.scbd.pacific-place",
+  "region": "south",
+  "cells": [
+    "-10,21",
+    "-10,22",
+    "-9,21"
+  ],
+  "hosts": {
+    "apt.e": "w1244589748",
+    "apt.w": "w1244589747",
+    "lobby.e": "w1506002548",
+    "lobby.n": "w1244589746",
+    "lobby.w": "w1505405302",
+    "mall": "w125583159",
+    "north": "w1039442041"
+  },
+  "levels": {
+    "deck": [
+      "mall",
+      7,
+      30.38
+    ],
+    "hotel.6": [
+      "north",
+      6,
+      null
+    ],
+    "hotel.8": [
+      "north",
+      8,
+      null
+    ],
+    "mall.1": [
+      "mall",
+      1,
+      null
+    ],
+    "mall.6": [
+      "mall",
+      6,
+      null
+    ]
+  },
+  "placements": {
+    "arrival.e": [
+      "lobby.e",
+      [
+        -1889.5,
+        4549
+      ]
+    ],
+    "arrival.w": [
+      "lobby.w",
+      [
+        -2022,
+        4549
+      ]
+    ],
+    "cinema": [
+      "mall.6",
+      null
+    ],
+    "dining": [
+      "hotel.6",
+      null
+    ],
+    "pool": [
+      "deck",
+      [
+        -1954,
+        4609
+      ]
+    ],
+    "retail": [
+      "mall.1",
+      null
+    ],
+    "spa": [
+      "hotel.8",
+      null
+    ]
+  },
+  "tenants": [
+    [
+      "cgv.pp",
+      "cinema"
+    ],
+    [
+      "hm.pp",
+      "retail"
+    ],
+    [
+      "pasola",
+      "dining"
+    ]
+  ],
+  "signs": {
+    "cgv.sign": {
+      "slot": 65,
+      "text": "CGV",
+      "y": 12.4
+    },
+    "hm.sign": {
+      "slot": 72,
+      "text": "H&M",
+      "y": 7.1
+    }
+  },
+  "pool": {
+    "outline": [
+      [
+        -1966,
+        4607.5
+      ],
+      [
+        -1942,
+        4607.5
+      ],
+      [
+        -1942,
+        4620
+      ],
+      [
+        -1926,
+        4620
+      ],
+      [
+        -1926,
+        4628.25
+      ],
+      [
+        -1966,
+        4628.25
+      ]
+    ],
+    "origin": [
+      -1954,
+      4609
+    ],
+    "islands": [
+      [
+        -1963,
+        4611.15
+      ],
+      [
+        -1945.35,
+        4611.15
+      ],
+      [
+        -1943.75,
+        4626.9
+      ],
+      [
+        -1929.25,
+        4622.12
+      ]
+    ]
+  },
+  "hash": "635b5eae5ce85fde2b4ed2523a92840e2e98ed153897048ad089fd3c3674c2d8"
+}

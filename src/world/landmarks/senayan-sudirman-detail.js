@@ -763,8 +763,7 @@ export function initSenayanSudirmanDetail(ctx, sharedMats = {}) {
     jup.putFloralParterreBed(-2892.0, 4999.0, 0.12, 22.0, 2.6, { fid: fidPark });
     jup.putFloralParterreBed(-2858.0, 4986.0, 1.48, 12.0, 2.4, { fid: fidPark });
 
-    /* I) Curated Off-Street Parking Court on Real OSM Parking Polygon w457851944 ([-2453, 4835]) */
-    jup.putOffStreetParkingBay(-2453.0, 4835.0, 0.18, 28.0, 14.0, { withGate: true, fid: fidPark });
+    // SCBD Lot 12 belongs to scbd-courts; a rectangular parking bay here blocked w697099034.
 
     /* J) Structured Pastel Tropical Garden & Multi-Layer Shrub Beds framing Park Groves & Setbacks */
     const DESIGNED_BEDS = [
@@ -792,7 +791,6 @@ export function initSenayanSudirmanDetail(ctx, sharedMats = {}) {
     );
     (ctx.CUSTOM_STERILE_RECTS ||= []).push(
       [-2958, -2636, 4740, 5044], // Kills rogue pink-blue floating videotron & generic prop scatter across entire redesigned zone!
-      [-2470, -2436, 4824, 4846], // SCBD West Parking Court (w457851944)
     );
 
     ctx.state.EXTRA_TREES = ctx.state.EXTRA_TREES || [];

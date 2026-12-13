@@ -308,7 +308,7 @@ test('Render-cycle pruning invariants: 1x tree windAt, <=900m tree tiles, dynami
   assert.ok(ob.includes('OVERVIEW_SKYLINE') && ob.includes("'bldLod2'"), 'osm-buildings.js must emit procedural Overview LOD2 Skyline');
   assert.ok(ob.includes('aSkyMeta') && ob.includes('addPitchedRoof') && ob.includes('addPolygonHipRoof') && ob.includes('rectTier >= 0.94') && ob.includes('skyMatRaw.userData.hasArchPBR = true'), 'Option 1 bldLod2 must pack per-building aSkyMeta facade grammar, guard OBB pitched roofs with rectTier >= 0.94, use addPolygonHipRoof for L/U/T shapes, and opt out of redundant _uniArch PBR');
   const fl = fs.readFileSync(new URL('../src/loop/frame-loop.js', import.meta.url), 'utf8');
-  assert.ok(fl.includes('applyOverviewSkylineVisibility') && fl.includes('(z < 0.66) : (z < 0.60)'), 'frame-loop.js must cross-switch REAL_BLDG and OVERVIEW_SKYLINE at 0.60/0.66 hysteresis');
+  assert.ok(fl.includes('applyOverviewSkylineVisibility(false, wantLod2)') && fl.includes('wantLod2 = overviewVisible(_inLod2Overview, z)'), 'frame loop must apply the tested overview hysteresis to REAL_BLDG and OVERVIEW_SKYLINE');
 
   const pip = fs.readFileSync(new URL('../src/post/pipeline.js', import.meta.url), 'utf8');
   assert.ok(pip.includes('_ensureRTs(') && pip.includes('_releaseRTs('), 'VolumetricPass must lazily allocate and release idle RTs');

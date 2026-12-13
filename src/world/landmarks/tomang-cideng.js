@@ -1,4 +1,9 @@
+import { buildCideng02 } from './cideng-02.js';
+import { placeCidengSiantar } from './cideng-siantar.js';
+import { tarakanFrame, tarakanPodium, tarakanArrival, tarakanPassage, tarakanRear, wismaArrival } from './cideng-access.js';
+import { initCidengFrontages } from './cideng-frontages.js';
 import { initHarmoniPlazaCampus } from './harmoni-plaza-campus.js';
+import { buildSiantarVerge } from './siantar-verge.js';
 import { initMelintangBlock } from './petojo-melintang-block.js';
 import { parkVehicle } from '../../sim/parked-cars.js';
 import * as THREE from 'three';
@@ -27,6 +32,12 @@ export function initTomangCideng(ctx) {
       const matTJBlu = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x1f85d8, roughness: 0.32, metalness: 0.28 }), 'matTJBlu', { scale: 0.48, wetK: 0.18, floodK: 0.85 });
       const matPoliceBlu = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x123e7a, roughness: 0.38, metalness: 0.16 }), 'matPoliceBlu', { scale: 0.45, wetK: 0.20, floodK: 0.85 });
       const matOrangeBar = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xe66a1c, roughness: 0.44, metalness: 0.06 }), 'matOrangeBar', { scale: 0.52, wetK: 0.22, floodK: 0.75 });
+
+      initCidengFrontages(ctx, {
+        white:matWhiteClean, grey:stoneLM, pale:w1Champ, gold:matYelDKI,
+        mint:matMint, glass:w1SkyGlass, aqua:matCyanGlass, dark:matDarkMil,
+        wood:ctx.woodLM, tile:matTerra, green:matBpGrn, red:spbuRed, stone:matAndesite,
+      });
 
       /* Grid spasial 2D segmen jalan (O(1) lookup, menggantikan scan O(N*M) ~1.3s pada KALI_PARAPETS & pagar Kali Cideng) */
       const _ROAD_CS = 32, _ROAD_GRID = new Map();
@@ -830,6 +841,12 @@ export function initTomangCideng(ctx) {
       addDet('w494063850', dinkes.masjid);
       addDet('w494063985', dinkes.main);
       initPetojoStreets(ctx, onOtherRoad);
+      addDet('w155110159', b => buildCideng02(ctx,b,matMint));
+      buildSiantarVerge(ctx, {
+        paving: stoneLM, cap: matAndesite, teal: matPadel, dark: matDarkMil,
+        glass: matCyanGlass, blue: spbuBlu, red: matMaroon, white: matWhiteClean,
+        steel: ctx.matCoolGrey, wood: ctx.woodLM,
+      });
       {
         const surroundTrees = [
           [-1400, -1236, 'tabebuya', 0.90],
@@ -1355,18 +1372,17 @@ export function initTomangCideng(ctx) {
             - Papan nama resmi DKI "Rumah Sehat untuk Jakarta | + | RSUD Tarakan" terkupling malam di atas podium depan menghadap Jl. Kyai Caringin
             - Menara Sky Hospital 18 lantai (72 m): 2 pier batu/keramik putih-abu di kedua ujung + bidang tengah spandrel hijau mint-sage & kaca biru
             - Helipad medis di atap (74.2 m) lengkap huruf H, lingkaran kuning, & 4 suar merah + core lift berportal terbuka
-            - Sayap IGD merah-putih + kanopi "IGD 24 JAM" + 3 ambulans RSUD Tarakan + Skybridge tertutup melintasi Jl. Siantar ke Gedung B! */
+            - Sayap IGD merah-putih + kanopi "IGD 24 JAM" + jalur ambulans + Skybridge tertutup melintasi Jl. Siantar ke Gedung B! */
       addDet('w492535915', ({ r, fid, baseRing }) => {
         const H = r.h; // 72 m
-        const angT = -0.1406; // sejajar Jl. Kyai Caringin: +u = Barat->Timur, +v = Utara->Selatan, -v = menghadap lurus ke Jl. Kyai Caringin!
-        const fRS = frame(-1903.0, -1327.0, angT);
+        const fRS = tarakanFrame(ctx.LK);
         const matSage = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x76a89c, roughness: 0.48, metalness: 0.14 }), 'rsudSage', { scale: 0.36, wetK: 0.18 });
         const matRsGlass = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x2f638a, roughness: 0.08, metalness: 0.12 }), 'rsudGlass', { floorH: 3.6, bayW: 2.2, envBoost: 1.55, nightLit: 0.96 });
         const matRsCrimson = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xa21e26, roughness: 0.42, metalness: 0.10 }), 'rsudCrim', { scale: 0.42, wetK: 0.18 });
         const matRsTile = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xe6e7e2, roughness: 0.56, metalness: 0.04 }), 'rsudTile', { scale: 0.34, wetK: 0.22 });
 
         /* 1) Podium Utama & Fasad Depan Menghadap Jl. Kyai Caringin (0..18.2m, persis foto Republika 2022-2026!) */
-        LMK.put(matRsTile, ext([baseRing], 0, 15.2), fid);
+        tarakanPodium(ctx,fid,baseRing,matRsTile);
         /* Blok kaca curtain-wall biru depan 3 lantai (sisi barat-tengah, u: -36..+10, menghadap Utara -v) */
         LMK.put(matRsGlass, box(fRS, -13.0, -16.5, 0.4, 44.0, 14.6, 13.5), fid);
         for (let u = -34; u <= 8; u += 3.5) LMK.put(matWhiteClean, box(fRS, u, -23.35, 0.4, 0.34, 14.8, 0.36), fid);
@@ -1380,7 +1396,6 @@ export function initTomangCideng(ctx) {
         LMK.put(matSage,    cyl(txD, tzD, 21.8, 2.0, 5.45, 5.45, 18), fid);
         LMK.put(matWhiteClean, box(fRS, -32.0, -15.0, 23.8, 9.5, 4.6, 8.5), fid);
         /* Sayap Timur / IGD bertingkat (u: +11..+41) dengan garis putih-mint & pita aksen merah marun darurat (persis kiri foto!) */
-        LMK.put(matRsTile,    box(fRS, 25.5, -5.5, 0.2, 30.0, 22.0, 32.0), fid);
         LMK.put(matRsGlass,   box(fRS, 25.5, -21.6, 7.6, 26.5, 12.5, 0.32), fid);
         LMK.put(matRsCrimson, box(fRS, 25.5, -21.7, 0.4, 29.8, 6.8, 0.55), fid);
         for (let y = 9.0; y <= 19.5; y += 3.5) LMK.put(matSage, box(fRS, 25.5, -21.75, y, 30.2, 1.35, 0.48), fid);
@@ -1451,46 +1466,9 @@ export function initTomangCideng(ctx) {
           LMK.put(spbuRed, cyl(hxP + Math.cos(a) * 9.3, hzP + Math.sin(a) * 9.3, H + 4.1, 0.7, 0.24, 0.24, 8), fid);
         }
 
-        /* 3) Kanopi Main Lobby + Kanopi IGD 24 JAM + 3 Ambulans RSUD Tarakan (di pelataran depan, AMAN dari Jl. Kyai Caringin!) */
-        /* Kanopi Main Lobby depan podium kaca */
-        LMK.put(matWhiteClean, box(fRS, -10.0, -25.8, 5.2, 16.0, 0.65, 5.2), fid);
-        LMK.put(matRsGlass,    box(fRS, -10.0, -25.8, 5.85, 14.5, 0.16, 4.4), fid);
-        for (const du of [-16.5, -3.5]) LMK.put(matAndesite, cyl(...fRS.P(du, -27.8), 0.1, 5.2, 0.28, 0.30, 8), fid);
-        /* Kanopi IGD 24 JAM merah-putih di sisi Timur depan */
-        LMK.put(matWhiteClean, box(fRS, 21.0, -24.5, 5.0, 14.5, 0.72, 5.6), fid);
-        LMK.put(matRsCrimson,  box(fRS, 21.0, -27.35, 5.0, 14.6, 0.88, 0.32), fid);
-        const matIgdSign = mkArchSign(512, 96, 'rsudIgdSign', (c, w, h) => {
-          c.fillStyle = '#a21e26'; c.fillRect(0, 0, w, h);
-          c.fillStyle = '#ffffff'; c.font = '800 56px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-          c.fillText('+  IGD  24  JAM', w * 0.5, h * 0.54);
-        }, 'vec3(1.0, 0.82, 0.82)', 1.85);
-        putArchSign(matIgdSign, 11.5, 1.4, fRS, 21.0, -27.58, 5.5, Math.PI);
-        /* 3 Ambulans Putih-Merah-Biru RSUD Tarakan terparkir rapi di jalur IGD (dv = -29.5, dalam halaman RS, aman dari jalan!) */
-        for (let aI = 0; aI < 3; aI++) {
-          const au = 15.5 + aI * 4.8;
-          parkVehicle(ctx, ...fRS.P(au, -29.5), fRS.ry + Math.PI / 2, 0.38, 'ambulance');
-        }
-        /* Pos Satpam & Pylon Totem RSUD Tarakan di pinggir gerbang masuk */
-        LMK.put(matWhiteClean, box(fRS, -27.5, -27.5, 0.1, 3.6, 3.2, 2.8), fid);
-        LMK.put(matSage,       box(fRS, -27.5, -27.5, 3.3, 4.2, 0.45, 3.4), fid);
-        LMK.put(spbuBlu,       box(fRS, 4.0, -32.2, 0.1, 1.6, 5.2, 0.45), fid);
-        LMK.put(matWhiteClean, box(fRS, 4.0, -32.48, 3.6, 1.1, 0.28, 0.10), fid);
-        LMK.put(matWhiteClean, box(fRS, 4.0, -32.48, 3.2, 0.28, 1.1, 0.10), fid);
-        /* 4) Rambu biru tanda RS (+) di sudut Jembatan Kali Cideng × Jl. Kyai Caringin */
-        const fSgn1 = frame(-1847, -1377, 0.14), fSgn2 = frame(-1814, -1380, 0.14);
-        for (const fS of [fSgn1, fSgn2]) {
-          LMK.put(matAndesite, box(fS, 0, 0, 0, 0.14, 4.2, 0.14), -1);
-          LMK.put(spbuBlu, box(fS, 0, 0.12, 3.4, 0.95, 1.15, 0.10), -1);
-          LMK.put(spbuRed, box(fS, 0, 0.18, 3.65, 0.65, 0.20, 0.06), -1);
-          LMK.put(spbuRed, box(fS, 0, 0.18, 3.45, 0.20, 0.65, 0.06), -1);
-        }
-
-        /* 5) SKYBRIDGE TERTUTUP MELINTASI JL. SIANTAR (persis foto Kompas!) -> menghubungkan Sky Hospital ke Gedung B (w492507079)! */
-        const fSkyB = frame(-1886.0, -1286.0, -0.1406);
-        LMK.put(matWhiteClean, box(fSkyB, 0, 0, 7.6, 6.4, 4.6, 44.0), fid);
-        LMK.put(matRsGlass,    box(fSkyB, 0, 0, 8.8, 6.65, 2.35, 42.0), fid);
-        LMK.put(matSage,       box(fSkyB, 0, 0, 11.4, 6.75, 0.85, 44.4), fid);
-        LMK.put(matAndesite,   box(fSkyB, 0, 0, 7.1, 6.2, 0.55, 44.0), fid);
+        // Both IGD and lobby open onto the loop, not the public carriageway.
+        tarakanArrival(ctx,fid,baseRing,{glass:matRsGlass,red:matRsCrimson,sage:matSage});
+        tarakanPassage(ctx,fid,baseRing,matRsGlass,matSage);
       });
       /* RSUD Tarakan Gedung B (w492507079, Rawat Jalan & Parkir Bertingkat, bespoke 20m terhubung Skybridge!) */
       addDet('w492507079', ({ r, fid, baseRing, scaleR }) => {
@@ -1503,6 +1481,7 @@ export function initTomangCideng(ctx) {
         }
         LMK.put(matWhiteClean, ext([scaleR(baseRing, 1.036)], H - 0.6, H + 1.2), fid);
         LMK.put(matAndesite,   ext([scaleR(baseRing, 0.42)], H + 1.2, H + 4.4), fid);
+        tarakanRear(ctx,fid,baseRing);
       });
       /* COMPLEMENTARY ELEMENTS BANTARAN KALI CIDENG (depan RSUD Tarakan, Wisma Abadi, Cideng Timur & Barat):
          Pagar besi pengaman tepi kali + jalur hijau semak/pot tanaman hias di sepanjang bantaran kanal (otomatis stop di jembatan & pertigaan air!) */
@@ -1533,6 +1512,12 @@ export function initTomangCideng(ctx) {
           return false;
         };
         for (const cw of cWaters) {
+          // Preserve this channel in hitOtherCideng so the N/S guards still
+          // terminate at the fork. Its own rail now shares the turap mesh.
+          if (cw.id === 'w497608690') {
+            placeCidengSiantar(ctx,cw);
+            continue;
+          }
           const pl = new PL(cw.p), hw = (cw.w || 7.5) * 0.5 + 0.45;
           for (const sd of [-1, 1]) {
             for (let s = 4; s < pl.L - 4; s += 5.0) {
@@ -1554,7 +1539,7 @@ export function initTomangCideng(ctx) {
         }
       }
       /* Wisma Abadi (w493578079, seberang Kali Cideng & RSUD Tarakan, sesuai foto Street View Alex!):
-         4 lantai fasad pita horizontal putih terang super rapi + jendela kaca pita gelap menerus + kanopi masuk + aksen signage biru di atap */
+         4 lantai fasad pita horizontal putih terang super rapi + jendela kaca pita gelap menerus + kanopi masuk + signage biru menghadap sisi Cideng Timur */
       addDet('w493578079', ({ r, fid, ring, scaleR }) => {
         const H = r.h;
         LMK.put(matAndesite, ext([scaleR(ring, 1.018)], 0, 1.1), fid);
@@ -1566,13 +1551,7 @@ export function initTomangCideng(ctx) {
         }
         const rP = scaleR(ring, 1.038);
         LMK.put(matWhiteClean, ext([rP], H - 0.5, H + 1.2), fid);
-        const es = edges(ring, 8).sort((a, b) => b.l - a.l), esP = edges(rP, 8).sort((a, b) => b.l - a.l);
-        if (es[0]) {
-          LMK.put(matWhiteClean, box(es[0].fr, es[0].l * 0.5, -2.2, 3.8, Math.min(es[0].l * 0.48, 16), 0.45, 4.2), fid);
-        }
-        if (esP[0]) {
-          LMK.put(spbuBlu, box(esP[0].fr, esP[0].l * 0.28, -0.18, H + 0.15, Math.min(esP[0].l * 0.38, 14), 0.72, 0.28), fid);
-        }
+        wismaArrival(ctx,fid,ring,H);
       });
 
       _ROAD_GRID.clear();

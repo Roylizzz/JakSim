@@ -4,6 +4,7 @@ import {
 import {
   resolveMultiTenantHub,
 } from '../arch/realworld-registry.js';
+import { emitSiteFrontage } from './site-frontage.js';
 import {
   emitApartmentFacade, emitApartmentEntrance, emitApartmentRooftop,
 } from './jakarta-apartment-kits.js';
@@ -291,6 +292,7 @@ function emitOfficeCompoundInfrastructure({ typ, H, l, m, cw, frame, ledger, sin
 const _tmpMacroParcel = { civicKind: 0 };
 
 export function emitBuildingMacro(B, bld, env) {
+  if (B.siteFrontage) return;
   const { areaR, centroid, inRing, MAST, parcelStore } = env;
   const { r, seed, mh, fac, top, typ, A, holes = [], machRing = null, machH = 0 } = B;
   const H = r.h, st = r.st, glass = st === 2;
@@ -560,6 +562,12 @@ export function emitBuildingDetail(B, bld, env) {
 
   // O(1) Precompiled ParcelFrame + shared 2D ParcelOccupancyLedger (coordinated with Wave 1C kits!)
   const frame = solveParcelFrame(B, parcelStore, roadNear, ctx);
+  let frontageMounted = false;
+  if (B.siteFrontage) {
+    const fit = emitSiteFrontage(B,frame,B.siteFrontage,bld,sink);
+    frontageMounted = fit === B.siteFrontage[0];
+    ctx?.siteFits?.set(r.id,fit);
+  }
   const ledger = frame
     ? (frame.ledger || (frame.ledger = new ParcelOccupancyLedger(frame.l, frame.frontClearM)))
     : null;
@@ -646,6 +654,12 @@ export function emitBuildingDetail(B, bld, env) {
         for (let j = Math.ceil((y0 + 0.1) / fl); j * fl < y1 - 0.6; j++) if (j * fl > mh + 3) o.push(j * fl);
         return o;
       };
+
+      if (B.siteFrontage) {
+        if (!(frontageMounted && isCanonFront) && !(isBaseRing && k<16 && (frame?.partyWallMask & (1<<k)))) frames();
+        per += l;
+        continue;
+      }
 
       /* Mid/High-Rise 3D Clay Articulation (H > 14m): emit real recessed structural piers, spandrels & mullions
          on primary 1-2 street-facing facades of kantor, hotel, apartemen & komersial towers so Clay Render (`g`)
@@ -1546,6 +1560,7 @@ export function emitBuildingDetail(B, bld, env) {
     }
   }
 
+  if (B.siteFrontage) return;
   // Ground-level canonical entrance canopies, porte-cocheres & living compound security/parking infrastructure
   // (Executed BEFORE emitBuildingPerimeterDressing so priority structures reserve `frame.ledger` slots first!)
   const isSecondaryWing = frame && frame.compoundRole === COMPOUND_ROLE.SECONDARY_WING;

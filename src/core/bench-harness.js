@@ -58,6 +58,89 @@ export async function initBenchHarness(ctx) {
     }
   }
 
+  // Instrument one draw outside the timed interval. Count actual submissions,
+  // including instance counts, draw ranges and material groups.
+  async function sampleDraws() {
+    const { renderer } = ctx;
+    const draw = renderer.renderBufferDirect;
+    const groups = new Map();
+    const vehicles = new Set(Object.values(ctx.VMESH || {}));
+    const buildings = new Set(ctx.REAL_BLDG || []);
+    renderer.renderBufferDirect = function(camera, scene, geometry, material, object, group) {
+      const before = this.info.render.triangles;
+      const result = draw.call(this, camera, scene, geometry, material, object, group);
+      const triangles = this.info.render.triangles - before;
+      if (triangles > 0 && camera === ctx.state.cam) {
+        const name = vehicles.has(object) ? 'vehicles' : buildings.has(object) ? 'buildings'
+          : object.name || material.name || material.userData.patchKey || (object.type + '/' + material.type + '/' + material.id);
+        let bucket = groups.get(name);
+        if (!bucket) groups.set(name, bucket = { name, calls: 0, triangles: 0, indexedTriangles: 0, vertexRecords: 0 });
+        bucket.vertexRecords += geometry.attributes.position.count * (object.isInstancedMesh ? object.count : 1);
+        if (geometry.index) bucket.indexedTriangles += triangles;
+        bucket.calls++;
+        bucket.triangles += triangles;
+      }
+      return result;
+    };
+    try { await nextRendered(); }
+    finally { renderer.renderBufferDirect = draw; }
+    return [...groups.values()].sort((a,b) => b.triangles - a.triangles).slice(0, 12);
+  }
+
+  // Optional, deliberately outside timed runs. With a frozen orthographic
+  // camera at yaw 0 every static surface must translate by the same pixels.
+  async function checkPan() {
+    const gl = ctx.renderer.getContext(), bench = window.__bench;
+    const w = Math.min(480, gl.drawingBufferWidth), h = Math.min(160, gl.drawingBufferHeight);
+    const x = (gl.drawingBufferWidth - w) >> 1, y = (gl.drawingBufferHeight - h) >> 1;
+    const prev = { freeze: bench.freeze, freezeT: bench.freezeT, liveRise: bench.liveRise, t: bench.t };
+    const z = 3, metres = ctx.CFG.frustumH / z / gl.drawingBufferHeight;
+    const pose = { ...ctx.CAM.cur };
+    const samples = [];
+    try {
+      window.__jaksimJump(-985, 2512, z, 0, 0);
+      await sleep(1800);
+      bench.t = ctx.U.uTime.value;
+      // Freeze actors, but keep the usual streaming timing. A forced
+      // one-frame reveal would itself produce a large pixel difference.
+      bench.liveRise = true;
+      bench.freeze = bench.freezeT = true;
+      await nextRendered();
+      let last = new Uint8Array(w*h*4), cur = new Uint8Array(w*h*4);
+      for (const phase of ['arrival', 'settled']) {
+        if (phase === 'settled') await sleep(3200);
+        for (const offset of [0,0,2,4,6,8,6,4,2,0]) {
+          ctx.CAM.cur.x = ctx.CAM.goal.x = -985 + offset * metres;
+          await nextRendered();
+          gl.readPixels(x,y,w,h,gl.RGBA,gl.UNSIGNED_BYTE,cur);
+          const sample = {phase, offset, tris: ctx.renderPass?.lastTris, shadow: !!ctx.SH?.refreshed};
+          if (samples.at(-1)?.phase === phase) {
+            const shift = offset - samples.at(-1).offset;
+            let aligned = 0, raw = 0, spikes = 0, n = 0;
+            for (let row = 0; row < h; row++) for (let col = 2; col < w-2; col++) {
+              const i = (row*w + col)*4;
+              let d = 0;
+              for (let k = i; k < i+3; k++) {
+                d += Math.abs(cur[k]-last[k+shift*4]);
+                raw += Math.abs(cur[k]-last[k]);
+              }
+              aligned += d;
+              if (d > 3*48) spikes++;
+              n++;
+            }
+            Object.assign(sample, {shift, mae: +(aligned/(3*n)).toFixed(3), raw: +(raw/(3*n)).toFixed(3), spikes});
+          }
+          samples.push(sample);
+          const tmp = last; last = cur; cur = tmp;
+        }
+      }
+      return {w,h,samples};
+    } finally {
+      Object.assign(bench, prev);
+      window.__jaksimJump(pose.x, pose.z, pose.zoom, pose.yaw, pose.proj);
+    }
+  }
+
   async function measureFrames(nFrames = 90, perFrameFn = null) {
     resetProfRing();
     const dts = [];
@@ -72,6 +155,9 @@ export async function initBenchHarness(ctx) {
     const inv = ctx.getResourceInventory();
     return {
       n: s.n,
+      within60Hz: dts.filter(d => d <= 1000 / 60).length,
+      sceneCalls: ctx.renderPass?.lastCalls,
+      sceneTriangles: ctx.renderPass?.lastTris,
       avgMs: s.avg,
       medMs: s.med,
       p95Ms: s.p95,
@@ -102,7 +188,8 @@ export async function initBenchHarness(ctx) {
 
   // Wait for Stage 1 hydration to complete before running full scenarios (still captures TTFI totalMs vs hydratedMs)
   const w0 = performance.now();
-  while (!ctx.state.hydrationDone && performance.now() - w0 < 45000) {
+  const hydrationTimeout = mode === 'motion' ? 120000 : 45000;
+  while (!ctx.state.hydrationDone && performance.now() - w0 < hydrationTimeout) {
     await sleep(100);
   }
   await sleep(400);
@@ -111,6 +198,7 @@ export async function initBenchHarness(ctx) {
   const inv0 = ctx.getResourceInventory();
   const report = {
     mode,
+    hydrated: Boolean(ctx.state.hydrationDone),
     ua: navigator.userAgent,
     dpr: ctx.CFG.dpr,
     viewport: [innerWidth, innerHeight],
@@ -143,7 +231,26 @@ export async function initBenchHarness(ctx) {
     scenarios: {},
   };
 
-  if (mode === 'quick') {
+  if (mode === 'motion') {
+    // Isolate camera axes and replay the same path after streaming.
+    const capture = async name => {
+      await sleep(900);
+      report.scenarios[name] = await measureFrames(90);
+    };
+    window.__jaksimJump(0, 0, 1.5, 0, 0, 14);
+    await capture('stationary');
+    report.draws = await sampleDraws();
+    const pan = i => { ctx.CAM.goal.x = (i + 1) * 14; };
+    report.scenarios.pan = await measureFrames(90, pan);
+    window.__jaksimJump(0, 0, 1.5, 0, 0, 14);
+    await sleep(900);
+    report.scenarios.repeat_pan = await measureFrames(90, pan);
+    await sleep(900);
+    report.scenarios.zoom = await measureFrames(90, i => {
+      ctx.CAM.goal.zoom = 1.5 + 3 * Math.sin(Math.PI * (i + 1) / 90);
+    });
+    if (qs.has('checkpan')) report.panCheck = await checkPan();
+  } else if (mode === 'quick') {
     await sleep(600);
     report.scenarios.current_view = await measureFrames(60);
   } else if (mode === 'auto') {

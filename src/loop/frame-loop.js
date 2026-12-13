@@ -1,6 +1,7 @@
 import { stepCameraMotion } from '../core/camera-motion.js';
 import * as THREE from 'three';
 import { createFrameCadence } from './frame-cadence.js';
+import { historyCut, overviewVisible, updateDetailVisibility } from './frame-visibility.js';
 
 export async function initFrameLoop(ctx) {
   const {
@@ -23,6 +24,7 @@ const _sim = {
   bgSlot: 0, bgDt: new Float32Array(6),
 };
 const _workSamples = [];
+const lodCache = { x: NaN, z: NaN, ppm: 0, cel: false, proj: 0, w: 0, h: 0, mods: 0, details: 0 };
 const _drawBufSz = new THREE.Vector2();
 const _CAM_KEYS = ['x', 'z', 'lz', 'yaw'];
 const _clampFocus = v => Number.isFinite(v) ? THREE.MathUtils.clamp(v, 0.08, 0.92) : 0.5;
@@ -335,8 +337,8 @@ function applyOverviewSkylineVisibility(inCel, useLod2) {
 function applyWorldModeVisibility(inCel, force = false) {
   if (!force && inCel === _lastInCelVis) return;
   _lastInCelVis = inCel;
-  applyOverviewSkylineVisibility(inCel, !inCel && _inLod2Overview);
-  ctx.placeStreamer?.setVisible(!inCel);
+  applyOverviewSkylineVisibility(inCel, _inLod2Overview);
+  if (inCel) ctx.placeStreamer?.setVisible(false);
   ctx.streetStreamer?.setVisible(!inCel);
   const vm = ctx.VMESH || {};
   for (const k in vm) vm[k].visible = !inCel;
@@ -381,8 +383,8 @@ function tick(rafNow) {
     else if (window.__pause) window.__resume = () => { window.__pause = false; _resumeLoop(); };
   }
 }
-let _lastVpW = 0, _lastVpH = 0, _prevVsyncT = 0, _sscsWasOn = false, _pedWasVis = false, _lampConeWasVis = false;
-const _modFrust = new THREE.Frustum(), _modVP = new THREE.Matrix4(), _modSph = new THREE.Sphere();
+const detailVisibility = { ped: false, signs: false };
+let _lastVpW = 0, _lastVpH = 0, _prevVsyncT = 0, _sscsWasOn = false, _lampConeWasVis = false;
 function tickBody(rafNow) {
   const nowP = typeof rafNow === 'number' ? rafNow : performance.now();
   if (_lastRafT > 0) {
@@ -565,7 +567,7 @@ function tickBody(rafNow) {
   pm('vol'); if (!inCelPre) updateTreeLOD(); pm('treeLOD');
   // Overview LOD2 Skyline cross-switch (zoom < 0.60 enter, > 0.66 exit -> full REAL_BLDG stays active down to mid-city zoom!)
   if (OVERVIEW_SKYLINE && OVERVIEW_SKYLINE.length > 0 && !inCelPre) {
-    const wantLod2 = _inLod2Overview ? (z < 0.66) : (z < 0.60);
+    const wantLod2 = overviewVisible(_inLod2Overview, z);
     if (wantLod2 !== _inLod2Overview) {
       applyOverviewSkylineVisibility(false, wantLod2);
       SH.needStatic = true;
@@ -584,9 +586,14 @@ function tickBody(rafNow) {
       if (ctx.state.hydrationDone) ctx.worldStreamer.update(CAM.cur.x, CAM.cur.z, z);
       else ctx.worldStreamer.updateKinematics(CAM.cur.x, CAM.cur.z, z);
     }
-    // Shared per-frame streaming mount budget (placeStreamer + streetStreamer never stack spikes in the same frame!)
-    ctx.state._frameStreamBudgetMs = AQ.cpuLvl >= 2 ? 1.4 : AQ.cpuLvl >= 1 ? 2.2 : 3.0;
+    // Street culling needs the final camera later in this frame. Reserve half
+    // on alternate frames, charging any overrun against that reservation.
+    const total = AQ.cpuLvl >= 2 ? 1.4 : AQ.cpuLvl >= 1 ? 2.2 : 3.0;
+    const reserve = ctx.streetStreamer && (ctx.state.frame & 1) ? total * .5 : 0;
+    const start = performance.now();
+    ctx.state._frameStreamBudgetMs = total - reserve;
     ctx.placeStreamer?.update(CAM.cur.x, CAM.cur.z, ppmNow, inCelPre, U.uCullR.value);
+    ctx.state._frameStreamBudgetMs = Math.max(0, total - (performance.now() - start));
     if (window.__perfBadge) {
       const nowP = performance.now();
       window.__perfF = (window.__perfF || 0) + 1;
@@ -599,15 +606,18 @@ function tickBody(rafNow) {
         window.__perfBadge.textContent = `FPS ${fpsP} | DC ${rI.render.calls} | TRIS ${(rI.render.triangles / 1000).toFixed(0)}K | GEO ${rI.memory.geometries} | PROG ${rI.programs?.length || 0} | PLACE ${ps ? `${ps.visCells}/${ps.activeCells}c ${ps.visDrawCalls}dc ${(ps.visTris / 1000).toFixed(0)}Kt ${ps.estVramMB}MB ${ps.lastBuildMs}ms` : 'off'} | ZOOM ${z.toFixed(2)} PPM ${ppmNow.toFixed(2)}`;
       }
     }
-    const modKey = Math.round(CAM.cur.x / 48) + ',' + Math.round(CAM.cur.z / 48) + ',' + Math.round(ppmNow * 12) + ',' + (inCelPre ? 1 : 0) + ',' + Math.round(pProj * 10) + ',' + Math.round(CAM.cur.yaw * 10);
-    if (modKey !== window.__modKey) { window.__modKey = modKey;
-      const _camM = ctx.state.cam;
-      const _hasMF = !!(_camM && _camM.projectionMatrix && _camM.matrixWorldInverse);
-      if (_hasMF) {
-        _modVP.multiplyMatrices(_camM.projectionMatrix, _camM.matrixWorldInverse);
-        _modFrust.setFromProjectionMatrix(_modVP, _camM.coordinateSystem, _camM.reversedDepth);
-      }
-      const _shKeepR = Math.min((SH?.S || 1600) * 0.55, vh0 * 1.25 + 140);
+    // Cache distance LOD only. Three culls actual bounds per camera on each draw.
+    // A cached sphere at ground height can hide visible roof and corner details.
+    const gx = Math.round(CAM.cur.x / 48), gz = Math.round(CAM.cur.z / 48);
+    const pxKey = Math.round(ppmNow * 12), projKey = Math.round(pProj * 10);
+    if (window.__modKey === '' || gx !== lodCache.x || gz !== lodCache.z || pxKey !== lodCache.ppm ||
+        inCelPre !== lodCache.cel || projKey !== lodCache.proj || vpW !== lodCache.w || vpH !== lodCache.h ||
+        MODS.length !== lodCache.mods || LMK_DETAIL.length !== lodCache.details) {
+      lodCache.x = gx; lodCache.z = gz; lodCache.ppm = pxKey;
+      lodCache.cel = inCelPre; lodCache.proj = projKey;
+      lodCache.w = vpW; lodCache.h = vpH;
+      lodCache.mods = MODS.length; lodCache.details = LMK_DETAIL.length;
+      window.__modKey = undefined;
       let anyShadowVisChanged = false;
       for (let i = 0; i < MODS.length; i++) { const m = MODS[i], d = m.userData; const dCam = Math.hypot(d.c[0] - CAM.cur.x, d.c[1] - CAM.cur.z);
         const hideInCel = inCelPre && d.bldgMod;
@@ -616,13 +626,7 @@ function tickBody(rafNow) {
         const maxR = THREE.MathUtils.lerp(oMaxR, pMaxR, p2);
         const pMin = d.minZ * (GPU.tier ? 1 : 1.25);
         const prevVis = m.visible, prevCast = m.castShadow;
-        let vis = !hideInCel && (prevVis ? (ppmNow > pMin * 0.88 && dCam < maxR * 1.08) : (ppmNow > pMin && dCam < maxR));
-        if (vis && _hasMF) {
-          _modSph.center.set(d.c[0], 18, d.c[1]);
-          _modSph.radius = d.cell * 0.75 + 48;
-          const inF = _modFrust.intersectsSphere(_modSph);
-          if (!inF && !(d.cast && dCam < _shKeepR + d.cell * 0.6)) vis = false;
-        }
+        const vis = !hideInCel && (prevVis ? (ppmNow > pMin * 0.88 && dCam < maxR * 1.08) : (ppmNow > pMin && dCam < maxR));
         m.visible = vis;
         if (d.cast !== undefined) {
           const castOn = prevCast ? (ppmNow > d.castZ * 0.88) : (ppmNow > d.castZ);
@@ -635,12 +639,7 @@ function tickBody(rafNow) {
         const maxR = THREE.MathUtils.lerp(orthoR + padR, vr + padR + 40, p2);
         const pMin = d.minZ * (GPU.tier ? 1 : 1.25);
         const prevVis = m.visible, prevCast = m.castShadow;
-        let vis = !inCelPre && (prevVis ? (ppmNow > pMin * 0.90 && dCam < maxR * 1.08) : (ppmNow > pMin && dCam < maxR));
-        if (vis && _hasMF) {
-          _modSph.center.set(d.cx, 24, d.cz);
-          _modSph.radius = padR * 0.78 + 48;
-          if (!_modFrust.intersectsSphere(_modSph)) vis = false;
-        }
+        const vis = !inCelPre && (prevVis ? (ppmNow > pMin * 0.90 && dCam < maxR * 1.08) : (ppmNow > pMin && dCam < maxR));
         m.visible = vis;
         m.castShadow = vis && (prevCast ? ppmNow > d.castZ * 0.90 : ppmNow > d.castZ);
         if ((prevVis && prevCast) !== (m.visible && m.castShadow)) anyShadowVisChanged = true;
@@ -703,7 +702,7 @@ function tickBody(rafNow) {
       ctx.stepTrain(sDt);
     }
   }
-  if (ctx.pedMesh) ctx.pedMesh.visible = !fullCel && z > 0.88;
+  updateDetailVisibility(detailVisibility, ctx.pedMesh, ctx.placeStreamer?.brandCfg?.mat, z, ppmNow, inCelPre);
   if (ctx.stepPeds) {
     /* Keep persistent urban mobility alive even when zoomed out (throttled to 5Hz macro LOD when z <= 0.85, 15/20Hz when z > 0.85!) */
     const pedStep = z <= 0.85 ? (1 / 5) : ((AQ.cpuLvl >= 1 || MOBILE) ? (1 / 15) : (1 / 20));
@@ -717,10 +716,10 @@ function tickBody(rafNow) {
       ctx.stepSpbuSim?.(sDt, ENV.hour, t);
       ctx.stepPeds(sDt);
     }
-    if (z > 0.85 && !fullCel && ctx.interpolatePeds) {
+    if (ctx.pedMesh?.visible && ctx.interpolatePeds) {
       const pedAlpha = dt === 0 ? 1.0 : Math.max(0, Math.min(1, _sim.pedAcc / pedStep));
       ctx.interpolatePeds(pedAlpha);
-    }
+    } else if (ctx.umbMesh) ctx.umbMesh.visible = false;
   }
   if (!fullCel) {
     _sim.livAcc = Math.min(_sim.livAcc + dt, 0.12);
@@ -730,7 +729,8 @@ function tickBody(rafNow) {
       ctx.stepLivingCity?.(sDt);
     }
     _sim.airAcc = Math.min(_sim.airAcc + dt, 0.12);
-    if (!_sim.airInit || dt === 0 || _sim.airAcc >= 0.048) {
+    // Refresh through the simulation so night-only beams and contrails keep their own gates.
+    if (!_sim.airInit || inCelPre !== _lastInCelVis || dt === 0 || _sim.airAcc >= 0.048) {
       const sDt = (!_sim.airInit || dt === 0) ? 0 : _sim.airAcc;
       _sim.airAcc = 0;
       _sim.airInit = true;
@@ -1154,11 +1154,6 @@ function tickBody(rafNow) {
       _lampConeWasVis = lampOn;
       ctx.LAMP_CONE_GROUP.visible = lampOn;
     }
-    if (window.__brandSigns) window.__brandSigns.visible = !inCel && ppmNow > 0.58;
-    if (ctx.pedMesh) {
-      _pedWasVis = _pedWasVis ? z > 0.80 : z > 0.92;
-      ctx.pedMesh.visible = _pedWasVis;
-    }
     const tMs = ctx.TRAIN_MESHES || ctx.TRAINS?.meshes || [];
     for (let i = 0; i < tMs.length; i++) tMs[i].visible = !inCel && tMs[i].count > 0;
     cloudMesh.visible = !inCel && cloudU.uOpacity.value > 0.004;
@@ -1300,8 +1295,10 @@ function tickBody(rafNow) {
       const pAnim = Math.abs(CAM.projLin - CAM.goal.proj) > 1e-4;
       const rot = Math.abs(CAM.cur.yaw - JIT.yaw) > 2e-4;
       const dxC = Math.abs(CAM.cur.x - (JIT._px ?? CAM.cur.x)), dzC = Math.abs(CAM.cur.z - (JIT._pz ?? CAM.cur.z)), dzmC = Math.abs(CAM.cur.zoom - (JIT._pzm ?? CAM.cur.zoom));
-      JIT._px = CAM.cur.x; JIT._pz = CAM.cur.z; JIT._pzm = CAM.cur.zoom;
-      if (dxC > 60 || dzC > 60) taa.valid = false;
+      if (historyCut(JIT, CAM.cur, inCelPre, _inLod2Overview)) {
+        taa.valid = false;
+        JIT.stillF = 0;
+      }
       const camMovingTaa = pAnim || rot || dxC > 1e-3 || dzC > 1e-3 || dzmC > 1e-4 || Math.abs(CAM.vel.x) > 0.15 || Math.abs(CAM.vel.z) > 0.15 || Math.abs(CAM.vel.lz) > 0.004;
       JIT.stillF = camMovingTaa ? 0 : Math.min(30, (JIT.stillF || 0) + 1);
       const panMov = (ctx.state.cam === persp || U.uVolOn.value > 0.5) && (Math.abs(CAM.vel.x) > 0.6 || Math.abs(CAM.vel.z) > 0.6);

@@ -95,3 +95,54 @@ test('repeat late indexing is idempotent per cell batch and does not lose earlie
   settle(s, 105, 105);
   assert.ok(s.active.has('0,0'));
 });
+
+test('near detail rises once over 300 ms, including when the frame has no streaming budget', t => {
+  let time = 0;
+  t.mock.method(performance,'now',()=>time);
+  const s = denseStreamer();
+  const cell = s.cells.get('0,0');
+  s.ctx.state = {_frameStreamBudgetMs:0};
+  s.update(105,105,1,false,720);
+  assert.equal(s._activateWorkerCell({cell, res: { matResults: [] }}, 105, 105), true);
+  const rec = s.active.get(cell.key);
+  assert.equal(rec.group.matrix.elements[5], .02);
+  time = 150;
+  s.update(105,105,1,false,720);
+  assert.ok(rec.group.scale.y > .85 && rec.group.scale.y < 1);
+  time = 300;
+  s.update(105,105,1,false,720);
+  assert.equal(rec.group.matrix.elements[5], 1);
+  s._releaseCell(cell.key,rec);
+  s._activateWorkerCell({cell,res:{matResults:[]}},105,105);
+  assert.equal(s.active.get(cell.key).group.scale.y,1);
+});
+
+test('sync path animates too, while reduced motion and distant prefetch mount at full height',()=>{
+  const s=denseStreamer();
+  s.update(105,105,1,false,720);
+  assert.equal(s.active.get('0,0').group.scale.y,.02);
+  for (const key of ['3,0','1,0']) {
+    s.ctx.REDUCED=key==='1,0';
+    s._activateWorkerCell({cell:s.cells.get(key),res:{matResults:[]}},105,105);
+    assert.equal(s.active.get(key).group.scale.y,1);
+  }
+});
+
+test('prefetch preserves first-view rise; held and decompressing cells wait', () => {
+  const f = createCityBuildField({x0: 0, z0: 0, w: 800, d: 800, size: 8});
+  f.markColdOffscreen([0,0,4,0]);
+  f.holdRegionBox(301, 1, 399, 99);
+  f.beginFrame();
+  f.noteVisibleMesh([1,0,4,0], false);
+  f.noteVisibleMesh([2,0,2,0], true);
+  const res = f.step(0.016, () => false);
+  assert.deepEqual([...f.data.slice(0,5)], [0,0,0,0,0]);
+  assert.equal(res.activeInView, false);
+  assert.equal(f.consumeShadowMilestone(), false);
+  assert.equal(f.isRevealed(1), false);
+  f.step(0.016, () => true);
+  assert.ok(f.data[1] > 0 && f.data[1] < 255);
+  assert.equal(f.data[2],0);
+  assert.equal(f.data[3],0);
+  assert.ok(f.data[4] > 0 && f.data[4] < 255);
+});

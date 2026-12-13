@@ -106,11 +106,11 @@ export function putParkStreetEdges(ctx, fid, inBld, mats) {
     }
     walk(run);
   }
-  // Equity Tower: the native crossing ends in the hedge gap; join it to
-  // both walks. No additional stripes, lamps, or fake signal phases.
-  const cross = ctx.scbdParkCrossing;
-  if (cross && ctx.WORLD_ANCHORS?.crosswalks?.some(a =>
-    a.kind === 'osm' && Math.hypot(a.mid[0]-cross.x,a.mid[1]-cross.z)<1)) {
+  // Both crossings meet the park-side raised walk across an actual hedge
+  // break. The facing normal reverses for the southbound carriageway.
+  for (const cross of [ctx.scbdParkCrossing,ctx.scbdLoop?.parkEast]) {
+    if (!cross || !ctx.WORLD_ANCHORS?.crosswalks?.some(a =>
+    a.kind === 'osm' && Math.hypot(a.mid[0]-cross.x,a.mid[1]-cross.z)<1)) continue;
     const f = frame(cross.x,cross.z,Math.atan2(cross.tx,-cross.tz));
     for (const side of [-1,1]) {
       const tip = side>0 ? 5.51 : 5.98;
