@@ -1,19 +1,14 @@
+import { parkVerge, planParkVerge } from './scbd-lot8-planting.js';
 import { clearance, inPoly } from './grogol-campus-plan.js';
 
-/* SCBD and Senopati planting and signs.
-   VERIFIED (Chope, Exquisite Taste, magicpin, HaiBunda 2026): Subform and Emilia Bar Italiano trade from SOL Collective Space, Lot 17A;
-   SCBD Park Lot 6 holds Yongdaeri, Chan Chan, Batik Kuring, HOC and Beer Garden+, Lot 7 Titik Temu and Cartel, Lot 8 Bakeaholic and Orvia.
-   INFERRED: which pavilion holds which tenant, the SOL building footprint, every bed, tree and monument position. */
+/* Per-building signs belong to the verified commercial builders, not
+   the landscape pass. SOL and other monument anchors remain inferred. */
 export const ZONE = { x: [-2540, -1470], z: [4390, 5490] };
 export const SOL_ID = 'w498714763';
-export const PAVILIONS = [
-  ['w228375703', 'YONGDAERI'], ['w228375704', 'CHAN CHAN'], ['w498977780', 'BATIK KURING'], ['w498977779', 'HOC'], ['w528667395', 'BEER GARDEN'],
-  ['w557560305', 'CARTEL'], ['w557560306', 'TITIK TEMU'], ['w498977778', 'BAKEAHOLIC'], ['w557560303', 'ORVIA'],
-];
 export const MONUMENTS = [
   ['w227442906', 'equity-tower'], ['w498714774', 'prosperity-tower'], ['w513330872', 'revenue-tower'], ['w513330873', 'treasury-tower'], ['w498714773', 'pcp'], ['w513330871', 'langham'],
   ['w513330876', 'office8'], ['w513330875', 'residence8'], ['w513330880', 'district8'], ['w492281468', 'h-club'], ['w1560949446', 'black-owl'], ['w228320888', 'capital-residence'], ['w513514530', 'sequis'],
-  ['w513514528', 'alila'], ['w125583159', 'pacific-place'], ['w228375370', 'idx'], ['w498717449', 'elysee'], ['w122152224', 'artha-graha'], ['w228375706', 'bengkel-space'], ['w113880139', 'mandiri'], ['w122159999', 'the-energy'],
+  ['w513514528', 'alila'], ['w125583159', 'pacific-place'], ['w228375370', 'idx'], ['w498717449', 'elysee'], ['w122152224', 'artha-graha'], ['w113880139', 'mandiri'], ['w122159999', 'the-energy'],
 ];
 /* Plazas, courts, gardens and lots that already have their own furniture */
 export const KEEP = [[-2034, -1888, 4672, 4748], [-1986, -1950, 4750, 4906], [-2166, -2002, 4958, 5106], [-2334, -2236, 4964, 5140], [-2004, -1896, 4396, 4432], [-2162, -2058, 4652, 4678], [-1852, -1748, 4652, 4678],
@@ -21,8 +16,8 @@ export const KEEP = [[-2034, -1888, 4672, 4748], [-1986, -1950, 4750, 4906], [-2
 const hash = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
 const kept = (x, z, m = 0) => KEEP.some(r => x > r[0] - m && x < r[1] + m && z > r[2] - m && z < r[3] + m);
 
-export function planGarden(roads, blds, lots = [], byId = () => null) {
-  const K = clearance(roads, blds, ZONE), beds = [], trees = [], parterres = [], monuments = [], cells = new Map();
+export function planGarden(roads, blds, lots = [], byId = () => null, K = clearance(roads, blds, ZONE)) {
+  const beds = [], trees = [], parterres = [], monuments = [], cells = new Map();
   const spaced = (x, z, d) => { const i = Math.floor(x / 10), j = Math.floor(z / 10); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const t of cells.get(`${i + a},${j + b}`) || []) if (Math.hypot(t[0] - x, t[1] - z) < d) return false; return true; };
   const mark = (x, z) => { const k = `${Math.floor(x / 10)},${Math.floor(z / 10)}`; (cells.get(k) || cells.set(k, []).get(k)).push([x, z]); };
   const free = (x, z) => x > ZONE.x[0] && x < ZONE.x[1] && z > ZONE.z[0] && z < ZONE.z[1] && !kept(x, z, 1) && !lots.some(W => inPoly(W, x, z));
@@ -57,5 +52,13 @@ export function planGarden(roads, blds, lots = [], byId = () => null) {
     if (rd > 5.5 && bd > 5 && h < 0.13) { parterres.push([+px.toFixed(2), +pz.toFixed(2), h * 20, parterres.length]); mark(px, pz); }
     else if (rd > 3 && bd > 3.6 && h < 0.5) { trees.push([+px.toFixed(2), +pz.toFixed(2), h < 0.2 ? 'ketapang_tier' : h < 0.28 ? 'palem' : h < 0.35 ? 'tabebuya' : h < 0.4 ? 'tabebuya_yel' : bd > 8 ? 'angsana' : 'mahoni', +(0.7 + h * 0.4).toFixed(2)]); mark(px, pz); }
   }
-  return { beds, trees, parterres, monuments };
+  // Keep existing indices stable elsewhere: the local replacement must not
+  // re-seed benches, flower species or lamps across the rest of SCBD.
+  if (!byId('w228375706')) return { beds, trees, parterres, monuments };
+  const elsewhere = ([x,z]) => !parkVerge(x,z);
+  return {
+    beds: beds.filter(elsewhere), trees: trees.filter(elsewhere),
+    parterres: parterres.filter(elsewhere), monuments,
+    park: planParkVerge(K,lots),
+  };
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { EQUITY_WAY, registerParkCrossing } from './streetscape/scbd-park-crossings.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attachCpuDropOnUpload, quantizeMobileGeometry } from './tile-stream-manager.js';
 import { createRoadCorridorIndex, filletRoadPolyline, buildJunctionApronPolygon, solveBuswayCarriagewayGaps, solveDivergeGores } from './road-corridor-intel.js';
@@ -1417,6 +1418,7 @@ const DRIVE_ANY = c => /^(primary|secondary|tertiary|residential|unclassified|bu
     const id = addFeat('r', r, pl.at(pl.L / 2), (yb || 0) + 3);
     const entry = { r, pl, id, y0, yfn, wfn, nOvr, cls, foot, yb, isPalDrive, rSeed };
     ROAD_PREP.push(entry);
+    if (r.id === EQUITY_WAY) ctx.scbdParkCrossing = registerParkCrossing(DX,Qd,entry);
     /* Margin parallel deck diperketat (+0.45 m): hanya menyembunyikan parapet bila dua dek benar-benar menempel/merging, BUKAN menghapus parapet median tol! */
     if (r.bk === 'fly' || r.bk === 'tol_merak' || r.bk === 'semanggi1961') { const fs = { id: r.id, pl, yfn, hw: (r.w || 8) * 0.5 + 0.45 }; FLY_DECKS.push(fs); indexFlyDeck(fs); }
     if (r.id === 'w762108343') TOMANG_UP_DATA.east = entry;
@@ -2595,6 +2597,7 @@ const DRIVE_ANY = c => /^(primary|secondary|tertiary|residential|unclassified|bu
   };
   /* Prioritaskan zebra cross pendekat yang panjang & rapi lebih dulu agar stub pendek simpang tidak memotong zebra utama */
   const xwCands = [];
+  let parkXw;
   for (const a of (DX.xw?.d || [])) {
     const rawPts = pts2(a);
     const plRaw = new PL(rawPts); if (plRaw.L < 2.6 || plRaw.L > 42) continue;
@@ -2602,11 +2605,16 @@ const DRIVE_ANY = c => /^(primary|secondary|tertiary|residential|unclassified|bu
     if (m[1] < SZ0 + 25 || m[1] > SZ1 - 25 || m[0] < SX0 + 25 || m[0] > SX1 - 25) continue;
     /* Suppress stray zebra-cross stripes inside the open Simpang Harmoni junction box */
     if (m[0] > -785 && m[0] < -668 && m[1] > -1822 && m[1] < -1718) continue;
-    xwCands.push({ rawPts, plRaw, m });
+    // Append the single photo-based infill last so existing crossing order,
+    // precedence and paint heights do not change elsewhere in the city.
+    if (a === ctx.scbdParkCrossing?.line) {
+      parkXw = { rawPts, plRaw, m, paintY: ctx.scbdParkCrossing.y0 + 0.018 };
+    } else xwCands.push({ rawPts, plRaw, m });
   }
   xwCands.sort((u, v) => v.plRaw.L - u.plRaw.L || u.m[0] - v.m[0] || u.m[1] - v.m[1]);
+  if (parkXw) xwCands.push(parkXw);
   let xwIdx = 0;
-  for (const { rawPts, plRaw, m } of xwCands) {
+  for (const { rawPts, plRaw, m, paintY } of xwCands) {
     if (nearXw(m[0], m[1], 5.8)) continue;
     /* Perpanjang ujung yang berhenti di as jalan maks 2.2 m HANYA jika bebas dari zebra lain (nol tabrakan bentuk X!) */
     const extPts = rawPts.map(p => [p[0], p[1]]);
@@ -2664,7 +2672,7 @@ const DRIVE_ANY = c => /^(primary|secondary|tertiary|residential|unclassified|bu
     }
     if (!cleanRuns.length) continue;
     addXwPt(m[0], m[1]); xwIdx++;
-    const yZeb = 0.620 + ((xwIdx % 17) / 17) * 0.016;
+    const yZeb = paintY ?? (0.620 + ((xwIdx % 17) / 17) * 0.016);
     for (const [ax, az, bx, bz] of cleanRuns) {
       registerXwSeg(ax, az, bx, bz);
       const segPl = new PL([[ax, az], [bx, bz]]);

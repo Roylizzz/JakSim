@@ -386,9 +386,9 @@ export function initScbdUnderpass(ctx, H) {
     [-1873.5, 4671.5, 0.02, 14.5], // Pacific Place SE South leg (Habitat <-> Electronic City)
     [-1891.0, 4654.5, 1.59, 13.5], // Pacific Place SE West leg (PAUL)
     [-1962.0, 4663.5, 1.57, 10.5], // Mid Jl. Tulodong Atas 2 (PAUL <-> Habitat Park Gate)
-    [-2050.5, 4766.0, 0.02, 12.5], // Equity / Habitat Park South
-    [-2054.0, 4820.0, 0.02, 12.5], // PCP <-> SCBD Park
-    [-1875.5, 4822.0, 0.02, 12.5], // SCBD Park <-> H Club
+    // Park approaches are 8m, one-way: 12.5m floating bars crossed both kerbs
+    // and arrows pointed against Northway traffic. Leave paint to the road
+    // renderer and the OSM crossing layer; no extra raised crosswalk here.
     [-2315.0, 5138.0, 0.28, 14.5], // ASHTA District 8 <-> Jl. Senopati
     [-2446.0, 4606.0, -0.67, 15.5], // SCBD Main Sudirman Entry Arch Crosswalk (step_60_shot_1!)
     [-2124.5, 4796.0, 0.02, 13.5], // District 8 / Revenue / PCP North Crossing
@@ -397,7 +397,7 @@ export function initScbdUnderpass(ctx, H) {
     [-1676.5, 4722.0, 0.42, 13.5], // East SCBD / Widya Chandra North Crossing
     [-1676.5, 4751.0, 0.42, 13.5], // East SCBD / Widya Chandra South Crossing
     [-2012.5, 5048.0, 0.15, 12.5], // Lot 17 South / 18 Parc Place Northway
-    [-1927.0, 5062.5, 0.12, 12.5], // 18 Parc Place / Bengkel Eastway
+    [-1927.0, 5062.5, 0.12, 12.5], // 18 Parc Place / SCBD Park Eastway
   ];
   for (const [zx, zz, zang, zspan] of scbdZebras) {
     const fZ = frame(zx, zz, zang);

@@ -1,7 +1,13 @@
+import { PARK_APPROACHES, PARK_WALK_BOUNDS } from './scbd-promenade-plan.js';
+import { SCBD_COURTS } from './scbd-court-ids.js';
+import { buildScbdCourt } from './scbd-courts.js';
+import { scbdPlantingMask } from '../vegetation/scbd-planting-mask.js';
+import { parkVerge } from './scbd-lot8-planting.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLINTH_EMBED_Y } from '../arch/tectonic-kernel.js';
 import { mkCutoutWordmarkMat, mountLogoOnFrame } from './official-logos.js';
+import { onParkWalk, putParkStreetEdges } from './scbd-park-streets.js';
 import { createJakartaUrbanProps } from './jakarta-urban-props.js';
 
 /**
@@ -40,7 +46,9 @@ export function initScbdSiteKit(ctx, H) {
     [-1700, -1626, 4584, 4708], // Lot 23 Surface Parking
   ]);
   ctx.state.EXTRA_TREES = ctx.state.EXTRA_TREES || [];
+  const nativeBeds = scbdPlantingMask(ctx);
   const pushStage1Tree = (x, z, species = 'ketapang_tier', sc = 0.96, minDist = 7.2, { roadPad = 2.2, bldPad = 2.5, skipGuard = false, yBase = 0.08 } = {}) => {
+    if (yBase <= 1 && (parkVerge(x,z) || nativeBeds.owns(x,z))) return false;
     if (!skipGuard) {
       if (hitsDrive(x, z, roadPad) || inBld(x, z, bldPad) || inParkingPoly(x, z, 1.8)) return false;
       if (!treeHash.tryInsert(x, z, minDist)) return false;
@@ -111,6 +119,7 @@ export function initScbdSiteKit(ctx, H) {
     [-2011.0, -1909.0, 4704.5, 4708.5],
     [-1990.5, -1985.5, 4681.0, 4725.0],
     [-1934.0, -1930.0, 4686.0, 4726.0],
+    ...PARK_WALK_BOUNDS, // Entries, pedestrian spine and south alley remain clear.
     // ASHTA District 8 synthesized wings & fountain plaza
     [-2316.0, -2246.0, 4970.0, 5012.0],
     [-2306.0, -2276.0, 5010.0, 5051.0],
@@ -171,7 +180,7 @@ export function initScbdSiteKit(ctx, H) {
     return a && pts2 ? pts2(a.r[0]) : null;
   };
   const scbdParkingPolys = [];
-  for (const pid of ['w28191771', 'w975651132', 'w481956368', 'w457851944', 'w498977781', 'w1047090210', 'w711024345', 'w457858649']) {
+  for (const pid of [...Object.keys(SCBD_COURTS), 'w481956368', 'w457851944', 'w711024345', 'w457858649']) {
     const rg = getOsmAreaRing(pid);
     if (!rg || rg.length < 3) continue;
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -182,6 +191,7 @@ export function initScbdSiteKit(ctx, H) {
      planting: mode 2 is refused on entry and mode 3 is culled again by the next region's flushStage1Trees. */
   ctx.CUSTOM_NO_TREE_RECTS = (ctx.CUSTOM_NO_TREE_RECTS || []).concat(
     scbdParkingPolys.map(p => p.slice(1)),
+    PARK_APPROACHES.map(p => p.bounds),
     [[-2162, -2058, 4657.8, 4672.2], [-1852, -1748, 4657.5, 4672.5]]); // underpass trenches
   const inParkingPoly = (x, z, pad = 0.0) => {
     const pad2 = pad * pad;
@@ -557,6 +567,11 @@ export function initScbdSiteKit(ctx, H) {
     const buildOsmExactParkingLot = (osmId, ang, { withMotoShelter = false, withIslands = true, withSlattedFence = false, rowStep = 12.6, stallStep = 2.85, autoOrient = true } = {}) => {
       const ring = getOsmAreaRing(osmId);
       if (!ring || ring.length < 3) return;
+      // Mapped access takes priority over stall count. No continuous raised rim across a gate.
+      if (SCBD_COURTS[osmId]) return buildScbdCourt(ctx, osmId, ring, fidKit, inBld, {
+        asphalt: matAsphLot, paving: matGranitePave, paint: matScbdWhite, amber: matTactileYel,
+        soil: matGreenTer, iron: matScbdDark, glass: H.matPewterGlass, navy: matGateNavy,
+      });
       /* 1) Exact polygon-conforming dark asphalt surface raised cleanly ABOVE ground.js `pa` max (0.124 m)
             while staying 12 cm BELOW OSM service roads (y0 = 0.26..0.30 m) -> ZERO buried stall lines! */
       LMK.put(matAsphLot,     ext([ring], PLINTH_EMBED_Y, 0.138), fidKit);
@@ -675,12 +690,12 @@ export function initScbdSiteKit(ctx, H) {
         }
       }
     };
-    buildOsmExactParkingLot('w28191771',   0.02, { withMotoShelter: false, withIslands: true });  // Lot 17 North (auto-orients N-S = 126 stalls!)
-    buildOsmExactParkingLot('w975651132',  0.24, { withMotoShelter: true,  withIslands: true });  // Lot 17 South (auto-phase = 290 stalls!)
+    buildOsmExactParkingLot('w28191771');
+    buildOsmExactParkingLot('w975651132');
     buildOsmExactParkingLot('w481956368',  0.22, { withMotoShelter: true,  withIslands: true, withSlattedFence: true }); // Lot 23 East SCBD (320 stalls!)
     buildOsmExactParkingLot('w457851944',  0.52, { withMotoShelter: false, withIslands: true });  // GrandLucky Lot 12 Forecourt (113 stalls!)
-    buildOsmExactParkingLot('w1047090210', 0.00, { withMotoShelter: false, withIslands: false }); // SCBD Park West Parking (58 stalls!)
-    buildOsmExactParkingLot('w498977781',  0.00, { withMotoShelter: false, withIslands: true });  // SCBD Park East Parking (69 stalls!)
+    buildOsmExactParkingLot('w1047090210');
+    buildOsmExactParkingLot('w498977781');
     buildOsmExactParkingLot('w711024345',  0.02, { withMotoShelter: false, withIslands: false, rowStep: 11.2 }); // Electronic City West Bay (31 stalls!)
 
     /* SCBD Multi-Sport / Tennis & Padel Court Complex on EXACT rotated 25.0 x 25.5 m OSM t='pi' polygon w457858649 (-1742.5, 4822.6, ang = -0.446 rad -> 100% clear of curved secondary road w22093984!) */
@@ -736,7 +751,7 @@ export function initScbdSiteKit(ctx, H) {
     }
 
     /* Photo-verified Street View Precast Concrete Street-Edge Canna Planter Boxes along Jl. Tulodong Atas 2 (step_550_shot_1!)
-       + White Diagonal On-Street Curb Parking Bays along SCBD Park East & Widya Chandra V (step_653_shot_1 & step_628_shot_2!) */
+       + White Diagonal On-Street Curb Parking Bays along Widya Chandra V (step_653_shot_1 & step_628_shot_2!) */
     for (let z = 4778; z <= 4844; z += 4.2) {
       if (!hitsDrive(-2062.5, z, 0.7) && !inBld(-2062.5, z, 0.7)) {
         const fPb = frame(-2062.5, z, Math.PI * 0.5);
@@ -745,7 +760,6 @@ export function initScbdSiteKit(ctx, H) {
       }
     }
     for (const [ox, oz, oang, nBays] of [
-      [-1880.5, 4844.0, Math.PI * 0.5, 10], // SCBD Park East Apr 2025 white diagonal parking bays (step_653_shot_1!)
       [-1654.0, 4786.0, 1.38,           8], // Jl. Widya Chandra V Kusuma Candra curb bays (step_628_shot_2!)
     ]) {
       const fOb = frame(ox, oz, oang);
@@ -800,30 +814,9 @@ export function initScbdSiteKit(ctx, H) {
       scbdSiteProps.putBenchAndBins(-2200.0, 5115.0, 0.22, 0.16, fidKit);
     }
 
-    /* 8) 18 PARC PLACE LANDSCAPED TEARDROP ROUNDABOUT & FREESTANDING 3D "18 PARC PLACE" ARRIVAL MONUMENT (-1968.0, 5111.5)!
-          Mathematically verified 100% inside OSM roundabout ring w28191691 + w711024344 (0 road hits!) */
-    {
-      const rx18 = -1968.0, rz18 = 5111.5;
-      const nK18 = 28;
-      for (let k = 0; k < nK18; k++) {
-        const a = (k / nK18) * Math.PI * 2;
-        const fK = frame(rx18 + Math.cos(a) * 7.6, rz18 + Math.sin(a) * 7.6, a + Math.PI * 0.5);
-        LMK.put(k % 2 === 0 ? matKerbBlk : matKerbWht, box(fK, 0, 0, PLINTH_EMBED_Y, 1.65, 0.48, 0.42), fidKit);
-      }
-      LMK.put(matGranitePave,  cyl(rx18, rz18, PLINTH_EMBED_Y, 0.48, 7.4, 7.2, 24), fidKit);
-      LMK.put(matHedgeDark,    cyl(rx18, rz18, 0.34, 0.24, 6.4, 6.2, 24), fidKit);
-      scbdSiteProps.putFloralParterreBed(rx18, rz18 - 3.6, 0.0, 7.2, 1.8, { fid: fidKit });
-      scbdSiteProps.putFloralParterreBed(rx18, rz18 + 3.6, 0.0, 7.2, 1.8, { fid: fidKit });
-      const f18M = frame(rx18, rz18, 0.35);
-      LMK.put(matGranitePave,  box(f18M, 0, 0, 0.34, 8.6, 0.42, 1.35), fidKit);
-      LMK.put(matBlackGranite, box(f18M, 0, 0, 0.74, 8.0, 2.25, 0.68), fidKit);
-      LMK.put(matScbdSilver,   box(f18M, 0, 0, 2.98, 8.2, 0.16, 0.78), fidKit);
-      putFrame3DText(f18M, 0, +0.38, 1.48, +1, '18 PARC PLACE', 0.62, 0.14, mat3DWhite, fidKit, { track: 0.12 });
-      putFrame3DText(f18M, 0, -0.38, 1.48, -1, '18 PARC PLACE', 0.62, 0.14, mat3DWhite, fidKit, { track: 0.12 });
-      for (const a of [0.8, 2.35, 3.9, 5.5]) {
-        pushStage1Tree(rx18 + Math.cos(a) * 5.2, rz18 + Math.sin(a) * 5.2, 'palem', 0.88, 3.5, { skipGuard: true });
-      }
-    }
+    /* 8) 18 PARC PLACE: w943464127 is a low planted teardrop, not
+       a circular billboard. Ground owns the turf; scbd-mapped-gardens
+       owns both the knot garden and w943464128 across the slip lane. */
 
     /* 9) DISTRICT 8 TREASURY / LANGHAM INTERNAL CIRCULAR LANDSCAPED ROUNDABOUT PLAZA (-2302.0, 4872.0 — 1:1 Satellite step_186_shot_1!) */
     {
@@ -914,9 +907,14 @@ export function initScbdSiteKit(ctx, H) {
       if (hitsDrive(ax, az, 0.8) || inBld(ax, az, 0.8)) continue;
       scbdSiteProps.putJakartaApillSignal(ax, az, aang, { armLen: 5.0, poleH: 6.2, fid: fidKit });
     }
-    /* Overhead Indonesian RPPJ Wayfinding Gantries at 5 Major SCBD Boulevard Approaches */
+    // The Tulodong Atas 2 portal belongs upstream of the tunnel turn.
+    // Its park-side walk also replaces the Eastway bars straddling the kerb.
+    putParkStreetEdges(ctx, fidKit, inBld, {
+      silver: matScbdSilver, dark: matScbdDark, white: matTentWhite,
+      granite: matGranitePave, yellow: matTactileYel, teal: matGreenTer, blue: matLotBlue,
+    });
+    /* Other SCBD approaches still use the generic RPPJ. */
     const gantrySpots = [
-      [-2052.0, 4790.0,  0.02, 13.0], // SCBD Northway approaching Equity / Pacific Place
       [-1872.0, 4796.0,  0.02, 12.8], // SCBD Eastway between SCBD Park & Electronic City
       [-2280.0, 4710.0,  0.22, 13.5], // Bundaran SCBD approaching Energy / Sequis
       [-1720.0, 4762.0,  0.42, 12.5], // East SCBD approaching Kusuma Candra / Widya Chandra
@@ -948,7 +946,7 @@ export function initScbdSiteKit(ctx, H) {
       }
     }
 
-    /* 14) UNBUILT OSM PARKS & POCKET GARDENS: TAMAN WIDYA CHANDRA (w28197413), MGP SPACE STRIPED PAVER PLAZA (w943464128, step_110_shot_1!) & POCKET GARDENS! */
+    /* 14) Taman Widya Chandra and west SCBD pocket lighting */
     {
       /* A) Taman Widya Chandra (w28197413: -1590, 4909 — full neighborhood urban park with walkways, gazebo plaza, lamps, floral beds & volumetric trees!) */
       const fTwc = frame(-1590.0, 4909.0, 0.08);
@@ -977,53 +975,8 @@ export function initScbdSiteKit(ctx, H) {
         scbdSiteProps.putBenchAndBins(bx, bz, 0.08, 0.18, fidKit);
       }
 
-      /* B) MGP Space / Kopi Nako Patterned Grey-Beige Linear-Striped Interlocking Paver Plaza + Timber Café Pavilion (verified step_110_shot_1, road- & building-free wedge west of 18 Parc Place!) */
-      const fMgp = frame(-2016.0, 5172.0, -0.32);
-      LMK.put(matGranitePave, box(fMgp, 0, 0, PLINTH_EMBED_Y, 44.0, 0.34, 26.0), fidKit);
-      for (let u = -18.5; u <= 18.6; u += 4.2) {
-        LMK.put(matTravPlanter, box(fMgp, u, 0, 0.19, 1.15, 0.03, 23.2), fidKit);
-      }
-      /* Open-air timber-and-steel café pavilion + warm terrace deck + café tables on northern half */
-      LMK.put(matTimberDeck,   box(fMgp, -6.5, -4.5, 0.20, 15.0, 0.20, 8.6), fidKit);
-      LMK.put(matScbdDark,     box(fMgp, -6.5, -4.5, 3.65, 14.2, 0.26, 7.8), fidKit);
-      LMK.put(matTravPlanter,  box(fMgp, -6.5, -4.5, 3.90, 13.4, 0.14, 7.0), fidKit);
-      for (const pu of [-12.8, -6.5, -0.2]) {
-        for (const pv of [-7.8, -1.2]) {
-          const [cxM, czM] = fMgp.P(pu, pv);
-          LMK.put(matScbdDark, cyl(cxM, czM, 0.38, 3.30, 0.14, 0.13, 6), fidKit);
-        }
-      }
-      /* Courtyard dining pergola & circular plaza planter on eastern half (grounded posts + tie beams + louvers!) */
-      LMK.put(matTimberDeck,   box(fMgp, +10.5, +1.5, 0.20, 12.0, 0.18, 9.0), fidKit);
-      for (const pu of [5.8, 15.2]) {
-        for (const pv of [-2.6, +5.6]) {
-          const [pxP, pzP] = fMgp.P(pu, pv);
-          LMK.put(matScbdDark, cyl(pxP, pzP, 0.36, 2.86, 0.13, 0.12, 6), fidKit);
-        }
-      }
-      LMK.put(matScbdDark,     box(fMgp, +10.5, -2.6, 3.08, 9.8, 0.20, 0.24), fidKit);
-      LMK.put(matScbdDark,     box(fMgp, +10.5, +5.6, 3.08, 9.8, 0.20, 0.24), fidKit);
-      for (let du = 6.0; du <= 15.1; du += 1.8) {
-        LMK.put(matScbdSilver, box(fMgp, du, +1.5, 3.22, 0.18, 0.16, 8.6), fidKit);
-      }
-      const [fM1x, fM1z] = fMgp.P(0, -11.4);
-      const [fM2x, fM2z] = fMgp.P(0, +11.4);
-      scbdSiteProps.putFloralParterreBed(fM1x, fM1z, -0.32, 34.0, 2.2, { fid: fidKit });
-      scbdSiteProps.putFloralParterreBed(fM2x, fM2z, -0.32, 34.0, 2.2, { fid: fidKit });
-      for (const du of [-15.5, 0, +15.5]) {
-        const [lx, lz] = fMgp.P(du, +9.2);
-        scbdSiteProps.putScbdDoublePostLamp(lx, lz, -0.32, { height: 5.2, fid: fidKit });
-        const [bx, bz] = fMgp.P(du, -9.0);
-        scbdSiteProps.putBenchAndBins(bx, bz, -0.32, 0.20, fidKit);
-      }
-      for (const [pu, pv, spM] of [[-19.5, -9.0, 'ketapang_tier'], [-19.5, +8.5, 'tabebuya_yel'], [+19.5, -8.5, 'palem'], [+19.5, +8.5, 'ketapang_tier'], [+2.0, +7.2, 'tabebuya_yel']]) {
-        const [txM, tzM] = fMgp.P(pu, pv);
-        pushStage1Tree(txM, tzM, spM, 0.88, 5.5, { skipGuard: true });
-      }
-
-      /* C) SCBD Mapped Pocket Garden w943460509 (-2168.4, 4809.9) — w943460508 (-2334.6, 4753.9) is owned exclusively by Bundaran SCBD Fountain in scbd-district-env.js (zero double-build!) */
-      LMK.put(matGranitePave, box(frame(-2168.4, 4809.9, 0.02), 0, 0, 0.04, 38.0, 0.14, 9.5), fidKit);
-      scbdSiteProps.putFloralParterreBed(-2168.4, 4809.9, 0.02, 30.0, 3.6, { fid: fidKit });
+      /* w943460509 narrows towards the road: keep both light points,
+         not the former rectangular paver and parterre over the kerb. */
       scbdSiteProps.putScbdDoublePostLamp(-2182.0, 4809.9, 0.02, { height: 5.2, fid: fidKit });
       scbdSiteProps.putScbdDoublePostLamp(-2154.0, 4809.9, 0.02, { height: 5.2, fid: fidKit });
     }
@@ -1124,6 +1077,7 @@ export function initScbdSiteKit(ctx, H) {
     return pushStage1Tree(x, z, 'palem', sc * 0.56, 3.8, { skipGuard, roadPad: 1.8, bldPad: 1.6, yBase: y >= 2.0 ? y : 0.08 });
   };
   const pushBush = (x, y, z, sc = 1.0, { skipGuard = false, minDist = 2.0, accent = true } = {}) => {
+    if (y <= 1 && (parkVerge(x,z) || nativeBeds.owns(x,z))) return false;
     if (!skipGuard) {
       if (hitsDrive(x, z, 1.35) || inBld(x, z, 1.25) || inParkingPoly(x, z, 1.2)) return false;
       if (!bushHash.tryInsert(x, z, minDist)) return false;
@@ -1246,17 +1200,9 @@ export function initScbdSiteKit(ctx, H) {
   /* =========================================================================
      5) CURATED REGIONAL GREEN ZONES (VOLUMETRIC WIND-BAKED TREES, ZERO NOISE CARPET!)
      ========================================================================= */
-  /* ZONE 1: HABITAT PARK BOTANICAL OASIS (x:-2032..-1890, z:4674..4746 — mature Trembesi & Ketapang groves around 5 pavilions!) */
-  populateGreenBelt(-2031, -1891, 4675, 4745, { treeStep: 12.5, bushStep: 5.0, palmRatio: 0.28, canopyScale: 0.98, bushScale: 1.02, collar: true, withTrembesi: true });
+  /* ZONE 1: Habitat lawn pockets are authored in scbd-mapped-gardens. */
 
-  /* ZONE 2: SCBD PARK LOT 6-8 (Formal Royal Palm Central Promenade + Clean Perimeter Groves, keeping cobblestone leaf promenade open!) */
-  for (let k = 0; k < 10; k++) {
-    const pz = 4758 + k * 14.2;
-    pushRoyal(-1975.5, 0.16, pz, 0.94, { minDist: 7.0 });
-    pushRoyal(-1962.5, 0.16, pz, 0.94, { minDist: 7.0 });
-    pushBush(-1975.5, 0.14, pz + 4.8, 0.96);
-    pushBush(-1962.5, 0.14, pz + 4.8, 0.96);
-  }
+  /* ZONE 2: promenade furnishings and in-seat vegetation belong to scbd-promenade.js. */
   populateGreenBelt(-2034, -1888, 4754, 4836, { treeStep: 15.0, bushStep: 6.2, palmRatio: 0.30, canopyScale: 0.94, bushScale: 0.96 });
   populateGreenBelt(-2032, -1892, 4974, 5046, { treeStep: 14.5, bushStep: 5.8, palmRatio: 0.26, canopyScale: 0.96, bushScale: 0.98 });
 
@@ -1358,7 +1304,7 @@ export function initScbdSiteKit(ctx, H) {
           for (let s = 4.5; s < segL - 4.5; s += 3.0) {
             const sx = ax + (dx / segL) * s + nx * sd * (hw + 2.55);
             const sz = az + (dz / segL) * s + nz * sd * (hw + 2.55);
-            if (!hitsDrive(sx, sz, 1.55) && !inBld(sx, sz, 1.45) && !inParkingPoly(sx, sz, 1.6) && bushHash.tryInsert(sx, sz, 2.5)) {
+            if (!parkVerge(sx,sz) && !nativeBeds.owns(sx,sz) && !hitsDrive(sx, sz, 1.55) && !inBld(sx, sz, 1.45) && !inParkingPoly(sx, sz, 1.6) && bushHash.tryInsert(sx, sz, 2.5)) {
               const band = Math.floor(s / 6) % 4;
               const tH = band === 0 ? BUSH_TINTS[0] : band === 1 ? BUSH_TINTS[1] : band === 2 ? BUSH_TINTS[3] : BUSH_TINTS[5];
               hedgeBlocks.push([sx, 0.08, sz, roadYaw, 1.0, band === 1 || band === 3 ? 0.82 : 1.0, 1.0, tH[0], tH[1], tH[2]]);
@@ -1386,9 +1332,12 @@ export function initScbdSiteKit(ctx, H) {
           for (let s = 7.0; s < segL - 5.0; s += 24.0) {
             const lx = ax + (dx / segL) * s + nx * sd * (hw + 1.45);
             const lz = az + (dz / segL) * s + nz * sd * (hw + 1.45);
+            if (nativeBeds.owns(lx,lz)) continue;
+            if (r.id === 'w650564070' && Math.abs(lz - 4937.9) < 2.5) continue;
             if (!hitsDrive(lx, lz, 1.05) && !inBld(lx, lz, 0.75) && !inParkingPoly(lx, lz, 0.9) && lampHash.tryInsert(lx, lz, 18.0)) {
               const yawIn = roadYaw + (sd > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
               scbdLamps.push([lx, 0.14, lz, yawIn, 1, 1, 1]);
+              if (onParkWalk(r.id, sd) && lz < 4990) continue; // leave the through path clear
               const rProp = h01(lx, lz, 33);
               const px = lx + nx * sd * 1.15, pz = lz + nz * sd * 1.15;
               if (!hitsDrive(px, pz, 1.1) && !inBld(px, pz, 0.85) && !inParkingPoly(px, pz, 1.0)) {
@@ -1534,10 +1483,6 @@ export function initScbdSiteKit(ctx, H) {
     // Cork&Screw & PAUL Pacific Place terraces
     [-2020, 4628, 0.6], [-2016, 4624, 0.6], [-2011, 4628, 0.6],
     [-1970, 4635, 0.0], [-1964, 4635, 0.0], [-1958, 4635, 0.0], [-1952, 4635, 0.0], [-1946, 4635, 0.0],
-    // SCBD Park central promenade alfresco cafes
-    [-1973, 4764, 0.1], [-1965, 4764, 0.1], [-1973, 4784, 0.1], [-1965, 4784, 0.1],
-    [-1973, 4804, 0.1], [-1965, 4804, 0.1], [-1973, 4828, 0.1], [-1965, 4828, 0.1],
-    [-1973, 4852, 0.1], [-1965, 4852, 0.1], [-1973, 4876, 0.1], [-1965, 4876, 0.1],
     // Habitat Park outdoor courtyard cafe seating & shaded lawn lounges (step_658.png!)
     [-1975, 4702.5, 0.0], [-1968, 4702.5, 0.0], [-1952, 4702.5, 0.0], [-1945, 4702.5, 0.0],
     [-1986, 4712.0, 0.2], [-1948, 4712.0, 0.2], [-1924, 4716.0, 0.1], [-1978, 4730.0, 0.0],

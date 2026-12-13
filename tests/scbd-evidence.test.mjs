@@ -17,12 +17,13 @@ test('Infinity and Eternity carry a carved spine notch, not a surface strip', ()
   assert.match(t, /ext\(\[notched\]/);
 });
 
-test('18 Parc Place roofs are a parapet round a glass atrium skylight, never a green slab (Google satellite)', () => {
-  const t = block(src('scbd-district-env.js'), "for (const id of ['w528667345', 'w528667344', 'w528667343', 'w528667342', 'w528667341'])", "addDet('w528667349'");
-  assert.doesNotMatch(t, /matGreenTer/);
-  assert.match(t, /matCyanGlass, ext\(\[sky\]/);
-  assert.match(t, /matParcBlue/);
-  assert.match(t, /matParcMint/);
+test('Lot 18 active owner uses the parcel-specific facade and roof emitter', () => {
+  const env = src('scbd-district-env.js');
+  const lot = src('scbd-parc18-frontage.js');
+  assert.match(env, /for \(const id of PARC_TOWERS\) addDet\(id, b => buildParcTower/);
+  assert.match(lot, /hollowParapet\(ring,H-/);
+  assert.doesNotMatch(lot, /matGreenTer|putRoofSkyGarden|putRoofSolarArray/);
+  assert.match(lot, /frontage/);
 });
 
 test('SCBD site-kit suppresses random Stage-0 trees, routes trees/palms to EXTRA_TREES, eliminates pitch-black foliage billboards, and uses polygon-exact OSM parking lots', () => {
@@ -88,7 +89,7 @@ test('SCBD Wave 2 architectural 3D signage, rooftop gardens, Sudirman gate arch,
   assert.match(env, /SUDIRMAN MANSION/);
   assert.match(env, /PLAZA ASIA/);
   assert.match(env, /THE CAPITAL/);
-  assert.match(env, /18 PARC/);
+  assert.match(src('scbd-parc18-frontage.js'), /18 PARC/);
   assert.match(kit, /putJakartaApillSignal/);
   assert.match(kit, /putWayfindingGantryRPPJ/);
   assert.match(kit, /putScbdCornerMonolith/);
@@ -129,8 +130,9 @@ test('SCBD Wave 4 multi-source photo reconstructions, Lot 17/23 auto-phase parki
   assert.match(env, /w1560949446[\s\S]*matHClubObs[\s\S]*matScbdWhite[\s\S]*BLACK OWL/);
   /* Habitat Park curved timber-steel skywalk + white circular disc canopy */
   assert.match(env, /ELEVATED CURVED TIMBER-AND-BLACK-STEEL SKYWALK BRIDGE/);
-  /* The H Club oversized 3D metallic-gold H crest + Fairgrounds BOTTEGA + AKASTA + Batik Kuring */
-  assert.match(env, /fCrest\.toWorldGeo/);
+  /* Physical test scbd-park-shells checks white crest on the northwest arrival arc. */
+  assert.match(env, /addDet\('w492281468', data => parkShell\('w492281468'/);
+  assert.doesNotMatch(env, /fCrest\.toWorldGeo/);
   assert.match(env, /'BOTTEGA'/);
   assert.match(env, /'akasta'/);
   assert.match(env, /'BATIK KURING'/);

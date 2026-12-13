@@ -530,7 +530,7 @@ function renderTipDOM(container, fi) {
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'tip-close';
-  closeBtn.setAttribute('aria-label', 'Tutup info');
+  closeBtn.setAttribute('aria-label', 'Close details');
   closeBtn.textContent = '×';
   closeBtn.addEventListener('click', ev => { ev.stopPropagation(); unpin(); });
   hd.append(icoEl, titleWrap, closeBtn);
@@ -879,7 +879,7 @@ function updateHUD() {
   needle.setAttribute('transform', `rotate(${(Math.atan2(bx - ax, -(by - ay)) * 180 / Math.PI).toFixed(1)} 22 22)`);
   const pOp = 1 - c.proj;
   if (pOp > 0.15) { const ppm = vpH / viewH(c.zoom), nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find(v => v * ppm > 70) || 2000; sbar.style.width = (nice * ppm).toFixed(1) + 'px'; sval.textContent = nice >= 1000 ? nice / 1000 + ' km' : nice + ' m'; sbar.style.opacity = Math.max(0.2, pOp).toFixed(2); }
-  else { sval.textContent = 'n/a di perspektif'; sbar.style.opacity = 0.2; }
+  else { sval.textContent = 'Not to scale'; sbar.style.opacity = 0.2; }
   if (MOUSE.in) { const g = groundAt(MOUSE.x, MOUSE.y, _hudG); if (g) { if (U.uPush.value.z < 0.02) { MOUSE.gx = g.x; MOUSE.gz = g.z; } const [lo, la] = toLL(g.x, g.z); llEl.textContent = `${la.toFixed(5)}°, ${lo.toFixed(5)}°`; } }
 }
 $('#compass').addEventListener('click', () => { ctx.audio?.playUiTick?.('rot'); CAM.goal.yaw = Math.round((CAM.goal.yaw - Math.PI / 4) / (Math.PI * 2)) * Math.PI * 2 + Math.PI / 4; });
@@ -899,26 +899,26 @@ CITY_SCHED.dayMode = 1; CITY_SCHED.update(ENV.hour);
 function setProj(v) {
   v = v ? 1 : 0; CAM.goal.proj = v;
   const b = $('#pjb'); if (b) b.setAttribute('aria-pressed', String(!!v));
-  const l = $('#pjLbl'); if (l) l.textContent = v ? 'Persp' : 'Ortho';
+  const l = $('#pjLbl'); if (l) l.textContent = v ? 'Perspective' : 'Ortho';
 }
 $('#pjb').addEventListener('click', () => { const nv = CAM.goal.proj ? 0 : 1; ctx.audio?.playUiTick?.('proj', nv); setProj(nv); });
 const timeEl = $('#time'), clockEl = $('#clock'), phaseEl = $('#phase'), phaseIconEl = $('#phaseIcon'), phaseTxtEl = $('#phaseTxt'); ctx.state.PLAY = false;
 const fmt = h => { h = ((h % 24) + 24) % 24; const H = Math.floor(h), M = Math.floor((h - H) * 60); return String(H).padStart(2, '0') + ':' + String(M).padStart(2, '0'); };
 const phaseOf = h => {
-  if (h < 4.5) return 'Dini hari';
-  if (h < 6.5) return 'Subuh';
-  if (h < 10.5) return 'Pagi';
-  if (h < 14.5) return 'Siang';
-  if (h < 17.6) return 'Sore';
-  if (h < 19.0) return 'Senja';
-  return 'Malam';
+  if (h < 4.5) return 'Late night';
+  if (h < 6.5) return 'Dawn';
+  if (h < 10.5) return 'Morning';
+  if (h < 14.5) return 'Midday';
+  if (h < 17.6) return 'Afternoon';
+  if (h < 19.0) return 'Dusk';
+  return 'Night';
 };
 const phaseCondOf = h => {
   const wd = CITY_SCHED.dayMode !== 2;
   if (CITY_SCHED.dayMode === 2 && h >= 6.0 && h < 10.0) return { key: 'cfd', title: 'Car Free Day (CFD)' };
-  if (wd && h >= 7.0 && h < 9.25) return { key: 'rush', title: 'Jam Sibuk Pagi' };
-  if (CITY_SCHED.dayMode === 1 && h >= 11.2 && h < 13.4) return { key: 'jumat', title: 'Sholat Jumat' };
-  if (wd && h >= 17.0 && h < 19.5) return { key: 'rush', title: 'Jam Sibuk Pulang Kerja' };
+  if (wd && h >= 7.0 && h < 9.25) return { key: 'rush', title: 'Morning rush hour' };
+  if (CITY_SCHED.dayMode === 1 && h >= 11.2 && h < 13.4) return { key: 'jumat', title: 'Friday prayers' };
+  if (wd && h >= 17.0 && h < 19.5) return { key: 'rush', title: 'Evening rush hour' };
   return null;
 };
 const PHASE_COND_SVG = {
@@ -963,7 +963,7 @@ const CEL = { on: false, cur: 0, wipe: 0, dir: 1, t15: 0, loading: false };
 let _celSeq = 0;
 function syncCelUI(on) {
   const b = $('#celb'); if (b) b.setAttribute('aria-pressed', String(on));
-  const l = $('#celLbl'); if (l) l.textContent = CEL.loading ? 'Memuat…' : (on ? 'Ilustrasi' : 'Realism');
+  const l = $('#celLbl'); if (l) l.textContent = CEL.loading ? 'Loading…' : (on ? 'Illustration' : 'Realism');
 }
 async function setCel(on, inst = false) {
   on = !!on;

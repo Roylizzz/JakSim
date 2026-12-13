@@ -1,3 +1,4 @@
+import { scbdPlantingMask } from '../vegetation/scbd-planting-mask.js';
 import { carRoadsFrom, fitBarrierToKerb } from './barrier-kerb-plan.js';
 import { DPR_GATES, DPR_SW_GROUNDS, DPR_NORTH_ROAD_ID, DPR_WEST_ROAD_ID, dprFenceRuns, inDprPrecinct, isDprMainGateBarrier, inPoly, offsetPolyline } from '../landmarks/dpr-precinct-plan.js';
 import * as THREE from 'three';
@@ -38,6 +39,7 @@ export async function initVegetationAndBakes(ctx) {
   const {
     Buckets, CFG, DRIVE_ANY, DX, FT, GLSL_COMMON, GPU, GREEN, HALTE_OSM, ISTANA_PLAZAS, JPO_CLEAR, LAMPS, LENGGANG, LENGGANG_IDS, LK, LMK, MA_PLAZAS, MOBILE, MODB, NON_GREEN, OCC, ORN, PICK, PL, Qd, RAILPL, REC, ROADS, SD, SIDEWALK, SW, SX0, SX1, SZ0, SZ1, T3, U, WATERP, WF, addFeat, areaR, centroid, chunkInstanced, colorize, flatPoly, goldM, hj, hoverable, inRing, insetRing, lampLM, loaderSet, mulberry, orient, patch, pts2, renderer, rep, scene, setMeta, stoneLM, tick0, waterMat, windAt
   } = ctx;
+const scbdBeds = scbdPlantingMask(ctx);
 loaderSet('Menumbuhkan pohon…', 0.52); await tick0();
 const _vp = {}, _vpM = (k, t0) => { _vp[k] = Math.round(performance.now() - t0); };
 let _vpt = performance.now();
@@ -2050,9 +2052,10 @@ const WIDE_HIGHWAY_BAN_SP = new Set([0, 1, 6, 7, 10, 14]);
       if (prot !== 2 && ctx.state.PODOMORO_NO_TREE_FN && ctx.state.PODOMORO_NO_TREE_FN(x, z)) { finalDrop++; continue; }
       if (prot !== 2 && ctx.state.TOMANG_NO_WILD_TREE_FN && ctx.state.TOMANG_NO_WILD_TREE_FN(x, z)) { finalDrop++; continue; }
       if (ctx.state.PEJAMBON_NO_TREE_FN && ctx.state.PEJAMBON_NO_TREE_FN(x, z)) { finalDrop++; continue; }
-      /* Pre-bake SCBD exclusion gate: keeps stray OSM trees out of ASHTA, Pacific Place dome/tennis/pool, Discovery SCBD, SCBD Underpass trenches, Capital Res courtyard, Electronic City, H Club, Bengkel Space & Bundaran core */
-      if (x >= -2460 && x <= -1735 && z >= 4425 && z <= 5150) {
+      /* Pre-bake SCBD exclusion gate: keeps stray OSM trees out of ASHTA, Pacific Place dome/tennis/pool, Discovery SCBD, SCBD Underpass trenches, Capital Res courtyard, Electronic City, H Club, SCBD Park Lot 8 & Bundaran core */
+      if (x >= -2460 && x <= -1735 && z >= 4425 && z <= 5196) {
         const dropScbd =
+          scbdBeds.owns(x,z) ||
           (x > -2324 && x < -2220 && z > 4964 && z < 5138) || // ASHTA District 8 + Senopati plaza
           (x > -2022 && x < -1888 && z > 4430 && z < 4638) || // Pacific Place Mall, Dome, Tennis, Pool & Ritz wings
           (x > -2186 && x < -2068 && z > 4602 && z < 4652) || // Discovery SCBD tower & twin pool podium
@@ -2061,7 +2064,7 @@ const WIDE_HIGHWAY_BAN_SP = new Set([0, 1, 6, 7, 10, 14]);
           (x > -1840 && x < -1756 && z > 4580 && z < 4640) || // Capital Residence podium & checkerboard courtyard
           (x > -1842 && x < -1746 && z > 4684 && z < 4776) || // Electronic City SCBD
           (x > -1858 && x < -1782 && z > 4832 && z < 4908) || // The H Club SCBD
-          (x > -2024 && x < -1902 && z > 4902 && z < 4976) || // Bengkel Space Lot 8
+          (x > -2024 && x < -1902 && z > 4902 && z < 4976) || // SCBD Park Lot 8 hall (w228375706)
           (Math.hypot(x + 2334.6, z - 4753.9) < 9.2);         // Bundaran SCBD fountain core
         if (dropScbd) { finalDrop++; continue; }
       }

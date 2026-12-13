@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createResourceRegistry } from '../src/core/resource-registry.js';
 import { advanceFoldMs, panelCrop } from '../src/ui/liquid-reveal.js';
 import { bindHudPanels, bindSegments } from '../src/ui/hud-panels.js';
@@ -47,9 +48,11 @@ test('Rapid reversals restore focus, fold state and keyboard access', t => {
   const { $, ctx, saved, key } = setup(t, true);
   const more = $('#dockMore'), fold = $('#dockTog'), hud = $('#hudTog');
   assert.equal(more.inert, true);
+  assert.equal(fold.getAttribute('aria-label'), 'Expand menu');
   assert.deepEqual(saved, []);
   for (const opts of [{repeat:true}, {ctrlKey:true}, {metaKey:true}, {altKey:true}]) key('m', opts);
   fold.click();
+  assert.equal(fold.getAttribute('aria-label'), 'Collapse menu');
   more.focus();
   key('M');
   assert.equal(document.activeElement, fold);
@@ -60,8 +63,10 @@ test('Rapid reversals restore focus, fold state and keyboard access', t => {
   key('m');
   assert.equal($('#dock').inert, true);
   assert.equal($('#mini').inert, true);
+  assert.equal(hud.getAttribute('aria-label'), 'Show HUD');
   hud.click();
   assert.equal($('#dock').inert, false);
+  assert.equal(hud.getAttribute('aria-label'), 'Hide HUD');
   assert.equal(more.inert, true);
   for (let i = 0; i < 21; i++) key('m');
   assert.equal(more.inert, false);
@@ -118,4 +123,16 @@ test('a cold renderer cannot spend the whole fold on a single frame',()=>{
     assert.ok(samples.some(t=>t>.4 && t<.6));
     assert.equal(samples.at(-1),1);
   }
+});
+
+test('HUD labels start in English across the header, compass, dock, and map', () => {
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  assert.match(html, /<html lang="en"/);
+  assert.match(html, /id="here"><span>AREA<\/span><b id="hereT">Gambir<\/b>/);
+  assert.match(html, /id="coords"><span>CURSOR<\/span>/);
+  assert.match(html, /id="scale"><span class="lbl">Scale<\/span>/);
+  assert.match(html, /id="compass" aria-label="Reset view to north"/);
+  assert.match(html, /id="wx" role="group" aria-label="Weather"/);
+  assert.match(html, /id="daym" role="group" aria-label="Jakarta city schedules"/);
+  assert.match(html, /<span>Map<\/span><span>N ↑<\/span>/);
 });

@@ -6,6 +6,7 @@ import {
 import { mk3DChannelMat, put3DText } from './text-3d.js';
 import { mkCutoutWordmarkMat, mkOfficialLogoMat, mountLogoFlushOnRing, mountLogoOnFrame } from './official-logos.js';
 import { SCBD_ENV_CURATION, initScbdDistrictEnv } from './scbd-district-env.js';
+import { buildPcpWestCanopy } from './scbd-pcp-arrival.js';
 import { initScbdUnderpass } from './scbd-underpass.js';
 import { initScbdSiteKit } from './scbd-site-kit.js';
 import { createJakartaUrbanProps } from './jakarta-urban-props.js';
@@ -28,7 +29,7 @@ import { createJakartaUrbanProps } from './jakarta-urban-props.js';
  *     Sequis Tower (KPF 4 Banyan super-tubes + terraced green podiums) + Sequis Center, The Energy Building (KPF),
  *     Bapindo Plaza / Menara Mandiri pitched-roof atrium, Gedung Artha Graha (Mansard dome), Graha Niaga / CIMB Niaga.
  *   * Plus full SCBD District Realm via `scbd-district-env.js`: Habitat Park, SCBD Park Lot 6-8 (all 13 pavilions),
- *     Bengkel Space Lot 8, 18 Parc Place, Capital Residence (3 Prambanan crowns), Electronic City, The H Club,
+ *     SCBD Park Lot 8 and Bengkel Space Lot 14, 18 Parc Place, Capital Residence (3 Prambanan crowns), Electronic City, The H Club,
  *     Apartemen Kusuma Candra, Élysée, Masjid Al-Kautsar, Sudirman Frontage (Plaza Asia, Menara Sudirman,
  *     Sudirman Mansion, Summitmas I, GrandLucky, Fairgrounds), Bundaran SCBD Monument, crosswalks, EV hubs & palms.
  */
@@ -2075,19 +2076,7 @@ export async function initScbdSemanggi(ctx) {
     putFrame3DText(fMon, 0, +1.34, 1.05, +1, 'PACIFIC CENTURY PLACE', 0.78, 0.18, mat3DWhite, fid, { track: 0.12, carrierMat: matScbdDark });
   });
 
-  addDet('w943484447', ({ fid, ring }) => {
-    /* Bright white cantilevered steel-louvered porte-cochere canopy (safeRoofBox-bounded louvers!) */
-    const rf = rectFrameOf(ring);
-    LMK.put(matScbdWhite, hollowParapet(ring, 7.8, 8.8, 0.0, 0.70), fid);
-    const srbC = safeRoofBox(ring, { margin: 0.9, maxW: rf.L, maxD: rf.W, minW: 4.0, minD: 3.0 });
-    if (srbC) {
-      const fc = frame(srbC.cx, srbC.cz, srbC.ang);
-      for (let u = -srbC.pw * 0.48; u <= srbC.pw * 0.48; u += 1.65) {
-        LMK.put(matScbdWhite, box(fc, u, 0, 8.0, 0.22, 0.55, srbC.pd), fid);
-      }
-    }
-    LMK.put(matCyanGlass, ext([insetRing(ring, 0.45)], 8.55, 8.75), fid);
-  });
+  addDet('w943484447', site => buildPcpWestCanopy(ctx, site));
 
   addDet('w498714773', ({ fid, cx, cz, ring }) => {
     /* PACIFIC CENTURY PLACE 211 m (Takenaka + PDW — verified step_106_shot_1_ec.png & step_50_shot_5.png!):

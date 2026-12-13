@@ -1,3 +1,6 @@
+import { blocksParkApproach } from '../landmarks/scbd-promenade-plan.js';
+import { SCBD_COURTS } from '../landmarks/scbd-court-ids.js';
+import { EQUITY_WAY, crossingPlates, hasParkWalk } from './scbd-park-crossings.js';
 import { cutGambirKerb, GAMBIR_FRONTAGE } from './gambir-crossovers.js';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1368,11 +1371,12 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
         const k = _sk(gx, gz); let a = PA_G.get(k); if (!a) { a = []; PA_G.set(k, a); } a.push(entry);
       }
   }
-  const inParkingArea = (x, z) => {
+  const inParkingArea = (x, z, authoredOnly = false) => {
     const arr = PA_G.get(_sk(Math.floor(x / PA_C), Math.floor(z / PA_C)));
     if (!arr) return false;
     for (let i = 0; i < arr.length; i++) {
       const p = arr[i];
+      if (authoredOnly && !SCBD_COURTS[p.r.id]) continue;
       if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1 && inRing(x, z, p.rg)) return true;
     }
     return false;
@@ -1547,12 +1551,24 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     for (let s = 6; s < L - 6; s += 15) for (const sd of [-1, 1]) { const [x, z, tx, tz] = pl.at(s), a = Math.atan2(-tz, tx), o = w / 2 - 0.35; if (roadNear(x + tz * sd * (o + 1.5), z - tx * sd * (o + 1.5), rd.ri ?? -2, 0.2)) continue;
       add('grate', x + tz * sd * o, rd.y0 - 0.02, z - tx * sd * o, a, 0.9, 0.05, 0.45, [0.12, 0.12, 0.13]); }
     if (!side && !isTrunk) continue;
+    // This pass uses (+tz,-tx), the reverse of the landmark frames. Keep
+    // the public path, shelter approach and split free of random blockers.
+    const park = hasParkWalk(r.id) && !r.y && r.o === 1;
+    const equity = r.id === EQUITY_WAY && ctx.scbdParkCrossing;
+    if (equity) {
+      for (const {x,z,ang} of crossingPlates(equity)) {
+        if (roadNear(x,z,-1,0.36) || inBld(x,z,0.6)) continue;
+        add('sign', x, 0.205, z, ang, 1, 1, 1, [0.76, 0.78, 0.80]);
+        _osmRambuSigns.push({x,y:0.205,z,ang,slot:RAMBU_SLOT.ZEBRA_CROSS});
+      }
+    }
     if (side) {
       for (let s = 2; s < L - 2; s += 4.1) for (const sd of [-1, 1]) { const [x, z, tx, tz] = pl.at(s), a = Math.atan2(-tz, tx), o = w / 2 + 1.75, px = x + tz * sd * o, pz = z - tx * sd * o; // tutup saluran
         if ((px > -785 && px < -692 && pz > -1822 && pz < -1732) || roadNear(px, pz, -1, -0.2)) continue; add('grate', px, 0.205, pz, a, 3.95, 0.05, 0.55, [0.6, 0.59, 0.56]); }
     }
     if (main) {
       for (let s = 3; s < L - 3; s += isTrunk ? 4.2 : 2.6) for (const sd of [-1, 1]) {
+        if ((equity && s < 4.2) || (park && sd === -1 && pl.at(s)[1] < 4990)) continue;
         if (h1(seed + Math.floor(s / 40) * 7 + sd) > (isTrunk ? 0.42 : 0.55)) continue;
         const [x, z, tx, tz] = pl.at(s), o = w / 2 + (isTrunk ? 0.95 : 0.35), px = x + tz * sd * o, pz = z - tx * sd * o;
         if (!roadNear(px, pz, rdIdx, isTrunk ? 0.55 : 0.05) && !railNear(px, pz, 5.2) && !inBld(px, pz, 0.6) && !inCustomSterile(px, pz, 0.25)) add('bollard', px, 0.205, pz, 0, 1, 1, 1, [0.78, 0.79, 0.8]);
@@ -1560,6 +1576,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       /* Jalur hijau & pot planter tepi koridor protokol (Gatot Subroto, Gerbang Pemuda, Sudirman, Thamrin, Rasuna Said!) */
       for (let s = 8 + h1(seed * 1.7) * 10; s < L - 8; s += 18) for (const sd of [-1, 1]) {
         const [x, z, tx, tz] = pl.at(s), a = Math.atan2(-tz, tx), o = w / 2 + (isTrunk ? 2.8 : 2.2), px = x + tz * sd * o, pz = z - tx * sd * o;
+        if (park && sd === -1 && z < 4990) continue;
         if (roadNear(px, pz, rdIdx, 2.2) || railNear(px, pz, 6.2) || inBld(px, pz, 1.1) || inParkingArea(px, pz) || inCustomSterile(px, pz, 0.35) || fastNearStop(px, pz, 9.0, 11.0) || window.__elevDeckAt?.(px, pz, 6.0)) continue;
         const qP = h1(seed + s * 0.29 + sd * 3.1);
         if (qP < 0.55) {
@@ -1572,6 +1589,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     }
     for (let s = 25 + h1(seed) * 26; s < L - 10; s += main ? 52 : 95) for (const sd of [-1, 1]) {
       const [x, z, tx, tz] = pl.at(s), a = Math.atan2(-tz, tx), o = w / 2 + (isTrunk ? 2.1 : 1.25), px = x + tz * sd * o, pz = z - tx * sd * o, q = h1(seed + s * 0.13 + sd);
+      if (park && sd === -1 && z < 4990) continue;
       if (roadNear(px, pz, rdIdx, isTrunk ? 0.8 : 0.1) || railNear(px, pz, 6.2) || inBld(px, pz, 0.9) || inCustomSterile(px, pz, 0.45) || window.__elevDeckAt?.(px, pz, 2.5)) continue;
       const nearCk = civicNear(px, pz, 52);
       const nearRl = railNear(px, pz, 34);
@@ -1832,6 +1850,8 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       (ctx.state.HIREC && Math.hypot(x - ctx.state.HI.c[0], z - ctx.state.HI.c[1]) < 66);
     for (let pi = 0; pi < PA_AREAS.length; pi++) {
       if ((pi & 15) === 0) await maybeYield();
+      // South owns these bays. Still keep their polygons in the spatial index.
+      if (SCBD_COURTS[PA_AREAS[pi].r.id]) continue;
       const { rg, x0, x1, z0, z1 } = PA_AREAS[pi];
       const wA = x1 - x0, dA = z1 - z0;
       if (wA < 10 || dA < 10) continue;
@@ -1917,6 +1937,9 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
           const [x, z, tx, tz] = pl.at(s);
           const px = x + tz * sd * ((r.w || 3.5) * 0.5 + 2.35), pz = z - tx * sd * ((r.w || 3.5) * 0.5 + 2.35);
           if (inBld(px, pz, 1.45) || roadNear(px, pz, ri, 0.95) || onWater(px, pz) || window.__elevDeckAt?.(px, pz, 2.2)) continue;
+          // An approach may lie outside the lot even though its projected stall falls inside.
+          if (inParkingArea(px, pz, true)) continue;
+          if (blocksParkApproach(r.id, px, pz, tx, tz)) continue;
           const ang = Math.atan2(-tz, tx) + (sd > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
           const qP = h1(px * 0.67 + pz * 0.39);
           add('sep', px - tx * 1.45, 0.05, pz - tz * 1.45, ang, 4.3, 0.014, 0.10, [0.92, 0.92, 0.90]);
