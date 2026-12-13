@@ -102,8 +102,7 @@ test('SCBD Wave 2 architectural 3D signage, rooftop gardens, Sudirman gate arch,
   const signs = JSON.parse(src('pacific-place.site.json')).signs;
   assert.equal(signs['hm.sign'].text, 'H&M');
   assert.equal(signs['cgv.sign'].text, 'CGV');
-  assert.match(sem, /put3DText\(LMK, mat3DRed, hm\.text,/);
-  assert.match(sem, /put3DText\(LMK, mat3DRed, cgv\.text,/);
+  assert.match(sem, /if\s*\(isPrimaryWest\)\s*putPacificTenants\(LMK,\s*fPyl,\s*fid,\s*pp\.site\.signs,/);
   // Nov 2022 imagery: the wayfinding pair is on the west headwall.
   // The exit has planting, not a second gantry or duplicate box shrubs.
   assert.match(up, /JL\. GATOT SUBROTO/);
@@ -201,4 +200,36 @@ test('Simpang Susun Semanggi unified 1961/2017 interchange, 4 bypass stitches, b
   assert.match(quad, /w481949841\s*:/);
   assert.match(trees, /semNorthSouthFill/);
   assert.doesNotMatch(trees, /PAL_SEMANGGI\s*=\s*\[[^\n]*\[0\.\d+,\s*(10|6)\]/);
+});
+
+test('Pacific Place west tenant shapes seat on the carrier, clear each other and the upper crest',async t=>{
+  const {putPacificTenants}=await import('../src/world/landmarks/scbd-pacific-tenants.js');
+  const {createEdgeFrame}=await import('../src/world/arch/tectonic-kernel.js');
+  const edge=createEdgeFrame(-2000,4500,0,-1,-1,0);
+  const signs=JSON.parse(src('pacific-place.site.json')).signs;
+  const out=[];
+  let tris=0;
+  const LMK={put(m,g,fid){
+    assert.equal(fid,74);
+    const p=g.attributes.position;
+    assert.ok(p.array.every(Number.isFinite));
+    tris+=p.count/3;
+    g.computeBoundingBox();
+    const {min,max}=g.boundingBox;
+    assert.ok(min.z>4496.8&&max.z<4503.2&&min.y>6&&max.y<16);
+    out.push({m,back:-max.x-2000,front:-min.x-2000,base:min.y,top:max.y});
+    g.dispose();
+  }};
+  putPacificTenants(LMK,edge,74,signs,'red','white','trim');
+  const [trim,carrier,script,cinema,...subtitle]=out;
+  assert.equal(trim.m,'trim');
+  assert.equal(carrier.m,'white');
+  assert.ok(trim.back<0 && carrier.back<trim.front && script.back<carrier.front);
+  assert.ok(script.front>carrier.front+.14 && script.base>carrier.base && script.top<carrier.top);
+  assert.ok(cinema.back<0 && cinema.front>.15 && cinema.top>14.8);
+  assert.equal(subtitle.length,7);
+  assert.ok([script,cinema,...subtitle].every(b=>b.m==='red'));
+  assert.ok(subtitle.every(b=>b.base>carrier.top && b.top<cinema.base && b.back<0));
+  assert.ok(tris<2200);
+  t.diagnostic(tris+' triangles for two marks, mount and cinema subtitle');
 });

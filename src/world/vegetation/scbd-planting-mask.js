@@ -1,3 +1,4 @@
+import { pacificArrivalReserve } from '../streetscape/pacific-frontage-plan.js';
 import { istoraApproach } from '../streetscape/istora-arrival-plan.js';
 import { samplePolylineAt } from '../road-corridor-intel.js';
 
@@ -85,7 +86,13 @@ export function scbdPlantingMask(ctx) {
     return z >= 5115 && z <= 5196 && x >= -1954.7 && x <= -1948.2;
   };
   function owns(x,z) {
+    // Protect the PP shelter roof, raised beds and all three arrival axes
+    // in BOTH the boot tree pass and the late street garden pass.
+    if (pacificArrivalReserve(x,z,1.85)) return true;
     if (istora.reserved(x,z,2.4)) return true;
+    // Lot 6: preserve the public walk, service spur and the outside gardens
+    // beside Pacific Place. The authored palms do not use random scatter.
+    if (x >= -2030 && x <= -1891 && z >= 4670 && z < 4680) return true;
     // SCBD Suites' private north water court: maintain clear coping and
     // block scatter crowns from growing out of the pool, not the outer lawn.
     if (x > -1729.3 && x < -1708.1 && z > 4597.8 && z < 4616) return true;

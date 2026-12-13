@@ -1,4 +1,6 @@
 import { prepareScbdGateways, idxY, idxCheeks, scbdFinish } from './streetscape/scbd-gateways.js';
+import { createPacificLampGuard } from './streetscape/pacific-clearance.js';
+import { preparePacificRoadEdges, fitPacificCrossing } from './streetscape/pacific-road-edges.js';
 import { prepareScbdLoop } from './streetscape/scbd-loop.js';
 import * as THREE from 'three';
 import { prepareEastway, eastwayProfile, eastwaySlipSide, EASTWAY_EXIT } from './streetscape/scbd-eastway.js';
@@ -2600,6 +2602,7 @@ const DRIVE_ANY = c => /^(primary|secondary|tertiary|residential|unclassified|bu
     }
   };
   /* Prioritaskan zebra cross pendekat yang panjang & rapi lebih dulu agar stub pendek simpang tidak memotong zebra utama */
+  const pacificEdges = ctx.pacificRoadEdges = preparePacificRoadEdges(Qd, ROADS);
   const xwCands = [], cidengCands = [];
   const scbdXw = [];
   for (const a of (DX.xw?.d || [])) {
@@ -2681,17 +2684,32 @@ const DRIVE_ANY = c => /^(primary|secondary|tertiary|residential|unclassified|bu
     if (!cleanRuns.length) continue;
     addXwPt(m[0], m[1]); xwIdx++;
     const yZeb = paintY ?? (0.620 + ((xwIdx % 17) / 17) * 0.016);
-    for (const [ax, az, bx, bz] of cleanRuns) {
+    const carriers = pacificEdges.east?.carriers;
+    const fitted = fitPacificCrossing(pacificEdges, rawPts, cleanRuns);
+    for (const [ax, az, bx, bz, yRun = yZeb] of fitted ?? cleanRuns) {
       registerXwSeg(ax, az, bx, bz);
       const segPl = new PL([[ax, az], [bx, bz]]);
-      Bz.add(Math.floor((ax - SX0) / 1680) + ',' + Math.floor((az - SZ0) / 1680), ribbon(segPl, 3.2, yZeb, [3.2, 1, 0], [segPl.L, 0], -1));
+      Bz.add(Math.floor((ax - SX0) / 1680) + ',' + Math.floor((az - SZ0) / 1680), ribbon(segPl, 3.2, yRun, [3.2, 1, 0], [segPl.L, 0], -1));
     }
     if (ctx.WORLD_ANCHORS) {
       ctx.WORLD_ANCHORS.crosswalks.push({
+        // One pedestrian movement, not three independent paths. Reuse only
+        // hosts accepted by the fitted crossing and their checked OSM nodes.
+        ...(fitted && {trafficHits: carriers.map(({r},i)=>({id:r.id, point:rawPts[i+1]}))}),
         kind: 'osm', pl: plRaw, p0: plRaw.p[0], p1: plRaw.p[plRaw.p.length - 1],
         mid: [m[0], m[1]], L: plRaw.L, w: 3.2, y: 0.24, activePeds: 0
       });
     }
+  }
+  if (ctx.WORLD_ANCHORS && loop.parkEast) {
+    const {x,z,tx,tz,sourceNode,id} = loop.parkEast;
+    const [p0,p1]=[-5.8,5.8].map(u=>[x+tz*u,z-tx*u]);
+    const pl=new PL([p0,p1]);
+    addXwPt(x,z);
+    ctx.WORLD_ANCHORS.crosswalks.push({
+      kind:'osm', sourceNode, rdId:id, p0,p1,pl,mid:[x,z],L:pl.L,w:3.2,
+      y:0.24, activePeds:0, uncontrolled:true
+    });
   }
   if (ctx.WORLD_ANCHORS && ctx.WORLD_ANCHORS._procXw) {
     const xws = ctx.WORLD_ANCHORS.crosswalks;
@@ -3618,7 +3636,10 @@ const RAILPL = [];
     return Math.hypot(a[0] + dx * u - x, a[1] + dz * u - z) < 5.2;
   });
   const HALTE_LAMP_SKIP = [];
+  const pacific = createPacificLampGuard(pts2);
+  for (const part of REC.p || []) pacific.register(part);
   for (const hb of REC.b) {
+    pacific.register(hb);
     if (!hb.r || !hb.r[0]) continue;
     if (hb.t !== 'transportation' && !/Halte|BRT/i.test(hb.n || '')) continue;
     const hpts = pts2(hb.r[0]);
@@ -3667,6 +3688,7 @@ const RAILPL = [];
   const keptLamps = [];
   for (let i = 0; i < LAMPS.length; i++) {
     const L = LAMPS[i], lx = L[0], lz = L[1];
+    if (pacific.blocks(L)) continue;
     const inMrtPortalCorridor = lx >= -3223.4 && lx <= -3209.6 && lz >= 5485 && lz <= 5730;
     const inScbdUpTrench = (lz >= 4659.0 && lz <= 4670.5) && ((lx >= -2154 && lx <= -2065) || (lx >= -1850 && lx <= -1758));
     const inTolMerakUpPortal = Math.hypot(lx - (-3923.0), lz - (-16.0)) < 23.0 || Math.hypot(lx - (-3914.0), lz - (20.0)) < 23.0;

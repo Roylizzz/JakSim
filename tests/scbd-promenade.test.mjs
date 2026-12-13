@@ -33,9 +33,17 @@ for (const suffix of ['', '-canonical']) test('SCBD pedestrian spine : clear doo
   const raw=JSON.parse(gunzipSync(readFileSync(new URL('../public/compiled/world'+suffix+'.json.gz',import.meta.url))));
   const q=raw[0].q;
   const decode=flat=>Array.from({length:flat.length/2},(_,i)=>[flat[2*i]*q,flat[2*i+1]*q]);
-  const near=pts=>pts.some(([x,z])=>x>-2070&&x<-1880&&z>4720&&z<5055);
+  const near=pts=>pts.some(([x,z])=>x>-2070&&x<-1880&&z>4660&&z<5055);
   const roads=raw.filter(r=>r.k==='r'&&!r.y&&near(decode(r.p)))
     .map(r=>({r,pl:new ctx.PL(filletGroundRoad(r,decode(r.p),false))}));
+  const spur=roads.find(rd=>rd.r.id==='w1244186485');
+  assert.ok(spur && spur.r.c==='service' && spur.r.w===3.5);
+  // Project both rows with the production stall spacing and lateral offset.
+  for(let s=3.2;s<spur.pl.L-3;s+=3)for(const sd of [-1,1]){
+    const [x,z,tx,tz]=spur.pl.at(s), offset=sd*(spur.r.w/2+2.35);
+    assert.ok(blocksParkApproach(spur.r.id,x+tz*offset,z-tx*offset,tx,tz));
+  }
+  assert.ok(!blocksParkApproach(spur.r.id,-1910,4690,1,0));
   const walls=raw.filter(r=>r.k==='b'&&near(decode(r.r[0]))).map(r=>[r.id,decode(r.r[0])]);
   const intel=createRoadCorridorIndex(roads);
   assert.equal(PARK_APPROACHES.length,20);

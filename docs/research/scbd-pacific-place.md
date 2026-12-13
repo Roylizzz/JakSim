@@ -92,3 +92,28 @@ outlines, and a triangle ceiling for the newly added helper geometry.
 Vertex checks are not a full mesh intersection analysis. Use a high
 southwest view of (−1952, 4616) for the two pools/roofs and a north
 approach toward (−1959, 4422) for the porte-cochère.
+
+## East, West and South arrival refinement
+
+[Pacific Place transport guide](https://pacificplace.co.id/visit-getting-here)
+confirms approach by Sudirman or Tulodong Atas 2, and nearby Istora MRT.
+[East lobby event access](https://www.salesforce.com/ap/events/world-tour/jakarta26/accessibility/)
+identifies the ground-floor East Lobby as a taxi and rideshare drop-off.
+The East and West rehab connects the existing accessible ramps to their
+arrival-side paving. It does not alter lane ownership. The South Lobby's
+existing canopy, micromobility stands and exterior dining have different
+circulation needs: continuous cross-terrace paving, a 6.2 m clear portal
+run to the mapped south forecourt loop, raised planting outside the
+walk, and a parcel-side textured threshold, not a new Eastway crossing.
+The south receiving road is OSM w537600144, not the main Eastway or the
+underpass below it. Shapes, paving finish, street furniture and signage
+mount locations in the new south work are inferred, not surveyed.
+
+[Bentuk's Pacific Place placemaking portfolio](https://bentuk.com/project/pacific-place-2/)
+shows the three diagonally separated blue-and-gold ribbons, warped
+standing wayfinding blade, and roof over a clear, stone-paved frontage.
+The mall emblem now uses six solid ribbon faces and returns on the
+existing stone panel. The east and west canopy bays use thin glazing over
+metal cross-bars rather than a solid underside. A low, curved wayfinding blade at the South Lobby
+uses the same design vocabulary; no claim that the identical blade was
+photographed at that exact point. Reference images are not shipped.

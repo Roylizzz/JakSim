@@ -1,10 +1,12 @@
 import { putScbdMedia } from './scbd-media.js';
 import { splitLot23Fence } from './scbd-lot23-edge.js';
 import { PARK_APPROACHES, PARK_WALK_BOUNDS } from './scbd-promenade-plan.js';
+import { PP_SOIL, pacificPlanting } from './scbd-pacific-roof.js';
 import { PP_POOL_TREES } from './scbd-pacific-place.js';
 import { SCBD_COURTS } from './scbd-court-ids.js';
 import { submitScbdPlanting } from './scbd-planting-batch.js';
 import { buildScbdCourt } from './scbd-courts.js';
+import { PP_SOUTH_ENTRY } from '../streetscape/pacific-frontage-plan.js';
 import { scbdPlantingMask } from '../vegetation/scbd-planting-mask.js';
 import { parkVerge } from './scbd-lot8-planting.js';
 import * as THREE from 'three';
@@ -114,12 +116,12 @@ export function initScbdSiteKit(ctx, H) {
   /* Synthetic non-OSM footprints (Habitat Park 4 pavilions + koi pond, ASHTA wings, Underpass trenches, Arcade, etc.) */
   const synBoxes = [
     // Habitat Park pavilions + koi pond + entrance portal (matches rebuilt scbd-district-env.js 1:1!)
-    [-1983.5, -1934.5, 4680.0, 4700.0], // Center-North 7-bay white tensile wave hall
-    [-1915.5, -1896.5, 4683.0, 4703.0], // East courtyard cafe pavilion
+    [-1982, -1936, 4687.4, 4700.4], // Seven bays, open visitor aisle
+    [-1915.5, -1896.5, 4686.5, 4701.5], // East courtyard cafe pavilion
     [-2004.0, -1984.0, 4713.5, 4730.5], // SW oval botanical pavilion
     [-1950.5, -1925.5, 4715.5, 4732.5], // SE curved organic shell pavilion
     [-1978.0, -1958.0, 4712.5, 4731.5], // Naturalistic koi pond
-    [-1967.5, -1952.5, 4676.5, 4681.5], // Habitat Park entrance portal
+    [-1966, -1952, 4671, 4687.4], // Habitat Park ticket portal and both approaches
     // Habitat Park main paved walkways (keep trees off pathways!)
     [-2011.0, -1909.0, 4704.5, 4708.5],
     [-1990.5, -1985.5, 4681.0, 4725.0],
@@ -212,6 +214,9 @@ export function initScbdSiteKit(ctx, H) {
         [-2459,-2446,4842.9,4847.1],[-2444,X,4842.9,4847.1]];
     }),
     PARK_APPROACHES.map(p => p.bounds),
+    // Late tree producers may bypass the planting mask. No crowns under
+    // the shelter or through the doors. Leave the two palm beds outside.
+    [[PP_SOUTH_ENTRY.shelter[0]-5.3, PP_SOUTH_ENTRY.origin[0]+9, 4631, 4650.8]],
     [[-2162, -2058, 4657.8, 4672.2], [-1852, -1748, 4657.5, 4672.5]]); // underpass trenches
   const inParkingPoly = (x, z, pad = 0.0) => {
     const pad2 = pad * pad;
@@ -884,13 +889,13 @@ export function initScbdSiteKit(ctx, H) {
     }
     /* Curated SCBD Shuttle / TransJakarta Feeder Bus Haltes + Stormwater Drain Grates & PLN Utility Cabinets */
     for (const [hx, hz, hang] of [
-      [-1962.0, 4642.0,  0.00], // Pacific Place South / PAUL SCBD Shuttle Halte
+      PP_SOUTH_ENTRY.shelter, // Faces the loop; the boarding strip is part of the frontage.
       [-2066.0, 4872.0,  1.57], // Pacific Century Place East SCBD Shuttle Halte
       [-1862.0, 4730.0,  1.57], // Electronic City West SCBD Shuttle Halte
       [-2344.0, 5126.0,  0.18], // ASHTA District 8 Jl. Senopati Halte
     ]) {
       if (!hitsDrive(hx, hz, 1.0) && !inBld(hx, hz, 1.0)) {
-        scbdSiteProps.putHalteFeeder(hx, hz, hang, { fid: fidKit });
+        scbdSiteProps.putHalteFeeder(hx, hz, hang, fidKit);
       }
     }
     for (const [ux, uz, uang, hasCctv] of [
@@ -1077,37 +1082,14 @@ export function initScbdSiteKit(ctx, H) {
     if (x < -1764) heliconias.push([x + 3, 1.12, 4648.1, x * .2, 1.2, .95, 1.2]);
   }
 
-  /* B) One owner for the shared garden. Keep the east court, its fence
-     and access clear of the two concentric planting rows. */
-  const inPPCourt = (x,z) => x >= -1927.5 && x <= -1908 && z >= 4531 && z <= 4549;
-  for (let k = 0; k < 16; k++) {
-    const a = (k / 16) * Math.PI * 2 + 0.10;
-    const rx = -1949.5 + Math.cos(a) * 26.8, rz = 4542.0 + Math.sin(a) * 26.8;
-    if (!inPPCourt(rx,rz)) pushRoyal(rx, 30.65, rz, 0.68, { skipGuard: true });
-    const x = -1949.5 + Math.cos(a + 0.19) * 31.8, z = 4542.0 + Math.sin(a + 0.19) * 31.8;
-    if (!inPPCourt(x,z)) pushMid(x, 30.65, z, 0.78, { skipGuard: true });
-  }
-  for (let k = 0; k < 56; k++) {
-    const a = (k / 56) * Math.PI * 2;
-    const rad = (k % 2 === 0) ? 23.6 : 32.6;
-    const bx0 = -1949.5 + Math.cos(a) * rad, bz0 = 4542.0 + Math.sin(a) * rad;
-    if (inPPCourt(bx0,bz0)) continue;
-    pushBush(bx0, 30.65, bz0, 1.05, { skipGuard: true, accent: true });
-  }
-  /* Tennis court perimeter green bushes (exact w1505237986 borders) */
-  for (let z = 4546; z <= 4576; z += 4.2) {
-    pushBush(-1990.8, 30.65, z, 0.90, { skipGuard: true, accent: false });
-    pushBush(-2008.8, 30.65, z, 0.90, { skipGuard: true, accent: false });
-  }
-  /* NW Organic Freeform Lagoon Resort Garden (-1993, 4505, y=30.65m — ZERO floating inside North Tower!) */
-  for (const [px, pz] of [
-    [-2000, 4496], [-2004, 4506], [-2006, 4515], [-1998, 4520],
-    [-1986, 4520], [-1978, 4512], [-1978, 4496], [-1986, 4488], [-1998, 4489],
-  ]) {
-    pushMid(px, 30.65, pz, 0.80, { skipGuard: true });
-    pushBush(px + 1.6, 30.65, pz + 1.2, 0.96, { skipGuard: true, accent: true });
-    pushBush(px - 1.4, 30.65, pz - 1.2, 0.90, { skipGuard: true, accent: false });
-  }
+  // Reuse the actual raised terrace layout; a radial scatter crossed
+  // the east pitch, rooftop walks, service yard and even the hotel pool.
+  const ppBeds=pacificPlanting();
+  ppBeds.trees.forEach(([x,z],i)=>{
+    if(i%3===1) pushRoyal(x,PP_SOIL,z,.68,{skipGuard:true});
+    else pushMid(x,PP_SOIL,z,.78,{skipGuard:true});
+  });
+  for(const [x,z] of ppBeds.shrubs) pushBush(x,PP_SOIL,z,.95,{skipGuard:true,accent:true});
   for (const [px, pz] of PP_POOL_TREES) {
     pushMid(px, 31.78, pz, .69, { skipGuard: true });
     pushBush(px + 1.08, 31.78, pz, .73, { skipGuard: true, accent: true });
@@ -1325,8 +1307,7 @@ export function initScbdSiteKit(ctx, H) {
   addPlanterStrip(-2074, 4698, -2074, 4742, 1.9, 0.46, { withHedge: true, withHeliconia: true, withKerb: true });
   addPlanterStrip(-2026, 4634, -1992, 4640, 1.6, 0.40, { withHedge: true, withTopiary: true, withKerb: true, redKerb: true });
   // The north threshold is a covered drop-off (w1244589746); low borders follow the approach roads in scbd-public-verges.
-  addPlanterStrip(-2028, 4676, -1972, 4676, 1.5, 0.38, { withHedge: true, withHeliconia: true, withKerb: true }); // Habitat Park NW border planter
-  addPlanterStrip(-1948, 4676, -1894, 4676, 1.5, 0.38, { withHedge: true, withHeliconia: true, withKerb: true }); // Habitat Park NE border planter
+  // Lot 6 owns its open entrances and native beds in scbd-habitat-edge.
   addPlanterStrip(-2328, 5129.4, -2308, 5132.6, 1.8, 0.44, { withHedge: true, withTopiary: true, withKerb: true });   // ASHTA Senopati drive, west bed
   addPlanterStrip(-2290.0, 5135.0, -2285.0, 5135.6, 1.4, 0.44, { withHedge: true, withTopiary: true, withKerb: true }); // ASHTA Senopati drive, east bed
 
@@ -1370,11 +1351,10 @@ export function initScbdSiteKit(ctx, H) {
   lineBollards(-2157, 4842, -2157, 4902, 2.8);
   lineBollards(-2071, 4836, -2071, 4908, 2.8);
   lineBollards(-2076, 4696, -2076, 4748, 3.0);
-  lineBollards(-2026, 4632, -1898, 4640, 3.0);
+  // No diagonal across the PP arcade. The planted returns own its bollards.
   lineBollards(-2142, 4649, -2074, 4649, 3.0);
   lineBollards(-2320, 5126, -2278, 5134, 2.8);
   lineBollards(-1846, 4696, -1846, 4762, 3.2);
-  lineBollards(-2026, 4674, -1896, 4674, 3.4); // Habitat Park north sidewalk bollards
 
   /* =========================================================================
      9) PILLAR 2 (SET DRESSING): CAFE PARASOLS, PICNIC TABLES, BANNERS & PARKED CARS
@@ -1403,17 +1383,17 @@ export function initScbdSiteKit(ctx, H) {
     [-2019.4, 4625.0, .62], [-2013.1, 4627.8, .62],
     [-1969.0, 4633.2, 0], [-1962.3, 4633.2, 0], [-1948.8, 4633.2, 0],
     // Habitat Park outdoor courtyard cafe seating & shaded lawn lounges (step_658.png!)
-    [-1975, 4702.5, 0.0], [-1968, 4702.5, 0.0], [-1952, 4702.5, 0.0], [-1945, 4702.5, 0.0],
-    [-1986, 4712.0, 0.2], [-1948, 4712.0, 0.2], [-1924, 4716.0, 0.1], [-1978, 4730.0, 0.0],
+    [-1975, 4703.9, 0.0], [-1968, 4703.9, 0.0], [-1952, 4703.9, 0.0], [-1945, 4703.9, 0.0],
+    [-1983, 4704, 0.2], [-1938.5, 4704, 0.2], [-1920, 4704, 0.1], [-1909, 4704, 0.0],
     // ASHTA Level 8 Rooftop Cafe & PCP East Terrace
     [-2076, 4856, 0.0], [-2076, 4862, 0.0], [-2076, 4882, 0.0], [-2076, 4888, 0.0],
   ]) {
-    if (!hitsDrive(cx0, cz0, 0.7)) cafeSets.push([cx0, 0.24, cz0, ang, 1, 1, 1]);
+    if (!hitsDrive(cx0, cz0, 0.7)) cafeSets.push([cx0, cz0 > 4702 && cz0 < 4711 ? .30 : .24, cz0, ang, 1, 1, 1]);
   }
   /* Habitat Park industrial communal picnic tables aligned strictly on stone terrace (ZERO pavilion/road overlap!) */
   for (let colI = 0; colI < 4; colI++) {
-    picnicTables.push([-2016 + colI * 4.2, 0.22, 4703.2, 0.0, 1, 1, 1]);
-    picnicTables.push([-1974 + colI * 4.6, 0.22, 4706.5, 0.0, 1, 1, 1]);
+    picnicTables.push([-2015 + colI * 4.2, .30, 4704.2, 0.0, 1, 1, 1]);
+    picnicTables.push([-1979 + colI * 4.6, .30, 4709.2, 0.0, 1, 1, 1]);
   }
   /* SCBD vertical white boulevard banners along Jl. Tulodong Atas 2 & SCBD Park East (verified Street View Apr 2025 step_653_shot_1!) */
   for (let z = 4765; z <= 4905; z += 14) {

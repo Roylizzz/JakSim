@@ -33,7 +33,9 @@ import {
   CTRL_STOP,
 } from './junction-control.js';
 
-export async function initTraffic(ctx) {
+// Offline atlas audits can build the real directed graph and its crossings
+// without allocating vehicle meshes, instanced pools or GPU materials.
+export async function initTraffic(ctx, {graphOnly=false}={}) {
   const {
     Buckets, CFG, DX, PL, Qd, R, RAILPL, ROADS, SX0, SX1, SZ0, SZ1, U, chunkKey, colorize, fillAttr, groundMat, hj, loaderSet, ortho, patch, pick, renderer, rep, ribbon, rr, scene, tick0, toXZ
   } = ctx;
@@ -302,7 +304,8 @@ export async function initTraffic(ctx) {
       lw = Math.max(2.1, r.o ? r.w : r.w * 0.5);
     } else if (r.o) {
       const wLn = r.w >= 11.8 ? 4 : r.w >= 8.5 ? 3 : r.w >= 5.5 ? 2 : 1;
-      lanesPerDir = Math.min(4, Math.max(1, r.ln || 1, wLn));
+      // On source-checked one-way connectors, shoulder width is not a lane.
+      lanesPerDir = ctx.scbdLoop?.laneCounts?.get(r) ?? Math.min(4, Math.max(1, r.ln || 1, wLn));
       lw = r.w / lanesPerDir;
     } else {
       const halfW = r.w * 0.5;
@@ -425,7 +428,7 @@ export async function initTraffic(ctx) {
     const j = junctionController.signalized[i];
     SIGNALS.push({ sig: j.sig, x: j.x, z: j.z, junctionId: j.id });
   }
-  if (typeof window !== 'undefined') window.__junctionAudit = () => junctionController.getAuditSnapshot();
+  if (!graphOnly && typeof window !== 'undefined') window.__junctionAudit = () => junctionController.getAuditSnapshot();
 
   /* [GRAPH STITCHING v4]: Sambung celah OSM di arteri/link/ramp (18 m) & lokal (12.5 m) dengan guard elevasi */
   {
@@ -525,19 +528,27 @@ export async function initTraffic(ctx) {
     };
     for (const xw of ctx.WORLD_ANCHORS.crosswalks) {
       const mx = xw.mid[0], mz = xw.mid[1];
-      const cands = eGrid.get(Math.floor(mx / eCell) + ',' + Math.floor(mz / eCell)) || [];
       let bestSig = null, bestGrp = 0, bestSigD = 1e9;
-      for (let i = 0; i < cands.length; i++) {
-        const e = cands[i];
-        const [d, s] = projOnPL(e.pl, mx, mz);
-        if (d <= Math.max(4.5, e.r.w * 0.55 + 1.8)) {
-          if (!e.xws) e.xws = [];
-          e.xws.push({ xw, s });
-          if (e.light && (e.pl.L - s) < 28 && d < bestSigD) {
-            bestSigD = d; bestSig = e.light.sig; bestGrp = e.light.grp;
+      // Use one grid cell per validated intersection: long split crossings
+      // cannot be bound by a single midpoint or by a larger search radius.
+      for (let j=0; j<(xw.trafficHits?.length ?? 1); j++) {
+        const hit = xw.trafficHits?.[j];
+        const [px,pz] = hit?.point ?? xw.mid;
+        const cands = eGrid.get(Math.floor(px / eCell) + ',' + Math.floor(pz / eCell)) || [];
+        for (let i = 0; i < cands.length; i++) {
+          const e = cands[i];
+          if (hit && hit.id !== e.r.id) continue;
+          const [d, s] = projOnPL(e.pl, px, pz);
+          if (d <= (hit ? 0.15 : Math.max(4.5, e.r.w * 0.55 + 1.8))) {
+            if (!e.xws) e.xws = [];
+            e.xws.push({ xw, s });
+            if (e.light && (e.pl.L - s) < 28 && d < bestSigD) {
+              bestSigD = d; bestSig = e.light.sig; bestGrp = e.light.grp;
+            }
           }
         }
       }
+      if (xw.uncontrolled) continue;
       if (!bestSig) {
         let bd = 34;
         for (const s of SIGNALS) {
@@ -549,6 +560,8 @@ export async function initTraffic(ctx) {
       xw.vehGrp = bestGrp;
     }
   }
+
+  if (graphOnly) return {edges:EDGES, nodes:NODES, junctionTopology};
 
   /* ================================================================
      IKAT PERLINTASAN SEBIDANG KAI (WORLD_ANCHORS.railCrossings / JPL)

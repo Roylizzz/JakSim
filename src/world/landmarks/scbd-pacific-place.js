@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PLINTH_EMBED_Y, strutBetween } from '../arch/tectonic-kernel.js';
 import { put3DText } from './text-3d.js';
 import { axisSlots } from './scbd-pcp-arrival.js';
+import { pacificRoofPerimeter, buildPacificParterre } from './scbd-pacific-roof.js';
 import site from './pacific-place.site.json' with { type: 'json' };
 
 // Pacific Place Lot 3: measured host rings and circulation, inferred construction.
@@ -47,7 +48,7 @@ export function pacificPlaceKit(ctx, palette) {
       b(shadow,f,u,.39,y,5.90,3.96,.97);
       b(clear,f,u,.88,y,5.55,3.73,.12);
       for(const x of [-2.72,-1.45,0,1.45,2.72]) b(bronze,f,u+x,.99,y,.122,3.74,.18);
-      for(const s of [-1,1]) b(gold,f,u+.18*s,1.12,y+.87,.073,.91,.093);
+      for(const s of [-1,1]) b(gold,f,u+.18*s,.99,y+.87,.073,.91,.14);
       b(warm,f,u,1.04,y+3.58,5.5,.092,.15);
     };
     return {put,b,bar,label,door};
@@ -61,8 +62,8 @@ export function pacificPlaceKit(ctx, palette) {
       const f=frame(-1958.5,4433,Math.PI+.0204);
       put(wood,ext([safeInset(ring,.24)],6.09,6.44));
       put(clear,ext([ring],6.39,7.66));
-      put(gold,hollowParapet(ring,7.48,8.95,0,.49));
-      put(warm,hollowParapet(ring,8.89,9,0,.38));
+      put(gold,hollowParapet(ring,7.66,8.95,0,.49));
+      put(warm,hollowParapet(ring,8.95,9,0,.38));
       b(stone,f,0,2.29,PLINTH_EMBED_Y,39,.45,4.95);
       b(shadow,f,0,.21,.25,25,5.84,.67);
       b(cream,f,0,.70,4.22,25.2,1.77,.89);
@@ -87,9 +88,19 @@ export function pacificPlaceKit(ctx, palette) {
     // pass through the outboard bays. Hangers therefore rise toward the mall.
     const west=id===WEST;
     const f=west?frame(-2010.5,4549,Math.PI/2):frame(-1900.78,4549,-Math.PI/2);
-    put(clear,ext([ring],5.65,6.21));
+    // The photographed retail arcade is glass in a fine metal grid, not
+    // an uninterrupted solid wood lid. Keep the thin glass above the frame.
+    put(clear,ext([safeInset(ring,.16)],5.87,5.99));
     put(gold,hollowParapet(ring,5.34,6.45,0,.48));
-    put(wood,ext([safeInset(ring,.19)],5.48,5.70));
+    const turned=ring.map(([x,z])=>[z,x]);
+    const x0=Math.min(...ring.map(p=>p[0])),x1=Math.max(...ring.map(p=>p[0]));
+    for(let x=x0+1.25;x<x1-.4;x+=2.57){
+      for(const [a,c] of axisSlots(turned,x)){
+        if(c-a<1.1) continue;
+        const g=frame(x,(a+c)/2,Math.PI/2);
+        b(metal,g,0,0,5.67,c-a-.43,.16,.12);
+      }
+    }
     const z0=Math.min(...ring.map(p=>p[1])),z1=Math.max(...ring.map(p=>p[1]));
     for(let z=z0+1.16;z<z1-.42;z+=2.48) {
       for(const [a,c] of axisSlots(ring,z)) {
@@ -120,13 +131,13 @@ export function pacificPlaceKit(ctx, palette) {
     b(stone,f,0,1.88,PLINTH_EMBED_Y,18.86,.51,4.07);
     for(const u of [-4.34,4.34]) {
       const p=(du,v,y)=>f.P3(u+du,v,y);
-      const a=p(-1.91,3.81,.36),c=p(1.91,3.81,.36),d=p(1.91,7.65,.116),e=p(-1.91,7.65,.116);
+      const a=p(-1.91,3.81,.36),c=p(1.91,3.81,.36),d=p(1.91,7.65,.26),e=p(-1.91,7.65,.26);
       const sides=[];
       for(const s of [-1,1]){
-        const x=s*1.91,lo=p(x,7.65,.116),hi=p(x,3.81,.36),toe=p(x,7.65,.02),heel=p(x,3.81,.02);
+        const x=s*1.91,lo=p(x,7.65,.26),hi=p(x,3.81,.36),toe=p(x,7.65,.02),heel=p(x,3.81,.02);
         sides.push(hi,lo,toe,hi,toe,heel);
-        bar(metal,f,[u+x,3.74,1.27],[u+x,7.50,1.04],.067);
-        for(const v of [3.79,7.38]) b(metal,f,u+x,v,v<4?.31:.10,.091,.98,.091);
+        bar(metal,f,[u+x,3.74,1.27],[u+x,7.50,1.18],.067);
+        for(const v of [3.79,7.38]) b(metal,f,u+x,v,v<4?.31:.24,.091,.98,.091);
       }
       put(cream,tris([a,c,d,a,d,e]));
       put(stone,tris(sides,true));
@@ -150,8 +161,16 @@ export function pacificPlaceKit(ctx, palette) {
     b(wood,f,0,2.28,4.33,37.65,.27,5.09);
     b(warm,f,0,4.55,4.28,36.9,.089,.14);
     door(f,0,.27);
-    b(shadow,f,0,4.94,4.31,9.7,.83,.28);
-    label(f,0,5.10,4.43,'SOUTH LOBBY',.54,white);
+    // The portal reads as an entrance rather than one more glass bay.
+    // Keep separate header, warm reveal, glazing, and the recessed support.
+    b(shadow,f,0,4.94,4.31,11.8,.83,.28);
+    label(f,0,5.10,4.44,'SOUTH LOBBY',.55,white);
+    for (const u of [-4.45,4.45]){
+      b(cream,f,u,2.30,.29,.83,4.08,4.88);
+      b(bronze,f,u,4.77,.34,.61,3.76,.26);
+      b(gold,f,u,4.93,3.33,.34,.045,.18);
+    }
+    b(warm,f,0,2.44,4.26,7.88,.045,.16);
     for(const s of [-1,1]) {
       for(const u of [3.87,10.20,17.83]) b(cream,f,s*u,4.38,.22,.44,4.18,.49);
       b(clear,f,s*10.87,.09,.26,14.3,3.87,.33);
@@ -205,36 +224,60 @@ export function pacificPlaceKit(ctx, palette) {
     helipad(f.cx,f.cz,top-.37,7.58,true,fid,0);
   }
 
+  // A shared parapet follows only the outside of the two measured roofs.
+  // Never inset each whole host: that left a slit between roof plates.
+  function podium(mall,north) {
+    const hosts=[mall,north].filter(Boolean);
+    if(!hosts.length) return;
+    const perimeter=pacificRoofPerimeter(mall?.ring,north?.ring);
+    for(const [i,{fid,ring}] of hosts.entries()) {
+      const {put}=parts(fid);
+      put(cream,ext([ring],DECK-1.08,DECK));
+      // The east return narrows to 0.5 m. Keep a real hollow lip there.
+      if(!perimeter || i===0)
+        put(gold,hollowParapet(perimeter||ring,DECK,DECK+1.31,0,.2));
+    }
+  }
+
   function roofEast({fid}) {
     const {b,put}=parts(fid);
-    // The short court is w1505237984, not a blue slab over the dome path.
-    // Raise this court above the adjacent decorative scallops, keeping a
-    // continuous foundation back down to the roof plate.
-    const playing=DECK+.54;
-    const c=frame(-1917.75,4540,0);
-    b(field,c,0,0,DECK-.035,15.5,.76,14);
-    b(court,c,0,0,playing+.15,13.72,.091,12.39);
+    // w1505237984 is a short court, not a floating podium above the garden.
+    const c=frame(-1917.75,4540,0), playing=DECK+.103;
+    b(field,c,0,0,DECK,15.5,.075,14);
+    b(court,c,0,0,DECK+.075,13.72,.028,12.39);
     for(const s of [-1,1]) {
-      b(white,c,0,s*5.82,playing+.23,12.82,.053,.12);
-      b(white,c,s*6.39,0,playing+.23,.12,.053,11.69);
-      b(shadow,c,s*7.53,0,playing+3.07,.10,.105,13.68);
+      b(white,c,0,s*5.82,playing,12.90,.033,.12);
+      b(white,c,s*6.39,0,playing,.12,.033,11.51);
+      b(shadow,c,s*7.53,0,DECK+3.03,.12,.105,13.79);
       for(const z of [-6.79,-2.25,2.25,6.79])
-        b(shadow,c,s*7.53,z,playing+.16,.115,2.98,.115);
+        b(shadow,c,s*7.53,z,DECK+.075,.115,2.955,.115);
     }
-    b(white,c,0,0,playing+.23,.11,.053,11.53);
-    // Plant sits inside the tapered north-east wing. The former outer
-    // chiller bank extended over open air beyond the diagonal facade.
+    b(white,c,0,0,playing,.11,.033,11.51);
+    // The right hand plant narrows at the diagonal facade. Three inset
+    // plinths, open service aisles, slots and a low slatted screen on the
+    // garden face. Dimensions and detailing inferred, not a plant schedule.
     for(let k=0;k<3;k++){
       const f=frame(-1926.64+k*7.29,4506+k*1.15,0);
-      const len=27-k*2.1;
-      b(roof,f,0,0,DECK-.04,6.5,.41,len+1);
-      b(shadow,f,0,0,DECK+.29,5.46,2.31,len);
+      const len=26-k*2.1;
+      b(roof,f,0,0,DECK,6.27,.31,len+1);
+      b(shadow,f,0,0,DECK+.31,5.46,2.29,len);
+      for(const side of [-1,1]){
+        b(metal,f,side*2.95,0,DECK+.31,.19,.055,len-.1);
+        for(const v of [-len/2+.23,len/2-.23])
+          b(metal,f,side*2.82,v,DECK+.31,.16,2.35,.20);
+        for(let j=0;j<4;j++)
+          b(roof,f,side*2.78,0,DECK+.65+j*.49,.09,.17,len-.7);
+      }
       for(let i=-2;i<=2;i++){
         const [x,z]=f.P(0,i*(len-4.1)/4);
-        put(metal,cyl(x,z,DECK+2.55,.48,1.95,1.78,10));
-        put(shadow,cyl(x,z,DECK+2.98,.23,1.40,1.40,10));
+        put(metal,cyl(x,z,DECK+2.60,.42,1.91,1.78,12));
+        put(shadow,cyl(x,z,DECK+3.02,.09,1.40,1.40,12));
+        put(metal,cyl(x,z,DECK+3.11,.095,.34,.31,8));
       }
     }
+    const screen=frame(-1919.35,4521.16,0);
+    for(const u of [-10,-5,0,5,10]) b(bronze,screen,u,0,DECK,.16,2.19,.24);
+    for(let i=0;i<5;i++) b(metal,screen,0,.18,DECK+.31+i*.41,20.18,.23,.12);
   }
 
   function pool({fid}) {
@@ -263,28 +306,28 @@ export function pacificPlaceKit(ctx, palette) {
       b(green,p,0,0,DECK+1.31,3.24,.095,2.08);
     }
   }
-  return {lobby,south,residences,roofEast,pool,site};
+  return {lobby,south,residences,roofEast,pool,site,podium,parterre:fid=>buildPacificParterre(ctx,palette,fid)};
 }
 
-// Paired sinusoidal breaks form the elliptical ribbon emblem seen on the
-// building. These are freestanding bronze-depth navy solids rather than
-// three bars or a square corporate mark copied from a generic logo atlas.
-export function putPacificMedallion(LMK,mat,edge,fid) {
-  const strip=(a,b)=>{
+// Bentuk's mark: three separate two-tone ribbons within a rotated oval.
+// Publish real solids only; the brand reference images are not scene assets.
+export function putPacificMedallion(LMK,mat,edge,fid,foldMat=null) {
+  const stripe=(a,b,material,depth,offset)=>{
     const path=[];
-    for(let j=0;j<=24;j++){
-      const x=j/12-1, radius=2.61*Math.sqrt(Math.max(0,1-x*x));
-      const y=(.42*Math.sin(Math.PI*x)-.07*x)*Math.sqrt(Math.max(0,1-x*x));
-      path.push([2.18*x,Math.max(-radius,Math.min(radius,y+a*radius))]);
-    }
-    for(let j=23;j>0;j--){
-      const x=j/12-1, radius=2.61*Math.sqrt(1-x*x);
-      const y=(.42*Math.sin(Math.PI*x)-.07*x)*Math.sqrt(1-x*x);
-      path.push([2.18*x,Math.max(-radius,Math.min(radius,y+b*radius))]);
-    }
-    const shape=new THREE.Shape(path.map(([u,v])=>new THREE.Vector2(u,v)));
-    const g=new THREE.ExtrudeGeometry(shape,{depth:.4,bevelEnabled:false});
-    LMK.put(mat,edge.toWorldGeo(g,0,26.62,-.09),fid);
+    const point=(t,k)=>{
+      const x=2.18*t, r=Math.sqrt(Math.max(0,1-t*t));
+      const y=(.33*Math.sin(Math.PI*t)+k*2.61)*r;
+      const a=.26, c=Math.cos(a),s=Math.sin(a);
+      return new THREE.Vector2(x*c-y*s,x*s+y*c);
+    };
+    for(let j=0;j<=20;j++)path.push(point(j/10-1,a));
+    for(let j=19;j>0;j--)path.push(point(j/10-1,b));
+    const shape=new THREE.Shape(path);
+    const g=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:true,bevelThickness:.028,bevelSize:.021,bevelSegments:1});
+    LMK.put(material,edge.toWorldGeo(g,0,26.62,offset),fid);
   };
-  strip(-1.3,-.45); strip(-.31,.23); strip(.39,1.3);
+  for(const [lower,upper] of [[-.98,-.45],[-.29,.30],[.45,.98]]) {
+    stripe(lower,upper,mat,.34,-.09);
+    if(foldMat) stripe(lower+.02,lower+.146,foldMat,.083,.22);
+  }
 }

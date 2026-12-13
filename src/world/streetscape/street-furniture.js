@@ -1,3 +1,5 @@
+import { pacificArrivalReserve } from './pacific-frontage-plan.js';
+import { clashesWithPacificArrival } from './pacific-clearance.js';
 import { openLoopKerb } from './scbd-loop.js';
 import { westwayRefuge } from '../vegetation/scbd-westway-refuge.js';
 import { blocksParkApproach } from '../landmarks/scbd-promenade-plan.js';
@@ -565,7 +567,9 @@ loaderSet('Kerb & halte…', 0.74); await tick0();
           } run = []; };
         const kerbPts = r.id === GAMBIR_FRONTAGE && sd === -1 ? cutGambirKerb(pts, rd, sd) :
           openLoopKerb(openLoopKerb(pts, ctx.scbdLoop?.cuts.get(r.id) ?? ctx.scbdLoop?.accessCuts?.get(r.id)), ctx.scbdLoop?.extraCuts?.get(r.id));
-        for (const q of openCidengKerb(kerbPts, ctx.cidengCuts?.get(r.id), sd)) { if (q) run.push(q); else flush(); } flush();
+        // Reuse interval clipping: the mall sides are -normal, opposite to Cideng.
+        const opened = openCidengKerb(kerbPts, ctx.pacificRoadEdges?.cuts.get(r.id), -sd);
+        for (const q of openCidengKerb(opened, ctx.cidengCuts?.get(r.id), sd)) { if (q) run.push(q); else flush(); } flush();
       }
       if (wantSw) {
         let srun = [];
@@ -1468,6 +1472,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     }
   }
   const inCustomSterile = (x, z, pad = 0) => {
+    if (pacificArrivalReserve(x, z, pad)) return true;
     const arr = _STERILE_G.get(_sk(Math.floor(x / _ST_C), Math.floor(z / _ST_C)));
     if (!arr) return false;
     for (let i = 0; i < arr.length; i++) {
@@ -1562,6 +1567,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     }
     if (!DRIVE.has(r.c)) continue;
     for (let s = 6; s < L - 6; s += 15) for (const sd of [-1, 1]) { const [x, z, tx, tz] = pl.at(s), a = Math.atan2(-tz, tx), o = w / 2 - 0.35; if (roadNear(x + tz * sd * (o + 1.5), z - tx * sd * (o + 1.5), rd.ri ?? -2, 0.2)) continue;
+      if (ctx.pacificRoadEdges?.cuts.get(r.id)?.some(([a,b,both]) => both && s > a - .45 && s < b + .45)) continue;
       add('grate', x + tz * sd * o, rd.y0 - 0.02, z - tx * sd * o, a, 0.9, 0.05, 0.45, [0.12, 0.12, 0.13]); }
     if (!side && !isTrunk) continue;
     // This pass uses (+tz,-tx), the reverse of the landmark frames. Keep
@@ -2802,6 +2808,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     for (let n = 0; n < list.length; n++) {
       if ((n & 1023) === 0) await maybeYield();
       const q = list[n];
+      if (n < curCut && clashesWithPacificArrival(u, q)) continue;
       if (clearRefuge && q[1]<1 && tactileRefuge.blocksFurniture(q[0],q[2])) continue;
       if (n < curCut && keep < 1 && h1(n * 0.618 + 0.13) > keep) continue;
       if (isParked && parkKeep < 1 && h1(n * 0.7548 + 0.31) > parkKeep) continue;

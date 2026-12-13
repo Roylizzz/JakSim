@@ -1,8 +1,9 @@
+import { pacificNetworkIds, preparePacificNetwork } from './pacific-network.js';
 // Dated Street View / source nodes and coverage in docs/research/scbd-loop.md.
 // These are at-grade, one-way pairs. Coordinates check the local half-metre
 // extract, not arbitrary streets with similar names. Do not move road nodes.
 const west='w551619695', park='w650411424', north='w18565468', south='w18565473';
-const owners=new Set([west,park,north,south,'w650564063','w650411429','w651984538','w28197697','w28191691','w650411432','w651990904',
+const owners=new Set([...pacificNetworkIds,west,park,north,south,'w650564063','w650411429','w651984538','w28197697','w28191691','w650411432','w651990904',
   'w652553883','w652553884','w18057975','w652355153','w22094234','w749330604','w650428282']);
 const same=(p,x,z)=>p[0]===x && p[1]===z;
 const near=(line,x,z,q)=>{
@@ -15,11 +16,13 @@ const near=(line,x,z,q)=>{
 };
 
 export function prepareScbdLoop(DX,q,roads) {
+  let eastway;
   const ways=new Map(), cuts=new Map(), added=new Map(), mute=new Map();
   const loop={ ways, cuts, added, mute };
   if (q!==0.5) return loop;
   for (const rd of roads) {
     const r=rd.r;
+    if (r.id==='w28197468') eastway=rd;
     if (owners.has(r.id) && r.o===1 && !r.y && !r.ly && !r.tn && !r.underpass &&
         (r.c==='secondary' || r.c==='secondary_link')) ways.set(r.id,rd);
   }
@@ -120,6 +123,7 @@ export function prepareScbdLoop(DX,q,roads) {
   }
   connect('w650428282',-2146,5212.5);
   if(ways.has('w650428282')) connect('w28197697',-1889.5,5343);
+  preparePacificNetwork(loop,eastway,(x,z)=>(DX.xw?.d||[]).some(a=>near(a,x,z,q)));
   return loop;
 }
 

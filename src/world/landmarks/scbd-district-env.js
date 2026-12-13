@@ -1,3 +1,4 @@
+import { buildHabitatArrival, buildHabitatShelter, buildHabitatSkywalk } from './scbd-habitat-edge.js';
 import { tulodongX } from './scbd-tulodong-x.js';
 import { createScbdSuites } from './scbd-suites.js';
 import { buildScbdPromenade } from './scbd-promenade.js';
@@ -55,7 +56,8 @@ export const SCBD_ENV_CURATION = {
   w123422055:  { n: 'SCBD Fairgrounds / Bengkel Space · Lot 14', h: 12.3, st: 2, t: 'commercial', own: true, note: 'Kompleks kuliner dan hiburan Fairgrounds, termasuk Bottega dan Bengkel Space. Posisi persis pintu tiap tenant belum terverifikasi.' },
 
   /* Habitat Park, SCBD Park (Lot 6-8) & 18 Parc Place */
-  w1244186471: { n: 'Habitat Park SCBD (Paviliun Botani & Kori)', h: 8, st: 2, t: 'commercial', own: true, note: 'Taman botani & oasis urban Habitat Park SCBD Lot 6 lengkap aula gelombang membran putih 7-bay, konservatori kaca berusuk, kolam koi & portal kayu-baja.' },
+  w1244186471: { n: 'Habitat Park SCBD', h: 8, st: 2, t: 'commercial', own: true, note: 'Habitat Park, Lot 6. Akses pengunjung berkarcis, terpisah dari jalur servis. Detail dan dimensi paviliun perkiraan.' },
+  ov_a2021a76ea: { n: '', h: 3.6, st: 1, t: 'roof', own: true, note: 'Jejak Overture sisi utara Lot 6 dipangkas di batas jalur servis. Bentuk naungan dan tinggi perkiraan.' },
   w228375703: { n: 'SCBD Park · ALVA Experience Center / west hall', h: 10, st: 2, t: 'commercial', own: true, note: 'ALVA di sisi barat Lot 6, OSM n3722288372. Tenant lain tidak disimpulkan.' },
   w228375704: { n: 'SCBD Park · East Hall', h: 11, st: 2, t: 'commercial', own: true, note: 'Aula timur, sisi pejalan kaki di barat. Partisi atap interpretasi.' },
   w1047093428: { n: 'SCBD Park · Dining Gallery', h: 9.5, st: 2, t: 'commercial', own: true, note: 'Galeri di timur koridor pejalan kaki; pembagian ruang interpretasi.' },
@@ -533,12 +535,14 @@ export function initScbdDistrictEnv(ctx, H) {
   /* =========================================================================
      3) HABITAT PARK, SCBD PARK (LOT 6-8) & 18 PARC PLACE SCBD
      ========================================================================= */
+  const habitatMats = {
+    timber: matWarmDeck, paving: stoneLM, iron: matScbdDark, stone: matAndesite, glass: matCafeGlass,
+    cream: matGlCream, brass: matAshtaBrass, light: matWarmBulb, roof: matGlCharcoal,
+    soil: matAndesite, letter: mat3DWhite, water: matWaterRef,
+  };
+  addDet('ov_a2021a76ea', b => buildHabitatShelter(ctx, b, habitatMats));
   addDet('w1244186471', ({ fid, ring }) => {
-    /* HABITAT PARK SCBD (Lot 6 North — REBUILT 1:1 TO REAL 2025 PHOTOS step_658.png!):
-       - Eliminates flat cream-white box pavilions & empty green gaps!
-       - Signature ELEVATED CURVED TIMBER-AND-BLACK-STEEL SKYWALK BRIDGE winding over garden & curved koi/duck pond!
-       - Circular WHITE CANTILEVER DISC CANOPY PAVILION overlooking curved tan-stone-bordered dark-water koi/duck pond!
-       - Warm cedar-wood & dark sloped-metal-roof Kori/Saola dining pavilions + modern white modular container booths! */
+    buildHabitatArrival(ctx, fid, habitatMats, putFrame3DText);
     const rf = rectFrameOf(ring);
     LMK.put(matWarmDeck,  ext([ring], 0.02, 0.34), fid);
     LMK.put(matCafeGlass, ext([insetRing(ring, 0.70)], 0.34, 4.6), fid);
@@ -548,36 +552,16 @@ export function initScbdDistrictEnv(ctx, H) {
     putSafeRoofPack(ring, 5.28, fid, { margin: 1.5, maxW: rf.L * 0.48, maxD: rf.W * 0.42, screenH: 0.65, skylight: true });
     LMK.put(matWarmBulb,  hollowRimMiter(ring, 4.42, 4.54, 0.15, 0.28), fid);
 
-    /* Center-North 7-Bay Warm Cedar-Timber & Dark Sloped Standing-Seam Botanical Hall (-1959, 4690) */
-    const fTens = frame(-1959.0, 4690.0, 0.0);
-    const tL = 44.0, tW = 16.0, nBays = 7, bayL = tL / nBays;
-    LMK.put(stoneLM,       box(fTens, 0, 0, 0.04, tL + 4.8, 0.28, tW + 4.8), fid);
-    LMK.put(matWarmDeck,   box(fTens, 0, 0, 0.26, tL + 1.4, 0.16, tW + 1.4), fid);
-    LMK.put(matCafeGlass,  box(fTens, 0, 0, 0.40, tL - 3.6, 3.85, tW - 3.4), fid);
-    LMK.put(matGlCharcoal, box(fTens, 0, 0, 4.18, tL + 2.2, 0.34, tW + 2.2), fid);
-    for (let k = 0; k < nBays; k++) {
-      const u = -tL * 0.5 + (k + 0.5) * bayL;
-      /* Stepped pitched dark-slate metal & cedar-soffit pavilion roof bays (eliminates flat cream slab!) */
-      LMK.put(matWarmDeck,   box(fTens, u, 0, 4.46, bayL * 0.90, 0.22, tW + 1.6), fid);
-      LMK.put(matGlCharcoal, box(fTens, u, 0, 4.66, bayL * 0.84, 0.48, tW * 0.86), fid);
-      LMK.put(matScbdSilver, box(fTens, u, 0, 5.14, bayL * 0.52, 0.34, tW * 0.52), fid);
-      LMK.put(matCyanGlass,  box(fTens, u, 0, 5.46, bayL * 0.40, 0.18, tW * 0.34), fid);
-      for (const sd of [-1, 1]) LMK.put(matScbdDark, box(fTens, u - bayL * 0.46, sd * (tW * 0.44), 0.38, 0.24, 3.85, 0.24), fid);
-    }
-    for (const sd of [-1, 1]) LMK.put(matWarmBulb, box(fTens, 0, sd * (tW * 0.48), 4.02, tL - 1.0, 0.16, 0.22), fid);
-
-    /* East Kori / Saola Timber-and-Dark-Gable Cafe Pavilion (-1906, 4693 — replaces flat white rectangle!) */
-    const fEast = frame(-1906.0, 4693.0, 0.0);
-    LMK.put(stoneLM,       box(fEast, 0, 0, 0.04, 18.8, 0.24, 20.6), fid);
-    LMK.put(matWarmDeck,   box(fEast, 0, 0, 0.22, 16.4, 0.22, 18.2), fid);
-    LMK.put(matCafeGlass,  box(fEast, 0, 0, 0.44, 12.6, 3.85, 14.2), fid);
-    for (let u = -7.2; u <= 7.21; u += 2.4) {
-      LMK.put(matWarmDeck, box(fEast, u, +8.4, 0.44, 0.22, 3.85, 0.34), fid);
-      LMK.put(matWarmDeck, box(fEast, u, -8.4, 0.44, 0.22, 3.85, 0.34), fid);
-    }
-    LMK.put(matScbdDark,   box(fEast, 0, 0, 4.25, 17.6, 0.32, 19.4), fid);
-    LMK.put(matGlCharcoal, polyLimasan([[-1915.0, 4683.2], [-1897.0, 4683.2], [-1897.0, 4702.8], [-1915.0, 4702.8]], 4.54, 2.45, 0.25, 4.2, 4), fid);
-    LMK.put(matWarmBulb,   box(fEast, 0, 0, 4.14, 13.6, 0.14, 15.2), fid);
+    // Retreat behind the southern edge of w1244186484 and stop before the east-west walk.
+    const fEast = frame(-1906, 4694, 0);
+    LMK.put(stoneLM,       box(fEast, 0, 0, PLINTH_EMBED_Y, 18.8, 0.46, 15.0), fid);
+    LMK.put(matWarmDeck,   box(fEast, 0, 0, 0.31, 16.4, 0.13, 14.2), fid);
+    LMK.put(matCafeGlass,  box(fEast, 0, 0, 0.44, 12.6, 3.85, 10.2), fid);
+    for (let u = -7.2; u <= 7.21; u += 2.4)
+      for (const sd of [-1, 1]) LMK.put(matWarmDeck, box(fEast, u, sd * 6.4, 0.44, 0.22, 3.85, 0.34), fid);
+    LMK.put(matScbdDark,   box(fEast, 0, 0, 4.25, 17.6, 0.32, 14.2), fid);
+    LMK.put(matGlCharcoal, polyLimasan([[-1915, 4686.75], [-1897, 4686.75], [-1897, 4701.25], [-1915, 4701.25]], 4.54, 2.45, 0.25, 4.2, 4), fid);
+    LMK.put(matWarmBulb,   box(fEast, 0, 0, 4.14, 13.6, 0.14, 10.4), fid);
 
     /* SW Signature WHITE CIRCULAR CANTILEVER DISC CANOPY PAVILION overlooking Koi/Duck Pond (-1994, 4722 — 1:1 step_658.png top-right!) */
     const swX = -1994.0, swZ = 4722.0;
@@ -614,75 +598,20 @@ export function initScbdDistrictEnv(ctx, H) {
       LMK.put(matScbdDark,  box(fMod, 0, 0, 3.16, 7.2, 0.18, 3.6), fid);
     }
 
-    /* Elevated Dark Stone Retaining Perimeter + Cohesive Stone Plaza Network + Curved Organic Koi/Duck Pond & Elevated Curved Timber Skywalk! */
-    LMK.put(matAndesite, box(frame(-1961.0, 4711.0, 0.0), 0, 0, PLINTH_EMBED_Y, 132.0, 0.32, 68.0), fid);
-    LMK.put(matGreenTer, box(frame(-1961.0, 4711.0, 0.0), 0, 0, 0.14, 128.0, 0.10, 64.0), fid);
-    /* Connected main stone courtyard aprons & meandering footpaths eliminating empty lawn gaps */
-    LMK.put(stoneLM,     box(frame(-1960.0, 4706.5, 0.0), 0, 0, 0.18, 114.0, 0.12, 9.0), fid);
-    LMK.put(stoneLM,     box(frame(-1988.0, 4705.0, 0.0), 0, 0, 0.18, 6.8, 0.12, 52.0), fid);
-    LMK.put(stoneLM,     box(frame(-1932.0, 4706.0, 0.0), 0, 0, 0.18, 6.4, 0.12, 48.0), fid);
-    LMK.put(stoneLM,     box(frame(-1960.0, 4722.0, 0.0), 0, 0, 0.18, 56.0, 0.12, 22.0), fid);
-    /* Organic curved tan-concrete-bordered Koi & Duck Pond (double-lobed spline pool with stone boulders, 1:1 step_658.png!) */
-    LMK.put(matAshtaTrav, cyl(-1969.0, 4722.0, 0.24, 0.36, 11.4, 11.0, 24), fid);
-    LMK.put(matWaterRef,  cyl(-1969.0, 4722.0, 0.42, 0.14, 9.6, 9.6, 24), fid);
-    LMK.put(matAshtaTrav, cyl(-1957.0, 4725.5, 0.24, 0.34, 7.6, 7.2, 20), fid);
-    LMK.put(matWaterRef,  cyl(-1957.0, 4725.5, 0.42, 0.14, 6.2, 6.2, 20), fid);
-    for (const [rx, rz, rr] of [[-1972.0, 4720.0, 1.05], [-1964.5, 4724.5, 0.85], [-1958.0, 4726.0, 0.92]]) {
-      LMK.put(matAndesite, cyl(rx, rz, 0.38, 0.48, rr, rr * 0.72, 9), fid);
-    }
-    /* SIGNATURE ELEVATED CURVED TIMBER-AND-BLACK-STEEL SKYWALK BRIDGE winding above the Koi Pond & Garden (step_658.png top-left!) */
-    {
-      const nSeg = 14;
-      const ptsSky = [];
-      for (let k = 0; k <= nSeg; k++) {
-        const t = k / nSeg;
-        const sx = -2002.0 + t * 72.0;
-        const sz = 4717.5 + Math.sin(t * Math.PI * 1.45) * 9.5;
-        const sy = 0.34 + Math.sin(t * Math.PI) * 2.55;
-        ptsSky.push([sx, sy, sz]);
-      }
-      for (let k = 0; k < nSeg; k++) {
-        const a = ptsSky[k], b = ptsSky[k + 1];
-        const dx = b[0] - a[0], dz = b[2] - a[2], segL = Math.hypot(dx, dz);
-        const mx = (a[0] + b[0]) * 0.5, mz = (a[2] + b[2]) * 0.5, my = (a[1] + b[1]) * 0.5;
-        const angS = Math.atan2(dz, dx);
-        const fS = frame(mx, mz, angS);
-        LMK.put(matScbdDark, box(fS, 0, 0, my - 0.16, segL + 0.32, 0.18, 2.55), fid);
-        LMK.put(matWarmDeck, box(fS, 0, 0, my + 0.02, segL + 0.24, 0.12, 2.38), fid);
-        for (const sd of [-1, 1]) {
-          LMK.put(matScbdDark, box(fS, 0, sd * 1.18, my + 1.02, segL + 0.18, 0.07, 0.08), fid);
-          LMK.put(matScbdDark, box(fS, 0, sd * 1.18, my + 0.54, segL + 0.18, 0.05, 0.06), fid);
-          LMK.put(matScbdDark, box(fS, 0, sd * 1.18, my + 0.12, 0.08, 0.94, 0.08), fid);
-        }
-        if (k % 2 === 1 && my > 0.65) {
-          for (const sd of [-1, 1]) {
-            const [cxS, czS] = fS.P(0, sd * 1.05);
-            LMK.put(matScbdDark, cyl(cxS, czS, 0.12, my - 0.18, 0.13, 0.11, 8), fid);
-          }
-        }
-      }
-    }
-    /* Lush dense floral parterres & shaded lawn umbrellas eliminating empty green gaps */
-    for (const [fx, fz, fl, fw] of [
-      [-1998.0, 4701.0, 14.0, 2.8], [-1976.0, 4701.0, 16.0, 2.8], [-1946.0, 4701.0, 16.0, 2.8],
-      [-1922.0, 4701.0, 12.0, 2.8], [-1996.0, 4733.0, 16.0, 2.8], [-1954.0, 4735.0, 22.0, 2.8],
-      [-1916.0, 4712.0, 12.0, 2.8], [-2014.0, 4712.0, 14.0, 2.8], [-1912.0, 4732.0, 16.0, 3.0],
-    ]) {
-      scbdProps.putFloralParterreBed(fx, fz, 0.0, fl, fw, { fid });
-    }
-    const fHabGaz = frame(-1942.0, 4695.0, 0.0);
-    LMK.put(matWarmDeck, box(fHabGaz, 0, 0, 0.10, 7.2, 0.24, 5.4), fid);
-    for (const sx of [-3.0, 3.0]) for (const sz of [-2.1, 2.1]) LMK.put(matScbdDark, box(fHabGaz, sx, sz, 0.34, 0.18, 2.9, 0.18), fid);
-    LMK.put(matWarmDeck, box(fHabGaz, 0, 0, 3.22, 7.8, 0.20, 6.0), fid);
-
-    /* Recessed Habitat Park Timber-Steel Entrance Portal + TRUE 3D "HABITAT PARK" lettering */
-    const fGateH = frame(-1960.0, 4679.2, 0.0);
-    LMK.put(matScbdDark, box(fGateH, -5.8, 0, PLINTH_EMBED_Y, 0.48, 4.55, 0.65), fid);
-    LMK.put(matScbdDark, box(fGateH, +5.8, 0, PLINTH_EMBED_Y, 0.48, 4.55, 0.65), fid);
-    LMK.put(matWarmDeck, box(fGateH, 0, 0, 4.2, 13.0, 0.55, 1.25), fid);
-    LMK.put(matWarmBulb, box(fGateH, 0, 0, 4.08, 11.2, 0.10, 0.24), fid);
-    putFrame3DText(fGateH, 0, -0.66, 4.78, -1, 'HABITAT PARK', 0.92, 0.20, mat3DWhite, fid, { track: 0.14 });
-    putFrame3DText(fGateH, 0, +0.66, 4.78, +1, 'HABITAT PARK', 0.92, 0.20, mat3DWhite, fid, { track: 0.14 });
+    // Fit the garden *inside* the service ring, not a rectangular podium under all four lanes.
+    const lawn=[[-2025.4,4683.05],[-1950,4684.4],[-1896.2,4686.55],[-1892,4690],[-1892,4732],
+      [-1896,4735.3],[-1938,4735.3],[-1980,4738.8],[-2026,4736],[-2027,4734]];
+    LMK.put(matAndesite, ext([lawn], PLINTH_EMBED_Y, .17), fid);
+    LMK.put(matGreenTer, ext([ctx.LK.safeInset(lawn,.22)], .17, .24), fid);
+    // A single flush T/P-shaped stone network: no overlapping planes under the ticket gate.
+    const promenade=[[-2017,4702],[-1991.4,4702],[-1991.4,4684],[-1984.6,4684],[-1984.6,4702],
+      [-1961.25,4702],[-1961.25,4700.4],[-1956.75,4700.4],[-1956.75,4702],
+      [-1935.2,4702],[-1935.2,4685.5],[-1928.8,4685.5],[-1928.8,4702],[-1903,4702],[-1903,4711],
+      [-1928.8,4711],[-1928.8,4713],[-1932,4713],[-1932,4733],[-1988,4733],[-1988,4731],
+      [-1991.4,4731],[-1991.4,4711],[-2017,4711]];
+    LMK.put(stoneLM, ext([promenade], .18, .30), fid);
+    /* ELEVATED CURVED TIMBER-AND-BLACK-STEEL SKYWALK BRIDGE */
+    buildHabitatSkywalk(ctx, fid, habitatMats);
   });
 
   // Grounded halls, coffee house and promenade shops. Keep registrations here for ownership tooling.

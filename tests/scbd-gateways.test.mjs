@@ -124,7 +124,15 @@ for(const file of ['world-canonical','world']) for(const lite of [false,true])
     }
     assert.equal(prepareScbdLoop(ctx.DX,q,captured).added.size,0);
     assert.equal(by('w652553885').road2[1],54);
-    assert.equal(ctx.scbdLoop.accessCuts.size,6);
+    const {accessCuts,parkEast}=ctx.scbdLoop;
+    assert.deepEqual(new Set(accessCuts.keys()),new Set(['w18057975','w652355153','w749330604',
+      'w22094234','w650428282','w28197697','w652556206']));
+    assert.equal(parkEast.sourceNode,'n6684299819');
+    assert.equal(parkEast.id,'w652556206');
+    const host=by(parkEast.id), at=accessCuts.get(parkEast.id);
+    assert.equal(at,host.pl.c[1]);
+    assert.deepEqual(host.pl.at(at).slice(0,2),[-1875,4802.5]);
+    assert.equal(anchors.filter(a=>a.sourceNode===parkEast.sourceNode).length,1);
     assert.equal(ctx.scbdLoop.extraCuts.size,3);
     for(const id of ['w18057975','w652355153','w22094234']) {
       const mask=id==='w18057975'?16:32;
