@@ -18,11 +18,19 @@
        Eternity podium corner right of the drive (VERIFIED position, screen extent INFERRED).
      - Alex's SCBD Lobby photos (black steel louver canopy, 3D ASHTA, stepped basalt fountain):
        the lobby faces SCBD, so canopy, SCBD LOBBY portal and fountain sit on the north wing.
-       Fountain spot INFERRED.
+       Fountain spot INFERRED. Pedestrian canopy, flanking timber palm seats
+       and stepped water jets: https://manual.co.id/article/ashta-district-8/
+       and https://dynamic-media-cdn.tripadvisor.com/media/photo-o/33/41/3b/46/caption.jpg
+       Separate drive with perforated facade: PANI investor deck p.10
+       https://storage.googleapis.com/panifiles/pdf/company_presentation_PT_PIK2_Tbk_July_2023.pdf#page=10
+       The 2021 lobby panorama CIHM0ogKEICAgIDy5eLxhQE corroborates an
+       open axis with substantial piers, not surveyed exterior dimensions.
      - Level 8 rooftop garden (Manual.co.id): which roof carries it is UNKNOWN; it is kept on
        the low north wing and connector roofs (INFERRED). Hotel crown signage UNKNOWN, omitted.
    ============================================================================ */
 import * as THREE from 'three';
+import { ASHTA_FRONT, ASHTA_BASES, ashtaBaseRing } from './ashta-podium-plan.js';
+import { buildAshtaWalk, buildOddbirdReturn } from './ashta-terraces.js';
 import { PLINTH_EMBED_Y } from '../arch/tectonic-kernel.js';
 import { build3DChannelTextGeo } from './text-3d.js';
 
@@ -30,11 +38,8 @@ export const ASHTA_PLAN = {
   hotelId: 'w498714775',
   hotel: { H: 138, podiumH: 20.4, shaftInset: 1.8, floorH: 3.4 },
   /* registered footprints of the synthetic ASHTA volumes, world XZ */
-  wings: {
-    syn_ashta_north: [[-2314, 4972], [-2248, 4972], [-2248, 5012], [-2314, 5012]],
-    syn_ashta_conn: [[-2306, 5010], [-2278, 5010], [-2278, 5051], [-2306, 5051]],
-  },
-  northFrame: { cx: -2284, cz: 4992, ang: 0.20 },
+  wings: Object.fromEntries(Object.entries(ASHTA_BASES).map(([id,base])=>[id,ashtaBaseRing(base)])),
+  northFrame: ASHTA_FRONT,
   scbdFountain: { u: 0, v: -25.6, w: 7.6, d: 3.8 },
   /* island between the drive's way out (z 5108..5116) and its way in (turning west at z 5125..5130) */
   waterWall: { cx: -2310, cz: 5118.5, ang: 0.21, L: 24, T: 0.9, H: 1.9 },
@@ -67,9 +72,6 @@ export function buildAshtaDistrict8(ctx, deps, { fid, cx, cz, ring }) {
   const matTimberDeck  = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xa4774c, roughness: 0.64, metalness: 0.04 }), 'ashTmb', { scale: 0.34, wetK: 0.22 });
   const matSoffitWood  = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x8a5c35, roughness: 0.58, metalness: 0.04 }), 'ashSft', { scale: 0.38, wetK: 0.16 });
   const matLawnBright  = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x458034, roughness: 0.84, metalness: 0.02 }), 'ashLwn', { scale: 0.48, wetK: 0.20 });
-  const matLeafBase    = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x2b5d24, roughness: 0.78, metalness: 0.02 }), 'ashLf0', { scale: 0.42, wetK: 0.18 });
-  const matLeafMid     = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x428130, roughness: 0.74, metalness: 0.02 }), 'ashLf1', { scale: 0.42, wetK: 0.16 });
-  const matLeafCrown   = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x62a342, roughness: 0.72, metalness: 0.02 }), 'ashLf2', { scale: 0.44, wetK: 0.14 });
   const matPlanterSoil = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x3b2c20, roughness: 0.90, metalness: 0.02 }), 'ashSol', { scale: 0.44, wetK: 0.28 });
   const matPlazaDark   = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x3c4048, roughness: 0.52, metalness: 0.08 }), 'ashPlD', { scale: 0.28, wetK: 0.24 });
   const matPlazaLight  = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x70757e, roughness: 0.48, metalness: 0.06 }), 'ashPlL', { scale: 0.28, wetK: 0.22 });
@@ -91,6 +93,11 @@ export function buildAshtaDistrict8(ctx, deps, { fid, cx, cz, ring }) {
     }
   };
 
+  // One native foliage batch. No cylindrical shrubs or extra rooftop
+  // trees from the district-wide filler pass.
+  const shrubRows=[];
+  const shrub=(x,y,z,sc)=>shrubRows.push([x,y,z,x+z,sc,sc*.79,sc,.34,.49,.10,'shrubPucuk']);
+
   /* ---- Sculpted Sunlit 3D Planter Trough & Cloud-Pruned Foliage Helpers (ZERO black billboards!) ---- */
   const putPlanterTrough = (fr, u0, u1, v, yBase, depth = 0.95, hCurb = 0.52, { curbMat = matGraniteCurb, lush = true } = {}) => {
     const len = Math.max(1.2, u1 - u0);
@@ -103,10 +110,7 @@ export function buildAshtaDistrict8(ctx, deps, { fid, cx, cz, ring }) {
     for (let k = 0; k < cnt; k++) {
       const uu = u0 + 0.55 + (k + 0.5) * ((len - 1.1) / cnt);
       const [px, pz] = fr.P(uu, v + ((k % 2) ? 0.08 : -0.08));
-      const hSh = 0.44 + (k % 3) * 0.12;
-      LD.put(matLeafBase, cyl(px, pz, yBase + hCurb, hSh * 0.65, 0.46, 0.38, 7), fid);
-      LD.put(matLeafMid,  cyl(px + 0.10, pz - 0.08, yBase + hCurb + hSh * 0.35, hSh * 0.62, 0.40, 0.28, 7), fid);
-      LD.put(matLeafCrown, cyl(px - 0.06, pz + 0.07, yBase + hCurb + hSh * 0.68, hSh * 0.42, 0.28, 0.14, 6), fid);
+      shrub(px,yBase+hCurb,pz,.73+(k%3)*.09);
     }
   };
 
@@ -118,7 +122,7 @@ export function buildAshtaDistrict8(ctx, deps, { fid, cx, cz, ring }) {
     for (let k = 0; k < 5; k++) {
       const a = k * 1.2566 + 0.3;
       const sx = tx + Math.cos(a) * (rOuter - 0.68), sz = tz + Math.sin(a) * (rOuter - 0.68);
-      LD.put(k % 2 ? matLeafMid : matLeafCrown, cyl(sx, sz, yBase + hSeat, 0.34, 0.32, 0.20, 7), fid);
+      shrub(sx,yBase+hSeat,sz,.54);
     }
     pushWindTree(tx, tz, sp, sc, 0.25, yBase + hSeat + 0.04);
   };
@@ -258,8 +262,7 @@ export function buildAshtaDistrict8(ctx, deps, { fid, cx, cz, ring }) {
     for (let k = 0; k < 5; k++) {
       const a = (k / 5) * Math.PI * 2 + 0.45;
       const [sx, sz] = fr.P(u + Math.cos(a) * rx * 0.58, v + Math.sin(a) * rz * 0.58);
-      LD.put(matLeafBase,  cyl(sx, sz, yBase + 0.54, 0.34, 0.54, 0.42, 7), fid);
-      LD.put(matLeafCrown, cyl(sx + 0.12, sz - 0.08, yBase + 0.72, 0.28, 0.36, 0.18, 6), fid);
+      shrub(sx,yBase+.54,sz,.87);
     }
   };
 
@@ -323,10 +326,18 @@ export function buildAshtaDistrict8(ctx, deps, { fid, cx, cz, ring }) {
   }
 
   /* podium roof: capped parapet, paved terrace ring and planters around the shaft foot */
-  LMK.put(matAshtaBasalt, hollowRimMiter(ring, HP.podiumH, HP.podiumH + 1.15, 0.12, 0.45), fid);
-  LMK.put(matGraniteCurb, ext([insetRing(ring, 0.4)], HP.podiumH - 0.2, HP.podiumH + 0.1), fid);
-  putPlanterTrough(rf, -hL + 1.4, hL - 1.4, hW - 1.0, HP.podiumH + 0.1, 0.8, 0.5);
-  putPlanterTrough(rf, -hL + 1.4, hL - 1.4, -hW + 1.0, HP.podiumH + 0.1, 0.8, 0.5);
+  // Break the north parapet and planter around the connecting walk.
+  // North entrance projects to u=-7.2 in the 25hours local frame.
+  const HPY=HP.podiumH+.10;
+  for (const u of [-hL+.13,hL-.13])
+    LMK.put(matAshtaBasalt, box(rf,u,0,HP.podiumH,.45,1.15,hW*2),fid);
+  LMK.put(matAshtaBasalt,box(rf,0,hW-.13,HP.podiumH,hL*2,1.15,.45),fid);
+  for (const [a,b] of [[-hL,-11.04],[-3.36,hL]]) {
+    LMK.put(matAshtaBasalt,box(rf,(a+b)/2,-hW+.13,HP.podiumH,b-a,1.15,.45),fid);
+    putPlanterTrough(rf,a+.73,b-.73,-hW+1,HPY,.80,.5);
+  }
+  LMK.put(matGraniteCurb, ext([insetRing(ring,.06)], HP.podiumH-.20, HPY), fid);
+  putPlanterTrough(rf,-hL+1.4,hL-1.4,hW-1,HPY,.8,.5);
 
   /* shaft: recessed blue-grey glass, dark floor bands, slim mullions */
   const sh = insetRing(ring, HP.shaftInset);
@@ -355,34 +366,64 @@ export function buildAshtaDistrict8(ctx, deps, { fid, cx, cz, ring }) {
      ========================================================================= */
   const NF = ASHTA_PLAN.northFrame;
   const fNorth = frame(NF.cx, NF.cz, NF.ang);
-  LMK.put(matAshtaBasalt, box(fNorth, 0, 0, PLINTH_EMBED_Y, 46.0, 1.2, 30.0), fid);
-  LMK.put(matCafeGlass,   box(fNorth, 0, 0, 0.95, 42.6, 17.8, 26.6), fid);
+  const base=ASHTA_BASES.syn_ashta_north;
+  const front=(mat,...dims)=>LMK.put(mat,box(fNorth,...dims),fid);
+  front(matAshtaBasalt,0,(base.v0+base.v1)/2,PLINTH_EMBED_Y,base.width,.56,base.v1-base.v0);
+  // Recess the ground-floor shopfront itself. Leaving the former solid glass
+  // box behind a dressed portal would still block the pedestrian axis.
+  const lobby=[[-21.3,-13.3],[-4.9,-13.3],[-4.9,-10.6],[4.9,-10.6],
+    [4.9,-13.3],[21.3,-13.3],[21.3,13.3],[-21.3,13.3]];
+  LMK.put(matCafeGlass,ext([lobby.map(([u,v])=>fNorth.P(u,v))],.40,6.33),fid);
+  front(matCafeGlass,0,0,6.41,42.6,12.5,26.6);
   for (const ySlab of [6.4, 12.8, 19.0]) {
-    LMK.put(ySlab > 12 ? matPerfBronze : matAshtaTrav, box(fNorth, 0, 0, ySlab, 46.6 - (ySlab - 6) * 0.15, 0.95, 30.6 - (ySlab - 6) * 0.15), fid);
-    LMK.put(matSoffitWood, box(fNorth, 0, 0, ySlab - 0.12, 46.2, 0.14, 30.2), fid);
+    LMK.put(ySlab > 12 ? matPerfBronze : matAshtaTrav, box(fNorth, 0, 0, ySlab, 45.8 - (ySlab - 6) * 0.10, 0.95, 30.6 - (ySlab - 6) * 0.15), fid);
+    LMK.put(matSoffitWood, box(fNorth, 0, 0, ySlab - 0.12, 45.7, 0.14, 30.2), fid);
   }
   // Champagne-travertine deep architectural fins on West half + Perforated Bronze Screen on East half (North SCBD elevation!)
   for (let du = -21.0; du <= -1.0; du += 2.8) {
-    for (const sd of [-1, 1]) LMK.put(matAshtaTrav, box(fNorth, du, sd * 14.8, 1.0, 0.42, 18.0, 0.88), fid);
+    for (const sd of [-1,1]) {
+      // At a portal the fin is carried by the transfer slab, not by air
+      // or the entrance aisle. Outboard fins bear on the plinth.
+      const lift=sd<0 ? Math.abs(du)<6.6 : Math.abs(du)<10.2;
+      const y=lift ? 6.38 : .4;
+      front(matAshtaTrav,du,sd*14.8,y,.42,19-y,.88);
+    }
   }
   putPerforatedScreenFace(fNorth, +0.5, +21.5, -14.85, 6.8, 18.8, -1);
-  // North SCBD Plaza cantilevered black-steel pergola entrance canopy + UNOBSTRUCTED 3D white "ASHTA" on top!
-  LMK.put(matAshtaBasalt, box(fNorth, 0, -18.2, 5.8, 18.0, 0.44, 6.8), fid);
-  for (let du = -8.2; du <= 8.21; du += 1.25) {
-    LD.put(matScbdDark, box(fNorth, du, -18.2, 6.08, 0.14, 0.24, 6.4), fid);
+  // The pedestrian lobby and the separate Senopati drive are different
+  // arrivals. The canopy has an open steel grid, not a solid black roof.
+  for (const v of [-21.38,-18.2,-15.02]) front(matScbdDark,0,v,5.72,18,.34,.32);
+  for (let i=-8;i<=8;i++) front(matScbdDark,i*1.10,-18.2,6.02,.15,.28,6.8);
+  for (const side of [-1,1]) {
+    front(matScbdDark,side*7.4,-20.8,PLINTH_EMBED_Y,.34,5.77-PLINTH_EMBED_Y,.34);
+    front(matScbdDark,side*7.4,-18.2,5.55,.36,.20,6.8);
+    // Set the jambs into the notched recess, with paired sliding leaves
+    // stacked to the sides. Keep the 3.6 m centre and the grading clear.
+    front(matAshtaTrav,side*5.55,-14.57,PLINTH_EMBED_Y,1.3,5.75-PLINTH_EMBED_Y,3.18);
+    front(matCafeGlass,side*3.4,-14.96,.40,3.12,3.85,.16);
+    front(matAshtaGlass,side*2.66,-15.18,.40,1.64,3.85,.12);
+    for (const u of [1.84,3.46,4.88]) front(matScbdDark,side*u,-15.2,.40,.12,3.9,.16);
+    front(matAshtaBrass,side*1.94,-15.32,1.32,.07,1.10,.10);
+    front(matWarmBulb,side*3.93,-13.13,5.47,.12,.10,4.9);
+    // Both channel-letter rails bear on the steel truss.
+    for (const u of [1.3,4.45]) front(matScbdDark,side*u,-21.28,6.02,.13,1.86,.16);
   }
-  for (const du of [-7.4, 0, +7.4]) {
-    LMK.put(matScbdDark, box(fNorth, du, -20.8, PLINTH_EMBED_Y, 0.34, 6.0, 0.34), fid);
-  }
-  LD.put(matWarmBulb, box(fNorth, 0, -18.2, 5.72, 14.6, 0.08, 0.24), fid);
-  // Single unobstructed glowing 3D "ASHTA" mounted ON TOP of the North canopy truss facing open District 8 plaza!
-  putFrame3DText(fNorth, 0, -21.25, 6.95, -1, 'ASHTA', 2.05, 0.32, mat3DWhite, fid, { track: 0.26, carrierMat: matScbdDark });
-  /* SCBD Lobby portal under the canopy (Alex's lobby photos: the lobby faces SCBD) */
-  LMK.put(matAshtaTrav,   box(fNorth, 0, -15.45, PLINTH_EMBED_Y, 12.4, 5.25, 1.0), fid);
-  LMK.put(matCafeGlass,   box(fNorth, 0, -15.98, 0.15, 10.0, 4.05, 0.3), fid);
-  LMK.put(matAshtaBasalt, box(fNorth, 0, -16.05, 4.3, 11.2, 0.85, 0.42), fid);
-  putFrame3DText(fNorth, 0, -16.27, 4.52, -1, 'SCBD LOBBY', 0.55, 0.12, mat3DWhite, fid, { track: 0.22 });
+  front(matScbdDark,0,-13.10,5.53,9.85,.78,5.04);
+  front(matAshtaBasalt,0,-15.39,4.18,10.22,1.40,.56);
+  putFrame3DText(fNorth,0,-21.43,6.32,-1,'ASHTA',2.00,.26,mat3DWhite,fid,
+    {track:.26,carrierMat:matScbdDark});
+  putFrame3DText(fNorth,0,-15.67,4.58,-1,'SCBD LOBBY',.55,.12,mat3DWhite,fid,{track:.22});
 
+  // Rectangular timber-edged palm seats flank the water. Native wind
+  // foliage, not a new local palm mesh. The western crosswalk stays open.
+  for (const side of [-1,1]) {
+    const u=side*8.95, v=-26.42;
+    front(matGraniteCurb,u,v,.32,2.46,.42,4.10);
+    front(matTimberDeck,u,v,.72,2.52,.10,4.16);
+    front(matTimberDeck,u,v,.81,1.32,.47,2.86);
+    front(matPlanterSoil,u,v,1.26,1.12,.07,2.66);
+    pushWindTree(...fNorth.P(u,v),'palem',.74,.28,1.33);
+  }
   /* stepped black basalt cascade in front of the canopy with amber LED lips (Alex's lobby photos; spot INFERRED) */
   {
     const SF = ASHTA_PLAN.scbdFountain;
@@ -396,48 +437,48 @@ export function buildAshtaDistrict8(ctx, deps, { fid, cx, cz, ring }) {
       y += 0.34;
     }
     LMK.put(matWaterRef, box(fNorth, SF.u, SF.v, y, SF.w * 0.24, 0.06, SF.d * 0.14), fid);
+    // Short water arcs land in the lower pool. One merged set of narrow
+    // crossed ribbons, no particle loop or new per-frame work.
+    const arcs=[];
+    for (const side of [-1,1]) for (const u of [-2.45,-1.25,0,1.25,2.45]) {
+      const point=(t,du,dv)=>fNorth.P3(SF.u+u+du,SF.v+side*(1.48-t*.61)+dv,
+        .408+.32*t+2.08*t*(1-t));
+      for(let k=0;k<5;k++) for(const [dx,dz] of [[.023,0],[0,.023]]) {
+        const a=k/5,b=(k+1)/5;
+        arcs.push(...ctx.LK.quad(point(a,-dx,-dz),point(b,-dx,-dz),
+          point(b,dx,dz),point(a,dx,dz)));
+      }
+    }
+    LMK.put(matMistJet,ctx.LK.tris(arcs,true),fid);
     addLamp(...fNorth.P(SF.u, SF.v), 2.2, 13.0);
   }
   // North Wing Level-8 Timber & Organic Lawn Rooftop Garden (y = 19.95 m)
   LMK.put(matTimberDeck, box(fNorth, 0, 0, 19.88, 43.2, 0.28, 27.6), fid);
   putGlassBalustrade(fNorth, -21.2, 21.2, -13.6, 20.16, 1.24);
-  putGlassBalustrade(fNorth, -21.2, 21.2, +13.6, 20.16, 1.24);
+  putGlassBalustrade(fNorth, -21.2,-11.2,13.6,20.16,1.24);
+  putGlassBalustrade(fNorth, +11.2,21.2,13.6,20.16,1.24);
   putGlassBalustradeV(fNorth, -21.2, -13.6, 13.6, 20.16, 1.24);
   putGlassBalustradeV(fNorth, +21.2, -13.6, 13.6, 20.16, 1.24);
-  putOrganicLawnIsland(fNorth, -11.5, 0, 20.16, 7.6, 8.2, { rot: 0.4 });
-  putOrganicLawnIsland(fNorth, +11.5, 0, 20.16, 7.6, 8.2, { rot: -0.3 });
-  putTimberPergola(fNorth, 0, 0, 20.16, 8.4, 7.6, 3.05);
-  for (const [du, dv] of [[-16, -7.5], [-16, +7.5], [+16, -7.5], [+16, +7.5]]) {
-    putTreeBenchPlanter(fNorth, du, dv, 20.16, { rOuter: 1.45, hSeat: 0.52, sp: 11, sc: 0.58 });
+  putOrganicLawnIsland(fNorth, -11.5, 0, 20.16, 6.6, 7.15, { rot: 0.4 });
+  putOrganicLawnIsland(fNorth, +11.5, 0, 20.16, 6.6, 7.15, { rot: -0.3 });
+  putTimberPergola(fNorth, 8.2,-10.2,20.16,7.32,4.12,3.05);
+  for (const [du, dv] of [[-17.9,-8.25],[-17.9,8.25],[17.9,-8.25],[17.9,8.25]]) {
+    putTreeBenchPlanter(fNorth, du, dv, 20.16, { rOuter: 1.45, hSeat: 0.52, sp: 'ketapang_tier', sc: 0.58 });
   }
-  putFestoonStringPoles(fNorth, [[-17, -9], [+17, -9], [+17, +9], [-17, +9], [-17, -9]], 20.16, 3.0);
+  putFestoonStringPoles(fNorth, [[-19.9,-12.3],[-19.9,12.3],[-12.2,12.3]], 20.16, 3.0);
   addLamp(...fNorth.P(0, -19.5), 5.0, 18.0, [1.0, 0.80, 0.48], 0.90);
-  addLamp(...fNorth.P(0, 0), 22.5, 22.0, [1.0, 0.80, 0.50], 0.84);
+  addLamp(...fNorth.P(-19.7, 0), 22.16, 22.0, [1.0, 0.80, 0.50], 0.84);
 
-  /* ---- Central Glass Arcade Connector (fConn = -2292, 5032, 0.20) with Walk-Out Balconies & Rooftop Garden Walk ---- */
-  const fConn = frame(-2292, 5032, 0.20);
-  LMK.put(matCafeGlass,  box(fConn, 0, 0, 0.2, 20.2, 18.6, 37.5), fid);
-  for (const ySlab of [6.4, 12.6, 18.8]) {
-    LMK.put(matAshtaTrav,  box(fConn, 0, 0, ySlab, 24.4, 0.82, 39.2), fid);
-    LMK.put(matSoffitWood, box(fConn, 0, 0, ySlab - 0.12, 24.0, 0.14, 38.8), fid);
-  }
-  // Open-air East & West cantilevered dining balconies along connector Level 2
-  for (const sd of [-1, 1]) {
-    putGlassBalustradeV(fConn, sd * 11.9, -17.5, +17.5, 13.42, 1.15);
-    for (const dv of [-10, 0, +10]) putCafeUmbrellaSet(fConn, sd * 10.6, dv, 13.42, { rUmb: 1.18 });
-  }
-  // Connector Rooftop Garden Promenade (y = 19.62 m)
-  LMK.put(matTimberDeck, box(fConn, 0, 0, 19.58, 22.8, 0.26, 37.0), fid);
-  putGlassBalustradeV(fConn, -11.2, -17.8, +17.8, 19.84, 1.24);
-  putGlassBalustradeV(fConn, +11.2, -17.8, +17.8, 19.84, 1.24);
-  putOrganicLawnIsland(fConn, 0, -9.5, 19.84, 6.4, 6.2, { rot: 0.1 });
-  putOrganicLawnIsland(fConn, 0, +9.5, 19.84, 6.4, 6.2, { rot: -0.2 });
-  for (const dv of [-11.5, 0, +11.5]) {
-    putTreeBenchPlanter(fConn, dv === 0 ? -5.8 : +5.8, dv, 19.84, { rOuter: 1.38, hSeat: 0.50, sp: 3, sc: 0.56 });
-  }
-  putTimberPergola(fConn, +3.2, 0, 19.84, 6.8, 6.8, 2.95);
-  addLamp(-2292, 5032, 22.2, 20.0, [1.0, 0.80, 0.50], 0.82);
-
+  const terraceKit = {
+    trav:matAshtaTrav, bronze:matPerfBronze, glass:matCafeGlass,
+    deck:matTimberDeck, dark:matAshtaBasalt, wood:matSoffitWood, steel:matAshtaBrass,
+    light:matScbdWhite, water:matWaterRef, green:matKitsuneGrn,
+    rail:putGlassBalustrade, railV:putGlassBalustradeV, tree:putTreeBenchPlanter,
+    lawn:putOrganicLawnIsland, cafe:putCafeUmbrellaSet, pergola:putTimberPergola,
+    bed:putPlanterTrough,
+  };
+  buildAshtaWalk(ctx,fid,fNorth,terraceKit);
+  buildOddbirdReturn(ctx,fid,terraceKit);
 
   /* =========================================================================
      C) JL. SENOPATI FORECOURT (Street View Jun 2025 at the District 8 driveway)
@@ -485,7 +526,7 @@ export function buildAshtaDistrict8(ctx, deps, { fid, cx, cz, ring }) {
     }
   }
 
-  /* multi-tenant pylon at the screen corner beside the drive (panel colours from Street View, brand faces left blank) */
+  /* multi-tenant pylon at the screen corner beside the drive (Jun 2025 panorama: Roca legible, other panels left unassigned) */
   const [totX, totZ] = ASHTA_PLAN.totem;
   if (!hitsScbdRoad(totX, totZ, 0.9)) {
     const fTot = frame(totX, totZ, westA);
@@ -493,16 +534,20 @@ export function buildAshtaDistrict8(ctx, deps, { fid, cx, cz, ring }) {
     LD.put(matAshtaBasalt, box(fTot, 0, 0, 0.32, 1.08, 7.6, 0.38), fid);
     LD.put(mat3DGold,      box(fTot, 0, -0.22, 6.2, 0.88, 0.92, 0.06), fid);
     LD.put(mat3DRed,       box(fTot, 0, -0.22, 5.0, 0.88, 0.86, 0.06), fid);
-    LD.put(matScbdWhite,   box(fTot, 0, -0.22, 3.8, 0.88, 0.86, 0.06), fid);
+    LD.put(matAshtaBasalt,box(fTot,0,-.22,3.8,1.04,.86,.06),fid);
+    putFrame3DText(fTot,0,-.27,4.11,-1,'ROCA',.21,.063,mat3DWhite,fid,{track:.09,embed:.02});
     LD.put(matAshtaTrav,   box(fTot, 0, -0.22, 2.5, 0.88, 0.98, 0.06), fid);
   }
 
+  ctx.streetStreamer?.enqueueShrubs?.('ashta-gardens',shrubRows);
+
   // Register the synthetic ASHTA volumes into REC.p + LMSKIP (footprint contract for sibling/outer clearance tests)
   if (REC.p && ctx.LMSKIP) {
+    const step=ctx.Qd??.5;
     for (const [aid, pts] of Object.entries(ASHTA_PLAN.wings)) {
       ctx.LMSKIP.add(aid);
       const flat = [];
-      for (const [px, pz] of pts) flat.push(Math.round(px * 2), Math.round(pz * 2));
+      for (const [px, pz] of pts) flat.push(Math.round(px / step), Math.round(pz / step));
       REC.p.push({ id: aid, h: 21, mh: 0, lm: true, r: [flat] });
     }
   }

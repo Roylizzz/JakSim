@@ -75,7 +75,6 @@ export const PLACE_PINS = Object.freeze({
   w529327184: ['Lufre Dining & Lounge', 'Lahbakoe Cigar Shop Senopati', 'Kiwami'], // overture: RS Pertamina
   w529329167: ['Noble One Senopati', 'Fritz Hansen Place', 'Nusantara Wedding', 'PT. Prime Capital'], // overture: 180 SPM
   w529329174: ['KAPYC COFFEE AND ROASTERY', 'Nukaka Studio'],
-  w529329329: ['Tenun Coffee Roasters'], // overture: Three Buns
   w529341139: ['PRIVE at Ambiente'],
   w529341141: ['ZODIAC'], // overture: Wilshire Restaurant
   w529341142: ['DEMIE Bakmie 69, Senopati', 'Blow Jams Lovebar'], // overture: Zodiac Jakarta

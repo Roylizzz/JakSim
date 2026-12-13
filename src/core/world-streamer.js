@@ -37,7 +37,7 @@ export const SPATIAL_REGIONS = Object.freeze([
     bundle: 'west',
     bbox: Object.freeze([-3500, -1940, -300, -420]),
     cx: -1900, cz: -1180, r: 1750,
-    tasks: Object.freeze(['tomangCideng', 'harmoniPlazaStreets', 'harmoniAprons', 'suryopranotoSouth', 'suryopranotoYards', 'tomangBridgeCorridor', 'tomangMidCorridor', 'tomangRayaCorridor', 'petojoSchoolCluster']),
+    tasks: Object.freeze(['tomangCideng', 'harmoniPlazaStreets', 'harmoniAprons', 'suryopranotoSouth', 'suryopranotoYards', 'tomangBridgeCorridor', 'tomangMidCorridor', 'tomangRayaCorridor', 'petojoSchoolCluster', 'cidengNeighbourhood']),
   }),
   Object.freeze({
     id: 'west_slipi_tanahabang',

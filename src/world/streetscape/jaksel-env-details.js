@@ -1,3 +1,5 @@
+import { istoraApproach } from './istora-arrival-plan.js';
+import { placeIstora } from './istora-arrival.js';
 import * as THREE from 'three';
 import { mkOfficialLogoMat, mountLogoOnFrame } from '../landmarks/official-logos.js';
 import { put3DText, mk3DChannelMat } from '../landmarks/text-3d.js';
@@ -33,6 +35,7 @@ export const JAKSEL_LRT_STATIONS_CURATION = {
 
 export function initJakselEnvDetails(ctx) {
   const { frame } = ctx.LK;
+  const istora = istoraApproach(ctx.roadIntel);
   const {
     LMK, ROADS, addDet, addFeat, archGlassPBR, archSolidPBR, box, cyl, ext,
     matAndesite, matCyanGlass, matTerra, matWhiteClean, patch, rep,
@@ -372,10 +375,13 @@ export function initJakselEnvDetails(ctx) {
      ========================================================================= */
   {
     const fidM = addFeat('m', { id: 'jaksel_mrt_pavilions', n: 'Paviliun Pintu Masuk MRT Jakarta (Sudirman)', t: 'train_station', h: 5 }, [-1800, 4050], 10);
+    placeIstora(ctx,istora,{
+      stone:matAndesite, silver:matLrtWhite, metal:matLrtDark, glass:matLrtGlass,
+      blue:matMrtBlue, warm:matWarmLed, logo:logoMrt,
+    });
     const mrtStops = [
       /* [x, z, yawRad, label] — positioned on wide Sudirman sidewalks, auto-validated vs drive roads! */
       [-2916, 4878, 0.68, 'MRT Senayan Mastercard'],
-      [-2392, 4476, 0.68, 'MRT Istora Mandiri'],
       [-1368, 3678, 0.64, 'MRT Bendungan Hilir'],
       /* MRT Setiabudi Astra dual-side entrances are built in sudirman-mid-corridor.js */
     ];
@@ -431,7 +437,7 @@ export function initJakselEnvDetails(ctx) {
         /* Pot beton miring promenade & bollard lampu pedestrian tiap 22 m di tepi jalur sepeda */
         for (let s = 12; s < pl.L - 10; s += 22) {
           const [x, z, tx, tz] = pl.at(s), px = x + tz * sd * (hw + 2.85), pz = z - tx * sd * (hw + 2.85);
-          if (hitsDriveRoad(px, pz, 0.4)) continue;
+          if (hitsDriveRoad(px, pz, 0.4) || istora.reserved(px,pz,2.4)) continue;
           const frB = frame(px, pz, Math.atan2(tz, tx));
           LMK.put(matWhiteClean, box(frB, 0, 0, 0.14, 1.8, 0.58, 0.72), fidS);
           LMK.put(matCourtGreen, box(frB, 0, 0, 0.68, 1.5, 0.36, 0.56), fidS);

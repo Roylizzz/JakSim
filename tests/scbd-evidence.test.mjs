@@ -54,11 +54,13 @@ test('SCBD district env curates Wave P4 Tulodong/Masjid Nurul Iman buildings and
   assert.doesNotMatch(env, /Math\.random\(/);
 });
 
-test('SCBD towers replace bare flat green/grey roof slabs with sky-gardens, pools, and louvered MEP yards', () => {
+test('SCBD towers choose separate office utility roofs and occupied residential decks', () => {
   const sem = src('scbd-semanggi.js');
   const mq = src('semanggi-quadrant.js');
   assert.match(sem, /putRoofPoolAndCourt/);
-  assert.match(sem, /putRoofSkyGarden/);
+  assert.match(sem,/district8West\(/);
+  assert.match(src('district8-west.js'),/residence/i);
+  assert.doesNotMatch(sem,/putRoofSkyGarden/); // no shared fake garden kit on the named towers
   assert.match(sem, /TREASURY TOWER/);
   assert.match(sem, /PROSPERITY TOWER/);
   assert.match(sem, /EQUITY TOWER/);
@@ -88,7 +90,7 @@ test('SCBD Wave 2 architectural 3D signage, rooftop gardens, Sudirman gate arch,
   assert.match(env, /SCBD PARK/);
   assert.match(env, /SUDIRMAN MANSION/);
   assert.match(env, /PLAZA ASIA/);
-  assert.match(env, /THE CAPITAL/);
+  assert.match(src('scbd-residential.js'), /THE CAPITAL RESIDENCE/);
   assert.match(src('scbd-parc18-frontage.js'), /18 PARC/);
   assert.match(kit, /putJakartaApillSignal/);
   assert.match(kit, /putWayfindingGantryRPPJ/);
@@ -97,9 +99,16 @@ test('SCBD Wave 2 architectural 3D signage, rooftop gardens, Sudirman gate arch,
   assert.match(kit, /Taman Widya Chandra/);
   assert.match(env, /MASJID NURUL ISLAM/);
   assert.match(env, /THE H CLUB/);
-  assert.match(sem, /H&M/);
-  assert.match(up,  /putWayfindingGantryRPPJ/);
-  assert.match(up,  /matPucukRed/);
+  const signs = JSON.parse(src('pacific-place.site.json')).signs;
+  assert.equal(signs['hm.sign'].text, 'H&M');
+  assert.equal(signs['cgv.sign'].text, 'CGV');
+  assert.match(sem, /put3DText\(LMK, mat3DRed, hm\.text,/);
+  assert.match(sem, /put3DText\(LMK, mat3DRed, cgv\.text,/);
+  // Nov 2022 imagery: the wayfinding pair is on the west headwall.
+  // The exit has planting, not a second gantry or duplicate box shrubs.
+  assert.match(up, /JL\. GATOT SUBROTO/);
+  assert.match(up, /JL\. WIDYA CHANDRA/);
+  assert.doesNotMatch(up, /putWayfindingGantryRPPJ|matPucukRed/);
   assert.doesNotMatch(up, /Math\.random\(/);
 });
 
@@ -135,13 +144,16 @@ test('SCBD Wave 4 multi-source photo reconstructions, Lot 17/23 auto-phase parki
   assert.doesNotMatch(env, /fCrest\.toWorldGeo/);
   assert.match(env, /'BOTTEGA'/);
   assert.match(env, /'akasta'/);
-  assert.match(env, /'BATIK KURING'/);
+  // Never pin an SCBD Park restaurant to a house on Tulodong Bawah X.
+  assert.doesNotMatch(env, /Batik Kuring/i);
+  assert.match(env, /w498717439:\s*\{[^}]*t: 'residential'/);
   for (const id of ['w498717451', 'w498717453', 'w498717440', 'w498717436', 'w517813596', 'w528667397']) {
     assert.match(env, new RegExp(`${id}:\\s*\\{[^}]*own:\\s*true`));
   }
-  /* Pacific Place widened 18.2m pylon + coffered timber porte-cochere + IDX Charging Bull + Sequis gatehouse */
+  /* Pacific Place widened 18.2m pylon + coffered timber porte-cochere + IDX approach + Sequis gatehouse */
   assert.match(sem, /BoxGeometry\(18\.2/);
-  assert.match(sem, /Charging Bull/);
+  assert.doesNotMatch(sem, /fBull/);
+  assert.match(sem, /exchangeCourts\(northBeds\.ctx,fid,fPort/);
   assert.match(sem, /fSeqGt/);
   /* Parking lots raised cleanly above ground.js pa (0.138 m) + auto-phase + Sports Court raised (0.225 m) + zero Bundaran double-build */
   assert.match(kit, /ext\(\[ring\], PLINTH_EMBED_Y, 0\.138\)/);

@@ -72,11 +72,13 @@ test('Eternity ring in the plan matches the extract', () => {
 
 test('synthetic ASHTA wings stay off every OSM building and motorable road', () => {
   for (const [id, poly] of Object.entries(ASHTA_PLAN.wings)) {
-    const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
+    const [a,b,,d] = poly;
     const pts = [];
     for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) {
-      pts.push([Math.min(...xs) + (i / 10) * (Math.max(...xs) - Math.min(...xs)), Math.min(...zs) + (j / 10) * (Math.max(...zs) - Math.min(...zs))]);
+      // Check the whole rotated base, not the vacant corners of an AABB.
+      pts.push(a.map((x,k)=>x+(b[k]-x)*i/10+(d[k]-x)*j/10));
     }
+    clearOfRoads(pts, id, 0);
     clearOfBuildings(pts, id);
   }
   const NF = ASHTA_PLAN.northFrame;

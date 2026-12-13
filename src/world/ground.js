@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { idxPortal } from './streetscape/scbd-gateways.js';
 import { createGroundLattice } from './ground-lattice.js';
 import { CEL_GROUND_PARK_GLSL, CEL_GROUND_SURFACE_GLSL, CEL_WATER_GLSL } from '../shaders/cel-shaders.js';
 import { createTerrainEngine, RELIEF_FADE_M } from './terrain-engine.js';
@@ -453,6 +454,9 @@ const GROUND_FRAG = {
       bh = tuft * 0.8 + vnoise(vWPos.xz*6.0)*0.35; bk = 0.85 * (1.0 - soil*0.5); rv = 0.05; wetMask = 0.35 + soil*0.5; isOrg = 1.0 - soil * 0.65; lampK = 0.45;`,
   2: `float wR = vRoad.x, nL = max(vRoad.y, 1.0), ac = vUvW.y * wR, al = vUvW.x, lw = wR / nL, fl = vRoad.z, Lr = vRoad2.x;
       float isBus = mod(floor(fl/2.0), 2.0), isFoot = mod(floor(fl/4.0), 2.0), noZeb = mod(floor(fl/8.0), 2.0), noZebS = mod(floor(fl/16.0), 2.0), noZebE = mod(floor(fl/32.0), 2.0), noMark = mod(floor(fl/64.0), 2.0), colS = mod(floor(fl/128.0), 2.0), colE = mod(floor(fl/256.0), 2.0), muteNeg = mod(floor(fl/512.0), 2.0), mutePos = mod(floor(fl/1024.0), 2.0), two = mod(fl, 2.0), cls = vRoad2.y;
+      // Lower 3 bits remain ROADCLS. Extra groups only on surveyed edges.
+      float finish = floor((cls + 0.1) * 0.125);
+      cls -= 8.0 * finish;
       float _rdN = vnoise(vWPos.xz * 0.08);
       vec3 c = srgb(mix(vec3(0.27,0.28,0.29), vec3(0.34,0.34,0.35), _rdN));
       float fwR = fwidth(vWPos.x) + fwidth(vWPos.z);
@@ -473,8 +477,27 @@ const GROUND_FRAG = {
         c *= 0.965;
       }
       float dashFw = fwidth(al / 9.0), acFw = fwidth(ac);
+      if (finish > 0.5 && finish < 3.5) {
+        // One continuous ribbon carries its finish, joints and native paint.
+        if (finish < 1.5) {
+          float gap = abs(fract(al / 3.2) - 0.5) * 3.2;
+          float seam = (1.0 - smoothstep(0.01, 0.025 + fwR, gap)) * detW;
+          c = srgb(mix(vec3(0.45,0.45,0.43),vec3(0.56,0.55,0.52),_rdN)) * (1.0 - 0.18 * seam);
+        } else if (finish < 2.5) {
+          vec2 bond = vec2(al * 2.5, ac * 5.0);
+          bond.x += 0.5 * mod(floor(bond.y), 2.0);
+          vec2 edge = abs(fract(bond) - 0.5);
+          float grout = smoothstep(0.42,0.5,max(edge.x,edge.y)) * (1.0 - smoothstep(0.04,0.21,fwR));
+          c = srgb(mix(vec3(0.38,0.36,0.34),vec3(0.50,0.46,0.41),_rdN)) * (1.0 - 0.20 * grout);
+        } else c = srgb(mix(vec3(0.39,0.33,0.25),vec3(0.56,0.48,0.36),_rdN));
+      }
       if (isBus > 0.5) c = srgb(mix(vec3(0.42,0.24,0.22), vec3(0.50,0.30,0.27), _rdN));
-      if (isFoot > 0.5) { vec2 tq = fract(vWPos.xz*1.1); float jt = min(min(tq.x,1.0-tq.x), min(tq.y,1.0-tq.y)); c = srgb(mix(vec3(0.64,0.60,0.54), vec3(0.72,0.68,0.60), vnoise(vWPos.xz*0.4))) * mix(0.95, 0.9 + 0.1*smoothstep(0.0,0.07,jt), detW); }
+      if (isFoot > 0.5 && finish > 7.5) {
+        // Two asphalt cycle tracks on Sudirman. The OSM ribbons exist,
+        // so do not stack separate bikes, road slabs or curbs on top.
+        float line = 1.0 - smoothstep(0.035,0.05 + acFw,abs(min(ac,wR-ac) - 0.14));
+        c = mix(c,srgb(vec3(0.79,0.79,0.72)),line * 0.70 * detW);
+      } else if (isFoot > 0.5) { vec2 tq = fract(vWPos.xz*1.1); float jt = min(min(tq.x,1.0-tq.x), min(tq.y,1.0-tq.y)); c = srgb(mix(vec3(0.64,0.60,0.54), vec3(0.72,0.68,0.60), vnoise(vWPos.xz*0.4))) * mix(0.95, 0.9 + 0.1*smoothstep(0.0,0.07,jt), detW); }
       else {
         /* O(1) analytical wheel tracks & lane dividers (replaces two 8-iteration loops per road pixel!) */
         float _lanePos = (fract(clamp(ac / lw, 0.0, nL - 1e-4)) - 0.5) * lw;
@@ -487,6 +510,17 @@ const GROUND_FRAG = {
         float dashSym = abs(fract(al / 9.0) - 0.5);
         float dashPat = mix(0.46, 1.0 - smoothstep(max(0.0, 0.23 - dashFw * 0.75), 0.23 + dashFw * 0.75, dashSym), dashFade);
         float mk = (1.0 - smoothstep(stripeW, stripeW + aaAc, abs(ac - 0.3))) * (1.0 - muteNeg) + (1.0 - smoothstep(stripeW, stripeW + aaAc, abs(ac - (wR - 0.3)))) * (1.0 - mutePos);
+        if (finish > 3.5 && finish < 6.5) {
+          // Positive normal = left kerb. Leave hospital gates and junctions clear.
+          float d = wR - ac;
+          float run = finish > 5.5 ? step(33.0,al) : finish < 4.5
+            ? step(10.0,al)*step(al,110.0)*step(5.1,abs(al-37.4))*step(5.1,abs(al-70.6))
+            : step(38.0,al)*step(al,138.0);
+          float panel = 1.0 - smoothstep(0.30,0.35 + aaAc,abs(d - 0.84));
+          float paint = run * endF * (1.0 - mutePos) * detP;
+          c = mix(c, srgb(vec3(0.15,0.48,0.30)), 0.83 * panel * dashPat * paint);
+          mk = max(mk, (1.0 - smoothstep(0.055,0.055 + aaAc,abs(d-1.27))) * dashPat * paint);
+        }
         if (nL > 1.5) {
           float _li = clamp(floor(ac / lw + 0.5), 1.0, nL - 1.0);
           float _xL = _li * lw;
@@ -495,6 +529,7 @@ const GROUND_FRAG = {
           mk = max(mk, _ln * _ctr);
         }
         float _inHarmOpen = step(-785.0, vWPos.x) * step(vWPos.x, -668.0) * step(-1822.0, vWPos.z) * step(vWPos.z, -1718.0);
+        if (finish > 6.5) mk = 0.0; // unlined: preserve kerb and real crossings
         mk *= endF * step(1.5, cls) * (1.0 - noMark) * (1.0 - _inHarmOpen);
         float zeb = 0.0;
         if (cls > 3.5 && isBus < 0.5 && noZeb < 0.5 && noMark < 0.5 && Lr > 40.0) {
@@ -531,7 +566,12 @@ const GROUND_FRAG = {
       vec2 tq = fract(vWPos.xz * 0.9); float jt = min(min(tq.x,1.0-tq.x), min(tq.y,1.0-tq.y)); float tid = hash12(floor(vWPos.xz * 0.9));
       vec3 c = srgb(mix(vec3(0.53,0.54,0.55), vec3(0.63,0.64,0.64), vnoise(vWPos.xz*0.3))) * mix(0.96, 0.93 + 0.1*tid, swDet) * mix(0.92, 0.84 + 0.16*smoothstep(0.0,0.06,jt), swDet);
       float acSw = vUvW.y * vRoad.x;
-      if (vRoad.x > 11.0 && vRoad.z > 3.5) {
+      bool cidengEdge = vRoad2.y > 0.5 && vUvW.y > 0.5;
+      if (cidengEdge) {
+        c = srgb(mix(vec3(0.52,0.30,0.25), vec3(0.65,0.39,0.33), mix(0.5,tid,swDet)))
+          * mix(0.94,0.78 + 0.22*smoothstep(0.0,0.06,jt),swDet);
+      }
+      if ((vRoad.x > 11.0 || cidengEdge) && vRoad.z > 3.5) {
         float dOuter = min(acSw, vRoad.x - acSw);
         float guideBand = (1.0 - smoothstep(0.0, 0.18, abs(dOuter - 1.02))) * swDet;
         c = mix(c, srgb(vec3(0.84, 0.69, 0.16)), guideBand * 0.78);
@@ -992,6 +1032,12 @@ const slabDepth = 26;
   const taUpHoleMid   = mkTrenchHole(-1324.0, 448.0, -0.1025, 0.9947, 50.0, 7.35);
   const taUpHoleSouth = mkTrenchHole(-1339.58, 572.0, -0.1533, 0.9882, 34.0, 7.38);
   const underpassHoles = [upHoleEast, upHoleWest, scbdUpHoleWest, scbdUpHoleEast, taUpHoleNorth, taUpHoleMid, taUpHoleSouth];
+  // Only cut an opening if all three connected footway records are present.
+  const idxOpening = idxPortal(REC.r, Qd);
+  if (idxOpening) {
+    const { cx, cz, ux, uz, L } = idxOpening;
+    underpassHoles.push(mkTrenchHole(cx, cz, ux, uz, L / 2, 1.08));
+  }
   const holeBounds = underpassHoles.map(pts => {
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (const [px, pz] of pts) { if (px < x0) x0 = px; if (px > x1) x1 = px; if (pz < z0) z0 = pz; if (pz > z1) z1 = pz; }

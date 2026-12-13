@@ -21,7 +21,7 @@ function print(d) {
   console.log(`${d.id}  ${d.name ?? d.data?.name ?? '(unnamed)'}${d.type ? `  [${d.type}]` : ''}`);
   const x = d.data;
   row('extract', [!x ? (d.id.startsWith('syn_') ? 'synthetic record created in code, not an OSM feature' : 'NOT in public/data/jakpus.json.gz: lookups for this ID find nothing')
-    : `${x.kind}${x.name ? ` "${x.name}"` : ''}, centre x=${x.x} z=${x.z}`]);
+    : `${x.kind}${x.name ? ` "${x.name}"` : ''}, centre x=${x.x} z=${x.z}${x.canonicalOnly ? " (canonical map only)" : ""}`]);
   if (d.identity.length) row('identity', at(d.identity));
   if (d.identity.length > 1) row('', ['more than one row sets name, height or type: check which one the generator reads last']);
   if (d.own) row('shell', [`bespoke: the generic generator skips it (${d.own.why}, ${d.own.file}:${d.own.line})`]);
@@ -38,7 +38,7 @@ function print(d) {
 
 const args = process.argv.slice(2);
 if (!args.length || args[0] === '--help' || args[0] === '-h') { console.log(USAGE); process.exit(args.length ? 0 : 1); }
-const index = buildOwnershipIndex();
+const index = buildOwnershipIndex(process.cwd(), { includeCanonicalRoads: true });
 
 if (args[0] === '--gaps') {
   const gaps = findOwnershipGaps(index);

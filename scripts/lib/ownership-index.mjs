@@ -144,7 +144,7 @@ function scanIds(file, text, codeLines, refs, data) {
   visit(parseAst(text), null, undefined);
 }
 
-function loadExtract(root, acceptedRecords) {
+function loadExtract(root, acceptedRecords, includeCanonicalRoads) {
   const raw = JSON.parse(gunzipSync(fs.readFileSync(path.join(root, 'public/data/jakpus.json.gz'))));
   const data = new Map();
   function add(r,q) {
@@ -161,6 +161,16 @@ function loadExtract(root, acceptedRecords) {
     });
   }
   for (const r of raw) add(r,raw[0].q);
+  // The CLI traces streetscape code used by both maps. Some tunnel ways
+  // only exist in the canonical road network. Keep compiler inputs isolated.
+  const canonical = path.join(root, 'public/data/jakpus-canonical.json.gz');
+  if (includeCanonicalRoads && fs.existsSync(canonical)) {
+    const records = JSON.parse(gunzipSync(fs.readFileSync(canonical)));
+    for (const r of records) if (r.k === 'r' && r.id && !data.has(r.id)) {
+      add(r, records[0].q);
+      data.get(r.id).canonicalOnly = true;
+    }
+  }
   // Compile callers pass the selected variant *after* road/water/compound
   // screening. Supplemental footprints absent from it must never be indexed.
   if (acceptedRecords?.length) for (const r of acceptedRecords) {
@@ -169,9 +179,9 @@ function loadExtract(root, acceptedRecords) {
   return data;
 }
 
-export function buildOwnershipIndex(root = process.cwd(), {acceptedRecords} = {}) {
+export function buildOwnershipIndex(root = process.cwd(), {acceptedRecords, includeCanonicalRoads = false} = {}) {
   const refs = [], own = new Map(), code = new Map();
-  const data = loadExtract(root,acceptedRecords);
+  const data = loadExtract(root, acceptedRecords, includeCanonicalRoads);
   const mark = (id, file, line, why) => { if (!own.has(id)) own.set(id, { file, line, why }); };
   const ownTables = new Map(), aliases = new Map(), nameRules = [], flagRules = [];
 

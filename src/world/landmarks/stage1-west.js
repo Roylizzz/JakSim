@@ -15,6 +15,7 @@ import { initKyaiTapaCivic } from './kyai-tapa-civic.js';
 import { initJatibaru } from './jatibaru.js';
 import { initTanahAbangSlipi } from './tanah-abang-slipi.js';
 import { initRoxyGrogol } from './roxy-grogol.js';
+import { initCidengNeighbourhood } from './cideng-neighbourhood.js';
 import { initPetojoSchoolCluster } from './petojo-school-cluster.js';
 
 export function getWestLandmarkTasks(ctx) {
@@ -37,5 +38,6 @@ export function getWestLandmarkTasks(ctx) {
     ['jatibaru', () => initJatibaru(ctx)],
     ['roxyGrogol', () => initRoxyGrogol(ctx)],
     ['petojoSchoolCluster', () => initPetojoSchoolCluster(ctx)],
+    ['cidengNeighbourhood', () => initCidengNeighbourhood(ctx)],
   ];
 }

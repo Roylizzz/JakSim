@@ -1,5 +1,9 @@
+import { putScbdMedia } from './scbd-media.js';
+import { splitLot23Fence } from './scbd-lot23-edge.js';
 import { PARK_APPROACHES, PARK_WALK_BOUNDS } from './scbd-promenade-plan.js';
+import { PP_POOL_TREES } from './scbd-pacific-place.js';
 import { SCBD_COURTS } from './scbd-court-ids.js';
+import { submitScbdPlanting } from './scbd-planting-batch.js';
 import { buildScbdCourt } from './scbd-courts.js';
 import { scbdPlantingMask } from '../vegetation/scbd-planting-mask.js';
 import { parkVerge } from './scbd-lot8-planting.js';
@@ -7,6 +11,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLINTH_EMBED_Y } from '../arch/tectonic-kernel.js';
 import { mkCutoutWordmarkMat, mountLogoOnFrame } from './official-logos.js';
+import { putScbdLoopEdges } from './scbd-loop-public.js';
 import { onParkWalk, putParkStreetEdges } from './scbd-park-streets.js';
 import { createJakartaUrbanProps } from './jakarta-urban-props.js';
 
@@ -65,7 +70,7 @@ export function initScbdSiteKit(ctx, H) {
     n: 'SCBD Site & Environment Support Kit (Arkade BEJ, Gantry RPPJ, Pos Satpam, Planter & Lanskap Tropis Regional)',
     t: 'streetscape',
     h: 14,
-    note: 'Ekosistem ruang publik SCBD 5-pilar regional: arkade pejalan kaki 145 m & Halte BEJ, 3 gantry RPPJ biru, pos satpam & kanopi membran, bollard berlampu, bangku & kafe alfresco, serta vegetasi tropis 5-lapis bebas tabrakan di seluruh kawasan SCBD.',
+    note: 'Ekosistem ruang publik SCBD 5-pilar regional: arkade BEI & halte Lot 17, 3 gantry RPPJ biru, pos satpam & kanopi membran, bollard berlampu, bangku & kafe alfresco, serta vegetasi tropis 5-lapis bebas tabrakan di seluruh kawasan SCBD.',
   }, [-2020, 4680], 16);
 
   /* =========================================================================
@@ -120,6 +125,14 @@ export function initScbdSiteKit(ctx, H) {
     [-1990.5, -1985.5, 4681.0, 4725.0],
     [-1934.0, -1930.0, 4686.0, 4726.0],
     ...PARK_WALK_BOUNDS, // Entries, pedestrian spine and south alley remain clear.
+    // Doorways, garden frontage, pool bases and occupied podium footprints.
+    [-2304,-2264,4962,4973], [-2305,-2291,5012,5056],
+    [-2279,-2263,5060,5088], [-2314,-2286,4827,4856],
+    [-2344,-2318,4789,4808],
+    // Explicit D8 west planting and entry walks: no random trees through bridges.
+    [-2369,-2338,4998,5041], [-2252,-2241,5066,5095],
+    [-2266,-2236,4809,4826], [-2270,-2245,4831,4840],
+    [-2318,-2307,4895,4915], [-2246,-2234,4920,4942],
     // ASHTA District 8 synthesized wings & fountain plaza
     [-2316.0, -2246.0, 4970.0, 5012.0],
     [-2306.0, -2276.0, 5010.0, 5051.0],
@@ -127,8 +140,6 @@ export function initScbdSiteKit(ctx, H) {
     // SCBD Underpass West & East open trenches (NEVER drop trees/bushes inside trenches!)
     [-2162.0, -2058.0, 4657.8, 4672.2],
     [-1852.0, -1748.0, 4657.5, 4672.5],
-    // 145 m Covered Pedestrian Arcade + Halte BEJ
-    [-2074.5, -2046.0, 4425.0, 4599.0],
     // Cork&Screw & PAUL ground terraces
     [-2027.0, -2005.0, 4620.0, 4633.0],
     [-1976.0, -1940.0, 4630.0, 4638.5],
@@ -180,17 +191,26 @@ export function initScbdSiteKit(ctx, H) {
     return a && pts2 ? pts2(a.r[0]) : null;
   };
   const scbdParkingPolys = [];
-  for (const pid of [...Object.keys(SCBD_COURTS), 'w481956368', 'w457851944', 'w711024345', 'w457858649']) {
+  let lot12;
+  for (const pid of [...Object.keys(SCBD_COURTS), 'w481956368', 'w711024345', 'w457858649']) {
     const rg = getOsmAreaRing(pid);
     if (!rg || rg.length < 3) continue;
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (const [px, pz] of rg) { if (px < x0) x0 = px; if (px > x1) x1 = px; if (pz < z0) z0 = pz; if (pz > z1) z1 = pz; }
+    if (pid === 'w457851944') lot12 = rg;
     scbdParkingPolys.push([rg, x0, x1, z0, z1]);
   }
   /* Trees stay out of the painted lots and synthetic halls only. A blanket rect over SCBD also deletes the curated
      planting: mode 2 is refused on entry and mode 3 is culled again by the next region's flushStage1Trees. */
   ctx.CUSTOM_NO_TREE_RECTS = (ctx.CUSTOM_NO_TREE_RECTS || []).concat(
-    scbdParkingPolys.map(p => p.slice(1)),
+    scbdParkingPolys.flatMap(p => {
+      // Keep the two planted spines in the GrandLucky court open to
+      // the native tree pass. Never unmask a drive aisle for a full row.
+      const [r,x,X,z,Z]=p;
+      if (r!==lot12) return [[x,X,z,Z]];
+      return [[x,X,z,4842.9],[x,X,4847.1,Z],[x,-2461,4842.9,4847.1],
+        [-2459,-2446,4842.9,4847.1],[-2444,X,4842.9,4847.1]];
+    }),
     PARK_APPROACHES.map(p => p.bounds),
     [[-2162, -2058, 4657.8, 4672.2], [-1852, -1748, 4657.5, 4672.5]]); // underpass trenches
   const inParkingPoly = (x, z, pad = 0.0) => {
@@ -323,58 +343,26 @@ export function initScbdSiteKit(ctx, H) {
   const osmParkedCars = [];
   /* =========================================================================
      2) PILLAR 3 & 4 SITE ASSETS FIRST (SO THEIR EXACT BOXES ENTER synBoxes!)
-        - 145 m Curved Covered Pedestrian Arcade + Halte BEJ / IDX
+        - Northway arcade + Lot 17 shuttle bay (BEI shelter is atlas-owned)
         - White Tensioned-Membrane Security Canopies + Pos Satpam + Boom Gates
         - 3 Fluted Concrete SCBD Gateway Monoliths + Triple White Flagpoles
-        - 4 Bespoke Tower Ground Plinths (Sequis, Equity, Capital Res, District 8)
+        - 3 Tower Ground Plinths (Equity, Capital Res, District 8)
         - PCP East Promenade Granite + Timber Terrace (FIXED: zero w943484447 overlap!)
      ========================================================================= */
   {
-    /* 1) 145 m Curved White-Roofed Covered Pedestrian Arcade along west Jl. Tulodong Atas 2 */
-    const arcadePts = [
-      [-2057.0, 4442.0], [-2064.0, 4470.0], [-2069.0, 4504.0], [-2069.5, 4538.0], [-2064.5, 4572.0], [-2058.5, 4596.0],
-    ];
-    for (let i = 0; i < arcadePts.length - 1; i++) {
-      const a = arcadePts[i], b = arcadePts[i + 1];
-      const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
-      const fr = frame((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, Math.atan2(dz, dx));
-      LMK.put(matGranitePave, box(fr, 0, 0, 0.16, L + 0.8, 0.14, 7.6), fidKit);
-      LMK.put(matTactileYel,  box(fr, 0, 0, 0.30, L + 0.4, 0.02, 0.45), fidKit);
-      LMK.put(matScbdWhite,   box(fr, 0, 0, 3.85, L + 1.0, 0.34, 7.4), fidKit);
-      LMK.put(matScbdSilver,  box(fr, 0, 0, 4.18, L + 1.0, 0.12, 7.6), fidKit);
-      LMK.put(matHaloLed,     box(fr, 0, 0, 3.76, L * 0.90, 0.08, 0.36), fidKit);
-      const nCols = Math.max(2, Math.round(L / 6.5));
-      for (let k = 0; k < nCols; k++) {
-        const u = ((k + 0.5) / nCols - 0.5) * L;
-        for (const sd of [-2.8, 2.8]) LMK.put(matScbdDark, box(fr, u, sd, 0.28, 0.24, 3.58, 0.24), fidKit);
-      }
-    }
-
-    /* 2) HALTE BEJ / IDX Bus Shelter (-2050.5, 4432.0) */
-    const fBej = frame(-2050.5, 4432.0, Math.PI * 0.5 + 0.18);
-    LMK.put(matGranitePave, box(fBej, 0, 0, 0.14, 14.5, 0.24, 3.6), fidKit);
-    LMK.put(matTactileYel,  box(fBej, 0, 1.35, 0.38, 13.8, 0.02, 0.36), fidKit);
-    LMK.put(matScbdDark,    box(fBej, 0, 0, 3.25, 15.2, 0.32, 4.2), fidKit);
-    LMK.put(matHaloLed,     box(fBej, 0, 0, 3.12, 13.2, 0.10, 0.50), fidKit);
-    for (const du of [-6.4, -2.1, 2.1, 6.4]) LMK.put(matScbdDark, box(fBej, du, -1.4, 0.36, 0.22, 2.9, 0.22), fidKit);
-    const matHalteBejSign = mkGantryMat(512, 128, (c, w, h) => {
-      c.fillStyle = '#0e4884'; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.font = '800 50px "Helvetica Neue", Arial, sans-serif';
-      c.fillText('HALTE  BEJ  ·  SCBD', w * 0.5, h * 0.52);
-    }, { glow: 0.14, nightGlow: 1.10 });
-    addFlatPanel(matHalteBejSign, 6.2, 1.15, fBej, 0, 2.12, 3.42, 0);
+    putScbdLoopEdges(ctx, fidKit, {
+      steel: matScbdSilver, dark: matScbdDark, stone: matGranitePave,
+      cream: matScbdCream, blue: matGateNavy, red: matKerbRed,
+      yellow: matTactileYel, white: matKerbWht,
+    }, inBld, synBoxes);
 
     /* 3) Modern Cantilevered White-and-Navy SCBD Security Gatehouses + Pos Parkir + Boom Barriers
-          (replaces ConeGeometry tents! Includes GrandLucky Lot 12 entry parking gatehouse!) */
+          (replaces ConeGeometry tents! Lot 12 has two independent gate throats.) */
     const securityPosts = [
       [-2159.0, 4872.0, Math.PI * 0.5], // PCP West driveway (clear of w943484447!)
-      [-2073.5, 4722.0, Math.PI * 0.5], // Equity Tower East arrival
       [-1846.5, 4620.0, Math.PI * 0.5], // Capital Residence West driveway
       [-2294.0, 4802.0, 0.22],          // District 8 / Langham arrival
       [-1946.0, 4446.0, 0.0],           // Pacific Place North arrival
-      [-2242.0, 4684.0, 0.18],          // Sequis / Energy East security drop-off
-      [-2418.0, 4852.0, 0.46],          // GrandLucky Lot 12 Parking Plaza entry gatehouse & ticket kiosk!
     ];
     for (const [sx, sz, sang] of securityPosts) {
       if (hitsDrive(sx, sz, 0.45) || inBld(sx, sz, 0.5)) continue;
@@ -400,44 +388,8 @@ export function initScbdSiteKit(ctx, H) {
       }
     }
 
-    /* 3B) AUTHENTIC SCBD DIGITAL LED MONOLITH BILLBOARDS WITH SILVER "SCBD" TOP-LEFT HEADER TAB
-           (verified step_126_shot_3_scbd_totem_post.png photos #1, #4, #10, #11!) */
-    const matScbdMonoScreen = mkGantryMat(512, 256, (c, w, h) => {
-      const gr = c.createLinearGradient(0, 0, w, h);
-      gr.addColorStop(0, '#0a1c38'); gr.addColorStop(0.55, '#12386c'); gr.addColorStop(1, '#184b84');
-      c.fillStyle = gr; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#e6c258'; c.fillRect(28, 36, 84, 6);
-      c.fillStyle = '#f8fafc'; c.textAlign = 'left'; c.textBaseline = 'middle';
-      c.font = '800 44px "Helvetica Neue", Arial, sans-serif';
-      c.fillText('SCBD  JAKARTA', 28, 86);
-      c.fillStyle = '#9cd0f8'; c.font = '600 24px "Helvetica Neue", Arial, sans-serif';
-      c.fillText('SUDIRMAN CENTRAL BUSINESS DISTRICT', 28, 134);
-      c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(28, 168, w - 56, 56);
-      c.fillStyle = '#f4df96'; c.font = '700 22px "Helvetica Neue", Arial, sans-serif';
-      c.fillText('LOT 6-28  ·  PACIFIC PLACE  ·  ASHTA  ·  SCBD PARK', 44, 196);
-    }, { glow: 0.24, nightGlow: 1.65 });
-    const ledMonoliths = [
-      [-2040.0, 4740.0, Math.PI * 0.5], // Equity / Northway corner
-      [-1858.0, 4690.0, -0.35],         // Electronic City corner
-      [-1936.0, 4436.0, 0.15],          // Pacific Place / Sudirman approach
-      [-2356.0, 4778.0, 0.50],          // Bundaran / GrandLucky approach
-      [-2240.0, 4956.0, 0.22],          // District 8 / ASHTA gateway
-    ];
-    for (const [mx, mz, mang] of ledMonoliths) {
-      if (hitsDrive(mx, mz, 1.0) || inBld(mx, mz, 0.8)) continue;
-      synBoxes.push([mx - 3.8, mx + 3.8, mz - 2.4, mz + 2.4]);
-      const fL = frame(mx, mz, mang);
-      /* Heavy dark charcoal steel pedestal + cantilevered T-pylon LED cabinet */
-      LMK.put(matGranitePave, box(fL, 0, 0, PLINTH_EMBED_Y, 3.2, 0.48, 1.8), fidKit);
-      LMK.put(matScbdDark,    box(fL, 0, 0, 0.30, 1.35, 3.8, 0.95), fidKit);
-      LMK.put(matScbdDark,    box(fL, 0, 0, 3.85, 7.6, 4.15, 0.82), fidKit);
-      /* Signature brushed-silver "SCBD" top-left header tab crowning the LED monolith! */
-      LMK.put(matScbdSilver,  box(fL, -2.25, 0, 8.0, 3.1, 0.92, 0.84), fidKit);
-      putFrame3DText(fL, -2.25, +0.44, 8.18, +1, 'SCBD', 0.52, 0.10, mat3DWhite, fidKit, { track: 0.14 });
-      putFrame3DText(fL, -2.25, -0.44, 8.18, -1, 'SCBD', 0.52, 0.10, mat3DWhite, fidKit, { track: 0.14 });
-      addFlatPanel(matScbdMonoScreen, 7.0, 3.55, fL, 0, +0.43, 5.92, 0);
-      addFlatPanel(matScbdMonoScreen, 7.0, 3.55, fL, 0, -0.43, 5.92, Math.PI);
-    }
+    // 3B) Single-sided media, with exact road-edge reservations before props.
+    putScbdMedia(ctx, fidKit, H, inBld, synBoxes);
 
     /* 3C) AUTHENTIC SCBD MATTE-BLACK DIRECTIONAL WAYFINDING TOTEMS (verified step_126_shot_3_scbd_totem_post.png bottom-left!) */
     const matWayTotem = mkGantryMat(256, 512, (c, w, h) => {
@@ -515,8 +467,6 @@ export function initScbdSiteKit(ctx, H) {
 
     /* 5) Bespoke Ground-Level Tower Monument Plinths */
     const plinths = [
-      [-2210.0, 4658.0, 0.20, 'SEQUIS TOWER', 'SCBD LOT 11B'],
-      [-2072.0, 4724.0, Math.PI * 0.5, 'EQUITY TOWER', 'SCBD LOT 9'],
       [-1842.0, 4628.0, 0.25, 'THE CAPITAL RESIDENCE', 'SCBD LOT 24'],
       [-2268.0, 4812.0, 0.20, 'DISTRICT 8', 'TREASURY  ·  LANGHAM  ·  ASHTA'],
     ];
@@ -534,11 +484,11 @@ export function initScbdSiteKit(ctx, H) {
       mountLogoOnFrame(ctx, fM, 0, -0.29, 2.85, 2.55, 1.25, Math.PI, cutM, { label: `Plinth ${title} B` });
     }
 
-    /* 6) PCP East Boulevard Granite + Timber Forecourt Deck (FIXED: clear of w1244589742 x1=-2084 & road x=-2055!) */
+    /* 6) PCP East forecourt: stone walk, open between the lobby and curb. */
     const fPcpDeck = frame(-2075.5, 4872.0, Math.PI * 0.5);
-    LMK.put(matGranitePave, box(fPcpDeck, 0, 0, 0.08, 56.0, 0.14, 10.0), fidKit);
-    LMK.put(matTimberDeck,  box(fPcpDeck, -17.0, 0, 0.14, 15.0, 0.10, 4.4), fidKit);
-    LMK.put(matTimberDeck,  box(fPcpDeck, +17.0, 0, 0.14, 15.0, 0.10, 4.4), fidKit);
+    LMK.put(matGranitePave, box(fPcpDeck, 0, 0, -0.08, 56.0, 0.30, 10.0), fidKit);
+    for (const v of [-3.2,-1.6,0,1.6,3.2])
+      LMK.put(matTravPlanter, box(fPcpDeck, 0, v, .222, 55.8, .015, .041), fidKit);
 
     /* 7) POLYGON-EXACT OSM SURFACE PARKING COMPLEXES (Lot 17 N/S, Lot 23, GrandLucky, SCBD Park W/E, Electronic City W)
           + SCBD SPORTS / PADEL & TENNIS COURT COMPLEX (w457858649, OSM t='pi'!).
@@ -564,6 +514,7 @@ export function initScbdSiteKit(ctx, H) {
       }
       return false;
     };
+    const courtBeds = [];
     const buildOsmExactParkingLot = (osmId, ang, { withMotoShelter = false, withIslands = true, withSlattedFence = false, rowStep = 12.6, stallStep = 2.85, autoOrient = true } = {}) => {
       const ring = getOsmAreaRing(osmId);
       if (!ring || ring.length < 3) return;
@@ -571,7 +522,21 @@ export function initScbdSiteKit(ctx, H) {
       if (SCBD_COURTS[osmId]) return buildScbdCourt(ctx, osmId, ring, fidKit, inBld, {
         asphalt: matAsphLot, paving: matGranitePave, paint: matScbdWhite, amber: matTactileYel,
         soil: matGreenTer, iron: matScbdDark, glass: H.matPewterGlass, navy: matGateNavy,
-      });
+      }, courtBeds);
+      if (osmId === 'w481956368') {
+        // Lot 23 has a mapped driveway and open parking surface, but no
+        // support in the checked aerial for the generated 320-car grid.
+        LMK.put(matAsphLot, ext([ring], PLINTH_EMBED_Y, .137), fidKit);
+        for (const e of edges(ring, 2)) {
+          for (const [a,b] of splitLot23Fence(e.a,e.b,(x,z)=>hitsDrive(x,z,1.2))) {
+            scbdSiteProps.putCompoundFenceSegment(a[0],a[1],b[0],b[1],{
+              pierMat:matScbdSilver,railMat:matScbdDark,pierSpacing:7.5,
+              fenceH:1.65,gateGapCenter:0,gateGapW:0,fid:fidKit,
+            });
+          }
+        }
+        return;
+      }
       /* 1) Exact polygon-conforming dark asphalt surface raised cleanly ABOVE ground.js `pa` max (0.124 m)
             while staying 12 cm BELOW OSM service roads (y0 = 0.26..0.30 m) -> ZERO buried stall lines! */
       LMK.put(matAsphLot,     ext([ring], PLINTH_EMBED_Y, 0.138), fidKit);
@@ -692,10 +657,11 @@ export function initScbdSiteKit(ctx, H) {
     };
     buildOsmExactParkingLot('w28191771');
     buildOsmExactParkingLot('w975651132');
-    buildOsmExactParkingLot('w481956368',  0.22, { withMotoShelter: true,  withIslands: true, withSlattedFence: true }); // Lot 23 East SCBD (320 stalls!)
-    buildOsmExactParkingLot('w457851944',  0.52, { withMotoShelter: false, withIslands: true });  // GrandLucky Lot 12 Forecourt (113 stalls!)
+    buildOsmExactParkingLot('w481956368'); // Lot 23 east: keep the evidence-backed open gate
+    buildOsmExactParkingLot('w457851944');
     buildOsmExactParkingLot('w1047090210');
     buildOsmExactParkingLot('w498977781');
+    submitScbdPlanting(ctx, 'scbd-parking-courts', courtBeds);
     buildOsmExactParkingLot('w711024345',  0.02, { withMotoShelter: false, withIslands: false, rowStep: 11.2 }); // Electronic City West Bay (31 stalls!)
 
     /* SCBD Multi-Sport / Tennis & Padel Court Complex on EXACT rotated 25.0 x 25.5 m OSM t='pi' polygon w457858649 (-1742.5, 4822.6, ang = -0.446 rad -> 100% clear of curved secondary road w22093984!) */
@@ -730,13 +696,12 @@ export function initScbdSiteKit(ctx, H) {
       }
     }
 
-    /* Photo-verified Angled Blue-on-White SCBD Lot Wayfinding Monoliths ("17 PARK", "LOT 6-8", "LOT 21", "LOT 23", "LOT 12") */
+    /* Photo-verified Angled Blue-on-White SCBD Lot Wayfinding Monoliths ("17 PARK", "LOT 6-8", "LOT 21", "LOT 23") */
     for (const [lx, lz, lang, lotTitle, lotSub] of [
       [-2146.5, 4960.0,  0.02, '17 PARK',    'LOT 17 · IN ←'],
       [-2038.0, 4844.0,  1.57, 'SCBD PARK',  'LOT 6 – 8'],
       [-1642.0, 4695.0,  0.32, 'LOT 21',     'ELYSEE · AKASTA'],
       [-1700.0, 4656.0,  1.57, 'LOT 23',     'PARKING · SCBD'],
-      [-2408.0, 4852.0, -0.52, 'LOT 12',     'GRANDLUCKY · IN'],
     ]) {
       if (hitsDrive(lx, lz, 0.85) || inBld(lx, lz, 0.85)) continue;
       const fLotM = frame(lx, lz, lang);
@@ -779,14 +744,8 @@ export function initScbdSiteKit(ctx, H) {
     scbdSiteProps.putFloralParterreBed(-2126.0, 5029.5, 0.02, 22.0, 2.8, { fid: fidKit });
     scbdSiteProps.putFloralParterreBed(-2080.0, 5029.5, 0.02, 22.0, 2.8, { fid: fidKit });
 
-    /* Photo-verified Pacific Place NW Forecourt Angled Black LED Videotron + Rounded Turf Median Island (step_414_shot_1_pp_sudirman_front_close.png!) */
+    // The Northway screen is on the approach, not on this turf circle.
     {
-      const fVid = frame(-2028.0, 4444.0, -0.45);
-      if (!hitsDrive(fVid.cx, fVid.cz, 1.0)) {
-        LMK.put(matBlackGranite, box(fVid, 0, 0, PLINTH_EMBED_Y, 1.8, 3.6, 1.6), fidKit);
-        LMK.put(matBlackGranite, box(fVid, 0, 0, 3.4, 13.6, 6.8, 0.72), fidKit);
-        LMK.put(matScbdSilver,   box(fVid, 0, 0, 10.2, 13.8, 0.18, 0.78), fidKit);
-      }
       /* Rounded manicured turf island with lime groundcover & black-white kanstin along Pacific Place NW entry */
       const ixP = -2022.0, izP = 4428.0;
       if (!hitsDrive(ixP, izP, 1.0)) {
@@ -927,7 +886,6 @@ export function initScbdSiteKit(ctx, H) {
     for (const [hx, hz, hang] of [
       [-1962.0, 4642.0,  0.00], // Pacific Place South / PAUL SCBD Shuttle Halte
       [-2066.0, 4872.0,  1.57], // Pacific Century Place East SCBD Shuttle Halte
-      [-2242.0, 4672.0, -0.24], // Sequis Tower / Energy SCBD Shuttle Halte
       [-1862.0, 4730.0,  1.57], // Electronic City West SCBD Shuttle Halte
       [-2344.0, 5126.0,  0.18], // ASHTA District 8 Jl. Senopati Halte
     ]) {
@@ -1110,26 +1068,30 @@ export function initScbdSiteKit(ctx, H) {
   /* =========================================================================
      4) BESPOKE LANDMARK ROOFTOP SKY-GARDENS & HERO PLANTING (1:1 TO SATELLITE!)
      ========================================================================= */
-  /* A) Capital Residence Iconic North Retaining Wall: 14 Royal Palms + Continuous Bush Understorey! */
-  for (let x = -1838; x <= -1754; x += 6.0) {
-    pushRoyal(x, 3.0, 4645.5, 0.94, { skipGuard: true });
-    pushBush(x + 1.8, 3.0, 4646.2, 0.95, { skipGuard: true, accent: true });
-    pushBush(x - 1.8, 3.0, 4645.0, 0.85, { skipGuard: true, accent: false });
-    heliconias.push([x + 3.0, 3.0, 4646.8, x * 0.2, 1.2, 0.95, 1.2]);
+  // Lot 24: the former 7.5 m deep bed swallowed the w760239630 drive.
+  // The bed and its planting now share the measured strip between the two roads.
+  for (let x = -1836; x <= -1764; x += 6) {
+    pushRoyal(x, 1.12, 4648.1, .94, { skipGuard: true });
+    for (const s of [-1,1]) pushBush(x + s*1.68, 1.12, 4648.1 + s*.3,
+      .85, { skipGuard: true, accent: s>0 });
+    if (x < -1764) heliconias.push([x + 3, 1.12, 4648.1, x * .2, 1.2, .95, 1.2]);
   }
 
-  /* B) Pacific Place Rooftop Classical Scalloped Dome Sky-Garden, NW Freeform Lagoon & South Pool Terrace (ALL flush on y=30.65m, 1:1 Google Earth!) */
+  /* B) One owner for the shared garden. Keep the east court, its fence
+     and access clear of the two concentric planting rows. */
+  const inPPCourt = (x,z) => x >= -1927.5 && x <= -1908 && z >= 4531 && z <= 4549;
   for (let k = 0; k < 16; k++) {
     const a = (k / 16) * Math.PI * 2 + 0.10;
     const rx = -1949.5 + Math.cos(a) * 26.8, rz = 4542.0 + Math.sin(a) * 26.8;
-    pushRoyal(rx, 30.65, rz, 0.68, { skipGuard: true });
-    pushMid(-1949.5 + Math.cos(a + 0.19) * 31.8, 30.65, 4542.0 + Math.sin(a + 0.19) * 31.8, 0.78, { skipGuard: true });
+    if (!inPPCourt(rx,rz)) pushRoyal(rx, 30.65, rz, 0.68, { skipGuard: true });
+    const x = -1949.5 + Math.cos(a + 0.19) * 31.8, z = 4542.0 + Math.sin(a + 0.19) * 31.8;
+    if (!inPPCourt(x,z)) pushMid(x, 30.65, z, 0.78, { skipGuard: true });
   }
   for (let k = 0; k < 56; k++) {
     const a = (k / 56) * Math.PI * 2;
     const rad = (k % 2 === 0) ? 23.6 : 32.6;
     const bx0 = -1949.5 + Math.cos(a) * rad, bz0 = 4542.0 + Math.sin(a) * rad;
-    if (bx0 < -1989 && bz0 > 4542 && bz0 < 4580) continue;
+    if (inPPCourt(bx0,bz0)) continue;
     pushBush(bx0, 30.65, bz0, 1.05, { skipGuard: true, accent: true });
   }
   /* Tennis court perimeter green bushes (exact w1505237986 borders) */
@@ -1139,63 +1101,22 @@ export function initScbdSiteKit(ctx, H) {
   }
   /* NW Organic Freeform Lagoon Resort Garden (-1993, 4505, y=30.65m — ZERO floating inside North Tower!) */
   for (const [px, pz] of [
-    [-2007, 4494], [-2008, 4504], [-2006, 4515], [-1998, 4520],
+    [-2000, 4496], [-2004, 4506], [-2006, 4515], [-1998, 4520],
     [-1986, 4520], [-1978, 4512], [-1978, 4496], [-1986, 4488], [-1998, 4489],
   ]) {
     pushMid(px, 30.65, pz, 0.80, { skipGuard: true });
     pushBush(px + 1.6, 30.65, pz + 1.2, 0.96, { skipGuard: true, accent: true });
     pushBush(px - 1.4, 30.65, pz - 1.2, 0.90, { skipGuard: true, accent: false });
   }
-  /* South Resort Pool Garden (-1942, 4618, y=30.65m between Twin Ritz-Carlton Residences!) */
-  for (const [px, pz] of [[-1960, 4614], [-1960, 4623], [-1924, 4614], [-1924, 4623], [-1948, 4625], [-1936, 4625]]) {
-    pushMid(px, 30.65, pz, 0.76, { skipGuard: true });
-    pushBush(px + 1.4, 30.65, pz, 0.94, { skipGuard: true, accent: true });
+  for (const [px, pz] of PP_POOL_TREES) {
+    pushMid(px, 31.78, pz, .69, { skipGuard: true });
+    pushBush(px + 1.08, 31.78, pz, .73, { skipGuard: true, accent: true });
   }
 
-  /* C) Discovery SCBD Twin-Pool Terrace (y=14.95m) */
-  for (const dx of [-44, -36, -28, -20, -12]) {
-    pushMid(-2111.8 + dx, 14.95, 4617.8, 0.78, { skipGuard: true });
-    pushMid(-2111.8 + dx, 14.95, 4639.6, 0.78, { skipGuard: true });
-    pushBush(-2111.8 + dx + 3.5, 14.95, 4617.8, 0.85, { skipGuard: true });
-    pushBush(-2111.8 + dx + 3.5, 14.95, 4639.6, 0.85, { skipGuard: true });
-  }
-
-  /* D) Equity Tower South Podium Roof Sky-Garden (y=15.85m) */
-  for (const [epx, epz] of [
-    [-2124, 4755], [-2108, 4755], [-2092, 4755],
-    [-2124, 4769], [-2092, 4769],
-    [-2124, 4780], [-2108, 4780], [-2092, 4780],
-  ]) {
-    pushMid(epx, 15.85, epz, 0.84, { skipGuard: true });
-    pushBush(epx + 2.2, 15.85, epz, 0.95, { skipGuard: true });
-  }
-
-  /* E) Office 8 Podium Pool Sky-Garden (y=16.0m), ASHTA Level 8 & North Wing Gardens (y=24.8m / 20.4m),
-        The Energy & Sequis Green Podium Roofs! (Eliminates ALL bare flat green roof rectangles!) */
-  for (let gx = -2366; gx <= -2332; gx += 6.5) {
-    for (let gz = 5074; gz <= 5106; gz += 7.5) {
-      if (Math.abs(gx + 2349) < 12 && Math.abs(gz - 5085) < 7) continue; // clear pool water
-      pushBush(gx, 16.05, gz, 1.05, { skipGuard: true, accent: true });
-      if ((Math.round(gx + gz) % 2) === 0) pushMid(gx + 1.5, 16.05, gz + 1.2, 0.78, { skipGuard: true });
-    }
-  }
-  /* ASHTA North Wing rooftop garden (y=20.4m); w498714775 is the 138 m hotel tower, no roof planting on it */
-  for (const [ax, ay, az] of [
-    [-2298, 20.4, 4984], [-2298, 20.4, 4998], [-2266, 20.4, 4984], [-2266, 20.4, 4998],
-  ]) {
-    pushMid(ax, ay, az, 0.76, { skipGuard: true });
-    pushBush(ax + 2.2, ay, az + 1.2, 1.0, { skipGuard: true });
-    pushBush(ax - 2.2, ay, az - 1.2, 0.95, { skipGuard: true });
-  }
-  /* The Energy Building & Sequis Tower Green Terraced Podium Roofs */
-  for (const [tx, ty, tz] of [
-    [-2378, 16.2, 4620], [-2368, 16.2, 4634], [-2358, 16.2, 4646], [-2372, 16.2, 4648],
-    [-2280, 11.7, 4602], [-2268, 11.7, 4614], [-2256, 11.7, 4626], [-2274, 11.7, 4630],
-  ]) {
-    pushMid(tx, ty, tz, 0.80, { skipGuard: true });
-    pushBush(tx + 2.4, ty, tz + 1.6, 1.05, { skipGuard: true });
-    pushBush(tx - 2.4, ty, tz - 1.6, 1.00, { skipGuard: true });
-  }
+  // Office 8 and Residence 8 have distinct heights. Their anchored
+  // planting follows real roof and court supports in district8-west.js.
+  // ASHTA roof planting belongs to the actual occupied beds in ashta-district8.js.
+  // Lot 11 planting is supported by the measured setback decks in scbd-lot11.
 
   /* =========================================================================
      5) CURATED REGIONAL GREEN ZONES (VOLUMETRIC WIND-BAKED TREES, ZERO NOISE CARPET!)
@@ -1403,12 +1324,11 @@ export function initScbdSiteKit(ctx, H) {
   addPlanterStrip(-1906, 4642, -1886, 4628, 2.2, 0.42, { withHedge: true, withTopiary: true, withKerb: true });
   addPlanterStrip(-2074, 4698, -2074, 4742, 1.9, 0.46, { withHedge: true, withHeliconia: true, withKerb: true });
   addPlanterStrip(-2026, 4634, -1992, 4640, 1.6, 0.40, { withHedge: true, withTopiary: true, withKerb: true, redKerb: true });
-  addPlanterStrip(-1984, 4424, -1926, 4424, 1.6, 0.40, { withHedge: true, withTopiary: true, withKerb: true, redKerb: true }); // Pacific Place / One PP North Red-White Kanstin Boulevard!
+  // The north threshold is a covered drop-off (w1244589746); low borders follow the approach roads in scbd-public-verges.
   addPlanterStrip(-2028, 4676, -1972, 4676, 1.5, 0.38, { withHedge: true, withHeliconia: true, withKerb: true }); // Habitat Park NW border planter
   addPlanterStrip(-1948, 4676, -1894, 4676, 1.5, 0.38, { withHedge: true, withHeliconia: true, withKerb: true }); // Habitat Park NE border planter
   addPlanterStrip(-2328, 5129.4, -2308, 5132.6, 1.8, 0.44, { withHedge: true, withTopiary: true, withKerb: true });   // ASHTA Senopati drive, west bed
   addPlanterStrip(-2290.0, 5135.0, -2285.0, 5135.6, 1.4, 0.44, { withHedge: true, withTopiary: true, withKerb: true }); // ASHTA Senopati drive, east bed
-  addPlanterStrip(-2260, 4684, -2216, 4670, 1.8, 0.44, { withHedge: true, withHeliconia: true, withKerb: true }); // Energy / Sequis frontage planter
 
   /* =========================================================================
      8) PILLAR 1 (ENVIRONMENTAL PROPS): 3 RPPJ GANTRIES, SIGNALS & BOLLARDS
@@ -1454,7 +1374,6 @@ export function initScbdSiteKit(ctx, H) {
   lineBollards(-2142, 4649, -2074, 4649, 3.0);
   lineBollards(-2320, 5126, -2278, 5134, 2.8);
   lineBollards(-1846, 4696, -1846, 4762, 3.2);
-  lineBollards(-2262, 4688, -2212, 4672, 3.0);
   lineBollards(-2026, 4674, -1896, 4674, 3.4); // Habitat Park north sidewalk bollards
 
   /* =========================================================================
@@ -1480,9 +1399,9 @@ export function initScbdSiteKit(ctx, H) {
 
   const cafeSets = [], picnicTables = [], banners = [], parkedCars = [];
   for (const [cx0, cz0, ang] of [
-    // Cork&Screw & PAUL Pacific Place terraces
-    [-2020, 4628, 0.6], [-2016, 4624, 0.6], [-2011, 4628, 0.6],
-    [-1970, 4635, 0.0], [-1964, 4635, 0.0], [-1958, 4635, 0.0], [-1952, 4635, 0.0], [-1946, 4635, 0.0],
+    // Pacific Place: west corner terrace and the dining bays beside South Lobby.
+    [-2019.4, 4625.0, .62], [-2013.1, 4627.8, .62],
+    [-1969.0, 4633.2, 0], [-1962.3, 4633.2, 0], [-1948.8, 4633.2, 0],
     // Habitat Park outdoor courtyard cafe seating & shaded lawn lounges (step_658.png!)
     [-1975, 4702.5, 0.0], [-1968, 4702.5, 0.0], [-1952, 4702.5, 0.0], [-1945, 4702.5, 0.0],
     [-1986, 4712.0, 0.2], [-1948, 4712.0, 0.2], [-1924, 4716.0, 0.1], [-1978, 4730.0, 0.0],

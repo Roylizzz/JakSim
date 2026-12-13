@@ -1,3 +1,7 @@
+import { tulodongX } from './scbd-tulodong-x.js';
+import { connectTwinDeck } from './district8-west.js';
+import { buildTulodongEdge } from './scbd-tulodong-edge.js';
+import { buildLanghamCourt } from './langham-court.js';
 import * as THREE from 'three';
 import { createGroundGrammar } from './ground-grammar.js';
 import { put3DText } from './text-3d.js';
@@ -5,6 +9,7 @@ import { buildLouveredMepYard, buildResortPoolDeckFurniture } from './tectonic-g
 import { buildTheGunawarman, gunawarmanHotelSite } from './the-gunawarman.js';
 import { buildGunawarman35, gunawarman35Site } from './gunawarman-35.js';
 import {
+  SCBD_OUTER_DISTRICT_CURATION as outerSites,
   D8_OUTDOOR_DECKS,
   SCBD_GROUND_PADS,
   WIDYA_CHANDRA_GARDENS,
@@ -316,39 +321,11 @@ export function initScbdOuterDistrict(ctx) {
       pushNightPool(d.cx, d.cz, 18);
     }
 
-    /* 1B) Langham-to-Revenue Elevated Podium Courtyard Pool Deck (y = 11.5 m, verified z20 step_556.png!) */
-    {
-      const d = D8_OUTDOOR_DECKS[1]; // Langham_Rev_PoolDeck (-2296.5, 4844.5, 18.0 x 16.0, ang 0.20, y = 11.5)
-      const fP = frame(d.cx, d.cz, d.ang);
-      const Y = d.yBase;
-      // Structural colonnade podium piers supporting the elevated bridge deck cleanly to ground
-      for (const su of [-7.8, 0, 7.8]) for (const sv of [-6.8, 6.8]) {
-        LMK.put(matAndesite, box(fP, su, sv, -0.15, 0.95, Y + 0.15, 0.95), d8Fid);
-      }
-      LMK.put(matAndesite, box(fP, 0, 0, Y - 0.85, d.L, 0.90, d.W), d8Fid);
-      LMK.put(matTrav,     box(fP, 0, 0, Y,        d.L, 0.24, d.W), d8Fid);
-      // Perimeter glass & bronze balustrade
-      for (const sv of [-d.W * 0.48, d.W * 0.48]) {
-        LMK.put(matGlassCool, box(fP, 0, sv, Y + 0.24, d.L - 0.6, 1.05, 0.07), d8Fid);
-        LMK.put(matBronze,    box(fP, 0, sv, Y + 1.29, d.L - 0.4, 0.08, 0.12), d8Fid);
-      }
-      // Turquoise rectangular reflecting/lap pool with travertine coping & cool underwater night cove!
-      LMK.put(matTrav,      hollowParapet(ctx.LK.rect(fP, -6.2, 6.2, -4.4, 4.4), Y + 0.20, Y + 0.56, 0, 0.65), d8Fid);
-      LMK.put(matPoolBasin, box(fP, 0, 0, Y + 0.22, 11.2, 0.10, 7.6), d8Fid);
-      LMK.put(matCoolGlow,  hollowParapet(ctx.LK.rect(fP, -5.45, 5.45, -3.65, 3.65), Y + 0.34, Y + 0.44, 0, 0.12), d8Fid);
-      LMK.put(matPoolWater, box(fP, 0, 0, Y + 0.44, 11.1, 0.08, 7.5), d8Fid);
-      // Warm resort lanterns & rooftop royal palms flanking pool
-      for (const [pu, pv] of [[-7.4, -5.6], [7.4, -5.6], [-7.4, 5.6], [7.4, 5.6]]) {
-        const [tx, tz] = fP.P(pu, pv);
-        LMK.put(matTrav, box(fP, pu, pv, Y + 0.24, 1.8, 0.55, 1.8), d8Fid);
-        ctx.state.EXTRA_TREES.push([tx, tz, 3, 0.54, 0.2, 3, Y + 0.78]);
-      }
-      for (const lu of [-5.0, 0.0, 5.0]) {
-        const [lx, lz] = fP.P(lu, -6.2);
-        LMK.put(matCharcoal, cyl(lx, lz, Y + 0.24, 0.72, 0.08, 0.09, 8), d8Fid);
-        LMK.put(matLampGlow, cyl(lx, lz, Y + 0.96, 0.22, 0.11, 0.11, 8), d8Fid);
-      }
-    }
+    // 1B) Hotel L6 pool deck and walk-out gallery, not a freestanding platform.
+    buildLanghamCourt(ctx, d8Fid, D8_OUTDOOR_DECKS[1], {
+      stone:matAndesite, light:matTrav, teak:matTeak, glass:matGlassCool,
+      bronze:matBronze, water:matPoolWater, glow:matCoolGlow, pink:matLanghamPink, lawn:matLeafMid,
+    });
 
     /* 1C) District 8 Infinity-Eternity Resort Podium Deck (y = 14.5 m, verified z20 step_575.png & Alex Image 8!):
            Long turquoise lap pool + teak deck + loungers + linear hedge divider + square plunge pool + 3 circular tan parasols! */
@@ -365,12 +342,11 @@ export function initScbdOuterDistrict(ctx) {
       }
       // Upper resort terrace deck (travertine + warm teak pool surround) + glass perimeter balustrade
       LMK.put(matTrav, box(fR, 0, 0, Y - 0.75, d.L + 0.4, 0.78, d.W + 0.4), infFid);
-      LMK.put(matTeak, box(fR, +3.6, 0, Y + 0.03, 19.6, 0.14, d.W - 0.6), infFid);
-      LMK.put(matTrav, box(fR, -9.8, 0, Y + 0.03, 9.6,  0.14, d.W - 0.6), infFid);
-      for (const sv of [-d.W * 0.48, d.W * 0.48]) {
-        LMK.put(matGlassCool, box(fR, 0, sv, Y + 0.16, d.L - 0.4, 1.05, 0.06), infFid);
-        LMK.put(matSilver,    box(fR, 0, sv, Y + 1.21, d.L - 0.2, 0.07, 0.10), infFid);
-      }
+      LMK.put(matTeak, box(fR, +5.05, 0, Y + 0.03, 20.3, 0.14, d.W + 0.4), infFid);
+      LMK.put(matTrav, box(fR, -10.15, 0, Y + 0.03, 10.1, 0.14, d.W + 0.4), infFid);
+      connectTwinDeck(ctx, infFid, fR, Y + .17, {
+        glass:matGlassCool, steel:matSilver, stone:matTrav,
+      });
       // East Long Turquoise Lap Pool (14.5 m x 5.6 m) with coping & underwater glow!
       LMK.put(matTrav,      hollowParapet(ctx.LK.rect(fR, -2.5, 12.2, -3.2, 3.2), Y + 0.14, Y + 0.44, 0, 0.55), infFid);
       LMK.put(matPoolBasin, box(fR, +4.85, 0, Y + 0.16, 13.6, 0.08, 5.3), infFid);
@@ -389,7 +365,7 @@ export function initScbdOuterDistrict(ctx) {
         LMK.put(matTeak,      box(fR, pu, +4.2, Y + 0.18, 1.85, 0.32, 0.78), infFid);
       }
       // Poolside sun loungers & wind-animated royal palms along lap pool flanks
-      for (const lu of [0.5, 5.0, 9.5]) {
+      for (const lu of [0.5, 9.5]) {
         buildResortPoolDeckFurniture(LMK, ctx.LK, frame(...fR.P(lu, -4.5), d.ang), { kind: 'loungerPair', yDeck: Y + 0.17 },
           { wood: matTeak, cushion: matCream, canopy: matTanCanopy, stone: matTrav, dark: matCharcoal }, infFid);
       }
@@ -540,7 +516,19 @@ export function initScbdOuterDistrict(ctx) {
     LMK.put(matRawConc,   box(fr, 0, +W * 0.50 + 4.4, -0.15, L * 0.96, 2.25, 0.28), fid);
   });
 
-  /* 2E) 12 Curated Jl. Senopati & Tulodong Atas Boutique Cafes, Bistros & Creative Offices */
+  /* 2E) Tulodong at street level, both sides of Northway. */
+  buildTulodongEdge(ctx, [
+    ['w529329335','vendor'], ['w124080231','atas-west'], ['w124080214','atas-east'],
+    ['w529329329','tenun'], ['w529329325','d1-entry'], ['w529329332','d1'],
+    ['w528667335','bawah'], ['w528667336','house'], ['w529329251','fork'],
+  ].map(([id,kind])=>[id,kind,outerSites[id].h]), {
+    glass:matGlassWarm, trim:matTrav, cream:matCream, concrete:matRawConc,
+    stone:matAndesite, charcoal:matCharcoal, dark:matDarkRoofMtl, silver:matRibMetal,
+    tile:matTerra, wood:matDarkWood, teak:matTeak, gold:matGold, brick:matBrickGw,
+    tan:matTanCanopy, slate:matSlate, soil:matSoilMulch,
+  });
+
+  /* Remaining Senopati boutiques */
   const senopatiBoutiques = [
     ['w529358513', 9.8,  'trav_terrace'],
     ['w318794662', 10.4, 'wood_bistro'],
@@ -551,9 +539,6 @@ export function initScbdOuterDistrict(ctx) {
     ['w529358459', 9.6,  'wood_bistro'],
     ['w529358467', 9.8,  'white_modern'],
     ['w529358484', 9.6,  'colonial_hip'],
-    ['w528667335', 7.4,  'colonial_hip'],
-    ['w529329332', 9.8,  'trav_terrace'],
-    ['w529329335', 7.2,  'wood_bistro'],
   ];
   for (const [id, H, style] of senopatiBoutiques) {
     addDet(id, ({ fid, ring, cx, cz, scaleR }) => {
@@ -709,18 +694,11 @@ export function initScbdOuterDistrict(ctx) {
       { pad: matSlate, screen: matSilver, dark: matCharcoal, pipe: matCream }, fid);
   });
 
-  /* 3G) Sedjuk Bakmi & Kopi · Tulodong 18 (w498717432, VERIFIED SV: 2-story bungalow + terracotta tile + white carved eaves + warm wood portal!) */
-  addDet('w498717432', ({ fid, ring, cx, cz, scaleR }) => {
-    const ob = fitObb(ring, cx, cz), fr = ob.fr, L = ob.L, W = ob.W, H = 6.2;
-    LMK.put(matAndesite,  ext([scaleR(ring, 1.015)], -0.15, 0.50), fid);
-    LMK.put(matGlassWarm, ext([scaleR(ring, 0.91)], 0.50, H - 0.6), fid);
-    LMK.put(matCream,     ext([scaleR(ring, 1.006)], 0.50, 1.55), fid);
-    LMK.put(matCream,     ext([scaleR(ring, 1.008)], 3.85, H - 0.35), fid);
-    // Warm teak wood portal fascia & timber slat swing gates
-    LMK.put(matTeak,  box(fr, 0, -W * 0.50 - 0.45, 3.25, L * 0.68, 0.62, 1.35), fid);
-    LMK.put(matCream, box(fr, 0, 0, H - 0.35, L * 1.08, 0.22, W * 1.08), fid);
-    LMK.put(matTerra, hip(fr, -L * 0.56, L * 0.56, -W * 0.56, W * 0.56, H - 0.2, H + 2.1), fid);
-  });
+  // Low garage entry at the back of the private court, not a street-side sign.
+  addDet('w498717432', b=>tulodongX(ctx,'w498717432',b,{
+    white:matCream,stone:matAndesite,gray:matRawConc,metal:matCharcoal,
+    glass:matGlassWarm,tile:matTerra,timber:matTeak,
+  }));
 
   /* 3H) Gardu Distribusi PLN KB 268 (w521807777, VERIFIED Jun 2025 SV: Pale-grey concrete substation + louvered vents + white spear-tip wall!) */
   addDet('w521807777', ({ fid, ring, cx, cz, scaleR }) => {

@@ -34,3 +34,28 @@ test('row clearance, dedupe and geometry bounds survive repeated regional mounts
   assert.equal(intake.stats().curatedShrubs,0);
   assert.equal(intake.enqueue('after-disposal',[q(-1203,-1251)]),0);
 });
+
+test('small garden owners 33 through 64 fit without admitting duplicates or a 65th',()=>{
+  const cells=[];
+  const intake=createLateShrubIntake({cells,cfgs:configs,cellSize:280});
+  for (let i=1; i<=64; i++) {
+    const owner='site-'+i;
+    assert.equal(intake.enqueue(owner,[q(i,10)]),1,owner);
+    assert.equal(intake.enqueue(owner,[q(i,11)]),0);
+  }
+  assert.equal(intake.enqueue('site-65',[q(65,10)]),0);
+  assert.equal(intake.stats().curatedShrubs,64);
+});
+
+test('late shrub budget still caps total placements at 8192, without partial batches',()=>{
+  const cells=[];
+  const intake=createLateShrubIntake({cells,cfgs:configs,cellSize:280});
+  const bank=(z,n)=>Array.from({length:n},(_,x)=>q(x,z));
+  for (let i=0;i<31;i++) assert.equal(intake.enqueue('full-'+i,bank(i,256)),256);
+  assert.equal(intake.enqueue('near',bank(31,255)),255);
+  assert.equal(intake.enqueue('last',bank(32,2)),0);
+  assert.equal(intake.enqueue('last',bank(32,1)),1);
+  assert.equal(intake.enqueue('overflow',bank(33,1)),0);
+  assert.equal(intake.stats().curatedShrubs,8192);
+  assert.equal(cells.reduce((n,cell)=>n+cell.cnt,0),8192);
+});

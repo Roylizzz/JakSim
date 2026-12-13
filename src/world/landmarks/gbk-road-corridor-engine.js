@@ -1,3 +1,4 @@
+import { istoraApproach } from '../streetscape/istora-arrival-plan.js';
 import * as THREE from 'three';
 import { PLINTH_EMBED_Y } from '../arch/tectonic-kernel.js';
 import {
@@ -341,7 +342,9 @@ export function initGbkRoadCorridorEngine(ctx) {
     }
   }
 
+  const istora = istoraApproach(ctx.roadIntel);
   const hitsAnyBuilding = (x, z, pad = 1.2) => {
+    if (istora.reserved(x,z,pad)) return true;
     const arr = bldGrid.get(roadKey(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!arr) return false;
     for (let i = 0; i < arr.length; i++) {

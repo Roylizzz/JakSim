@@ -1,3 +1,4 @@
+import { siantarShade } from './cideng-siantar-plan.js';
 import { scbdPlantingMask } from '../vegetation/scbd-planting-mask.js';
 import { carRoadsFrom, fitBarrierToKerb } from './barrier-kerb-plan.js';
 import { DPR_GATES, DPR_SW_GROUNDS, DPR_NORTH_ROAD_ID, DPR_WEST_ROAD_ID, dprFenceRuns, inDprPrecinct, isDprMainGateBarrier, inPoly, offsetPolyline } from '../landmarks/dpr-precinct-plan.js';
@@ -15,6 +16,7 @@ import {
   resolveTreeBuildingClearance,
   createWaterPolyGuard,
 } from './tree-clearance.js';
+import { westwayRefuge } from './scbd-westway-refuge.js';
 import { getRoadCorridorIntel } from '../road-corridor-intel.js';
 import { computeMajapahitPlan } from './majapahit-plan.js';
 import { parcelApronStrips, privateClearOf } from '../arch/parcel-apron.js';
@@ -40,6 +42,7 @@ export async function initVegetationAndBakes(ctx) {
     Buckets, CFG, DRIVE_ANY, DX, FT, GLSL_COMMON, GPU, GREEN, HALTE_OSM, ISTANA_PLAZAS, JPO_CLEAR, LAMPS, LENGGANG, LENGGANG_IDS, LK, LMK, MA_PLAZAS, MOBILE, MODB, NON_GREEN, OCC, ORN, PICK, PL, Qd, RAILPL, REC, ROADS, SD, SIDEWALK, SW, SX0, SX1, SZ0, SZ1, T3, U, WATERP, WF, addFeat, areaR, centroid, chunkInstanced, colorize, flatPoly, goldM, hj, hoverable, inRing, insetRing, lampLM, loaderSet, mulberry, orient, patch, pts2, renderer, rep, scene, setMeta, stoneLM, tick0, waterMat, windAt
   } = ctx;
 const scbdBeds = scbdPlantingMask(ctx);
+const westway = westwayRefuge(ctx.roadIntel);
 loaderSet('Menumbuhkan pohon…', 0.52); await tick0();
 const _vp = {}, _vpM = (k, t0) => { _vp[k] = Math.round(performance.now() - t0); };
 let _vpt = performance.now();
@@ -1574,6 +1577,17 @@ const WIDE_HIGHWAY_BAN_SP = new Set([0, 1, 6, 7, 10, 14]);
   for (const wr of REC.w) {
     if (!CIDENG_T.has(wr.id)) continue;
     const pl = new PL(pts2(wr.p)), hw = (wr.w || 7.5) * 0.5;
+    if (wr.id === 'w497608690') {
+      // Retain shade at boot. The original hw+1.55..2.7 m row sat on
+      // the 3.6 m hydro carve and ran continuously through the approaches.
+      for (const tree of siantarShade(pl,wr.w,hj)) {
+        const [px,pz]=tree;
+        if (hit(px,pz,3) || isInOpenWater(px,pz,3.6) || _inProtectedApron(px,pz)) continue;
+        if (_roadIntel?.minGroundEdgeClearance(px,pz,{driveOnly:false,maxDist:8})<3.1) continue;
+        TREES.push(tree);
+      }
+      continue;
+    }
     for (const sd of [-1, 1]) {
       for (let s = 7; s < pl.L - 7; s += 8.8 + hj(s, sd * 13) * 4.4) {
         const [x, z, tx, tz] = pl.at(s);
@@ -1587,10 +1601,8 @@ const WIDE_HIGHWAY_BAN_SP = new Set([0, 1, 6, 7, 10, 14]);
       }
     }
   }
-  /* Deretan Palem Raja tinggi di halaman depan RSUD Tarakan (persis foto Street View di belakang jembatan kuning!) */
-  for (const [px, pz] of [[-1862, -1356], [-1856, -1351], [-1852, -1344], [-1850, -1336], [-1854, -1329], [-1860, -1324]]) {
-    if (!hit(px, pz, 1.5)) TREES.push([px, pz, 2, 0, 1.08]);
-  }
+  // Tarakan's six palms are now native Stage-1 anchors in the beds
+  // beside the hospital loop, not in its moving service lanes (cideng-access.js).
   /* HUTAN KOTA & TERRAIN HIJAU PINGGIRAN TOMANG RAYA – SIMPANG SUSUN TOMANG – TAMAN RAWA KEPA – TAMAN CATTLEYA:
      Taman Rawa Kepa (w28931539) diisi kanopi pohon peneduh tropis matang rapat di strip hijau utara & selatan
      mengapit Jl. Tomang Raya (1:1 foto satelit & Street View Apr 2025!), 100% bebas badan jalan, dek jembatan layang,
@@ -2052,8 +2064,9 @@ const WIDE_HIGHWAY_BAN_SP = new Set([0, 1, 6, 7, 10, 14]);
       if (prot !== 2 && ctx.state.PODOMORO_NO_TREE_FN && ctx.state.PODOMORO_NO_TREE_FN(x, z)) { finalDrop++; continue; }
       if (prot !== 2 && ctx.state.TOMANG_NO_WILD_TREE_FN && ctx.state.TOMANG_NO_WILD_TREE_FN(x, z)) { finalDrop++; continue; }
       if (ctx.state.PEJAMBON_NO_TREE_FN && ctx.state.PEJAMBON_NO_TREE_FN(x, z)) { finalDrop++; continue; }
+      if (westway?.clearOfTrees(x,z)) { finalDrop++; continue; }
       /* Pre-bake SCBD exclusion gate: keeps stray OSM trees out of ASHTA, Pacific Place dome/tennis/pool, Discovery SCBD, SCBD Underpass trenches, Capital Res courtyard, Electronic City, H Club, SCBD Park Lot 8 & Bundaran core */
-      if (x >= -2460 && x <= -1735 && z >= 4425 && z <= 5196) {
+      if (x >= -2460 && x <= -1638 && z >= 4180 && z <= 5196) {
         const dropScbd =
           scbdBeds.owns(x,z) ||
           (x > -2324 && x < -2220 && z > 4964 && z < 5138) || // ASHTA District 8 + Senopati plaza

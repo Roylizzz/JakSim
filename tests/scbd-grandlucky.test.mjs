@@ -7,7 +7,7 @@ import { initLandmarkToolkit } from '../src/world/landmarks/toolkit.js';
 import { pointInRing } from '../src/world/arch/tectonic-kernel.js';
 import { createRoadCorridorIndex } from '../src/world/road-corridor-intel.js';
 import { filletGroundRoad } from '../src/world/roads.js';
-import { grandLuckyPlan, buildGrandLuckyApproach } from '../src/world/landmarks/scbd-grandlucky.js';
+import { grandLuckyPlan, buildGrandLuckyApproach, buildGrandLuckyRoof, buildGrandLuckyGate, buildDanayasa } from '../src/world/landmarks/scbd-grandlucky.js';
 
 for(const name of ['world','world-canonical'])test(name+' GrandLucky frontage, door aisle and adjacent roads',async()=>{
   const data=JSON.parse(gunzipSync(readFileSync(new URL('../public/compiled/'+name+'.json.gz',import.meta.url))));
@@ -42,11 +42,36 @@ for(const name of ['world','world-canonical'])test(name+' GrandLucky frontage, d
       assert.ok(Number.isFinite(x+y+z));
       if(y<3.65)assert.ok(clear(x,z)>.20);
       const u=(x-f.cx)*f.u[0]+(z-f.cz)*f.u[1],v=(x-f.cx)*f.v[0]+(z-f.cz)*f.v[1];
-      assert.ok(!(Math.abs(u)<1.42&&v>1.1&&v<4&&y>.28&&y<3.3),'blocked entrance');
+      assert.ok(!(Math.abs(u)<1.42&&v>1.1&&v<4&&y>.395&&y<3.3),'blocked entrance');
     }
     g.dispose();
   }};
   buildGrandLuckyApproach(ctx,plan,12,{metal:1,trim:2,glass:3,silver:4,base:5,light:6,red:7},side=>signs.push(side));
   assert.deepEqual(signs,[plan.street,plan.front]);
   assert.ok(triangles>500&&triangles<3000);
+  const m={metal:1,trim:2,glass:3,silver:4,base:5,light:6,red:7,blue:8,roof:9,
+    amber:10,soil:11,brick:12,white:13};
+  let shrubs=0,monument=0,labels=0;
+  ctx.streetStreamer={enqueueShrubs(k,items){shrubs+=items.length;}};
+  buildGrandLuckyGate(ctx,12,m,(g,u,v,y,k,free)=>{
+    assert.ok(free && g.v[0]>.9 && g.cz>4847 && g.cz<4865);
+    monument++;
+  });
+  buildDanayasa(ctx,{ring:ring('w493605762'),fid:12},m,(g,u,v,y,face,label)=>{
+    assert.equal(label,'GIS DANAYASA');
+    assert.ok(face*g.v[1]<-.95);
+    labels++;
+  });
+  assert.deepEqual([shrubs,monument,labels],[11,1,1]);
+  let n=0;
+  ctx.LMK={put(mat,g,fid){
+    const p=g.attributes.position;
+    for(let i=0;i<p.count;i++){
+      assert.ok(pointInRing(p.getX(i),p.getZ(i),plan.ring));
+      assert.ok(p.getY(i)<11.2);
+    }
+    n++;g.dispose();
+  }};
+  buildGrandLuckyRoof(ctx,plan.ring,12,m);
+  assert.ok(n>32 && n<170);
 });

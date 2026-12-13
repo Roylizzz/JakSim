@@ -1,4 +1,6 @@
+import { placeWestwayBed } from '../vegetation/scbd-westway-refuge.js';
 import { scbdPlantingMask } from '../vegetation/scbd-planting-mask.js';
+import { placeScbdPublicVerges } from './scbd-public-verges.js';
 import { placeScbdGardens } from './scbd-mapped-gardens.js';
 import { clearance } from './grogol-campus-plan.js';
 import { placeParkVerge } from './scbd-lot8-planting.js';
@@ -18,7 +20,7 @@ export function initScbdGarden(ctx) {
   const rings = new Map(REC.b.map(b => [b.id, pts2(b.r[0])]));
   const roads = REC.r.map(r => ({ w: r.w || 3, c: r.c, l: pts2(r.p) })), lots = REC.a.filter(a => /^(pa|pi|pv|wa)$/.test(a.t)).map(a => pts2(a.r[0]));
   const blds = [...rings.values()].filter(l => l.length > 2);
-  const spatial = clearance(roads,blds,SP.ZONE);
+  const spatial = clearance(roads,blds,{ ...SP.ZONE, z:[4180,SP.ZONE.z[1]] });
   const nativeBeds = scbdPlantingMask(ctx);
   const plan = SP.planGarden(roads,blds,lots,id=>rings.get(id),spatial);
   const elsewhere = ([x,z]) => !nativeBeds.owns(x,z);
@@ -44,6 +46,8 @@ export function initScbdGarden(ctx) {
 
   placeParkVerge(ctx,plan.park);
   placeScbdGardens(ctx,nativeBeds,spatial,lots,rings.has('w1244186471'));
+  placeScbdPublicVerges(ctx,nativeBeds,spatial,lots);
+  placeWestwayBed(ctx);
 
   /* SOL Collective Space */
   addDet('w498714763', ({ fid, ring }) => {

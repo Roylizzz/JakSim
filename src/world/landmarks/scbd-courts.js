@@ -11,6 +11,19 @@ import { SCBD_COURTS } from './scbd-court-ids.js';
 // Rows are centred between *specific* driveways, never the OBB of the whole lot.
 // x, z, axis angle; side facing the aisle; x occupied, . empty; approach way; kind.
 const ROWS = {
+  // Two west banks divided by w975651128, then the long south run
+  // between the bend at w697099034 and w457855936. Leave the two
+  // approaches to the covered drive and the gate mouths unstriped.
+  'lot12': [
+    [-2487.1,4818.9,.10,-1,'xx.xx','w975651127'],
+    [-2485.9,4824.7,.205,1,'x.xx','w697099034'],
+    [-2464.8,4822.00,.20,-1,'x.xxx.','w975651127'],
+    [-2465.8,4828.7,.17,1,'.xxx.x','w697099034'],
+    [-2461.0,4840.3,.17,-1,'x.xx..xxx.x.','w697099034'],
+    [-2483.2,4841.45,.234,1,'x.x','w457855936'],
+    [-2453.1,4849.90,.28,1,'x.x.xx.xx.x','w457855936'],
+    [-2429.9,4856.35,.28,1,'x.x','w457855936'],
+  ],
   'park-west': [
     [-2018, 4849.25, .016, -1, 'xx..x.x', 'w1244186478'],
     [-2018, 4862.57, .016, -1, 'x..xx..', 'w1244186482'],
@@ -42,12 +55,12 @@ const ROWS = {
 
 const DECK = .27; // above the OSM pa layer; 32mm below service asphalt
 const PITCH = 2.85;
-export function buildScbdCourt(ctx, id, ring, fid, inBld, m) {
+export function buildScbdCourt(ctx, id, ring, fid, inBld, m, shrubs) {
   const key = SCBD_COURTS[id], intel = getRoadCorridorIntel(ctx);
   if (!key || !intel || !ring?.length) return;
   const { frame, box, ext, quad, tris } = ctx.LK;
   const put = (mat, g) => ctx.LMK.put(mat, g, fid);
-  const paint = new Map(), shrubs = [];
+  const paint = new Map();
   const strip = (mat, f, u, v, w, d, y = DECK + .018) => {
     if (!paint.has(mat)) paint.set(mat, []);
     const a = u - w/2, b = u + w/2, c = v - d/2, e = v + d/2;
@@ -84,7 +97,7 @@ export function buildScbdCourt(ctx, id, ring, fid, inBld, m) {
       prev = true;
       if (!moto) {
         // Short T-heads rather than a continuous yellow divider across aisle mouths.
-        strip(m.paving,f,u,-side*(len/2-.07),pitch-.11,.12);
+        if (key!=='lot12') strip(m.paving,f,u,-side*(len/2-.07),pitch-.11,.12);
         if (key.startsWith('park-') && (i === 0 || i === occupancy.length-1 || i%3 === 1)) {
           bar(m.paving,f,u,-side*2.18,DECK,1.54,.105,.15);
         }
@@ -100,8 +113,15 @@ export function buildScbdCourt(ctx, id, ring, fid, inBld, m) {
     if (!fits(f,0,w,d)) return;
     const edge=(l,b)=>[[-l+.29,-b],[l-.29,-b],[l,-b+.29],[l,b-.29],[l-.29,b],[-l+.29,b],[-l,b-.29],[-l,-b+.29]]
       .map(([u,v])=>f.P(u,v));
-    put(m.paving,ext([edge(w/2,d/2)],DECK-.02,.43));
-    put(m.soil,ext([edge(w/2-.11,d/2-.11)],.42,.45));
+    if (key==='lot12') {
+      // Straight landscape ribbons: one solid kerb with an inset, upward-only
+      // surface. No buried end caps, double-walled boxes or subsoil sides.
+      bar(m.paving,f,0,0,DECK-.02,w,.18,d);
+      strip(m.soil,f,0,0,w-.22,d-.22,.45);
+    } else {
+      put(m.paving,ext([edge(w/2,d/2)],DECK-.02,.43));
+      put(m.soil,ext([edge(w/2-.11,d/2-.11)],.42,.45));
+    }
     for(let i=0,n=Math.floor((w-1)/.76);i<n;i++){
       const [px,pz]=f.P((i-(n-1)/2)*.76,0);
       shrubs.push([px,.45,pz,f.ry,.78,.59+(i%3)*.075,.69,.36,.48,.095,'shrubPucuk']);
@@ -128,6 +148,12 @@ export function buildScbdCourt(ctx, id, ring, fid, inBld, m) {
         bed(...f.P(side*w*.245,1.02),f.a,w*.37,1.32);
       }
     }
+  } else if (key==='lot12') {
+    bed(-2460,4844.025,.188,9.1,1.12);
+    bed(-2445,4846.9,.249,8.95,1.45);
+    for (const [x,z] of [[-2460,4844.025],[-2445,4846.9]]) {
+      (ctx.state.EXTRA_TREES ||= []).push([x,z,'ketapang_tier',.85,.75,2,.45]);
+    }
   } else if (key==='lot17-north') {
     bed(-2075.5,4988.2,1.53,23,1.9);
     bed(-2112,5016.04,-.02,32,1.18);
@@ -149,8 +175,4 @@ export function buildScbdCourt(ctx, id, ring, fid, inBld, m) {
     bed(-2064,5086.5,.18,24,1.82);
   }
   for(const [mat,pts] of paint) put(mat,tris(pts));
-  if (shrubs.length) {
-    if(ctx.streetStreamer?.enqueueShrubs) ctx.streetStreamer.enqueueShrubs('scbd-'+key,shrubs);
-    else (globalThis.__EXTRA_SHRUBS ||= []).push(...shrubs);
-  }
 }

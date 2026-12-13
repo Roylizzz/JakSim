@@ -21,7 +21,7 @@
    ============================================================================ */
 
 export const SCBD_OUTER_DISTRICT_CURATION = {
-  /* ---- A) SCBD SOUTH / JL. SENOPATI & TULODONG ATAS VERIFIED LANDMARKS (4 named + 12 boutique blocks) ---- */
+  /* ---- A) SCBD SOUTH / JL. SENOPATI & TULODONG ATAS VERIFIED LANDMARKS (4 named + 9 boutique blocks + 9 Tulodong parcels) ---- */
   w498714771: { n: 'KFC Senopati (Naughty by Nature)', h: 8.4, st: 2, t: 'commercial', own: true, note: 'Eks KFC Naughty by Nature Jl. Senopati No. 24A: bangunan ritel 2 lantai beton ekspos brutalist berkanopi plafon kayu hangat, balkon kaca lantai 2, & amfiteater tangga depan.' },
   w124080192: { n: 'Anomali Coffee Senopati', h: 9.2, st: 2, t: 'commercial', own: true, note: 'Anomali Coffee Jl. Senopati No. 8: kafe 2 lantai berfasad kisi kayu vertikal cokelat gelap, kaca rangka baja hitam di atas pilar batu, papan nama 3D tembaga ANOMALI, & halaman parkir batu kobel.' },
   w498714777: { n: 'Greyhound Cafe Gunawarman', h: 10.2, st: 2, t: 'commercial', own: true, note: 'Pin Google Maps (dicek 2026-12-11): Greyhound Cafe Gunawarman; Uncle Z Kopitiam di tepi lot. Kopi KANO (Jl. Senopati 32) ada di w498714776.' },
@@ -35,9 +35,16 @@ export const SCBD_OUTER_DISTRICT_CURATION = {
   w529358459: { n: 'Bangunan Jl. Senopati', h: 9.6, st: 2, t: 'commercial', own: true, note: 'Penghuni belum terverifikasi: tidak ada pin Google Maps di footprint ini (dicek 2026-12-11).' },
   w529358467: { n: 'Bangunan Jl. Senopati', h: 9.8, st: 2, t: 'commercial', own: true, note: 'Penghuni belum terverifikasi: tidak ada pin Google Maps di footprint ini (dicek 2026-12-11).' },
   w529358484: { n: 'Bangunan Jl. Pulombangkeng', h: 9.6, st: 2, t: 'commercial', own: true, note: 'Penghuni belum terverifikasi: tidak ada pin Google Maps di footprint ini (dicek 2026-12-11).' },
-  w528667335: { n: 'Bangunan Jl. Tulodong Bawah', h: 7.4, st: 2, t: 'commercial', own: true, note: 'Penghuni belum terverifikasi: tidak ada pin Google Maps di footprint ini (dicek 2026-12-11); Overture menyebut kantor pengacara Oemar Seno Adji & Rekan.' },
-  w529329332: { n: 'D.Classic Senopati', h: 9.8, st: 2, t: 'commercial', own: true, note: 'Pin Google Maps (dicek 2026-12-11): D.Classic.' },
-  w529329335: { n: 'Mie Ayam Baso Tulodong Atas', h: 7.2, st: 2, t: 'commercial', own: true, note: 'Pin Google Maps (dicek 2026-12-11): Mie Ayam Baso Tulodong Atas.' },
+  // Tulodong Atas and the D1 bend. Evidence + limitations: docs/research/scbd-tulodong-edge.md.
+  w528667335: { n: 'Bangunan Jl. Tulodong Bawah', h: 7.4, st: 2, t: 'commercial', own: true, note: 'Fasad timur dan gerbang pada tepi Tulodong. Penghuni belum terkonfirmasi.' },
+  w529329332: { n: 'D.Classic Senopati', h: 8.8, st: 2, t: 'commercial', own: true, note: 'Kompleks D1 dengan pintu samping tanpa papan besar. Pin D.Classic tidak menetapkan semua penghuni atau posisi pintu.' },
+  w529329335: { n: 'Mie Ayam Baso Tulodong Atas', h: 5.65, st: 1, t: 'restaurant', own: true, note: 'Pin Google Maps Desember 2026. Gerobak dan lapak tepi jalan merupakan interpretasi; posisi tepat pedagang tidak diketahui.' },
+  w529329329: { n: 'Tenun Coffee Roasters', h: 4.49, st: 1, t: 'cafe', own: true, note: 'Pin Google Maps Desember 2026 dan foto 2024, Tulodong Bawah D1. Kedai kecil berpelana gelap dengan teras kayu dan bangku.' },
+  w529329325: { n: 'Paviliun bersama Tulodong D1', h: 3.82, st: 1, t: 'commercial', own: true, note: 'Bangunan kecil pada halaman bersama. Lan Na Thai dan Kokuu tercatat di kompleks ini; batas antarpenyewa belum dipastikan.' },
+  w528667336: { n: 'Bangunan Tulodong Bawah', h: 5.53, st: 1, t: 'building', own: true, note: 'Batas belakang ditarik dari gang servis. Jenis hunian dan kanopi perkiraan.' },
+  w529329251: { n: 'Bangunan simpang Tulodong Bawah', h: 4.21, st: 1, t: 'building', own: true, note: 'Fasad utara dimundurkan agar tidak memotong jalur kendaraan. Fungsi belum diketahui.' },
+  w124080214: { n: 'Bangunan Tulodong Atas', h: 7, st: 2, t: 'building', own: true, note: 'Dua tingkat menurut Overture; gerbang dan halaman berpaving merupakan interpretasi.' },
+  w124080231: { n: 'Bangunan Tulodong Atas', h: 7.12, st: 2, t: 'building', own: true, note: 'Dua tingkat menurut Overture. Teras dan parkir motor ditafsirkan dari konteks jalan.' },
 
   /* ---- B) SCBD EAST / SENAYAN CIVIC & WIDYA CHANDRA VERIFIED LANDMARKS (8 named + 8 villas/blocks) ---- */
   w157344786: { n: 'Akademi Pariwisata Jakarta International Hotels (JIHS)', h: 12.2, st: 2, t: 'commercial', own: true, note: 'Kampus JIHS / Politeknik Jakarta Internasional (Jl. Widya Chandra V): gedung kampus berbentuk U beratap metal bergaris abu muda, skylight, gerbang baja berbanner JIHS, & pos jaga SCBD Timur.' },
@@ -46,7 +53,7 @@ export const SCBD_OUTER_DISTRICT_CURATION = {
   w157344789: { n: 'Masjid Daarussalaam Tulodong Bawah', h: 7.2, st: 2, t: 'mosque', own: true, note: 'Masjid Daarussalaam (Jl. Tulodong Bawah VIII No. 11): fasad hijau mint di atas plint keramik hitam, jendela lengkung cokelat, pilar gerbang hijau bertingkat, kubah zamrud, & kanopi rangka baja hijau zaitun.' },
   w521818847: { n: 'Masjid Al-Maahir (Kemenperin)', h: 8.6, st: 2, t: 'mosque', own: true, note: 'Masjid Al-Maahir kompleks Inspektorat Jenderal Kemenperin (Jl. Widya Chandra VIII): balai ibadah krem-terakota dengan gable segitiga putih & kubah perak.' },
   w498514650: { n: 'Inspektorat Jenderal Kementerian Perindustrian RI', h: 14.2, st: 2, t: 'government_office', own: true, note: 'Kompleks Inspektorat Jenderal Kemenperin (Jl. Widya Chandra VIII): gedung perkantoran 3 lantai arang gelap bermenara tangga kisi vertikal, kaca aluminium reses, halaman parkir berpagar besi geometris, & saluran drainase berjembatan pelat beton.' },
-  w498717432: { n: 'Sedjuk Bakmi & Kopi · Tulodong 18', h: 6.8, st: 2, t: 'commercial', own: true, note: 'Bangunan kafe tropis Tulodong 18 (eks Sedjuk Bakmi & Kopi SCBD): rumah tingkat 2 beratap genteng terakota berlisplang putih, portal kayu hangat, pagar bilah kayu, & halaman conblock berumput.' },
+  w498717432: { n: 'Tulodong 18 · Sedjuk Bakmi & Kopi (OSM)', h: 6.8, st: 2, t: 'restaurant', own: true, note: 'Alamat Tulodong Bawah X No. 18, akses halaman dari gang buntu. Identitas dari OSM dan foto 2021, status gerai belum terkonfirmasi.' },
   w521807777: { n: 'Gardu Distribusi PLN KB 268', h: 4.8, st: 1, t: 'commercial', own: true, note: 'Gardu listrik PLN KB 268 di sudut Jl. Tulodong Bawah VIII & Jl. Widya Chandra VIII: kotak beton abu-abu beratap datar dengan ventilasi kisi di balik pagar tembok putih berteralis tombak hitam.' },
   w498514639: { n: 'Kompleks Rumah Dinas Widya Chandra VIII', h: 12.0, st: 2, t: 'government_office', own: true, note: 'Kompleks gedung dinas & wisma Jl. Widya Chandra VIII berfasad krem-batu alam, beranda kolom, & atap limasan terakota.' },
   w498514707: { n: 'Wisma & Kantor Widya Chandra V', h: 12.2, st: 2, t: 'government_office', own: true, note: 'Gedung perkantoran & wisma diplomatik Jl. Widya Chandra V berfasad batu kapur krem, kisi matahari, & atap tertutup ber-HVAC.' },
@@ -119,8 +126,8 @@ export const SCBD_OUTER_CURATION_IDS = Object.freeze(Object.keys(SCBD_OUTER_DIST
 export const D8_OUTDOOR_DECKS = Object.freeze([
   // 1) The Langham North Split-Face Stone Monument Wall ("THE LANGHAM" 3D Gold) + 3 Flagpoles (Pink, Merah Putih, Burgundy)
   { id: 'Langham_North_MonWall', cx: -2303.5, cz: 4810.5, L: 10.5, W: 2.8, ang: 0.20, yBase: 0.0 },
-  // 2) Langham-to-Revenue Elevated Podium Pool Courtyard Deck (y = 11.5 m, strictly north of (-2302, 4872) ground roundabout!)
-  { id: 'Langham_Rev_PoolDeck',  cx: -2296.5, cz: 4844.5, L: 18.0, W: 16.0, ang: 0.20, yBase: 11.5 },
+  // 2) Outdoor pool on L6. Long infinity edge faces north between hotel and Revenue. Height in metres estimated.
+  { id: 'Langham_Rev_PoolDeck', cx: -2297.2, cz: 4841, L: 32.4, W: 28, ang: .105, yBase: 24.55 },
   // 3) District 8 Infinity-Eternity Resort Podium Deck (Long Turquoise Lap Pool + Teak Deck + Hedge + Square Plunge Pool + 3 Parasols!)
   { id: 'D8_Inf_Eter_PoolDeck',  cx: -2252.0, cz: 5080.0, L: 30.0, W: 12.6, ang: 0.20, yBase: 14.5 },
   // 4) District 8 North Multi-Sport Basketball/Tennis Court + 3 Wooden Shade Pergolas (step_541_shot_1.png!)

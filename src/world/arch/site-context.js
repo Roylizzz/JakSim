@@ -53,7 +53,9 @@ function resolveBuildingInput(ctx, idOrRec) {
   if (!id) return null;
   if (ctx?.BID && typeof ctx.BID.get === 'function') {
     const found = ctx.BID.get(id);
-    if (found) return found;
+    // In the live world BID stores numeric feature indices, including 0.
+    // Only a building record can be passed to solveParcelFrame.
+    if (found?.ring) return found;
   }
   if (ctx?.MODB && Array.isArray(ctx.MODB)) {
     for (let i = 0; i < ctx.MODB.length; i++) {
@@ -61,6 +63,20 @@ function resolveBuildingInput(ctx, idOrRec) {
     }
   }
   return null;
+}
+
+// Regional ownership outlives any one detail cell. Do not create a second mesh
+// owner or attach the source dossier to the scene graph.
+export function registerSitePack(ctx, pack) {
+  if (pack.version !== 1) throw new Error(`Unsupported site pack ${pack.site}`);
+  const owners = ctx.siteBySource ??= new Map();
+  const ids = Object.values(pack.hosts);
+  if (new Set(ids).size !== ids.length) throw new Error(`Duplicate host in ${pack.site}`);
+  for (const id of ids) {
+    const prev = owners.get(id);
+    if (prev && prev !== pack) throw new Error(`Site ownership conflict ${id}: ${prev.site} / ${pack.site}`);
+  }
+  for (const id of ids) owners.set(id,pack);
 }
 
 /**
@@ -87,6 +103,7 @@ export function getBuildingSiteContext(ctx, idOrRec, opts = {}) {
   }
 
   const src = frame || directRec;
+  if (!src) return null;
   const ring = B?.ring || null;
   const [cx, cz] = B?.c || (ring ? ringCentroidSimple(ring) : [0, 0]);
   const r = B?.r || {};
@@ -141,6 +158,7 @@ export function getBuildingSiteContext(ctx, idOrRec, opts = {}) {
 
   return {
     id,
+    site: ctx?.siteBySource?.get(id) ?? null,
     center: [cx, cz],
     identity: {
       id,
