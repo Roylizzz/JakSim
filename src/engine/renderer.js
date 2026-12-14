@@ -859,6 +859,10 @@ vec2 pjuCircuitState(vec2 xz, float hr, float roadTier){
   float stormOn = smoothstep(0.16 + ch * 0.34, 0.38 + ch * 0.34, stormSig) * 0.92;
   float onK = max(duskOn, stormOn);
   float warmK = max(smoothstep(tOn, tOn + 0.14, hh), smoothstep(0.24 + ch * 0.30, 0.52 + ch * 0.30, stormSig));
+#ifdef JAKSIM_CRATER_CUT
+  /* A meteor blackout trips the feeders: no lamp pools inside the dead grid. */
+  onK *= craterPower(vec3(xz.x, 0.0, xz.y));
+#endif
   return vec2(onK, warmK);
 }
 /* Analytical screen-space curvature micro-bevel highlight (restrained close-up only -> zero bright corner outlines!) */

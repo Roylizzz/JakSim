@@ -88,7 +88,15 @@ void main() {
     eye.xy += r * (vec2(axis.y, -axis.x) * position.x + axis * position.y * (0.85 + length(rise.xy) * 0.74));
   } else {
     vRad = r * (0.74 + 2.5 * sqrt(effect.z));
-    eye.xy += position.xy * vRad;
+    // Shear: aged smoke smears out along its drift, so a column becomes a
+    // downwind streak while it thins instead of fading as a round puff.
+    vec2 drift = (mat3(viewMatrix) * motion.xyz).xy;
+    float ds = length(drift);
+    vec2 along = ds > 0.01 ? drift / ds : vec2(1.0, 0.0);
+    float smear = (kind == 11 || kind == 0 || kind == 1) ? min(1.4, effect.z * 1.6) * clamp(ds * 0.3, 0.0, 1.0) : 0.0;
+    vec2 q = position.xy;
+    q += along * dot(q, along) * smear;
+    eye.xy += q * vRad;
     // The quad sits on the volume's near face, not its centre: a pole or
     // cable standing inside the cloud is hidden by the smoke in front of it
     // instead of slicing the billboard plane.

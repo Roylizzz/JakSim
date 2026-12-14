@@ -423,7 +423,10 @@ export function createEffects(ctx, sim) {
       }
       p.age += dt * (1 + p.rain * (p.kind === WAKE ? .38 : 1.5));
       if (p.age >= p.life) { clouds.remove(i); continue; }
-      const a = p.seed * TAU + p.age * 1.9, k = dt * (p.kind === DUST ? 1.3 : p.kind === WAKE ? .42 : 0.76);
+      // Aged smoke has lost its own momentum and buoyancy: it couples ever
+      // more tightly to the wind and is carried off as it thins.
+      const old = p.age / p.life;
+      const a = p.seed * TAU + p.age * 1.9, k = dt * (p.kind === DUST ? 1.3 : p.kind === WAKE ? .42 : 0.76) * (1 + 2.2 * old);
       const rise = p.kind === SMOKE ? 4 : p.kind === WAKE ? .35 : p.kind === MIST ? 0.5 : p.haze ? .02 : 0.14;
       let tx = p.wx, tz = p.wz;
       if (p.kind !== WAKE && !p.haze) {
@@ -443,9 +446,12 @@ export function createEffects(ctx, sim) {
       if (p.haze) {
         // The bowl is sheltered: only a fraction of the wind reaches the floor,
         // and the rim turns back anything drifting past it.
-        const ox = p.x - p.cx, oz = p.z - p.cz, o = Math.hypot(ox, oz), back = Math.max(0, o - p.spread) * .25;
-        tx = tx * .15 - (o ? ox / o * back : 0);
-        tz = tz * .15 - (o ? oz / o * back : 0);
+        // As the floor cools the bowl stops holding it: the haze lifts over
+        // the rim and drains downwind until it is gone.
+        const release = Math.min(1, Math.max(0, (old - .35) / .4));
+        const ox = p.x - p.cx, oz = p.z - p.cz, o = Math.hypot(ox, oz), back = Math.max(0, o - p.spread) * .25 * (1 - release);
+        tx = tx * (.15 + .85 * release) - (o ? ox / o * back : 0);
+        tz = tz * (.15 + .85 * release) - (o ? oz / o * back : 0);
         swirl = .5;
       }
       p.vx += k * (tx + swirl * Math.sin(a) - p.vx);

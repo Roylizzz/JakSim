@@ -414,16 +414,24 @@ test('entry wake hangs for about a minute, shears downwind with height and fades
   assert.ok(!ledger.smoke.some(p => p.kind === WAKE));
 });
 
-test('crater fills with low haze that stays inside the rim and outlasts the columns', t => {
+test('crater haze is held by the rim while fresh, then drains downwind as it thins', t => {
   const { fx, ledger, tick } = fixture(t);
   fx.impact(event);
   tick(60 * 60);
   const haze = ledger.smoke.filter(p => p.haze);
   assert.ok(haze.length >= 8);
+  let escaped = 0;
   for (const p of haze) {
-    assert.ok(Math.hypot(p.x - event.x, p.z - event.z) < event.crater * 1.35, `haze escaped the rim: ${Math.hypot(p.x - event.x, p.z - event.z) / event.crater} r, age ${p.age}`);
+    const d = Math.hypot(p.x - event.x, p.z - event.z);
+    if (p.age / p.life < .35) assert.ok(d < event.crater * 1.35, `fresh haze escaped the rim: ${d / event.crater} r, age ${p.age}`);
+    else if (d > event.crater * 1.35) {
+      escaped++;
+      // Fixture wind blows +x: anything leaving the bowl leaves downwind.
+      assert.ok(p.x - event.x > Math.abs(p.z - event.z), `haze left upwind/crosswind at ${p.x - event.x}, ${p.z - event.z}`);
+    }
     assert.ok(p.y < event.crater * 0.5, `haze rose to ${p.y}`);
   }
+  assert.ok(escaped > 0, 'old haze drains out of the bowl');
   tick(60 * (HAZE_LIFE - 70));
   assert.ok(ledger.smoke.some(p => p.haze));
 });
