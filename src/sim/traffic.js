@@ -4229,7 +4229,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
     const byRegion = { jakpus: 0, jakbar: 0, jaksel: 0 };
     const byType = {};
     const bySub = {};
-    let avgFreeV = 0, freeN = 0, brakingN = 0;
+    let avgFreeV = 0, freeN = 0, brakingN = 0, slowN = 0, meanV = 0;
     let pmVeh = 0, pmBraking = 0, pmVSum = 0, spbuIn = 0, spbuFuel = 0;
     for (let i = 0; i < VEH.length; i++) {
       const v = VEH[i], e = v.e;
@@ -4242,6 +4242,8 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       byType[v.type] = (byType[v.type] || 0) + 1;
       bySub[v.sub || v.type] = (bySub[v.sub || v.type] || 0) + 1;
       if (v.brake > 0.5) brakingN++;
+      if (v.v < 1.5) slowN++;
+      meanV += v.v;
       if (v.v > 4) { avgFreeV += v.v; freeN++; }
     }
     for (let ei = 0; ei < EDGES.length; ei++) {
@@ -4261,6 +4263,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
     for (let ei = 0; ei < EDGES.length; ei++) { const pl = EDGES[ei].pl; if (pl && pl.at) { const m = pl.at(pl.L * 0.5); if (inDprPrecinct(m[0], m[1])) dprPrecinctEdges++; } }
     return {
       dprPrecinctVeh, dprPrecinctEdges,
+      slowN, meanV: VEH.length ? +(meanV / VEH.length).toFixed(2) : 0,
       totalVeh: VEH.length, vehCap: VEH_CAP, interpEnabled: true, interpPoolCount: _trPool.count,
       lastInterpAlpha: +_trAlphaLast.toFixed(3), motoDynamicFiltering: true,
       emergentOdActive: true, scriptedPulseRemoved: true, timeoutBypassRemoved: true,

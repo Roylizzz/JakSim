@@ -680,7 +680,8 @@ function tickBody(rafNow) {
   pm('mods/lod');
   let nv = _sim.trLastN;
   if (ctx.stepTraffic) {
-    const trStep = (AQ.cpuLvl >= 2 || MOBILE) ? (1 / 20) : (1 / 30);
+    /* Overview: full physics at 5 Hz. Jam metrics match the 30 Hz run; a 30 Hz step there cost ~50 ms and ran the sim in slow motion. */
+    const trStep = ppmNow < 0.9 ? (1 / 5) : (AQ.cpuLvl >= 2 || MOBILE) ? (1 / 20) : (1 / 30);
     _sim.trAcc = Math.min(_sim.trAcc + dt, trStep * 2);
     if (!_sim.trInit || dt === 0 || _sim.trAcc >= trStep - 0.001) {
       const stepDt = dt === 0 ? 0 : trStep;
