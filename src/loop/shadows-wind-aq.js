@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { resolveDpr } from '../core/dpr.js';
+import { createCasterVisibility } from './caster-visibility.js';
 
 export function initShadowsWindAQ(ctx) {
   const {
@@ -165,7 +166,7 @@ function renderCityShadow(L, shRefreshed = false) {
    - STATIS (shadow map three.js): dirender ulang HANYA saat cascade/Matahari/visibilitas/LOD pohon statis berubah. Objek bergerak dikecualikan.
    - DINAMIS (DYN): hanya objek bergerak saat zoom >= 0.55 (dipudarkan mulus 0.78 -> 0.55, 0 render pass & 0 fetch/px di overview 200m-500m!). */
 const DYN = { size: CFG.dynShadow, rt: null, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 10), mats: mkDepthTriplet(),
-  cast: [], staticCast: [], dynCast: [], scanF: -1e9, seeded: false, off: [], sw: [], sig: -1, lastS: -1e9, n: 0, clr: new THREE.Color(), v: new THREE.Vector3(), bias: _shBiasMat() };
+  cast: [], staticCast: [], dynCast: [], scanF: -1e9, seeded: false, off: [], sw: [], lastS: -1e9, n: 0, clr: new THREE.Color(), v: new THREE.Vector3(), bias: _shBiasMat() };
 DYN.cam._reversedDepth = REV_Z;
 DYN.cam.layers.set(7);
 function wVis(o) { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; }
@@ -310,6 +311,8 @@ function isCamMovingForShadow() {
   const velYaw = Math.abs(CAM.vel.yaw) > 0.015 || Math.abs(CAM.goal.yaw - CAM.cur.yaw) > 0.008;
   return (ptrs && ptrs.size > 0) || velPan || goalPan || velZoom || velYaw;
 }
+const STATIC_VIS = DYN.vis = createCasterVisibility();
+const _castsNow = o => o.castShadow && wVis(o);
 function shadowFrame() {
   shadowRegistry.ensureSynced();
   let n = 0;
@@ -326,24 +329,19 @@ function shadowFrame() {
   if (DYN.init && !ctx.state.__warming && !noCache && !SH._forceImmediate
       && SH.sig === SH._renderedSig && (nowSh - SH._lastShadowRenderMs) < 90
       && isCamMovingForShadow()) return;
-  let sig = DYN.sig;
   if (ctx.state._staticVisDirty || SH.needStatic || !DYN.init) {
     ctx.state._staticVisDirty = false;
-    sig = 0;
-    for (let i = 0; i < DYN.staticCast.length; i++) {
-      const o = DYN.staticCast[i];
-      if (o.castShadow && wVis(o)) sig = (sig + o.id * 31 + 17) % 1000000007;
-    }
+    STATIC_VIS.capture(DYN.staticCast, _castsNow);
   }
   // Shader cuts affect depth, not registry membership or the visibility signature.
   const recast = SH.localCutDirty && nowSh - SH._lastShadowRenderMs >= 80;
-  const need = SH.needStatic || recast || sig !== DYN.sig || SH.sig !== SH._renderedSig || !DYN.init || noCache;
+  const need = SH.needStatic || recast || STATIC_VIS.changed() || SH.sig !== SH._renderedSig || !DYN.init || noCache;
   if (need) {
     SH.localCutDirty = false;
     SH._forceImmediate = false;
     SH._lastShadowRenderMs = nowSh;
     SH._renderedSig = SH.sig;
-    DYN.sig = sig; SH.needStatic = false;
+    STATIC_VIS.commit(); SH.needStatic = false;
     renderer.shadowMap.needsUpdate = true; SH.refreshed = true; DYN.lastS = ctx.state.frame; DYN.init = true;
     for (let i = 0; i < DYN.dynCast.length; i++) { const o = DYN.dynCast[i]; if (o.castShadow) { o.castShadow = false; o.userData._off = true; DYN.off.push(o); } }
   }
