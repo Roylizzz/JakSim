@@ -28,6 +28,10 @@ function distance(frame, x, y, z) {
   return Math.hypot(x - frame.camX, y - frame.earY, z - frame.camZ);
 }
 const scale = size => size === 'raksasa' ? 1 : size === 'besar' ? 0.82 : 0.63;
+// How long the struck district stays quiet, and how many times the blast
+// rolls back off the city's facades and the sky, by strike size.
+export const AFTERMATH = Object.freeze({ kecil: 38, besar: 60, raksasa: 90 });
+export const ECHOES = Object.freeze({ kecil: 0, besar: 1, raksasa: 2 });
 
 // Pre-mix the correlated layers into a single source per emitter. One immutable
 // buffer per material, with event-dependent pitch and independent loop offsets.
@@ -153,6 +157,13 @@ export function createAcoustics(ctx, sim) {
     enqueue(e.secondary ? 'collision' : 'impact', e.time, e.x, e.y, e.z,
       size * (e.water ? 0.68 : 1) * unit(e.strength ?? 1),
       e.seed, e.secondary ? 0.5 : 1.48 - size * 0.68);
+    // One rolling-thunder train at a time: a burst of strikes shares it.
+    if (e.secondary || e.water || pending.some(v => v.kind === 'boom')) return;
+    // Rolling thunder: delayed, lower, softer reflections of the blast.
+    for (let i = 0; i < (ECHOES[e.size] ?? 0); i++) {
+      enqueue('boom', e.time + .55 + i * (.8 + .6 * size), e.x, e.y, e.z,
+        size * (.62 - .18 * i), (e.seed ^ (0x51 + i)) >>> 0, .92 - size * .3 - .1 * i);
+    }
   }
 
   function damage(record) {
@@ -333,9 +344,10 @@ export function createAcoustics(ctx, sim) {
         const age = sim.time - aftermath.time;
         const near = computeAttenuation(distance(mix.frame, aftermath.x, aftermath.y ?? 0, aftermath.z),
           'point_spherical', sounds.impact.ref, sounds.impact.range);
-        const hold = .93 - .23 * unit((age - 10) / 6);
-        duck = Math.max(duck, age < 0 ? 0 : hold * unit((60 - age) / 20) * unit(near * 8));
-        if (age > 60) aftermath = null;
+        const span = AFTERMATH[aftermath.size] ?? 60;
+        const hold = .93 - .23 * unit((age - span / 6) / 6);
+        duck = Math.max(duck, age < 0 ? 0 : hold * unit((span - age) / (span / 3)) * unit(near * 8));
+        if (age > span) aftermath = null;
       }
       mix.duckCity?.(duck);
     }

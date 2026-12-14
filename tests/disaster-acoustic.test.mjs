@@ -145,7 +145,8 @@ test('simultaneous fragment, damage and wreck storms cannot steal the main shock
     sim.projectiles.push({ ...event, heat: 1 });
     sim.ledger.fires.push({ ...event, age: 1, intensity: 1 });
   }
-  assert.ok(sound.stats().pending <= 32);
+  // 8 per transient kind, plus at most one rolling-thunder train (2 echoes).
+  assert.ok(sound.stats().pending <= 34);
   tick(0.15);
   assert.equal(sound.stats().voices, 12);
   assert.ok(sound.stats().dropped > 0);
@@ -220,7 +221,8 @@ test('two airborne cracks leave room for the spatial impact and long ground roll
   assert.ok(hits[0].buffer.getChannelData(0).slice(22050*4).some(x => Math.abs(x) > .01));
   assert.ok(routes.every(r => r.wet > 0 && r.gain > 0));
   tick(2);
-  assert.equal(sound.stats().voices, 1);
+  // The long ground roll plus, for a giant strike, its rolling-thunder echo.
+  assert.ok(sound.stats().voices >= 1 && sound.stats().voices <= 2);
 });
 
 test('entry sweeps across the listener and drops in pitch as it recedes', () => {
@@ -272,7 +274,7 @@ test('overview impact arrives promptly, grows closer on zoom and releases city a
   assert.ok(routes[0].gain > 3 * far && routes[0].cutoff > 4 * dull);
   assert.equal(sources.length, 1);
   // The district stays quiet well past the impact sample, then the city
-  // comes back over a minute.
+  // comes back over a minute and a half for a giant strike.
   tick(2.5);
   assert.ok(duck.at(-1) > .8);
   tick(9);
@@ -280,9 +282,11 @@ test('overview impact arrives promptly, grows closer on zoom and releases city a
   tick(25);
   assert.ok(duck.at(-1) > .6 && duck.at(-1) < .75, `aftermath at 25 s: ${duck.at(-1)}`);
   tick(61);
+  assert.ok(duck.at(-1) > .5, `a giant strike still holds the district at 61 s: ${duck.at(-1)}`);
+  tick(91);
   assert.equal(duck.at(-1), 0);
-  sound.impact({ ...event, time: 61 });
-  tick(61.5);
+  sound.impact({ ...event, time: 91 });
+  tick(91.5);
   assert.ok(duck.at(-1) > 0);
   sound.reset();
   assert.equal(duck.at(-1), 0);
@@ -300,4 +304,17 @@ test('entry compression crack is spatial and independent of breakup and ground i
   tick(.88);
   assert.equal(sources.length, 3);
   assert.ok(sources.some(s => s.buffer.duration > 5));
+});
+
+test('strike size sets the rolling thunder and how long the district stays quiet', async () => {
+  const { AFTERMATH, ECHOES } = await import('../src/disaster/acoustics.js');
+  assert.ok(AFTERMATH.kecil < AFTERMATH.besar && AFTERMATH.besar < AFTERMATH.raksasa);
+  assert.ok(ECHOES.kecil < ECHOES.raksasa);
+  for (const size of ['kecil', 'raksasa']) {
+    const { sound } = world();
+    sound.impact({ ...event, size });
+    assert.equal(sound.stats().pending, 1 + ECHOES[size], `${size} queues its shock and ${ECHOES[size]} echoes`);
+    sound.impact({ ...event, size, seed: 5 });
+    assert.equal(sound.stats().pending, 2 + ECHOES[size], 'a second strike shares the thunder train');
+  }
 });
