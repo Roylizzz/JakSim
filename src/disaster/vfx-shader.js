@@ -146,6 +146,26 @@ vec4 plasma() {
 }
 
 uniform int chordSteps;
+uniform vec4 fireLights[8], flashLight;
+uniform float fireHeat[8], flashK, night;
+// Light the cloud from the disaster's own sources. Puffs low and close to a
+// fire glow from below; the flash lights the whole column for an instant.
+vec3 fireGlow(vec3 p) {
+  vec3 g = vec3(0.0);
+  for (int i = 0; i < 8; i++) {
+    vec4 L = fireLights[i];
+    if (L.w <= 0.0) break;
+    vec3 d = p - L.xyz;
+    float s2 = L.w * L.w * 1.4;
+    g += vec3(1.7,.6,.15) * fireHeat[i] * s2 / (s2 + dot(d,d)) * (.6 + .4 * smoothstep(-L.w, L.w * 2., -d.y + L.w));
+  }
+  if (flashK > 0.0) {
+    vec3 d = p - flashLight.xyz;
+    float s2 = flashLight.w * flashLight.w * 1.6;
+    g += vec3(1.,.84,.62) * flashK * s2 / (s2 + dot(d,d));
+  }
+  return g * (.16 + .3 * smoothstep(.15, .85, night));
+}
 vec4 cloud(vec2 uv, float chord, int kind) {
   // Integrate a camera chord in a world-oriented, advecting density field.
   // Offset samples toward the sun estimate optical depth inside each eddy.
@@ -172,7 +192,8 @@ vec4 cloud(vec2 uv, float chord, int kind) {
   }
   vec3 colour = kind == 2 ? vec3(0.77,0.89,0.96) :
     (kind == 1 ? vec3(0.51,0.38,0.26) : mix(vec3(0.072,0.062,0.063), vec3(0.34), t));
-  colour *= skyCol + sunCol * light / max(mass, 0.01) + vec3(0.026,0.027,0.033);
+  vec3 glow = kind == 2 ? vec3(0.0) : fireGlow(vCentre);
+  colour *= skyCol + sunCol * light / max(mass, 0.01) + vec3(0.026,0.027,0.033) + glow * (.45 + .55 * (1.0 - light / max(mass, 0.01)));
   // Wakes and settled dust hold their body, then thin while they keep expanding.
   float fadeIn = kind == 11 ? 0.38 : (kind == 1 ? 0.22 : 0.08);
   float alpha = (1.0 - exp(-mass * chord * 0.57)) * vFx.y * (1.0 - smoothstep(fadeIn, 1.0, t));

@@ -3223,6 +3223,11 @@ const GRADE = new ShaderPass({
     uEntryPulse: { value: new THREE.Vector4() },
     uImpactFront: { value: new THREE.Vector4(0,0,0,0) },
     uImpactParams: { value: new THREE.Vector4(0,0,0,0) },
+    // Disaster light field: 8 fire/crater point lights (xyz, reach) with their
+    // power, plus the impact flash (xyz, reach; power in uFlashK).
+    uFireLights: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
+    uFireHeat: { value: new Float32Array(8) },
+    uFlashLight: { value: new THREE.Vector4() }, uFlashK: { value: 0 },
     uInvProj: { value: new THREE.Matrix4() }, uSunView: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) }, uAmbCol: { value: new THREE.Color(0.4, 0.4, 0.4) }, uTime: { value: 0 }, uZoomG: { value: 1.5 },
     uFuseCloud: { value: 0 }, uFuseHasCloud: { value: 0 }, uFuseVeilOn: { value: 0 }, uFuseVeilK: { value: 0 },
     tFuseCloud: { value: null }, tFuseCloudPrev: { value: null }, uFuseCloudBlend: { value: 1.0 },
@@ -3238,6 +3243,7 @@ const GRADE = new ShaderPass({
     uniform float uNight, uHour, uWet, uAmt, uWarm, uCel, uExp, uAsp, uHeat, uFlash, uRevZ; uniform float uStyl; uniform vec3 uWB;
     uniform vec4 uSunScr, uMoonScr, uSunHeat; uniform float uSunHeatG;
     uniform vec4 uEntryLight, uEntryFlow, uImpactFront, uImpactParams;
+    uniform vec4 uFireLights[8], uFlashLight; uniform float uFireHeat[8], uFlashK;
     uniform vec4 uEntryPulse, uAirPulse[2];
     uniform vec2 uAirPower;
     uniform mat4 uInvProj, uCamWorldG; ${CFG.mobileShader ? '' : 'uniform sampler2D uSmogTexG;'} uniform vec4 uSmogXfG; uniform vec3 uWindG;
@@ -3324,9 +3330,11 @@ const GRADE = new ShaderPass({
       vec2 sunW = sunHeatOffset(vUv, uSunHeat, uAsp, uTime);
       vec2 shockTap = vec2(0.0);
       float incandescence = 0.0;
+      vec3 disasterLight = vec3(0.0);
       vec2 airOffset = vec2(0.);
       bool airActive = uEntryPulse.w > 0. || max(uAirPower.x,uAirPower.y) > .4;
-      if ((uImpactParams.x > 0.0 && isSkyC < .5) || uEntryLight.w > 0.0 || airActive) {
+      bool litByDisaster = isSkyC < .5 && (uFireLights[0].w > 0.0 || uFlashK > 0.0);
+      if ((uImpactParams.x > 0.0 && isSkyC < .5) || uEntryLight.w > 0.0 || airActive || litByDisaster) {
         vec4 v = uInvProj * vec4(vUv*2.0-1.0, mix(zC*2.0-1.0,zC,uRevZ),1.0);
         vec3 wp = (uCamWorldG * (v / v.w)).xyz;
         vec3 airRay = uPersp > .001 ? normalize(wp-uCamWorldG[3].xyz) : -uCamWorldG[2].xyz;
@@ -3391,6 +3399,23 @@ const GRADE = new ShaderPass({
           sUv0 += px * normal * (ridge * 5. - wake * 2.4) * envelope * uImpactParams.w;
           sUv0.y += px.y * sin(dot(wp.xz,vec2(.73,.37)) + age*11.0) * hot * 2.8 * uImpactParams.w;
           incandescence += k*.26 + hot * (3.7*exp(-age*4.2) + .39);
+        }
+        if (litByDisaster) {
+          // Inverse-square-like falloff from each fire and the flash, flickering
+          // per source. Range scales with the burning area and the strike size.
+          if (uFlashK > 0.0) {
+            vec3 df = wp - uFlashLight.xyz;
+            float s2 = uFlashLight.w * uFlashLight.w;
+            disasterLight += vec3(1.0,.84,.6) * uFlashK * s2 / (s2 + dot(df,df));
+          }
+          for (int i = 0; i < 8; i++) {
+            vec4 L = uFireLights[i];
+            if (L.w <= 0.0) break;
+            vec3 dl = wp - L.xyz;
+            float s2 = L.w * L.w;
+            float flick = .78 + .14*sin(uTime*8.3 + L.x*.37 + float(i)*1.7) + .08*sin(uTime*19.1 + L.z*.23);
+            disasterLight += vec3(1.0,.4,.1) * uFireHeat[i] * flick * s2 / (s2 + dot(dl,dl));
+          }
         }
       }
       sUv0 = clamp(sUv0 + sunW + airOffset, px, vec2(1.0) - px);
@@ -3520,7 +3545,13 @@ const GRADE = new ShaderPass({
         hdr0 = clamp(hdr0, 0.0, 12.0);
       }
       vec3 hdr = hdr0 * uExp + vec3(0.025, 0.032, 0.050) * uFlash * rW;
-      hdr += vec3(1.0,.42,.11) * incandescence * (.23 + min(hdr,vec3(1.0))) * (1.0-_fuseClA);
+      // Disaster light reads far stronger against a dark city than at noon.
+      float darkGain = 1.0 + 2.2 * smoothstep(.15, .85, uNight);
+      // Lit surfaces take the light by their own brightness; a small floor
+      // keeps black asphalt from staying black. Smoke over the ground has no
+      // depth of its own, so a big floor would lift it against the sky.
+      hdr += vec3(1.0,.42,.11) * incandescence * darkGain * (.23 + min(hdr,vec3(1.0))) * (1.0-_fuseClA);
+      hdr += disasterLight * darkGain * (.05 + .8 * min(hdr,vec3(1.0))) * (1.0-_fuseClA);
       hdr += sunHeatGlow(vUv, uSunHeat, uAsp, uSunHeatG * rW, uWarm) * (1.0 - _fuseClA * 0.85);
       /* [FUSED JIMENEZ KAWASE BLOOM + DAY WARM / NIGHT WET-AIR OPTICAL HALATION] */
       if (uBloomStr > 0.005) {

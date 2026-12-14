@@ -29,3 +29,22 @@ test('the launch shot opens on the body, not a multi-kilometre establishing view
     assert.ok(f.close >= spec.reach * 0.85 && f.close <= spec.reach * 1.2 + 150);
   }
 });
+
+test('disaster lights: strongest 8 sources win, craters cool, flash range and power scale with size', async () => {
+  const { gatherLights, flashAt, CRATER_GLOW_LIFE } = await import('../src/disaster/optics.js');
+  const { Vector4 } = await import('three');
+  const out = Array.from({ length: 8 }, () => new Vector4()), heat = new Float32Array(8), rank = new Float32Array(9);
+  const fires = Array.from({ length: 20 }, (_, i) => ({ x: i * 30, y: 0, z: 0, radius: 2 + i * .1, intensity: (i + 1) / 20 }));
+  const sim = { time: 10, ledger: { fires, impacts: [{ x: 0, y: 0, z: 0, crater: 49, reach: 260, time: 0 }] } };
+  assert.equal(gatherLights(sim, { x: 0, z: 0 }, out, heat, rank), 8);
+  for (let i = 1; i < 8; i++) assert.ok(rank[i - 1] >= rank[i], 'ranked strongest first');
+  assert.ok(out.some(l => Math.abs(l.w - 49 * 1.15) < 1e-6), 'the hot crater is among the lights');
+  sim.time = CRATER_GLOW_LIFE + 1; sim.ledger.fires = [];
+  assert.equal(gatherLights(sim, { x: 0, z: 0 }, out, heat, rank), 0, 'a cold crater sheds no light');
+  assert.ok(out.every(l => l.w === 0) && heat.every(h => h === 0));
+  const k = flashAt({ crater: 19, reach: 105 }, .05), b = flashAt({ crater: 49, reach: 260 }, .05), g = flashAt({ crater: 102, reach: 540 }, .05);
+  assert.ok(k.reach < b.reach && b.reach < g.reach, 'flash range grows with strike size');
+  assert.ok(flashAt({ crater: 49, reach: 260 }, .8).power < b.power / 10, 'the flash is brief');
+  assert.equal(flashAt({ crater: 49, reach: 260 }, 2).power, 0);
+  assert.equal(flashAt({ crater: 49, reach: 260, water: true }, .05).power, 0);
+});

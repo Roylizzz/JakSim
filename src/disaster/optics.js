@@ -30,11 +30,50 @@ export function launchFrame(altitude, reach, aspect = 16 / 9) {
   return { wide: 1.05 * altitude, close: Math.max(150, reach * 0.9 / a), track: 1.1 };
 }
 
+// Crater glow: the floor stays incandescent for minutes, dimming as it cools.
+export const CRATER_GLOW_LIFE = 150;
+const LIGHTS = 8;
+
+// Pick the strongest disaster lights for the screen: fires and hot craters,
+// ranked by power x reach, discounted by distance from the view focus.
+// Writes into fixed arrays; never allocates.
+export function gatherLights(sim, focus, out, heat, scratch) {
+  let n = 0;
+  const push = (x, y, z, reach, power) => {
+    if (!(power > .01) || !(reach > 0)) return;
+    const score = power * reach / (1 + Math.hypot(x - focus.x, z - focus.z) / 900);
+    let i = n < LIGHTS ? n++ : LIGHTS;
+    if (i === LIGHTS) { if (score <= scratch[LIGHTS - 1]) return; i = LIGHTS - 1; }
+    while (i > 0 && scratch[i - 1] < score) {
+      scratch[i] = scratch[i - 1]; heat[i] = heat[i - 1]; out[i].copy(out[i - 1]); i--;
+    }
+    scratch[i] = score; heat[i] = power; out[i].set(x, y, z, reach);
+  };
+  for (const f of sim.ledger.fires) push(f.x, f.y + f.radius * 1.4, f.z, f.radius * 5.5, .9 * f.intensity);
+  for (const e of sim.ledger.impacts) {
+    const age = sim.time - e.time;
+    if (e.water || age < 0 || age > CRATER_GLOW_LIFE) continue;
+    const cool = (1 - age / CRATER_GLOW_LIFE) ** 2;
+    push(e.x, e.y + e.crater * .12, e.z, e.crater * (e.secondary ? .7 : 1.15), (e.secondary ? .5 : 1.1) * cool);
+  }
+  for (let i = n; i < LIGHTS; i++) { out[i].w = 0; heat[i] = 0; }
+  return n;
+}
+
+// Impact flash: brief, very bright, range grows with the strike's size.
+export function flashAt(e, age) {
+  if (age < 0 || age > 1.6 || e.water) return { reach: 0, power: 0 };
+  return { reach: e.crater * 2.4 + e.reach * .18, power: (e.secondary ? 2.2 : 7) * Math.exp(-age * 4.2) * (1 - age / 1.6) };
+}
+
 export function createOptics(ctx, sim) {
   const right = new Vector3(), up = new Vector3();
   const u = ctx.GRADE.uniforms;
   const source = u.uEntryLight.value, front = u.uImpactFront.value, params = u.uImpactParams.value;
   const flow = u.uEntryFlow.value;
+  const fireLights = u.uFireLights?.value, fireHeat = u.uFireHeat?.value, flashLight = u.uFlashLight?.value;
+  const rank = new Float32Array(LIGHTS + 1);
+  let flashEvent = null;
   const entry = u.uEntryPulse?.value;
   let entryTime = -Infinity, primary = null;
   function launch(p) {
@@ -78,6 +117,15 @@ export function createOptics(ctx, sim) {
       flow.set(p.vx * inv, p.vy * inv, p.vz * inv, ctx.REDUCED ? 0 : p.radius);
     }
     else source.w = 0;
+    if (fireLights) {
+      const focus = ctx.CAM?.cur ?? { x: 0, z: 0 };
+      gatherLights(sim, focus, fireLights, fireHeat, rank);
+      const f = flashEvent ? flashAt(flashEvent, sim.time - flashEvent.time) : null;
+      if (f?.power > 0) {
+        flashLight.set(flashEvent.x, flashEvent.y + flashEvent.crater * .35, flashEvent.z, f.reach);
+        u.uFlashK.value = ctx.REDUCED ? f.power * .3 : f.power;
+      } else { flashEvent = null; u.uFlashK.value = 0; }
+    }
     if (!primary) return;
     const age = sim.time - primary.time;
     if (age > 14) { primary = null; front.w = params.x = 0; return; }
@@ -103,6 +151,12 @@ export function createOptics(ctx, sim) {
     if (entry) entry.w = 0;
     clearAir();
     front.w = params.x = source.w = flow.w = 0;
+    flashEvent = null;
+    if (fireLights) { for (const l of fireLights) l.w = 0; fireHeat.fill(0); u.uFlashK.value = 0; }
   }
-  return { airburst, launch, impact(e) { if (!e.secondary) primary = e; }, render, reset };
+  function impact(e) {
+    if (!e.secondary) primary = e;
+    if (!flashEvent || !e.secondary || sim.time - flashEvent.time > .3) flashEvent = e;
+  }
+  return { airburst, launch, impact, render, reset };
 }

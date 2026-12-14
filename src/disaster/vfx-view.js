@@ -109,6 +109,11 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
     skyCol: U?.uAmbCol ?? { value: new THREE.Color(0.3, 0.3, 0.3) },
     ppm: U?.uPpm ?? { value: 1 },
     chordSteps: { value: 4 },
+    fireLights: ctx.GRADE?.uniforms?.uFireLights ?? { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
+    fireHeat: ctx.GRADE?.uniforms?.uFireHeat ?? { value: new Float32Array(8) },
+    flashLight: ctx.GRADE?.uniforms?.uFlashLight ?? { value: new THREE.Vector4() },
+    flashK: ctx.GRADE?.uniforms?.uFlashK ?? { value: 0 },
+    night: U?.uNight ?? { value: 0 },
   };
   // Identical program for both depth policies. No per-size, weather or light defines.
   const shader = { uniforms, vertexShader, fragmentShader, premultipliedAlpha: true, toneMapped: false };
