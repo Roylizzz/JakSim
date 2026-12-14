@@ -70,3 +70,41 @@ limits, thermal throttling or WebKit; those need physical hardware.
 - Deferring the acoustic GIS was rejected after reading the code: it reads
   `REC`, `ROADS` and `TREES`, which mobile clears at hydration
   (`src/main.js:501`, `src/world/roads.js:3762`).
+
+## Changes on `perf/overhaul-2` and their measured effect
+
+All numbers are from headless Chrome (Playwright, ANGLE Metal) on the M4,
+`scripts/e2e/run.mjs --browsers chrome --profiles iphone,desktop --scenes
+default,cbd,street`, one run per label, so single-run variance applies. The
+iPhone profile is Chrome emulation, not a real iPhone or WebKit.
+
+| Commit | Change | Equivalence evidence | Measured |
+|---|---|---|---|
+| `0c4afd2`, `3de4f4a` | Face cleaner keyed by exact numbers | byte-identical hash vs the 187ca4d reference; boundary/injectivity/scratch tests, mutation-checked | 2.0 s -> 0.73 s (Node, synthetic 3,000 buildings) |
+| `25738cb` | Pool frees a worker only on its own job's reply | seeded model test, 200 seeds; old code fails at seed 1 step 12 | correctness only |
+| `f1145d7` | Static shadow keyed by exact visible caster ids | LOD-swap test ({500,901} -> {501,900}) + 3,000-edit property test | correctness only |
+| `2f96ed8` | `polyIndex` for SCBD garden lots and clearance buildings | output byte-identical; property test vs full scan (closed/open box, NaN, Infinity), mutation-checked | `planGarden` 1,029 -> 81 ms (Node) |
+| `d28200f` | `rectIndex` for stage-1 no-tree rects | property test vs linear scan, 80 scenes; open-box mutation caught | index build 1.3 ms total |
+
+Street jump (the worst stall in the baseline), worst frame in the `street` scene:
+
+| Run | iPhone emu max / p99 | Desktop max / p99 |
+|---|---|---|
+| base2 (before) | 4,380 / 602 ms | 4,514 / 826 ms |
+| garden (`2f96ed8`) | 712 / 636 ms | 1,482 / 819 ms |
+| rects (`d28200f`) | 487 / 407 ms | 2,254 / 1,600 ms; rerun 1,443 / 928 ms |
+
+The iPhone numbers moved in the expected direction on both steps. The desktop
+runs are **not comparable**: draw calls at the measured moment were 2,330,
+1,061 and 4,311 across three runs of the same build state, so the desktop
+scene was mid-stream at different points. Desktop hydration read 28.0, 27.7,
+32.5 and 32.1 s; the rect index costs 1.3 ms of that, so the drift is not
+attributed to these commits. Default-camera frame time did not change on the
+iPhone profile (16.4-16.7 ms, vsync-bound).
+
+What is left in the post-jump profile (desktop, debug build): GC 1.15 s self,
+`indexStaticTriangles` 0.43 s, face cleaner 0.36 s, shader program link
+(`getProgramParameter`) 0.34 s, `cullMesh` tree culling 0.24 s,
+`toNonIndexed` 0.20 s. Not yet worked: streaming counterexamples 1-5 in
+`streaming-counterexamples.md`, mobile live heap (~1.2 GB steady), desktop GPU
+(scene pass 49 ms of 58 ms; volumetric 14 ms).
