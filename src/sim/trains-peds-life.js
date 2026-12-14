@@ -750,6 +750,7 @@ const RAIL_STATIONS = [];
 const TRAIN_MESHES = TRAINS.meshes || [];
 const railCrossings = createRailCrossingSystem(ctx);
 const _tp = new THREE.Vector3(), _tq = new THREE.Quaternion(), _tqP = new THREE.Quaternion(), _tqG = new THREE.Quaternion(), _tm = new THREE.Matrix4(), _tY = new THREE.Vector3(0, 1, 0), _tZ = new THREE.Vector3(0, 0, 1), _t1 = new THREE.Vector3(1, 1, 1), _tS = new THREE.Vector3();
+const _tX = new THREE.Vector3(1, 0, 0);
 /* Lampu Sorot Rel Malam/Hujan (Dual-Beam Smooth Optical Headlights — additive layer 1, zero hard cone seam!) */
 const trainBeamGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0);
 const trainBeamMesh = new THREE.InstancedMesh(trainBeamGeo, new THREE.ShaderMaterial({
@@ -1036,7 +1037,7 @@ function stepTrain(dt) {
       const sF = sc + dir * bogieHalf, sB = sc - dir * bogieHalf;
       trainAtInto(pl, sF, _trA);
       trainAtInto(pl, sB, _trB);
-      const cx0 = (_trA[0] + _trB[0]) * 0.5, cz0 = (_trA[1] + _trB[1]) * 0.5;
+      let cx0 = (_trA[0] + _trB[0]) * 0.5, cz0 = (_trA[1] + _trB[1]) * 0.5;
       /* Sembunyikan gerbong MRT saat seluruh bodi berada jauh di dalam terowongan tertutup (z < 5518; kepala muncul mulus tepat di mulut gelap z=5536!) */
       if (T.isMRT && (cz0 < 5518 || sc < -4 || sc > L + 18)) { hasPrevRear = false; continue; }
       if (cx0 > SX0 - 16 && cx0 < SX1 + 16 && cz0 > SZ0 - 16 && cz0 < SZ1 + 16) anyInSlab = true;
@@ -1061,7 +1062,31 @@ function stepTrain(dt) {
         _tq.multiply(_tqP);
       }
       const yBase = (yF + yB) * 0.5;
-      const ry0 = yBase + (yBase > 4 ? 0.40 : 0.22);
+      let ry0 = yBase + (yBase > 4 ? 0.40 : 0.22);
+      if (T._wreck) {
+        // Derailed by the blast: each car is shoved off the line away from
+        // the impact and tips over by the pressure it took; cars on a viaduct
+        // come down to the ground. Posed once, then held until reset.
+        const W = T._wreck, cars = W.cars ||= [];
+        let k = cars[i];
+        const nx = fwdUz, nz = -fwdUx;
+        if (!k) {
+          const e = W.event;
+          const p = Math.min(1.4, ctx.disaster?.pressure?.(e, cx0, cz0) ?? W.power);
+          const side = (cx0 - e.x) * nx + (cz0 - e.z) * nz >= 0 ? 1 : -1;
+          const hv = Math.sin(ti * 12.9898 + i * 78.233) * 43758.5453, r = hv - Math.floor(hv);
+          const tip = Math.min(1, Math.max(0, (p - 0.12) / 0.38));
+          const fall = yBase > 4 && p > 0.35;
+          const lat = side * (0.6 + 3.2 * tip + (fall ? 2.5 : 0));
+          k = cars[i] = { lat, roll: -side * tip * (1.15 + 0.42 * r) * (isTailFlipped ? -1 : 1),
+            yaw: (r - 0.5) * 0.6 * tip, y: fall ? (ctx.getGroundY?.(cx0 + nx * lat, cz0 + nz * lat) ?? 0) + 1.5 : null };
+        }
+        cx0 += nx * k.lat; cz0 += nz * k.lat;
+        if (k.y != null) ry0 = k.y;
+        _tqP.setFromAxisAngle(_tY, k.yaw); _tq.premultiply(_tqP);
+        _tqG.setFromAxisAngle(_tX, k.roll); _tq.multiply(_tqG);
+        hasPrevRear = false;
+      }
       if (i === 0) { T._headX = cx0; T._headY = ry0; T._headZ = cz0; }
       /* Pasang jembatan kopler/gangway dinamis antar-gerbong pada titik tengah presisi (menutup 100% celah di jalan lurus MAUPUN tikungan!) */
       const fLen = cSpec ? cSpec.fLen : (carPitch * 0.48);
@@ -1135,7 +1160,7 @@ function stepTrain(dt) {
         if (drawCar) {
           pushCar(T.head, _tm);
           pushCar(T.dCab, _tm);
-          if (beamOn && nBm < trainBeamMesh.instanceMatrix.count && anyInSlab) {
+          if (beamOn && !T._wreck && nBm < trainBeamMesh.instanceMatrix.count && anyInSlab) {
             const bx = _trA[0], bz = _trA[1];
             _tm.compose(_tp.set(bx, yF + (yF > 4 ? 0.65 : 0.45), bz), _tq, _tS.set(36, 1, 5.4));
             trainBeamMesh.setMatrixAt(nBm++, _tm);

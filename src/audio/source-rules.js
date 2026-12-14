@@ -191,3 +191,26 @@ export function dopplerStep(tr, now, sx, sy, sz, vx, vy, vz, lx, ly, lz) {
   tr.t = now; tr.ratio = Math.exp(tr.ln); tr.delay = delay; tr.dist = dist;
   return tr;
 }
+
+// Share of what the listener hears that lies in a blasted district: the
+// centre and a ring at 60% of the hearing radius, each 0 (untouched) to 1
+// (flattened, or inside the bowl). Flattened only once the front has passed.
+const RING = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]);
+export function devastationAround(sim, x, z, radius) {
+  const impacts = sim?.ledger?.impacts;
+  if (!impacts?.length || typeof sim.pressure !== 'function') return 0;
+  const at = (px, pz) => {
+    let dead = 0;
+    for (const e of impacts) {
+      if (e.secondary) continue;
+      const d = Math.hypot(px - e.x, pz - e.z);
+      if (d <= (e.crater || 0)) return 1;
+      if (d > e.reach * 1.1 || (sim.wave && sim.wave(e) < d)) continue;
+      dead = Math.max(dead, Math.min(1, Math.max(0, (sim.pressure(e, px, pz) - 0.05) / 0.4)));
+    }
+    return dead;
+  };
+  let sum = 2 * at(x, z);
+  for (const [c, s] of RING) sum += at(x + c * radius * .6, z + s * radius * .6);
+  return sum / (2 + RING.length);
+}

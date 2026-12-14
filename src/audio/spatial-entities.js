@@ -1725,7 +1725,8 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
     if (trainZoomGate > 0.005 && TRAINS && TRAINS.length) {
       for (let i = 0; i < TRAINS.length; i++) {
         const T = TRAINS[i];
-        if (!T || T.idle > 0 || !T.c?.pl) continue;
+        // A derailed consist is dead iron: no traction, no wheels, no horn.
+        if (!T || T.idle > 0 || !T.c?.pl || T._wreck) continue;
         const proj = frustum.projectConsistClosest(T, camFrame, T.carPitch || TRAINS.PITCH || 20.5);
         const pr = proj.pr;
         if (pr.rayDist < nearestTrainDist) nearestTrainDist = pr.rayDist;

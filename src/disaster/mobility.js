@@ -71,7 +71,7 @@ export function createMobility(ctx, sim) {
     return w.moving;
   }
   const at = new Float64Array(4), pulse = { x: 0, z: 0, p: 0 };
-  let until = 0, cursor = 0, reroutes = 0, emergencyStops = 0, casualties = 0;
+  let until = 0, cursor = 0, reroutes = 0, emergencyStops = 0, casualties = 0, derailed = 0;
   let dirty = 0, debrisCount = 0, parkedCount = 0;
 
   function close(e, s, reason) {
@@ -285,11 +285,35 @@ export function createMobility(ctx, sim) {
     return true;
   }
 
+  // A train in the swept zone is a heavy vehicle like any other: the front
+  // that throws buses derails it. It stays where it came off the rails.
+  function derail(train, length) {
+    const pl = train.c.pl;
+    for (let d = -length; d <= 0; d += 6) {
+      const s = train.h + train.dir * d;
+      if (s < 0 || s > pl.L) continue;
+      pl.atInto(s, at);
+      for (const e of events) {
+        const dist = Math.hypot(at[0] - e.x, at[1] - e.z);
+        if (dist > e.reach || sim.wave(e) < dist) continue;
+        const p = sim.pressure(e, at[0], at[1]);
+        if (p < SWEEP.heavy && !sim.terrain.blocked(at[0], at[1], 0)) continue;
+        train._wreck = { event: e, time: sim.time, power: p };
+        train.v = train.acc = train.doorOpen = 0;
+        derailed++;
+        return true;
+      }
+    }
+    return false;
+  }
+
   function railGap(train, length) {
+    if (train._wreck) return 0;
     const pl = train.c.pl;
     const look = 18 + train.v * 2 + train.v * train.v / 1.6;
     pl.atInto(Math.max(0, Math.min(train.h, pl.L)), at);
     if (!near(at[0], at[1], length + look)) return Infinity;
+    if (sim.time <= until && derail(train, length)) return 0;
     let gap = Infinity;
     for (let d = -length; d <= look; d += 2) {
       const s = train.h + train.dir * d;
@@ -453,7 +477,7 @@ export function createMobility(ctx, sim) {
       if (v._shockUntil) v._shockUntil = 0;
       if (v._noExit) v._noExit = false;
     }
-    for (const t of ctx.TRAINS || []) { t._shockUntil = 0; t._braking = false; }
+    for (const t of ctx.TRAINS || []) { t._shockUntil = 0; t._braking = false; t._wreck = null; }
     thrown.length = 0;
     for (const p of fleeing) {
       p._detour = null;
@@ -466,7 +490,7 @@ export function createMobility(ctx, sim) {
       }
     }
     events.length = edges.length = parked.length = damaged.length = wrecks.length = swept.length = 0;
-    casualties = 0;
+    casualties = derailed = 0;
     until = cursor = reroutes = emergencyStops = dirty = debrisCount = parkedCount = 0;
     fleeing.clear();
     ctx.disasterMobility = null;
@@ -475,7 +499,7 @@ export function createMobility(ctx, sim) {
   const api = {
     impact, step, reset, dispose: reset, roadGap, clearPath, railGap, near, danger, flee,
     shocked: v => v._shockUntil > sim.time,
-    stats: () => ({ closedRoads: roads.size, wrecks: wrecks.length, reroutes, evacuations: fleeing.size, emergencyStops, casualties }),
+    stats: () => ({ closedRoads: roads.size, wrecks: wrecks.length, reroutes, evacuations: fleeing.size, emergencyStops, casualties, derailed }),
   };
   return api;
 }

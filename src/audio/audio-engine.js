@@ -12,7 +12,7 @@ import { createAmbienceLayers } from './ambience-layers.js';
 import { createSpatialEntities } from './spatial-entities.js';
 import { createFoleySynth } from './foley-synth.js';
 import { createSampleBank } from './sample-bank.js';
-import { isHeavyVehicle, localEventK } from './source-rules.js';
+import { devastationAround, isHeavyVehicle, localEventK } from './source-rules.js';
 
 /**
  * JakSim Living Acoustic World Engine v7.
@@ -40,6 +40,7 @@ const SCAN_DT = 1 / 6.5;   // ~6.5 Hz environment scan loop
 
 function safeGet(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
 function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (_) {} }
+
 
 /** Compute smooth 5-phase Jakarta Time-of-Day weights (Pagi, Siang, Sore, Malam, Dini Hari). */
 function computeTimeOfDayWeights(h) {
@@ -80,6 +81,12 @@ export function initAudio(ctx) {
   let toneShelf = null;
   let acousticSpace = null;
   let catGains = null;
+  // Life under each channel: where the listener stands in a blasted zone the
+  // city that made those sounds is gone, so its traffic, birds and street
+  // life stay silent there (not just ducked for a minute) until reset.
+  // Weather and aircraft overhead are not the district's and carry on.
+  let lifeGains = null, lifeAt = -1;
+  const LIFE_CUT = { traffic: .95, trains: .7, aviation: 0, weather: 0, ecology: .97, foley: .9 };
   let catGainValues = { traffic: 1, trains: 1, aviation: 1, weather: 1, ecology: 1, foley: 1 };
   let meters = null;
   let ambience = null;
@@ -298,9 +305,11 @@ export function initAudio(ctx) {
           ecology:  localAc.createGain(),
           foley:    localAc.createGain(),
         };
+        lifeGains = {};
         for (const k of Object.keys(catGains)) {
           catGains[k].gain.value = catGainValues[k];
-          catGains[k].connect(cityBed);
+          lifeGains[k] = localAc.createGain();
+          catGains[k].connect(lifeGains[k]).connect(cityBed);
         }
 
         const mkMeter = (node) => {
@@ -505,6 +514,8 @@ export function initAudio(ctx) {
 
     const evalVehicle = (v, e) => {
       visitedVehs++;
+      // A wreck has no engine, horn or tyre noise; it must not idle in the bed.
+      if (v._wreck) return;
       const pl = e && e.pl;
       if (!pl || !pl.p || !pl.p.length) return;
 
@@ -1000,6 +1011,12 @@ export function initAudio(ctx) {
 
     // 5) TIER A — Spatial Entities + Ambience Beds + AudioContext-Clock Sample Decks
     entities.update(ctx, camFrame, scan, state, stepDt, t, now);
+    if (lifeGains && now - lifeAt > 0.25) {
+      lifeAt = now;
+      const dead = devastationAround(ctx.disaster, camFrame.camX, camFrame.camZ, clamp((camFrame.vh || 120) * 0.6, 60, 900));
+      state.devastation = dead;
+      for (const k of Object.keys(lifeGains)) safeSetTarget(lifeGains[k].gain, 1 - LIFE_CUT[k] * dead, ac.currentTime, 0.6);
+    }
     spatialMix.frame = camFrame;
     spatialMix.state = state;
     state.heroDuck = director.heroDuck;
