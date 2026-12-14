@@ -50,6 +50,51 @@ export function inferSemanticRoleRank(mat, auditMeta) {
 
 const PLANE_STEP = 0.030; // 3.0 cm quantization bucket; compare bucket and bucket + 1
 
+/* Plane keys are exact numbers instead of strings: a string per triangle was most of this pass's time and garbage.
+   Normal components are ints in [-16, 16] (33 values each) and the bucket fits 21 bits, so the packing is exact.
+   A non-finite or out-of-range bucket falls back to the old string key; strings and numbers never share a Map key. */
+const D_OFF = 1 << 20;
+export function planeKey(qx, qy, qz, dBkt) {
+  if (dBkt > -D_OFF && dBkt < D_OFF - 1) return (((qx + 16) * 33 + (qy + 16)) * 33 + (qz + 16)) * (D_OFF * 2) + (dBkt + D_OFF);
+  return `${qx},${qy},${qz},${dBkt}`;
+}
+function nextPlaneKey(key, qx, qy, qz, dBkt) {
+  return typeof key === 'number' ? key + 1 : planeKey(qx, qy, qz, dBkt + 1);
+}
+
+/* Exact duplicate-triangle set over 7 numbers per triangle. Equality matches the old `${...}` string key: -0 equals 0, NaN equals NaN. */
+let dupRows = new Float64Array(7 * 1024);
+let dupTable = new Int32Array(2048);
+const sameNum = (a, b) => a === b || (a !== a && b !== b);
+function dupReset(nTris) {
+  if (dupRows.length < nTris * 7) dupRows = new Float64Array(nTris * 14);
+  let cap = 16;
+  while (cap < nTris * 2) cap <<= 1;
+  if (dupTable.length < cap) dupTable = new Int32Array(cap);
+  dupTable.fill(0, 0, cap);
+  return cap - 1;
+}
+/** Returns true if the row was already present; otherwise stores it under slot id `t`. */
+function dupSeen(mask, t, a0, a1, a2, a3, a4, a5, a6) {
+  let h = Math.imul(a0 | 0, 0x9E3779B1) ^ Math.imul(a1 | 0, 0x85EBCA77) ^ Math.imul(a2 | 0, 0xC2B2AE3D);
+  h = Math.imul(h ^ (a3 | 0), 0x27D4EB2F) ^ Math.imul(a4 | 0, 0x165667B1);
+  h = Math.imul(h ^ (a5 | 0), 0x9E3779B1) ^ Math.imul(a6 | 0, 0x85EBCA77);
+  h ^= h >>> 15;
+  for (let s = h & mask; ; s = (s + 1) & mask) {
+    const e = dupTable[s];
+    if (e === 0) {
+      const o = t * 7;
+      dupRows[o] = a0; dupRows[o + 1] = a1; dupRows[o + 2] = a2; dupRows[o + 3] = a3;
+      dupRows[o + 4] = a4; dupRows[o + 5] = a5; dupRows[o + 6] = a6;
+      dupTable[s] = t + 1;
+      return false;
+    }
+    const o = (e - 1) * 7;
+    if (sameNum(dupRows[o], a0) && sameNum(dupRows[o + 1], a1) && sameNum(dupRows[o + 2], a2) && sameNum(dupRows[o + 3], a3)
+      && sameNum(dupRows[o + 4], a4) && sameNum(dupRows[o + 5], a5) && sameNum(dupRows[o + 6], a6)) return true;
+  }
+}
+
 function dominantAxis(nx, ny, nz) {
   const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
   if (ay >= ax && ay >= az) return 1; // Y-normal -> project onto (X, Z)
@@ -203,8 +248,8 @@ export function cleanCoplanarAndInternalFaces(items) {
       const nTris = (pos.length / 9) | 0;
       if (nTris === 0) continue;
       const partPatchMap = new Map();
-      // Intra-part exact/coplanar duplicate triangle key table (strips duplicate roof/slab caps inside a single BufferGeometry!)
-      const seenTriKeys = new Set();
+      // Intra-part exact/coplanar duplicate triangle table (strips duplicate roof/slab caps inside a single BufferGeometry!)
+      const dupMask = dupReset(nTris);
 
       for (let t = 0; t < nTris; t++) {
         const o = t * 9;
@@ -228,15 +273,13 @@ export function cleanCoplanarAndInternalFaces(items) {
         const my = Math.round((y0 + y1 + y2) * 66.7);
         const mz = Math.round((z0 + z1 + z2) * 66.7);
         const arQ = Math.round(len * 50);
-        const dupKey = `${qx0},${qy0},${qz0}|${mx},${my},${mz}|${arQ}`;
-        if (seenTriKeys.has(dupKey)) {
+        if (dupSeen(dupMask, t, qx0, qy0, qz0, mx, my, mz, arQ)) {
           let flags = deadByPart[pi];
           if (!flags) { flags = new Uint8Array(nTris); deadByPart[pi] = flags; }
           flags[t] = 1;
           stats.selfDupCulled++;
           continue;
         }
-        seenTriKeys.add(dupKey);
 
         const sgn = canonicalNormalSign(qx0, qy0, qz0);
         const cqx = qx0 * sgn, cqy = qy0 * sgn, cqz = qz0 * sgn;
@@ -251,23 +294,22 @@ export function cleanCoplanarAndInternalFaces(items) {
         const pu0 = Math.min(u0, u1, u2), pu1 = Math.max(u0, u1, u2);
         const pv0 = Math.min(v0, v1, v2), pv1 = Math.max(v0, v1, v2);
 
-        const patchKey = `${qx0},${qy0},${qz0},${dBkt}`;
+        const patchKey = planeKey(qx0, qy0, qz0, dBkt);
         let patch = partPatchMap.get(patchKey);
         if (!patch) {
           patch = {
             partIdx: pi,
             roleRank: parts[pi].roleRank,
             nx, ny, nz, d,
-            cqx, cqy, cqz, dBkt,
+            cqx, cqy, cqz, dBkt, bKey: planeKey(cqx, cqy, cqz, dBkt),
             u0: pu0, u1: pu1, v0: pv0, v1: pv1,
             tris: [],
             tri2d: [],
             triDead: null,
           };
           partPatchMap.set(patchKey, patch);
-          const bKey = `${cqx},${cqy},${cqz},${dBkt}`;
-          let bArr = planeBuckets.get(bKey);
-          if (!bArr) { bArr = []; planeBuckets.set(bKey, bArr); }
+          let bArr = planeBuckets.get(patch.bKey);
+          if (!bArr) { bArr = []; planeBuckets.set(patch.bKey, bArr); }
           bArr.push(patch);
         } else {
           if (pu0 < patch.u0) patch.u0 = pu0;
@@ -298,7 +340,7 @@ export function cleanCoplanarAndInternalFaces(items) {
     if (parts.length >= 2) {
       for (const patches of planeBuckets.values()) {
         const sample = patches[0];
-        const nextKey = `${sample.cqx},${sample.cqy},${sample.cqz},${sample.dBkt + 1}`;
+        const nextKey = nextPlaneKey(sample.bKey, sample.cqx, sample.cqy, sample.cqz, sample.dBkt);
         const nextPatches = planeBuckets.get(nextKey);
 
         const comparePair = (A, B) => {
