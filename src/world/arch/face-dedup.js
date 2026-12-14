@@ -52,22 +52,23 @@ const PLANE_STEP = 0.030; // 3.0 cm quantization bucket; compare bucket and buck
 
 /* Plane keys are exact numbers instead of strings: a string per triangle was most of this pass's time and garbage.
    Normal components are ints in [-16, 16] (33 values each) and the bucket fits 21 bits, so the packing is exact.
-   A non-finite or out-of-range bucket falls back to the old string key; strings and numbers never share a Map key. */
+   A non-finite or out-of-range bucket falls back to the old string key; strings and numbers never share a Map key.
+   The neighbour bucket is always planeKey(..., dBkt + 1), so both sides of the number/string boundary agree. */
 const D_OFF = 1 << 20;
 export function planeKey(qx, qy, qz, dBkt) {
-  if (dBkt > -D_OFF && dBkt < D_OFF - 1) return (((qx + 16) * 33 + (qy + 16)) * 33 + (qz + 16)) * (D_OFF * 2) + (dBkt + D_OFF);
+  if (dBkt > -D_OFF && dBkt < D_OFF) return (((qx + 16) * 33 + (qy + 16)) * 33 + (qz + 16)) * (D_OFF * 2) + (dBkt + D_OFF);
   return `${qx},${qy},${qz},${dBkt}`;
-}
-function nextPlaneKey(key, qx, qy, qz, dBkt) {
-  return typeof key === 'number' ? key + 1 : planeKey(qx, qy, qz, dBkt + 1);
 }
 
 /* Exact duplicate-triangle set over 7 numbers per triangle. Equality matches the old `${...}` string key: -0 equals 0, NaN equals NaN. */
 let dupRows = new Float64Array(7 * 1024);
 let dupTable = new Int32Array(2048);
 const sameNum = (a, b) => a === b || (a !== a && b !== b);
+const DUP_KEEP_TRIS = 1 << 16;
+/** Rows currently held by the duplicate-triangle scratch (for tests). */
+export const dedupScratchTris = () => dupRows.length / 7;
 function dupReset(nTris) {
-  if (dupRows.length < nTris * 7) dupRows = new Float64Array(nTris * 14);
+  if (dupRows.length < nTris * 7) dupRows = new Float64Array(nTris * 7);
   let cap = 16;
   while (cap < nTris * 2) cap <<= 1;
   if (dupTable.length < cap) dupTable = new Int32Array(cap);
@@ -340,7 +341,7 @@ export function cleanCoplanarAndInternalFaces(items) {
     if (parts.length >= 2) {
       for (const patches of planeBuckets.values()) {
         const sample = patches[0];
-        const nextKey = nextPlaneKey(sample.bKey, sample.cqx, sample.cqy, sample.cqz, sample.dBkt);
+        const nextKey = planeKey(sample.cqx, sample.cqy, sample.cqz, sample.dBkt + 1);
         const nextPatches = planeBuckets.get(nextKey);
 
         const comparePair = (A, B) => {
@@ -399,5 +400,8 @@ export function cleanCoplanarAndInternalFaces(items) {
     }
   }
 
+  // Scratch sized for one huge part must not stay pinned for the session.
+  if (dupRows.length > DUP_KEEP_TRIS * 7) dupRows = new Float64Array(7 * 1024);
+  if (dupTable.length > DUP_KEEP_TRIS * 2) dupTable = new Int32Array(2048);
   return stats;
 }

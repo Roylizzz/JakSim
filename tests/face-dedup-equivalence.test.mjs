@@ -71,3 +71,29 @@ test('plane keys are injective, including bucket edges and the string fallback',
   }
   assert.equal(planeKey(0, 16, 0, 5) + 1, planeKey(0, 16, 0, 6));
 });
+
+test('coplanar faces straddling the number/string bucket boundary are still compared', () => {
+  // Bucket 2^20 - 1 is the last numeric key and 2^20 the first string key (3 cm buckets, about 31.46 km).
+  const quad = (y, x0, rank) => {
+    const v = [x0, y, 0, x0, y, 4, x0 + 4, y, 0, x0 + 4, y, 0, x0, y, 4, x0 + 4, y, 4];
+    return { fid: 7, roleRank: rank, geo: new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3)) };
+  };
+  for (const bkt of [(1 << 20) - 2, (1 << 20) - 1, -(1 << 20), -(1 << 20) + 1]) {
+    const lo = Math.fround(bkt * 0.03 + 0.0145), hi = Math.fround(lo + 0.004);
+    assert.notEqual(Math.round(lo / 0.03), Math.round(hi / 0.03), `bucket ${bkt}: quads must sit in adjacent buckets`);
+    const mk = () => [quad(hi, 0, 3), quad(lo, 0, 5)];
+    const a = mk(), b = mk();
+    const sa = cleanCoplanarAndInternalFaces(a), sb = reference(b);
+    assert.ok(sb.coplanarCulled > 0, `bucket ${bkt}: reference culled nothing, case is vacuous`);
+    assert.deepEqual(sa, sb, `bucket ${bkt}`);
+    assert.deepEqual(snapshot(a), snapshot(b), `bucket ${bkt}`);
+  }
+});
+
+test('dedup scratch does not stay pinned after one huge part', async () => {
+  const n = 70000, pos = new Float32Array(n * 9);
+  for (let t = 0; t < n; t++) pos.set([t, 0, 0, t + 1, 0, 0, t, 0, 1], t * 9);
+  cleanCoplanarAndInternalFaces([{ fid: 1, roleRank: 3, geo: new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3)) }]);
+  const { dedupScratchTris } = await import('../src/world/arch/face-dedup.js');
+  assert.ok(dedupScratchTris() <= 1 << 16, `scratch still holds ${dedupScratchTris()} triangles`);
+});
