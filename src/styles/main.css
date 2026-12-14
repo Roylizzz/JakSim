@@ -344,7 +344,7 @@ html,body,.ui,#tip,#dock,#mini,header{-webkit-user-select:none;user-select:none;
   background:linear-gradient(165deg,#1b2018,#121610);background-clip:padding-box;
   -webkit-backdrop-filter:none;backdrop-filter:none
 }
-#disaster-panel.liquid-sheet{opacity:0!important}
+#disaster-panel.liquid-sheet,#dock.liquid-sheet{opacity:0!important}
 #disaster-panel [hidden]{display:none!important}
 #disaster-panel:not([hidden]){display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px}
 #disaster-panel :is(.disaster-heading,#disaster-meteor,#disaster-sizes),#disaster-status{grid-column:1/-1}
@@ -370,7 +370,7 @@ html,body,.ui,#tip,#dock,#mini,header{-webkit-user-select:none;user-select:none;
 }
 #disaster-sizes button svg{width:24px;height:24px}
 #disaster-sizes .meteor-rock{fill:currentColor;stroke-width:1.2}
-#disaster-sizes .meteor-diameter,#disaster-status{font:400 11px/1.25 var(--sans);color:var(--dim);font-variant-numeric:tabular-nums}
+#disaster-sizes .meteor-diameter,#disaster-status{font-weight:400;font-size:11px;line-height:1.25;font-family:var(--sans);color:var(--dim);font-variant-numeric:tabular-nums}
 #disaster-status{padding:3px 6px}
 #disaster-status:empty{display:none}
 #disaster-panel :is(.disaster-heading button,#disaster-meteor,#disaster-sizes button):hover{background-color:rgba(255,255,255,.12);color:var(--ink)}

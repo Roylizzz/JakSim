@@ -190,9 +190,9 @@ void main() {
 }`;
 const fragmentShader = `
 precision highp float;
-uniform sampler2D panel, city;
-uniform vec2 size, crop, origin, insetPx;
-uniform float opened, header, reveal, mirror, ratio;
+uniform sampler2D panel, city, prev;
+uniform vec2 size, crop, origin, insetPx, prevOffset, prevSize, span;
+uniform float opened, header, reveal, mirror, ratio, hasPrev;
 uniform vec3 sweepColor;
 out vec4 color;
 ${seamGLSL}
@@ -206,23 +206,36 @@ void main() {
   float top=p.y-(size.y-h);
   float ht=clamp(top/max(1.,h),0.,1.);
   float edgeFlow=sin(4.9*ht+reveal*4.)*14.+sin(9.4*ht-3.*reveal)*5.;
-  float front=mix(-18.,size.x+18.,reveal)+se*(edgeFlow-56.*(ht-.5)*(ht-.5));
-  float dx=front-(mirror>0.?p.x:size.x-p.x);
+  float front=mix(span.x-18.,span.y+18.,reveal)+se*(edgeFlow-56.*(ht-.5)*(ht-.5));
+  float dx=front-(mirror>0.?p.x:span.x+span.y-p.x);
   float side=min(top,h-top);
   float edge=min(min(p.x,size.x-p.x),side);
   // The dock and minimap share this profile, mirrored around the viewport.
   // Use the derivative of front, not a separate focal animation or inset.
   float slope=se*(68.6*cos(4.9*ht+reveal*4.)+47.*cos(9.4*ht-3.*reveal)-112.*(ht-.5))/max(h,1.);
   GlassSeam lens=seamAt(dx,vec2(-mirror,slope),se*smoothstep(0.,7.,side),vec2(0.,1.));
-  if(edge < -1. || lens.exposure<=0.) discard;
+  // A switch: whatever was on screen (the dock, or this sheet's previous
+  // page) stays put ahead of the meniscus and is wiped by the same front.
+  vec4 old=vec4(0.);
+  if(hasPrev>0.) {
+    vec2 q=(p-prevOffset)/prevSize;
+    if(all(greaterThanEqual(q,vec2(0.))) && all(lessThan(q,vec2(1.))))
+      old=textureLod(prev,q,0.)*(1.-lens.exposure);
+  }
+  bool fresh=edge>=-1. && lens.exposure>0.;
+  if(!fresh && old.a<=0.) discard;
   vec3 bg=sceneAt(uv);
-  vec2 local=vec2(p.x,top)+lens.displacement;
-  vec2 loc=clamp(local/size,vec2(0.),vec2(1.));
-  vec4 ink=texture(panel,loc);
-  ink=focusInk(ink,loc,lens,0.);
-  float cut=lens.exposure*smoothstep(-.65,.65,edge);
-  ink=coatGlass(ink,loc,lens,sweepColor,0.)*cut;
-  color=vec4(ink.rgb+(1.-ink.a)*bg,1.);
+  vec4 ink=vec4(0.);
+  if(fresh) {
+    vec2 local=vec2(p.x,top)+lens.displacement;
+    vec2 loc=clamp(local/size,vec2(0.),vec2(1.));
+    ink=texture(panel,loc);
+    ink=focusInk(ink,loc,lens,0.);
+    float cut=lens.exposure*smoothstep(-.65,.65,edge);
+    ink=coatGlass(ink,loc,lens,sweepColor,0.)*cut;
+  }
+  vec3 under=old.rgb+(1.-old.a)*bg;
+  color=vec4(ink.rgb+(1.-ink.a)*under,1.);
 }`;
 
 // Resolve breakpoints against the page, not the smaller SVG image viewport.
@@ -241,11 +254,38 @@ function panelStyles() {
   return css;
 }
 
+// An SVG image cannot reach the page's web fonts, so the capture fell back to
+// a heavier system face and the text jumped at the handoff. Inline the HUD
+// face once (latin subset) as data URLs; until it is ready, capture without.
+let hudFonts = null, hudFontCss = null;
+function embedHudFonts() {
+  if (hudFonts) return hudFonts;
+  const href = document.getElementById?.('gfonts')?.href;
+  if (!href || typeof fetch !== 'function') hudFontCss = '';
+  hudFonts = hudFontCss === '' ? Promise.resolve('') : fetch(href)
+    .then(r => r.ok ? r.text() : '')
+    .then(css => Promise.all((css.match(/@font-face\s*{[^}]*}/g) || [])
+      .filter(b => /Instrument Sans/.test(b) && /unicode-range:\s*U\+0000-00FF/.test(b))
+      .map(async block => {
+        const url = block.match(/url\((https:[^)]+)\)/)?.[1];
+        if (!url) return '';
+        const blob = await (await fetch(url)).blob();
+        const data = await new Promise((ok, no) => {
+          const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(blob);
+        });
+        return block.replace(url, data);
+      })))
+    .then(blocks => blocks.join(''))
+    .catch(() => '')
+    .then(css => (hudFontCss = css));
+  return hudFonts;
+}
+
 async function snapshot(node, rect, css, ratio, choicePulse = false) {
   const copy = node.cloneNode(true);
   // Capture full-height controls but preserve the source chevron until settle.
   if (copy.classList.contains('collapsed')) copy.querySelector('#dockTog svg').style.transform='rotate(180deg)';
-  copy.classList.remove('collapsed','rows-moving','liquid-sheet');
+  copy.classList.remove('collapsed','rows-moving','liquid-sheet','disaster-open');
   copy.removeAttribute('inert');
   copy.querySelectorAll('[inert]').forEach(el => el.removeAttribute('inert'));
   const slider = copy.querySelector('#time');
@@ -282,8 +322,14 @@ async function snapshot(node, rect, css, ratio, choicePulse = false) {
       height:${rect.height}px!important;color:var(--ink);font:14px/1.4 var(--sans);-webkit-font-smoothing:antialiased;max-width:none!important;max-height:none!important;opacity:1!important;filter:none!important}
     #dockSlide{height:100%}
     #dockMore>div{transform:translateY(-${node.querySelector('#dockMore')?.scrollTop || 0}px)}
-    button{transform:none!important}`;
+    button{transform:none!important}
+    #${node.id}{overflow:hidden!important}
+    *{scrollbar-width:none!important}`;
   copy.prepend(style);
+  // Cloned synchronously above: waiting here never captures a later state.
+  const pending = embedHudFonts();
+  const fonts = hudFontCss ?? await Promise.race([pending, new Promise(ok => setTimeout(() => ok(''), 250))]);
+  if (fonts) style.textContent = fonts + style.textContent;
   const w = Math.round(rect.width*ratio), h = Math.round(rect.height*ratio);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${rect.width} ${rect.height}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(copy)}</foreignObject></svg>`;
   const image = new Image();
@@ -315,6 +361,15 @@ export function panelCrop(r, ratio, width, height, rowsOnly=false) {
 
 // The composer can stall on its first cold frame. Don't charge the whole
 // gap to a fold the viewer has only seen once; never catch up lost time.
+// The crop and sweep span cover the outgoing panel too, so the part of a
+// larger dock outside the new sheet is wiped by the same front.
+export function sheetBounds(rect, other) {
+  if (!other) return rect;
+  const left=Math.min(rect.left,other.left), top=Math.min(rect.top,other.top);
+  const right=Math.max(rect.right,other.right), bottom=Math.max(rect.bottom,other.bottom);
+  return { left, top, right, bottom, width:right-left, height:bottom-top };
+}
+
 export function advanceFoldMs(elapsed, delta) {
   return elapsed + Math.min(100, Math.max(0,delta));
 }
@@ -323,12 +378,15 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
   const renderer = ctx.renderer;
   const reduced = matchMedia('(prefers-reduced-motion:reduce)');
   let show=1, open=Number(!initialFold), goalShow=show, goalOpen=open;
-  let rowsOnly=false, rowMaterial, visibilityMaterial, sheet=null, choice=null, choicePoint=null;
+  let rowsOnly=false, rowMaterial, visibilityMaterial, sheet=null, choice=null, choicePoint=null, from=null;
   let version=0, pending=false, failed=false, watchdog=0, panels=[];
   let previousRow, rowMs;
   let start=0, fromShow, fromOpen, duration, ratio, bufW, bufH, tri, uniforms;
   const viewport=new THREE.Vector4(), scissor=new THREE.Vector4();
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+  // Warm the inlined HUD face off the first interaction's critical path.
+  const warm=setTimeout(embedHudFonts,1500);
+  scope.trackCleanup(()=>clearTimeout(warm));
 
   function commit() {
     dock.classList.toggle('collapsed',!goalOpen);
@@ -340,16 +398,18 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     ctx.renderHudLiquid=undefined;
     pending=false;
     sheet?.classList.remove('liquid-sheet');
-    sheet=choice=choicePoint=null;
+    sheet=choice=choicePoint=from=null;
     show=goalShow; open=goalOpen;
     if (!scope.disposed) commit();
     document.body.classList.remove('liquid-active','liquid-mini');
     dock.classList.remove('rows-moving');
     dock.removeAttribute('aria-busy');
     if (uniforms) uniforms.city.value=uniforms.panel.value=null;
+    if (uniforms) uniforms.prev.value=null;
     for (const p of panels) {
       p.panel.dispose();
       p.city?.dispose();
+      p.prev?.dispose();
     }
     panels=[];
   }
@@ -370,7 +430,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
   scope.trackListener(renderer?.domElement,'webglcontextlost',stop);
   scope.trackCleanup(() => {
     stop();
-    ctx.revealHudSheet=undefined;
+    ctx.revealHudSheet=ctx.captureHudSheet=undefined;
     tri?.geometry.dispose();
     visibilityMaterial?.dispose();
     rowMaterial?.dispose();
@@ -380,8 +440,8 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     const geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0, 3,-1,0, -1,3,0],3));
     uniforms={};
-    for(const k of ['size','crop','origin','insetPx','pulse']) uniforms[k]={ value:new THREE.Vector2() };
-    for(const k of ['panel','city','header','ratio','opened','mirror','reveal']) uniforms[k]={ value:null };
+    for(const k of ['size','crop','origin','insetPx','pulse','prevOffset','prevSize','span']) uniforms[k]={ value:new THREE.Vector2() };
+    for(const k of ['panel','city','prev','header','ratio','opened','mirror','reveal','hasPrev']) uniforms[k]={ value:null };
     uniforms.sweepColor={value:new THREE.Color()};
     visibilityMaterial=new THREE.RawShaderMaterial({
       name:'HudLiquid', vertexShader, fragmentShader, uniforms, glslVersion:THREE.GLSL3,
@@ -414,13 +474,16 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     // clock offset must never be measured against the expanded outer dock.
     const header=sheet ? 0 : dock.querySelector('#timecard').getBoundingClientRect().bottom
       -slide.getBoundingClientRect().top+parseFloat(getComputedStyle(slide).paddingBottom);
+    const outgoing=from;
     const items=(sheet?[sheet]:rowsOnly?[dock]:[dock,mini]).filter(n=>n.offsetWidth).map(node=>{
       const rect=node.getBoundingClientRect();
-      const box=panelCrop(rect,ratio,bufW,bufH,rowsOnly);
+      const box=panelCrop(sheetBounds(rect,outgoing?.rect),ratio,bufW,bufH,rowsOnly);
+      if(box) { box.left=rect.left-box.x/ratio; box.top=rect.top-(bufH-box.y-box.h)/ratio; }
       return {node,rect,box};
     });
     if (!items.length || items.some(i=>!i.box)) return stop();
-    const images=await Promise.all(items.map(p=>snapshot(p.node,p.rect,css,Math.min(1.5,ratio),!!choice)));
+    const [old,...images]=await Promise.all([outgoing?.image ?? null,
+      ...items.map(p=>snapshot(p.node,p.rect,css,Math.min(1.5,ratio),!!choice))]);
     if(token!==version) return;
     if(!tri) init();
     // Both gestures composite display-encoded snapshots rather than scene light.
@@ -444,7 +507,17 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
       panel.minFilter=THREE.LinearMipmapLinearFilter;
       const city=rowsOnly&&!choice?null:new THREE.FramebufferTexture(box.w,box.h);
       if(city) city.magFilter=city.minFilter=THREE.LinearFilter;
-      panels.push({box,rect,panel,city,mini:node===mini,header:node===mini?0:header});
+      let prev=null;
+      if(old && node===sheet) {
+        prev=new THREE.CanvasTexture(old);
+        prev.flipY=false;
+        prev.premultiplyAlpha=true;
+        prev.generateMipmaps=false;
+        prev.minFilter=THREE.LinearFilter;
+      }
+      const span=sheetBounds(rect,prev?outgoing.rect:null);
+      panels.push({box,rect,panel,city,prev,from:prev?outgoing.rect:null,
+        span:[span.left-rect.left,span.right-rect.left],mini:node===mini,header:node===mini?0:header});
     });
     pending=false;
     retarget();
@@ -498,6 +571,13 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
         renderer.setScissor(r.x/ratio,r.y/ratio,r.w/ratio,r.h/ratio);
         u.panel.value=p.panel;
         u.city.value=p.city;
+        u.prev.value=p.prev;
+        u.hasPrev.value=p.prev?1:0;
+        u.span.value.set(p.span[0],p.span[1]);
+        if(p.from) {
+          u.prevOffset.value.set(p.from.left-rect.left,p.from.top-rect.top);
+          u.prevSize.value.set(p.from.width,p.from.height);
+        } else { u.prevOffset.value.set(0,0); u.prevSize.value.set(1,1); }
         u.origin.value.set(r.x,r.y);
         u.crop.value.set(r.w,r.h);
         u.insetPx.value.set(r.left,r.top);
@@ -536,14 +616,25 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
 
   // A temporary sheet occupies the dock's slot. Share the compositor and
   // cancellation token, never race two owners of the final framebuffer.
-  ctx.revealHudSheet=(node,pressed=null,point=null)=>{
+  const available=()=>!failed && !reduced.matches && !document.hidden && renderer?.isWebGLRenderer &&
+    !renderer.getContext().isContextLost();
+  // Freeze what is on screen now, before the caller changes the DOM; pass
+  // the result to revealHudSheet so the new sheet sweeps over it.
+  ctx.captureHudSheet=node=>{
+    if(!node?.offsetWidth || !available()) return null;
+    const rect=node.getBoundingClientRect();
+    const image=snapshot(node,rect,panelStyles(),Math.min(1.5,renderer.getPixelRatio()));
+    image.catch(()=>{});
+    return {rect,image};
+  };
+  ctx.revealHudSheet=(node,pressed=null,point=null,outgoing=null)=>{
     if(sheet) stop();
-    if(!node || failed || reduced.matches || document.hidden || !renderer?.isWebGLRenderer ||
-       renderer.getContext().isContextLost()) return;
+    if(!node || !available()) return;
     if(pending || panels.length) stop();
     sheet=node;
     choice=pressed;
     choicePoint=point;
+    from=pressed?null:outgoing;
     rowsOnly=!!choice;
     show=0;
     begin();

@@ -137,13 +137,18 @@ export function createDisasterUI(ctx, sim) {
     generation++;
     if (panel.hidden) return;
     ctx.revealHudSheet?.(null);
+    const outgoing = ctx.captureHudSheet?.(panel);
     disarm();
     panel.hidden = true;
     dock.classList.remove('disaster-open');
     trigger.setAttribute('aria-expanded', 'false');
-    if (!scope.disposed) focus(trigger);
+    if (scope.disposed) return;
+    focus(trigger);
+    // After the focus move: focus inside the dock would cancel the sweep.
+    ctx.revealHudSheet?.(dock, null, null, outgoing);
   }
-  function showSizes(open, message) {
+  // The sheet switches by sweeping its new page over the old one.
+  function showSizes(open, message, outgoing = !panel.hidden && ctx.captureHudSheet?.(panel)) {
     disarm();
     title.textContent = open ? 'Meteor Impact' : 'Disasters';
     meteor.hidden = open;
@@ -153,17 +158,18 @@ export function createDisasterUI(ctx, sim) {
     sync(message);
     panel.scrollTop = 0;
     focus(open ? choices[0] : meteor);
-    ctx.revealHudSheet?.(panel);
+    ctx.revealHudSheet?.(panel, null, null, outgoing || null);
   }
   async function open() {
     if (!panel.hidden || dock.inert || $('#dockMore').inert) return;
     const current = ++generation;
     tick();
     ready = failed = false;
+    const outgoing = ctx.captureHudSheet?.(dock);
     panel.hidden = false;
     dock.classList.add('disaster-open');
     trigger.setAttribute('aria-expanded', 'true');
-    showSizes(false);
+    showSizes(false, undefined, outgoing);
     try {
       const result = await sim.prepare();
       if (current !== generation) return;
