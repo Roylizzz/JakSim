@@ -10,6 +10,24 @@ const at = (l, s) => { for (let i = 1; i < l.length; i++) { const dx = l[i][0] -
 const len = l => l.reduce((s, p, i) => i ? s + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0, 0);
 const along = (x, z, l) => { let best = [1e9, 0], s = 0; for (let i = 1; i < l.length; i++) { const [a, b] = [l[i - 1], l[i]], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (!L) continue; const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / L / L)), d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); if (d < best[0]) best = [d, s + t * L]; s += L; } return best; };
 
+/* Point key -> [road, first index of that key] for drivable, non-layered roads, in road order: same legs, same order as scanning every road. */
+const NONE = [], _junctionIdx = new WeakMap();
+export function junctionIndex(roads) {
+  let idx = _junctionIdx.get(roads);
+  if (idx) return idx;
+  idx = new Map();
+  for (const o of roads) {
+    if (o.ly || !DRIVE.test(o.c)) continue;
+    const seen = new Set();
+    for (let j = 0; j < o.l.length; j++) {
+      const k = key(o.l[j]); if (seen.has(k)) continue; seen.add(k);
+      let list = idx.get(k); if (!list) idx.set(k, list = []); list.push([o, j]);
+    }
+  }
+  _junctionIdx.set(roads, idx);
+  return idx;
+}
+
 /* Street names at the next junctions ahead, as a driver heading along dir sees them */
 export function destinations(roads, way, s, sign) {
   let rd = way, pos = s, dir = sign;
@@ -18,8 +36,8 @@ export function destinations(roads, way, s, sign) {
     for (let i = 1; i < pts.length; i++) {
       const dx = pts[i][0] - pts[i - 1][0], dz = pts[i][1] - pts[i - 1][1], q = Math.hypot(dx, dz); run += q; if (!q || run < from + 8) continue;
       const k = key(pts[i]), legs = [], tx = dx / q, tz = dz / q;
-      for (const o of roads) {
-        if (o === rd || o.ly || !DRIVE.test(o.c)) continue; const j = o.l.findIndex(p => key(p) === k); if (j < 0) continue;
+      for (const [o, j] of junctionIndex(roads).get(k) || NONE) {
+        if (o === rd) continue;
         for (const [m, ok] of [[j + 1, true], [j - 1, !o.o]]) { const p = o.l[m]; if (!p || !ok) continue; const d = Math.hypot(p[0] - o.l[j][0], p[1] - o.l[j][1]) || 1; legs.push({ rd: { r: { n: o.n } }, o, fwd: m > j, tx: (p[0] - o.l[j][0]) / d, tz: (p[1] - o.l[j][1]) / d }); }
       }
       const named = legs.filter(g => g.o.n && g.o.n !== way.n);

@@ -888,7 +888,11 @@ export function createJakartaUrbanProps(ctx, extraMats = {}) {
 
   /* 26) Indonesian CBD/Highway Overhead Tubular Truss Wayfinding Gantry (RPPJ green/blue signboards + optional clearance bar) */
   const gantryRoads = () => {
-    if (!ctx._gantryRoads) { const bs = ctx.REC.b.map(b => ctx.pts2(b.r[0])).filter(l => l.length > 2); ctx._gantryRoads = { roads: ctx.REC.r.map(r => ({ id: r.id, w: r.w || 3, c: r.c, n: r.n, o: r.o, ly: r.ly, l: ctx.pts2(r.p) })), bs, done: [] }; }
+    if (!ctx._gantryRoads) {
+      const bs = ctx.REC.b.map(b => ctx.pts2(b.r[0])).filter(l => l.length > 2), bsGrid = new Map();
+      /* 160 m cells keyed by each ring's first vertex: the inBldg window is +-160 m around that vertex, so 3x3 cells cover it. */
+      for (const l of bs) { const k = Math.floor(l[0][0] / 160) * 65536 + Math.floor(l[0][1] / 160); let c = bsGrid.get(k); if (!c) bsGrid.set(k, c = []); c.push(l); }
+      ctx._gantryRoads = { bsGrid, roads: ctx.REC.r.map(r => ({ id: r.id, w: r.w || 3, c: r.c, n: r.n, o: r.o, ly: r.ly, l: ctx.pts2(r.p) })), bs, done: [] }; }
     return ctx._gantryRoads;
   };
   const signMat = () => ctx.mk3DSignWhite ||= mk3DChannelMat(ctx.patch, ctx.rep, 'rppjWh', 0xf6f8f4, 'vec3(0.75, 0.8, 0.75)');
@@ -908,7 +912,14 @@ export function createJakartaUrbanProps(ctx, extraMats = {}) {
   /* snap: move the portal onto the nearest carriageway, posts on both shoulders. Without it the portal keeps its spot and only reads its streets from the map. */
   const putWayfindingGantryRPPJ = (x, z, yaw, spanW = 13.5, opts = {}) => {
     const { clearH = 5.4, withClearanceBar = false, fid = -1, snap = true } = opts, G = gantryRoads();
-    const inBldg = (a, b) => G.bs.some(l => Math.abs(l[0][0] - a) < 160 && Math.abs(l[0][1] - b) < 160 && pointIn(l, a, b)) ? 0 : 9;
+    const inBldg = (a, b) => {
+      const gi = Math.floor(a / 160), gj = Math.floor(b / 160);
+      for (let i = gi - 1; i <= gi + 1; i++) for (let j = gj - 1; j <= gj + 1; j++) {
+        const cell = G.bsGrid.get(i * 65536 + j);
+        if (cell) for (const l of cell) if (Math.abs(l[0][0] - a) < 160 && Math.abs(l[0][1] - b) < 160 && pointIn(l, a, b)) return 0;
+      }
+      return 9;
+    };
     const plan = planGantry(G.roads, x, z, inBldg);
     if (snap) { if (!plan || G.done.some(q => Math.hypot(q[0] - plan.x, q[1] - plan.z) < 70)) return null; G.done.push([plan.x, plan.z]); }
     const span = snap ? plan.span : spanW, fg = snap ? frame(plan.x, plan.z, plan.yaw) : frame(x, z, yaw), half = span / 2;

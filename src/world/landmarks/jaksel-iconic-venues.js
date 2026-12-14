@@ -266,12 +266,15 @@ export function initJakselIconicVenues(ctx) {
         }
         tris = next;
       }
+      /* One terrain sample per vertex: shared vertices were sampled up to seven times by the water skip. */
+      const gy = new Float64Array(verts.length);
+      for (let i = 0; i < verts.length; i++) gy[i] = rawGroundY(verts[i][0], verts[i][2]);
       if (skipTriFn) {
         const kept = [];
         for (let t = 0; t < tris.length; t += 3) {
           const a = verts[tris[t]], b = verts[tris[t + 1]], c = verts[tris[t + 2]];
           const cx = (a[0] + b[0] + c[0]) / 3, cz = (a[2] + b[2] + c[2]) / 3;
-          if (skipTriFn(cx, cz, a, b, c)) continue;
+          if (skipTriFn(cx, cz, a, b, c, gy[tris[t]], gy[tris[t + 1]], gy[tris[t + 2]])) continue;
           kept.push(tris[t], tris[t + 1], tris[t + 2]);
         }
         tris = kept;
@@ -279,7 +282,7 @@ export function initJakselIconicVenues(ctx) {
       const posArr = new Float32Array(verts.length * 3);
       for (let i = 0; i < verts.length; i++) {
         const vx = verts[i][0], vz = verts[i][2];
-        const wy = rawGroundY(vx, vz);
+        const wy = gy[i];
         const yAdj = wy < -0.15 ? -0.22 : (wy < -0.02 ? yOff * Math.max(0, 1 + (wy + 0.02) / 0.13) : yOff);
         posArr[i * 3] = vx;
         posArr[i * 3 + 1] = wy + yAdj;
@@ -472,15 +475,15 @@ export function initJakselIconicVenues(ctx) {
       const rw = findRec(wid);
       if (rw && rw.r) waterPolys.push(orient([pts2(rw.r[0])])[0]);
     }
-    const skipWaterTri = (cx, cz, a, b, c) => {
+    const skipWaterTri = (cx, cz, a, b, c, ya, yb, yc) => {
       if (rawGroundY(cx, cz) < -0.05) return true;
       if (distToPolyline(cx, cz, grogolPts) < 6.8) return true;
       for (const wp of waterPolys) {
         if (pointInPoly(cx, cz, wp)) return true;
       }
-      if (rawGroundY(a[0], a[2]) < -0.25 && rawGroundY(b[0], b[2]) < -0.25) return true;
-      if (rawGroundY(b[0], b[2]) < -0.25 && rawGroundY(c[0], c[2]) < -0.25) return true;
-      if (rawGroundY(c[0], c[2]) < -0.25 && rawGroundY(a[0], a[2]) < -0.25) return true;
+      if (ya < -0.25 && yb < -0.25) return true;
+      if (yb < -0.25 && yc < -0.25) return true;
+      if (yc < -0.25 && ya < -0.25) return true;
       return false;
     };
     {

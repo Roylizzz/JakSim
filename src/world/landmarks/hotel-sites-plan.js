@@ -138,11 +138,28 @@ export function hotelArrival(front, roads, { blocked = () => false, entryAt = 0.
 }
 
 /* Point-in-footprint test over neighbouring buildings, excluding the hotel's own parts. */
+/* Projected rings with their bounds, per projection, so each hotel site does not re-project the whole city. */
+const _ringCache = new WeakMap();
+function projectedRing(ringOf, raw) {
+  let byRaw = _ringCache.get(ringOf);
+  if (!byRaw) _ringCache.set(ringOf, byRaw = new WeakMap());
+  let e = byRaw.get(raw);
+  if (!e) {
+    const ring = ringOf(raw);
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const [x, z] of ring) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    byRaw.set(raw, e = { ring, x0, x1, z0, z1 });
+  }
+  return e;
+}
+
 export function neighbourBlocker(buildings, ringOf, centre, ownIds, radius = 120) {
   const rings = [];
   for (const b of buildings || []) {
     if (ownIds.has(b.id) || !(b.r?.[0]?.length >= 6)) continue;
-    const ring = ringOf(b.r[0]);
+    const e = projectedRing(ringOf, b.r[0]);
+    if (e.x1 <= centre[0] - radius || e.x0 >= centre[0] + radius || e.z1 <= centre[1] - radius || e.z0 >= centre[1] + radius) continue;
+    const ring = e.ring;
     if (!ring.some(([x, z]) => Math.abs(x - centre[0]) < radius && Math.abs(z - centre[1]) < radius)) continue;
     rings.push(ring);
   }
