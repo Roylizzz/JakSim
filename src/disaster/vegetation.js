@@ -93,7 +93,7 @@ export function createVegetation(ctx, sim) {
     const radial = distance || Math.hypot(e.vx, e.vz);
     const dx = distance ? (x - e.x) / distance : radial ? e.vx / radial : 1;
     const dz = distance ? (z - e.z) / distance : radial ? e.vz / radial : 0;
-    const time = e.time + distance / e.speed;
+    const time = e.time + sim.arrival(e, distance);
     if (!fallen && !broken && sim.time - time >= 4.2) return;
     const force = Math.max(.001, response.bend, Math.min(.78, .68 * gust * spec.flex));
     // A trailing shard must not restart a stronger primary gust.

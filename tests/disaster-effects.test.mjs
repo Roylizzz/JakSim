@@ -311,13 +311,16 @@ test('ground surge trails pressure, lands on local terrain and persists after th
     const curtain = ledger.smoke.filter(p => p.kind === SURGE);
     const distance = p => Math.hypot(p.x-event.x,p.z-event.z);
     assert.ok(curtain.length >= 30);
-    assert.ok(curtain.every(p => distance(p) < sim.wave(event) && distance(p) > 50));
+    // The surge is heavier than the pressure front: it leaves later, lags well
+    // behind it, and keeps rolling after the front has gone.
+    assert.ok(curtain.every(p => distance(p) < sim.wave(event) * .6 && distance(p) > 20));
     assert.ok(curtain.some(p => p.y > 30));
     tick(270);
     assert.ok(curtain.every(p => p.event === event && distance(p) > event.reach*.55));
     tick(90);
     assert.equal(fx.stats().fronts, 0);
-    assert.ok(curtain.every(p => p.event === null && distance(p) > event.reach*.6 &&
+    // Ambient wind has taken over: the upwind arc is pushed back a little.
+    assert.ok(curtain.every(p => p.event === null && distance(p) > event.reach*.5 &&
       distance(p) < event.reach && p.y > ctx.getGroundY(p.x)));
     tick(900);
     assert.ok(!ledger.smoke.some(p => p.kind === SURGE));
@@ -407,9 +410,11 @@ test('entry wake hangs for about a minute, shears downwind with height and fades
   sim.advanceFrame(40);
   const primary = wake.filter(p => p.life > 40), alive = primary.filter(p => ledger.smoke.includes(p) && p.kind === WAKE);
   assert.ok(primary.length > 40 && alive.length > primary.length * 0.8, `${alive.length}/${primary.length} survived 40 s`);
-  // Fixture wind blows +x at 1 m/s at ground; high wake must drift further than low wake.
+  // Fixture wind blows +x; the log-law shear (not a 3x gain) makes high wake
+  // drift further than low wake.
   const drift = list => list.filter(p => alive.includes(p)).reduce((s, p) => s + (p.x - x0.get(p)), 0) / Math.max(1, list.filter(p => alive.includes(p)).length);
-  assert.ok(drift(low) > 5 && drift(high) > drift(low) * 1.5, `low ${drift(low)} high ${drift(high)}`);
+  assert.ok(drift(low) > 5 && drift(high) > drift(low) * 1.12, `low ${drift(low)} high ${drift(high)}`);
+  assert.ok(drift(high) < drift(low) * 2.2, `aloft wind stays in the same atmosphere: low ${drift(low)} high ${drift(high)}`);
   sim.advanceFrame(WAKE_LIFE + 20 - (sim.time - at));
   assert.ok(!ledger.smoke.some(p => p.kind === WAKE));
 });

@@ -40,12 +40,15 @@ test('wave reaches actual courtyard wall before damage, not its bounding box or 
   const body = sim.query(0, 0, 1)[0];
   assert.equal(contact(body, wave()).distance, 8);
   assert.equal(contact(body, wave({ reach: 7.9 })), null);
-  lane.impact(wave({ crater: 2 }));
-  step(0.079);
+  const e = wave({ crater: 2 });
+  lane.impact(e);
+  // Arrival at the real wall (8 m), on the decelerating front.
+  const at = sim.arrival(e, 8);
+  step(at - 0.001);
   assert.equal(changes.length, 0);
-  step(0.08);
+  step(at + 0.001);
   assert.equal(changes[0].id, 'ring');
-  assert.equal(changes[0].time, 0.08);
+  assert.equal(changes[0].time, at + 0.001);
   assert.equal(changes[0].dz, 1);
   assert.equal(changes[0].materialSource, 'inferred');
   assert.equal(changes[0].graph.undermined, 0);

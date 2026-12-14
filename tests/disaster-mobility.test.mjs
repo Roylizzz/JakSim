@@ -55,12 +55,14 @@ test('a fixed-clock wave reaches cars, a bus and parked bikes progressively, wit
     const e = launch();
     assert.ok(road._cut);
     assert.ok(!bus._wreck && !car._wreck && !bike._wreck);
-    sim.advanceFrame(13 * STEP);
+    // The decelerating front reaches the bus (10 m) before the car (28 m).
+    for (let k = 0; k < 120 && !bus._wreck; k++) sim.advanceFrame(STEP);
     assert.ok(bus._wreck && !car._wreck && !bike._wreck);
+    assert.ok(sim.time - e.time < sim.arrival(e, 24));
     assert.equal(bus.dwell, 0);
     sim.advanceFrame(2);
     assert.ok(car._wreck && bike._wreck);
-    assert.ok(bus._wreck.time - e.time >= Math.hypot(10 - e.x, e.z) / e.speed);
+    assert.ok(bus._wreck.time - e.time >= sim.arrival(e, Math.hypot(10 - e.x, e.z)) - 1e-9);
     assert.equal(m.stats().wrecks, 3);
     assert.equal(m.stats().closedRoads, 1);
     assert.equal(releases.length, 2 * (i + 1));

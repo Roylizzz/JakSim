@@ -1,4 +1,27 @@
 import { createEdgeFrame, fromParcelEdge } from '../arch/tectonic-kernel.js';
+import { parkVehicle } from '../../sim/parked-cars.js';
+
+// Parked cars and scooters join the shared parked fleet (WORLD_ANCHORS), so
+// traffic draws them and a blast can wreck and throw them. Without a world
+// (Node compile) they stay baked into the parcel as before.
+function parkPrim(frame, bld, prim, x, y, z, yaw, sx, sy, sz, col) {
+  const ctx = frame?.ctx || bld?.ctx || null;
+  if (ctx?.WORLD_ANCHORS) {
+    // Prims face +Z; parked anchors give the yaw of a +X nose.
+    const ry = yaw - Math.PI / 2;
+    if (prim === 'parkedCar' && parkVehicle(ctx, x, z, ry, y, 'car', col)) return;
+    if (prim === 'motoSingle' && parkVehicle(ctx, x, z, ry, y, 'moto', col)) return;
+    if (prim === 'motoPark') {
+      // The two scooters of the cluster, at their prim offsets and splay.
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      const at = (ox, oz) => [x + ox * c + oz * s, z - ox * s + oz * c];
+      const [ax, az] = at(-0.46, 0.04), [bx, bz] = at(0.44, -0.04);
+      if (parkVehicle(ctx, ax, az, ry + 0.22, y, 'moto', [0.22, 0.24, 0.28])
+        && parkVehicle(ctx, bx, bz, ry - 0.16, y, 'moto', [0.76, 0.22, 0.20])) return;
+    }
+  }
+  bld.addPrim(prim, x, y, z, yaw, sx, sy, sz, col);
+}
 import { ParcelOccupancyLedger, VEHICLE_LEDGER_KINDS, registerParcelExclusion } from '../arch/parcel-ledger.js';
 import { APRON_MAX_DEPTH_M } from '../arch/parcel-apron.js';
 import { CIVIC_KIND, GROUP_KIND, FENCE_STYLE, COMPOUND_ROLE, FRONT_ACCESS, FRONT_CONFIDENCE_MIN_STREET } from './civic-taxonomy.js';
@@ -834,7 +857,7 @@ export function emitCommercialParcel(frame, opts, bld) {
           for (let mc = 0; mc < nClusters; mc++) {
             const mu = nClusters === 2 ? slotU + (mc === 0 ? -1.05 : 1.05) : slotU;
             const [mx, mz] = frame.P(mu, shO + 0.10);
-            bld.addPrim('motoPark', mx, frame.mh, mz, frame.ang + 0.14 + (hs(375 + mc) - 0.5) * 0.16, 0.94, 0.94, 0.94, [1, 1, 1]);
+            parkPrim(frame, bld, 'motoPark', mx, frame.mh, mz, frame.ang + 0.14 + (hs(375 + mc) - 0.5) * 0.16, 0.94, 0.94, 0.94, [1, 1, 1]);
           }
           placedMotoShelter = true;
           break outerShelter;
@@ -869,7 +892,7 @@ export function emitCommercialParcel(frame, opts, bld) {
         const [cx, cz] = frame.P(bu, (bayO0 + bayO1) * 0.5 + 0.12);
         const carCol = CAR_FLEET[Math.floor(hs(340 + bi * 7) * CAR_FLEET.length)];
         const yawFlip = hs(355 + bi) < 0.58 ? 0 : Math.PI;
-        bld.addPrim('parkedCar', cx, frame.mh, cz, frame.ang + yawFlip + (hs(360 + bi) - 0.5) * 0.07, 0.94, 0.94, 0.94, carCol);
+        parkPrim(frame, bld, 'parkedCar', cx, frame.mh, cz, frame.ang + yawFlip + (hs(360 + bi) - 0.5) * 0.07, 0.94, 0.94, 0.94, carCol);
         placedCars++;
       }
       carZoneEndU = bu + bayW * 0.5;
@@ -892,7 +915,7 @@ export function emitCommercialParcel(frame, opts, bld) {
       if (!ledger.tryReserve(mu - 1.05, mu + 1.05, motoO - 0.82, motoO + 0.82, 'moto_bay', 0.12)) continue;
       emitLocalQuad(frame, bld, mu - 1.05, mu + 1.05, motoO - 0.72, motoO - 0.65, 0.034, WHITE_LINE, 0, 1, 1);
       const [mx, mz] = frame.P(mu, motoO);
-      bld.addPrim('motoPark', mx, frame.mh, mz, frame.ang + 0.28 + (hs(372 + ti) - 0.5) * 0.22, 0.96, 0.96, 0.96, [1, 1, 1]);
+      parkPrim(frame, bld, 'motoPark', mx, frame.mh, mz, frame.ang + 0.28 + (hs(372 + ti) - 0.5) * 0.22, 0.96, 0.96, 0.96, [1, 1, 1]);
       motoPlaced++;
     }
   }
@@ -1086,7 +1109,7 @@ export function emitRukoStripParcel(frame, hs, bld, regOpts = null) {
     if (slotU !== null && ledger.tryReserve(slotU - shW * 0.5, slotU + shW * 0.5, shO - 1.15, shO + 1.15, 'moto_shelter', 0.14)) {
       buildMotoShelterBay(sink, ef, { uCenter: ef.uOf(slotU), o: shO, width: shW, depth: 2.15 });
       const [mx, mz] = frame.P(slotU, shO + 0.10);
-      bld.addPrim('motoPark', mx, frame.mh, mz, frame.ang + 0.16, 0.94, 0.94, 0.94, [1, 1, 1]);
+      parkPrim(frame, bld, 'motoPark', mx, frame.mh, mz, frame.ang + 0.16, 0.94, 0.94, 0.94, [1, 1, 1]);
       placedRukoMotoShelter = true;
     }
   }
@@ -1103,7 +1126,7 @@ export function emitRukoStripParcel(frame, hs, bld, regOpts = null) {
       if (hs(410 + bi * 11) < 0.56) {
         const [cx, cz] = frame.P(bu, (o0 + o1) * 0.5);
         const carCol = CAR_FLEET[Math.floor(hs(425 + bi * 9) * CAR_FLEET.length)];
-        bld.addPrim('parkedCar', cx, frame.mh, cz, frame.ang + (hs(433 + bi) < 0.5 ? 0 : Math.PI), 0.92, 0.92, 0.92, carCol);
+        parkPrim(frame, bld, 'parkedCar', cx, frame.mh, cz, frame.ang + (hs(433 + bi) < 0.5 ? 0 : Math.PI), 0.92, 0.92, 0.92, carCol);
       }
     }
   } else if (frame.vehicleAccess !== false && !placedRukoMotoShelter && apronD >= 2.35 && frame.l >= 5.0 && pMoto && hs(445) < pMoto) {
@@ -1114,7 +1137,7 @@ export function emitRukoStripParcel(frame, hs, bld, regOpts = null) {
       const mO = Math.min(apronD - 0.85, 2.2);
       if (!ledger.tryReserve(mu - 1.0, mu + 1.0, mO - 0.8, mO + 0.8, 'moto_bay', 0.10)) continue;
       const [mx, mz] = frame.P(mu, mO);
-      bld.addPrim('motoPark', mx, frame.mh, mz, frame.ang + 0.24 + (hs(450 + mi) - 0.5) * 0.22, 0.94, 0.94, 0.94, [1, 1, 1]);
+      parkPrim(frame, bld, 'motoPark', mx, frame.mh, mz, frame.ang + 0.24 + (hs(450 + mi) - 0.5) * 0.22, 0.94, 0.94, 0.94, [1, 1, 1]);
     }
   }
 
@@ -1193,7 +1216,7 @@ export function emitHouseParcel(frame, opts, bld) {
       if (mo >= 0.42 && ledger.tryReserve(mu - 0.65, mu + 0.65, mo - 0.42, mo + 0.42, 'moto_bay', 0.06)) {
         const [mx, mz] = frame.P(mu, mo);
         const mCol = MOTO_COLS[Math.floor(hs(506) * MOTO_COLS.length)];
-        bld.addPrim('motoSingle', mx, frame.mh, mz, frame.ang + Math.PI * 0.5 + (hs(507) - 0.5) * 0.25, 0.95, 0.95, 0.95, mCol);
+        parkPrim(frame, bld, 'motoSingle', mx, frame.mh, mz, frame.ang + Math.PI * 0.5 + (hs(507) - 0.5) * 0.25, 0.95, 0.95, 0.95, mCol);
       }
     }
     // Route operational bin/LPG to rear service edge when rear alley exists; otherwise occasional curb flank!
@@ -1244,7 +1267,7 @@ export function emitHouseParcel(frame, opts, bld) {
           if (ledger.tryReserve(cu - 1.05, cu + 1.05, co - 2.1, co + 2.1, 'car_bay', 0.06)) {
             const [cx, cz] = frame.P(cu, co);
             const carCol = LUX_CARS[Math.floor(hs(522 + ci * 7) * LUX_CARS.length)];
-            bld.addPrim('parkedCar', cx, frame.mh, cz, frame.ang + (hs(523 + ci) < 0.5 ? 0 : Math.PI), 0.96, 0.96, 0.96, carCol);
+            parkPrim(frame, bld, 'parkedCar', cx, frame.mh, cz, frame.ang + (hs(523 + ci) < 0.5 ? 0 : Math.PI), 0.96, 0.96, 0.96, carCol);
           }
         }
       }
@@ -1326,7 +1349,7 @@ export function emitHouseParcel(frame, opts, bld) {
         const [cx, cz] = frame.P(cu, co);
         if (!frame.isRoadClear || frame.isRoadClear(cx, cz, 0.55)) {
           const carCol = CAR_FLEET[Math.floor(hs(522) * CAR_FLEET.length)];
-          bld.addPrim('parkedCar', cx, frame.mh, cz, frame.ang + (hs(523) < 0.55 ? 0 : Math.PI), 0.88, 0.88, 0.88, carCol);
+          parkPrim(frame, bld, 'parkedCar', cx, frame.mh, cz, frame.ang + (hs(523) < 0.55 ? 0 : Math.PI), 0.88, 0.88, 0.88, carCol);
         }
       }
     } else if (cdUsed >= 1.65 && carParkLimit >= 0.85 && hs(524) < 0.42) {
@@ -1334,7 +1357,7 @@ export function emitHouseParcel(frame, opts, bld) {
       if (ledger.tryReserve(mu - 0.6, mu + 0.6, mo - 0.8, mo + 0.8, 'moto_bay', 0.06)) {
         const [mx, mz] = frame.P(mu, mo);
         if (!frame.isRoadClear || frame.isRoadClear(mx, mz, 0.40)) {
-          bld.addPrim('motoSingle', mx, frame.mh, mz, frame.ang + (hs(525) - 0.5) * 0.3, 0.96, 0.96, 0.96, MOTO_COLS[Math.floor(hs(526) * MOTO_COLS.length)]);
+          parkPrim(frame, bld, 'motoSingle', mx, frame.mh, mz, frame.ang + (hs(525) - 0.5) * 0.3, 0.96, 0.96, 0.96, MOTO_COLS[Math.floor(hs(526) * MOTO_COLS.length)]);
         }
       }
     }
@@ -1411,7 +1434,7 @@ export function emitApartmentParcel(frame, opts, bld) {
       if (!ledger.tryReserve(mu - 1.05, mu + 1.05, motoO - 0.80, motoO + 0.80, 'moto_bay', 0.08)) continue;
       emitLocalQuad(frame, bld, mu - 1.05, mu + 1.05, motoO - 0.72, motoO - 0.65, 0.032, WHITE_LINE, 0, 1, 1);
       const [mx, mz] = frame.P(mu, motoO);
-      bld.addPrim('motoPark', mx, frame.mh, mz, frame.ang + 0.15 + (hs(600 + i) - 0.5) * 0.18, 1, 1, 1, [1, 1, 1]);
+      parkPrim(frame, bld, 'motoPark', mx, frame.mh, mz, frame.ang + 0.15 + (hs(600 + i) - 0.5) * 0.18, 1, 1, 1, [1, 1, 1]);
     }
     const bo = Math.min(1.2, apronD - 0.8);
     if (ledger.tryReserve(l - 1.5, l - 0.7, bo - 0.4, bo + 0.4, 'bin', 0.08)) {
@@ -1455,14 +1478,14 @@ export function emitApartmentParcel(frame, opts, bld) {
     const ojO = Math.min(apronD - 1.2, 3.4);
     if (ojO <= (frame.maxOAt ? frame.maxOAt(ojU, apronD) - 0.65 : apronD) && ledger.tryReserve(ojU - 1.0, ojU + 1.0, ojO - 0.8, ojO + 0.8, 'moto_bay', 0.08)) {
       const [ox, oz] = frame.P(ojU, ojO);
-      bld.addPrim('motoPark', ox, frame.mh, oz, frame.ang - 0.32, 0.96, 0.96, 0.96, [1, 1, 1]);
+      parkPrim(frame, bld, 'motoPark', ox, frame.mh, oz, frame.ang - 0.32, 0.96, 0.96, 0.96, [1, 1, 1]);
     }
     // 1 waiting black/silver sedan under drop-off canopy!
     if (hs(625) < 0.58) {
       const cu = m + 2.4, co = Math.min(canD * 0.65, apronD - 1.6);
       if (ledger.tryReserve(cu - 2.1, cu + 2.1, co - 1.0, co + 1.0, 'car_bay', 0.08)) {
         const [cx, cz] = frame.P(cu, co);
-        bld.addPrim('parkedCar', cx, frame.mh, cz, frame.ang + Math.PI * 0.5, 0.96, 0.96, 0.96, CAR_FLEET[hs(626) < 0.5 ? 2 : 0]);
+        parkPrim(frame, bld, 'parkedCar', cx, frame.mh, cz, frame.ang + Math.PI * 0.5, 0.96, 0.96, 0.96, CAR_FLEET[hs(626) < 0.5 ? 2 : 0]);
       }
     }
   }
@@ -1732,9 +1755,9 @@ export function emitBuildingPerimeterDressing(B, frame, hs, bld, roadNear = null
         if (!propSafe(cx, cz, 1.35)) continue;
         if (edgeLedger && !edgeLedger.tryReserve(cu - 2.2, cu + 2.2, laneO - 1.1, laneO + 1.1, 'car_bay', 0.10)) continue;
         if (hs(740 + k * 11 + bi) < 0.62) {
-          bld.addPrim('parkedCar', cx, frame.mh, cz, ang + Math.PI * 0.5, 0.90, 0.90, 0.90, CAR_FLEET[Math.floor(hs(755 + bi) * CAR_FLEET.length)]);
+          parkPrim(frame, bld, 'parkedCar', cx, frame.mh, cz, ang + Math.PI * 0.5, 0.90, 0.90, 0.90, CAR_FLEET[Math.floor(hs(755 + bi) * CAR_FLEET.length)]);
         } else {
-          bld.addPrim('motoPark', cx, frame.mh, cz, ang, 0.92, 0.92, 0.92, [1, 1, 1]);
+          parkPrim(frame, bld, 'motoPark', cx, frame.mh, cz, ang, 0.92, 0.92, 0.92, [1, 1, 1]);
         }
       }
     }
@@ -1746,7 +1769,7 @@ export function emitBuildingPerimeterDressing(B, frame, hs, bld, roadNear = null
           if (isPublicTyp && hs(715 + k) < 0.55) {
             bld.addPrim('bistro', bx, frame.mh, bz, ang, 0.96, 0.96, 0.96, [0.24, 0.26, 0.28]);
           } else if (edgeD >= 1.7) {
-            bld.addPrim('motoSingle', bx, frame.mh, bz, ang + Math.PI * 0.5, 0.96, 0.96, 0.96, MOTO_COLS[Math.floor(hs(718 + k) * MOTO_COLS.length)]);
+            parkPrim(frame, bld, 'motoSingle', bx, frame.mh, bz, ang + Math.PI * 0.5, 0.96, 0.96, 0.96, MOTO_COLS[Math.floor(hs(718 + k) * MOTO_COLS.length)]);
           }
         }
       }

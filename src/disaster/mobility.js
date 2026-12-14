@@ -102,7 +102,7 @@ export function createMobility(ctx, sim) {
   function impact(event) {
     ctx.disasterMobility = api;
     events.push(event);
-    until = Math.max(until, event.time + event.reach / event.speed + 0.65);
+    until = Math.max(until, event.time + sim.arrival(event, event.reach) + 0.65);
     for (const tile of ctx.EDGE_TILES) {
       if (Math.hypot(tile.cx - event.x, tile.cz - event.z) > tile.radius + event.reach + 40) continue;
       for (const e of tile.edges) {
@@ -321,7 +321,7 @@ export function createMobility(ctx, sim) {
     for (let i = events.length - 1; i >= 0; i--) {
       const e = events[i], d2 = (x - e.x) ** 2 + (z - e.z) ** 2;
       if (d2 > (e.reach + 40) ** 2) continue;
-      const d = Math.sqrt(d2), age = sim.time - e.time - d / e.speed;
+      const d = Math.sqrt(d2), age = sim.time - e.time - sim.arrival(e, d);
       if (age < 0) {
         if (d <= e.crater * 1.12 + 2 && sim.blocked(x, z, 1.8)) return e;
         continue;

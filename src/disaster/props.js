@@ -76,7 +76,7 @@ export function createProps(ctx, sim) {
       const seed = hash(id);
       const resistance = spec[1] * (.85 + (seed & 255) / 850) * Math.max(.92, Math.cbrt(Math.abs(q[o + 4] * q[o + 6])));
       if (pressure < resistance || records.has(id)) return;
-      hits.push({ id, entry, unit, offset, o, x, z, pressure, resistance, distance, time: e.time + distance / e.speed });
+      hits.push({ id, entry, unit, offset, o, x, z, pressure, resistance, distance, time: e.time + sim.arrival(e, distance) });
     });
     if (hits.length) fronts.push({ hits: hits.sort((a, b) => a.time - b.time), cursor: 0, e });
   }

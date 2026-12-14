@@ -3,13 +3,9 @@ import { advance, entryHeading, meteor, PROFILES, STEP } from './meteor.js';
 import { hash } from './random.js';
 import { MAX_CRATERS } from './crater-shader.js';
 
-function pressure(e, x, z) {
-  const dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz);
-  if (d >= e.reach) return 0;
-  const alignment = (dx * e.vx + dz * e.vz) / Math.max(1, d * Math.hypot(e.vx, e.vz));
-  const fraction = d / e.reach;
-  return Math.min(1, e.strength * (1 - fraction) ** 1.25 * (1 + .24 * fraction * alignment));
-}
+import { arrival, frontRadius, impactEnergy, peakPressure } from './energy.js';
+
+const pressure = peakPressure;
 
 // Index only settled obstructions. Never walk the whole rubble pool per pedestrian.
 function obstacles(ledger) {
@@ -63,7 +59,7 @@ export function createSimulation(ctx) {
   const rubble = obstacles(ledger);
   let ticks = 0, remainder = 0, ready = false;
   const sim = { time: 0, ledger, projectiles, profiles: PROFILES, pressure, field, advanceFrame,
-    launch, reset, stats, damage, dispose, install, airburst, landed, obstruct: rubble.add, wave: e => (sim.time - e.time) * e.speed,
+    launch, reset, stats, damage, dispose, install, airburst, landed, obstruct: rubble.add, wave: e => frontRadius(e, sim.time - e.time), arrival,
     blocked: (x, z, pad = 0) => !!sim.terrain?.blocked(x, z, pad) || rubble.blocked(x, z, pad) };
   Object.assign(sim, createContacts(ctx, sim));
 
@@ -73,17 +69,25 @@ export function createSimulation(ctx) {
     ready = !!sim.terrain && !!sim.debris;
   }
   function field(x, z, out) {
-    out.x = out.z = out.p = 0;
+    out.x = out.z = out.p = out.wind = out.wx = out.wz = 0;
     for (let i = 0; i < fronts.length; i++) {
       const e = fronts[i], dx = x - e.x, dz = z - e.z;
       if (Math.abs(dx) > e.reach || Math.abs(dz) > e.reach) continue;
-      const dist = Math.hypot(dx, dz), behind = sim.wave(e) - dist;
-      if (behind < 0 || behind >= e.speed * .65) continue;
-      const p = pressure(e, x, z) * (1 - behind / (e.speed * .65)) ** 2;
-      if (p <= out.p) continue;
+      const dist = Math.hypot(dx, dz), E = e.energy ??= impactEnergy(e);
+      // Pressure holds for the positive phase; the blast wind it drives keeps
+      // pushing for longer, weaker, behind it.
+      const behind = sim.time - e.time - arrival(e, dist);
+      if (behind < 0 || behind >= E.duration * 3) continue;
+      const peak = pressure(e, x, z);
+      const p = behind < E.duration ? peak * (1 - behind / E.duration) ** 2 : 0;
+      const wind = peak * E.wind * Math.exp(-behind / (E.duration * 1.2)) * Math.min(1, behind * 8);
+      if (Math.max(p, wind * .5) <= Math.max(out.p, (out.wind || 0) * .5)) continue;
       out.x = p * dx / Math.max(.01, dist);
       out.z = p * dz / Math.max(.01, dist);
       out.p = p;
+      out.wind = wind;
+      out.wx = wind * dx / Math.max(.01, dist);
+      out.wz = wind * dz / Math.max(.01, dist);
     }
     return out;
   }
@@ -114,6 +118,7 @@ export function createSimulation(ctx) {
     for (const mod of modules.values()) mod.landed?.(p);
   }
   function publish(e) {
+    e.energy = impactEnergy(e);
     ledger.impacts.push(e);
     fronts.push(e);
     for (const mod of modules.values()) mod.impact?.(e);
@@ -132,7 +137,7 @@ export function createSimulation(ctx) {
       if (projectiles.length) advance(sim, publish);
       for (let i = fronts.length - 1; i >= 0; i--) {
         const e = fronts[i];
-        if (sim.wave(e) > e.reach + e.speed * .65) fronts.splice(i, 1);
+        if (sim.time - e.time > arrival(e, e.reach) + (e.energy ??= impactEnergy(e)).duration * 3) fronts.splice(i, 1);
       }
       for (const mod of modules.values()) mod.step?.(STEP);
       rubble.sync();

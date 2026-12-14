@@ -1,12 +1,14 @@
 import { Group } from 'three';
 import { rng } from './random.js';
+import { dustArrival } from './energy.js';
 import { createVfxView, DUST, FIREBALL, FLAME, MIST, SMOKE, SPARK, SPRAY, WAKE, SURGE } from './vfx-view.js';
 
 const TAU = Math.PI * 2;
 // An entry wake is a column of soot and condensate kilometres long. It hangs,
 // shears downwind and thins out over minutes, not seconds.
 export const WAKE_LIFE = 70;
-const WAKE_SECONDARY_LIFE = 16;
+// Fragment wakes hang for over half a minute, thinner than the main wake.
+const WAKE_SECONDARY_LIFE = 36;
 // Crater haze: settling dust and smoulder trapped below the rim.
 export const HAZE_LIFE = 150;
 const saturate = x => Math.min(1, Math.max(0, x));
@@ -22,7 +24,7 @@ function pool(live, capacity) {
     const p = free.pop();
     if (p) {
       live.push(p);
-      p.heat = p.age = p.next = p.wx = p.wz = p.rain = p.haze = 0;
+      p.heat = p.age = p.next = p.wx = p.wz = p.rain = p.haze = p.cx = p.cz = 0;
     }
     return p;
   }
@@ -60,6 +62,27 @@ export function ignitionChance(record, e) {
   return Math.min(.92, fuel * (thermal * (e.secondary ? .35 : 1) + wreck));
 }
 
+// Air speed at 10 m (m/s) from the weather's effective wind strength.
+export const ambientWind = strength => 1.2 + 2.2 * Math.min(2.8, Math.max(0, strength));
+
+// Log-law shear over a city: about x1.4 at 100 m, x1.8 at 600 m. Never the
+// meteor's doing: every size drifts in the same Jakarta air.
+export const windShear = h => Math.min(1.85, Math.max(.7, (Math.max(4, h) / 10) ** .14));
+
+// Spatially coherent turbulence: the curl of a slowly evolving stream
+// function, so neighbouring smoke shares an eddy instead of each puff
+// circling on its own. Divergence-free in plan; ~0.35 of the mean wind.
+export function curlNoise(x, z, t, amp, out) {
+  const L1 = 1 / 190, L2 = 1 / 83, w1 = .021, w2 = .047;
+  // psi = sin(a)cos(b)/L + .45 sin(c)cos(d)/L'
+  const a = x * L1 + t * w1, b = z * L1 * 1.13 - t * w1 * .7;
+  const c = x * L2 * .9 - z * L2 * .4 + t * w2, d = z * L2 + x * L2 * .35 - t * w2 * 1.3;
+  const dpdz = -Math.sin(a) * Math.sin(b) * 1.13 + .45 * (Math.cos(c) * -.4 * Math.cos(d) - Math.sin(c) * Math.sin(d));
+  const dpdx = Math.cos(a) * Math.cos(b) + .45 * (Math.cos(c) * .9 * Math.cos(d) - Math.sin(c) * Math.sin(d) * .35);
+  out[0] = amp * dpdz; out[1] = -amp * dpdx;
+  return out;
+}
+
 export function createEffects(ctx, sim) {
   const scope = ctx.resources.createScope('disaster:effects');
   const root = new Group();
@@ -74,7 +97,7 @@ export function createEffects(ctx, sim) {
   const capacity = clouds.capacity + motes.capacity + fires.capacity;
   const view = createVfxView(ctx, root, scope, capacity, fronts.capacity);
   ctx.scene.add(root);
-  const wind = [0, 0];
+  const wind = [0, 0], eddy = [0, 0];
   let tick = 0, serial = 0, wakeDistance = 0;
   const burning = new Set();
 
@@ -82,10 +105,15 @@ export function createEffects(ctx, sim) {
     const U = ctx.U;
     const w = ctx.windAt?.(p.x, p.z, U?.uTime?.value ?? sim.time, wind);
     const base = U?.uWind?.value;
-    const speed = U?.uWindMeta?.value.x ?? 4;
-    const k = speed / Math.max(0.35, (base?.z ?? 1) * 0.85);
-    p.wx = w ? w[0] * k : (base?.x ?? 0) * speed;
-    p.wz = w ? w[1] * k : (base?.y ?? 0) * speed;
+    // uWindMeta.x is the pattern advection speed, not air speed. Smoke moves
+    // with the air: ~1.2 m/s calm to ~7.4 m/s in a storm at 10 m, with the
+    // local field only bending the direction and modulating it by +-40%.
+    const strength = U?.uWindMeta?.value.z ?? base?.z ?? 1;
+    const speed = ambientWind(strength);
+    const local = w ? Math.hypot(w[0], w[1]) : 0, mean = Math.max(.05, strength * .85);
+    const m = w && local > 1e-4 ? speed * Math.min(1.4, Math.max(.6, local / mean)) / local : 0;
+    p.wx = w ? w[0] * m : (base?.x ?? 0) * speed;
+    p.wz = w ? w[1] * m : (base?.y ?? 0) * speed;
     p.rain = saturate(ctx.rainAtSafe?.(p.x, p.z) ?? U?.uRainOn?.value ?? 0);
   }
 
@@ -176,7 +204,8 @@ export function createEffects(ctx, sim) {
         r, 13 + 6*rand(), .86 + .14*rand());
       if (!p) break;
       p.event = e;
-      p.next = 2.85 * e.reach / e.speed;
+      // The surge rolls out slower than the front and keeps going after it.
+      p.next = dustArrival(e, e.reach);
     }
   }
 
@@ -310,12 +339,13 @@ export function createEffects(ctx, sim) {
     if (p.secondary) {
       // Fragments also lay their smoke by distance, each puff wider than the
       // gap, so a small strike leaves an unbroken ribbon rather than beads.
-      const gap = Math.max(1.2 * r, lite ? 10 : 7);
+      // Puffs overlap by construction (radius >= 1.35 x gap), on every LOD.
+      const gap = Math.max(r, lite ? 6 : 4);
       p.wake = (p.wake ?? 0);
       while (p.wake < length) {
         const f = p.wake / length, a = phase + 2.1*f, c = Math.cos(a), s = Math.sin(a);
         emit(WAKE, p.px + dx*f, p.py + dy*f, p.pz + dz*f, c*r*.64, 1 + s*r*.58, s*r*.64,
-          Math.max(r*(1.25 + .17*c), gap*.95), WAKE_SECONDARY_LIFE + 3*s, .44 + .4*p.heat);
+          Math.max(r*(1.25 + .17*c), gap*1.35), WAKE_SECONDARY_LIFE + 3*s, .44 + .4*p.heat);
         p.wake += gap;
       }
       p.wake -= length;
@@ -410,14 +440,19 @@ export function createEffects(ctx, sim) {
       if (p.kind === SURGE && p.event) {
         p.age += dt;
         const u = saturate(p.age / p.next), spread = u * (2 - u + .35 * (1 - u) ** 2);
-        p.x = p.event.x + p.vx * spread;
-        p.z = p.event.z + p.vz * spread;
+        // The ambient wind takes over as the blast momentum dies (u^2), so
+        // the surge is already drifting downwind when its own push ends.
+        p.cx += p.wx * u * u * dt; p.cz += p.wz * u * u * dt;
+        p.x = p.event.x + p.vx * spread + p.cx;
+        p.z = p.event.z + p.vz * spread + p.cz;
         p.y = (sim.terrain?.waterY?.(p.x,p.z) ?? ctx.getGroundY(p.x,p.z))
           + p.radius*.26 + p.vy*4*u*(1-u);
         if (u === 1) {
+          // Hand over with the velocity it already has: no stop-and-restart.
           p.event = null;
-          p.vx = p.vz = 0;
-          p.vy = 1;
+          p.vx = p.wx; p.vz = p.wz;
+          p.vy = .4;
+          p.cx = p.cz = 0;
         }
         continue;
       }
@@ -426,23 +461,17 @@ export function createEffects(ctx, sim) {
       // Aged smoke has lost its own momentum and buoyancy: it couples ever
       // more tightly to the wind and is carried off as it thins.
       const old = p.age / p.life;
-      const a = p.seed * TAU + p.age * 1.9, k = dt * (p.kind === DUST ? 1.3 : p.kind === WAKE ? .42 : 0.76) * (1 + 2.2 * old);
-      const rise = p.kind === SMOKE ? 4 : p.kind === WAKE ? .35 : p.kind === MIST ? 0.5 : p.haze ? .02 : 0.14;
-      let tx = p.wx, tz = p.wz;
-      if (p.kind !== WAKE && !p.haze) {
-        // Surface-layer power law (exponent ~1/5 over a city): smoke that has
-        // climbed sees a faster wind than the street, so columns bend over.
-        const gain = Math.min(2.6, Math.max(.6, (Math.max(2, p.y) / 12) ** .22));
-        tx *= gain; tz *= gain;
-      }
-      if (p.kind === WAKE) {
-        // Wind strengthens and veers with height, so a straight entry path
-        // bends into a ribbon instead of drifting as one rigid line.
-        const h = Math.max(0, p.y), gain = 1 + Math.min(2.4, h / 260), veer = Math.min(.55, h / 1800);
-        const c = Math.cos(veer), s = Math.sin(veer);
-        tx = (p.wx * c - p.wz * s) * gain; tz = (p.wx * s + p.wz * c) * gain;
-      }
-      let swirl = 2;
+      // v = blast + wind + buoyancy + turbulence. The blast momentum is the
+      // particle's own velocity, bled off by drag; the air it relaxes toward
+      // is the sheared ambient wind plus a shared, coherent eddy field.
+      // Heavy dust drags hardest; old smoke has no momentum of its own left.
+      const k = dt * (p.kind === DUST ? .9 : p.kind === WAKE ? .3 : .55) * (1 + 1.6 * old);
+      const rise = p.kind === SMOKE ? 2.6 : p.kind === WAKE ? .25 : p.kind === MIST ? 0.4 : p.haze ? .02 : 0.1;
+      const h = Math.max(0, p.y - (p.kind === WAKE ? 0 : ctx.getGroundY(p.x, p.z)));
+      const shear = windShear(h), veer = Math.min(.35, h / 2400);
+      const c = Math.cos(veer), s = Math.sin(veer);
+      let tx = (p.wx * c - p.wz * s) * shear, tz = (p.wx * s + p.wz * c) * shear;
+      let swirl = 1;
       if (p.haze) {
         // The bowl is sheltered: only a fraction of the wind reaches the floor,
         // and the rim turns back anything drifting past it.
@@ -452,18 +481,24 @@ export function createEffects(ctx, sim) {
         const ox = p.x - p.cx, oz = p.z - p.cz, o = Math.hypot(ox, oz), back = Math.max(0, o - p.spread) * .25 * (1 - release);
         tx = tx * (.15 + .85 * release) - (o ? ox / o * back : 0);
         tz = tz * (.15 + .85 * release) - (o ? oz / o * back : 0);
-        swirl = .5;
+        swirl = .4;
       }
-      p.vx += k * (tx + swirl * Math.sin(a) - p.vx);
-      p.vz += k * (tz + swirl * Math.cos(a) - p.vz);
+      curlNoise(p.x, p.z, sim.time, swirl * (.35 + .35 * Math.hypot(p.wx, p.wz)), eddy);
+      p.vx += k * (tx + eddy[0] - p.vx);
+      p.vz += k * (tz + eddy[1] - p.vz);
       if (p.heat > 0) {
         // Buoyant acceleration from excess temperature, opposed by
         // quadratic drag. Entrainment and rain cool the rising mixture.
         const drag = .063 / Math.max(1, Math.sqrt(p.radius));
         p.vy += dt * (9.81*p.heat/(1+p.heat) - drag*p.vy*Math.abs(p.vy));
         p.heat *= Math.exp(-dt * (.075 + .012*Math.abs(p.vy) + .28*p.rain));
-      } else p.vy += k * (rise - p.vy);
+      } else {
+        // Cool dust settles out (sedimentation); cool smoke drifts level.
+        const settle = p.kind === DUST && !p.haze ? -.35 * old : 0;
+        p.vy += k * (rise * (1 - old) + settle - p.vy);
+      }
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      if (p.kind === DUST && p.y < ctx.getGroundY(p.x, p.z)) p.y = ctx.getGroundY(p.x, p.z);
     }
     for (let i = motes.live.length - 1; i >= 0; i--) {
       const p = motes.live[i];

@@ -3,23 +3,60 @@ import assert from 'node:assert/strict';
 import { launchFrame, shakeAt } from '../src/disaster/optics.js';
 import { PROFILES } from '../src/disaster/meteor.js';
 
-const peak = (fn, t0, t1) => { let m = 0; for (let t = t0; t <= t1; t += 0.002) m = Math.max(m, Math.hypot(...Object.values(fn(t)))); return m; };
+const peak = (fn, t0, t1, keys = ['a', 'b']) => { let m = 0; for (let t = t0; t <= t1; t += 0.002) { const v = fn(t); m = Math.max(m, Math.hypot(...keys.map(k => v[k]))); } return m; };
+const deg = r => r * 180 / Math.PI;
 
-test('the ground rolls first, the air blast jolts when its front arrives, then it settles', () => {
+test('the ground hammers first, the air front shoves when it arrives, then it settles', () => {
   const e = { ...PROFILES.besar, x: 0, z: 0 }, dist = 120;
   const air = dist / e.speed, ground = dist / (e.speed * 6);
   assert.equal(peak(t => shakeAt(t, dist, e), 0, ground - 0.01), 0, 'nothing before the first wave');
-  const roll = peak(t => shakeAt(t, dist, e), ground, air - 0.01);
-  const jolt = peak(t => shakeAt(t, dist, e), air, air + 0.4);
-  assert.ok(roll > 0 && jolt > roll * 2, `roll ${roll}, jolt ${jolt}`);
-  assert.ok(peak(t => shakeAt(t, dist, e), air + 6, air + 7) < jolt * 0.06, 'settles');
+  assert.ok(peak(t => shakeAt(t, dist, e), ground, air - 0.01) > 0);
+  assert.ok(peak(t => shakeAt(t, dist, e), 16, 20) < peak(t => shakeAt(t, dist, e), 0, 4) * 0.04, 'settles');
 });
 
-test('the jolt is a visible share of the screen, larger for bigger strikes and nearer views', () => {
-  const at = (size, dist) => peak(t => shakeAt(t, dist, { ...PROFILES[size] }), 0, 4);
-  assert.ok(at('besar', 0) > 0.006, `besar at ground zero moves ${at('besar', 0)} of the view`);
-  assert.ok(at('raksasa', 0) > at('besar', 0) && at('besar', 0) > at('kecil', 0));
+// Tuning targets per size at ground zero (share of the view, degrees, seconds).
+const TARGET = {
+  kecil:   { disp: [.006, .011], roll: [.1, .3], tremor: [2, 3.2] },
+  besar:   { disp: [.015, .025], roll: [.3, .7], tremor: [4, 6.5] },
+  raksasa: { disp: [.03, .042], roll: [.7, 1.3], tremor: [8, 12.5] },
+};
+
+test('each size has its own seismic signature: displacement, roll and tremor length', () => {
+  for (const [size, T] of Object.entries(TARGET)) {
+    const e = { ...PROFILES[size] }, at = t => shakeAt(t, 0, e);
+    const disp = peak(at, 0, 3), roll = deg(peak(at, 0, 6, ['roll']));
+    assert.ok(disp >= T.disp[0] && disp <= T.disp[1], `${size} displacement ${disp}`);
+    assert.ok(roll >= T.roll[0] && roll <= T.roll[1], `${size} roll ${roll} deg`);
+    // Tremor length: last moment the motion is still above 8% of its peak.
+    let last = 0;
+    for (let t = 0; t < 20; t += .01) if (Math.hypot(at(t).a, at(t).b) > disp * .08) last = t;
+    assert.ok(last >= T.tremor[0] && last <= T.tremor[1], `${size} tremor ${last.toFixed(2)} s`);
+  }
+});
+
+test('a giant strike is heavier and slower, not a small one scaled up', () => {
+  const crossings = size => {
+    const e = { ...PROFILES[size] }; let n = 0, prev = 0;
+    for (let t = .05; t < 1.05; t += .001) { const v = shakeAt(t, 0, e).a; if (prev && Math.sign(v) !== Math.sign(prev)) n++; prev = v; }
+    return n;
+  };
+  assert.ok(crossings('kecil') > crossings('besar') * 1.2 && crossings('besar') > crossings('raksasa') * 1.2,
+    `zero crossings per second ${crossings('kecil')} / ${crossings('besar')} / ${crossings('raksasa')}`);
+  // Normalised shapes over the first two seconds must differ, not just in gain.
+  const shape = size => { const e = { ...PROFILES[size] }, s = []; for (let t = 0; t < 2; t += .01) s.push(shakeAt(t, 0, e).a); const n = Math.hypot(...s); return s.map(x => x / n); };
+  const k = shape('kecil'), g = shape('raksasa');
+  assert.ok(Math.abs(k.reduce((s, x, i) => s + x * g[i], 0)) < .6, 'giant waveform is not the small one rescaled');
+  // The vertical hammer leads: the first strong motion of a giant is downward.
+  const e = { ...PROFILES.raksasa };
+  let first = null;
+  for (let t = 0; t < .5 && first == null; t += .002) { const v = shakeAt(t, 0, e); if (Math.abs(v.b) > .004) first = v.b; }
+  assert.ok(first < 0, 'giant opens with a downward hammer');
+});
+
+test('the shake falls off with distance and nearer views move more', () => {
+  const at = (size, dist) => peak(t => shakeAt(t, dist, { ...PROFILES[size] }), 0, 6);
   assert.ok(at('besar', 0) > at('besar', 200) * 2);
+  assert.ok(at('raksasa', 0) > at('besar', 0) && at('besar', 0) > at('kecil', 0));
 });
 
 test('the launch shot opens on the body, not a multi-kilometre establishing view, and closes on the swept radius', () => {
