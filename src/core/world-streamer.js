@@ -145,8 +145,10 @@ export function createBoundedWorkerPool(workerFactory, opts = {}) {
       const data = ev.data;
       const id = data?.id;
       const job = activeJobs.get(id);
+      // Only the answer to this worker's own job frees it: broadcast acks (id 0) arrive while a job may still be running.
+      if (!job || job.workerIdx !== idx) return;
       busy[idx] = 0;
-      if (job) {
+      {
         activeJobs.delete(id);
         inFlightBytes = Math.max(0, inFlightBytes - job.bytes);
         stats.inFlight = activeJobs.size;
