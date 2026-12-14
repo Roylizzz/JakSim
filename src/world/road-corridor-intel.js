@@ -21,6 +21,7 @@ const HIGHWAY_CORRIDOR_RE = /^(motorway|motorway_link|busway)$/;
 const ARTERIAL_CORRIDOR_RE = /^(motorway|motorway_link|trunk|trunk_link|busway)$/;
 
 const CELL_SZ = 32;
+const CELL_PAD = 2;
 const packCell = (gx, gz) => ((gx + 8192) << 15) | (gz + 8192);
 const _NO_OPTS = Object.freeze({});
 
@@ -184,7 +185,7 @@ export function createRoadCorridorIndex(roads, opts = {}) {
       };
       groundSegments.push(seg);
 
-      const pad = rd.hw + 2.0;
+      const pad = rd.hw + CELL_PAD;
       const gx0 = Math.floor((Math.min(a[0], b[0]) - pad) / CELL_SZ);
       const gx1 = Math.floor((Math.max(a[0], b[0]) + pad) / CELL_SZ);
       const gz0 = Math.floor((Math.min(a[1], b[1]) - pad) / CELL_SZ);
@@ -207,8 +208,10 @@ export function createRoadCorridorIndex(roads, opts = {}) {
      fields below hold the best hit; the public object is built once. JavaScriptCore on iPhone reclaimed the old
      per-call garbage too slowly and the tab hit its 2 GB jetsam limit mid-boot. */
   let _hSeg = null, _hDist = 0, _hQx = 0, _hQz = 0, _hTx = 0, _hTz = 0;
-  function _bestGroundClear(x, z, maxDist, driveOnly, highwayOnly, arterialOnly, excludeService, includeIds, excludeIds, wall) {
-    const range = Math.max(1, Math.ceil((maxDist + 10) / CELL_SZ));
+  function _bestGroundClear(x, z, maxDist, driveOnly, highwayOnly, arterialOnly, excludeService, includeIds, excludeIds, wall, stopBelow) {
+    // Segments already cover every cell within hw + CELL_PAD. A boolean
+    // crater/kerb probe inside that margin needs neither adjacent cells nor a nearest hit.
+    const range = stopBelow <= CELL_PAD ? 0 : Math.max(1, Math.ceil((maxDist + 10) / CELL_SZ));
     const gx0 = Math.floor(x / CELL_SZ);
     const gz0 = Math.floor(z / CELL_SZ);
     let bestClear = Infinity;
@@ -239,6 +242,7 @@ export function createRoadCorridorIndex(roads, opts = {}) {
           if (wall && wall.tx * rz - wall.tz * rx < 0) continue;
           const dist = Math.sqrt(rx * rx + rz * rz);
           const edgeClearance = dist - s.hw;
+          if (edgeClearance < stopBelow) return edgeClearance;
           if (edgeClearance < bestClear && edgeClearance <= maxDist) {
             bestClear = edgeClearance;
             const len = Math.sqrt(l2) || 1;
@@ -285,7 +289,7 @@ export function createRoadCorridorIndex(roads, opts = {}) {
   function isOnGroundCarriageway(x, z, pad = 0.0, qOpts) {
     const o = qOpts || _NO_OPTS;
     return _bestGroundClear(x, z, Math.max(pad + 2.0, o.maxDist ?? 16.0), o.driveOnly !== false, !!o.highwayOnly,
-      !!o.arterialOnly, !!o.excludeService, o.includeIds || null, o.excludeIds || null) < pad;
+      !!o.arterialOnly, !!o.excludeService, o.includeIds || null, o.excludeIds || null, null, pad) < pad;
   }
 
   /**

@@ -25,13 +25,14 @@ export function bindHudPanels(ctx, { collapsed, saveFold, isTyping }) {
   }
   function toggleFold() {
     if (dock.inert) return;
-
+    ctx.closeDisasters?.();
     setFold(!more.inert);
     render();
     saveFold(more.inert);
     ctx.audio?.playUiTick?.('btn');
   }
   function togglePanels() {
+    ctx.closeDisasters?.();
     const hidden = !dock.inert;
     if (hidden && (dock.contains(document.activeElement) || mini.contains(document.activeElement))) {
       visibility.focus({ preventScroll: true });

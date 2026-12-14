@@ -32,7 +32,12 @@ export function planGarden(roads, blds, lots = [], byId = () => null, K = cleara
         const c = e + Math.abs(r - 3.6); if (!best || c < best.c) best = { c, x, z, n };
       }
     }
-    if (best) { monuments.push([+best.x.toFixed(2), +best.z.toFixed(2), +best.n[0].toFixed(4), +best.n[1].toFixed(4), logo]); mark(best.x, best.z); }
+    if (best) {
+      // Preserve the reservation/seed order, but the signed Black Owl facade
+      // owns its arrival. The garden's extra freestanding ad is not evidenced.
+      if (id !== 'w1560949446') monuments.push([+best.x.toFixed(2), +best.z.toFixed(2), +best.n[0].toFixed(4), +best.n[1].toFixed(4), logo]);
+      mark(best.x, best.z);
+    }
   }
   for (const r of roads) {
     if (!/primary|secondary|tertiary|residential|unclassified/.test(r.c || '')) continue;

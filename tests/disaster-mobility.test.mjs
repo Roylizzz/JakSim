@@ -1,0 +1,234 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { initMath } from '../src/core/math.js';
+import { createAnalyticalPicker } from '../src/core/analytical-picker.js';
+import { createSimulation } from '../src/disaster/simulation.js';
+import { createMobility } from '../src/disaster/mobility.js';
+import { STEP } from '../src/disaster/meteor.js';
+import { createParkedGrid } from '../src/sim/parked-cars.js';
+import { createTransJakartaNpcController } from '../src/sim/transjakarta-npc-events.js';
+import { initStationCommuterSim } from '../src/sim/station-commuter-sim.js';
+import { stepRailKinematics } from '../src/sim/unified-agent-kernel.js';
+
+function city() {
+  const releases = [];
+  const ctx = {
+    state: {}, SX0: -2000, SX1: 2000, SZ0: -2000, SZ1: 2000, VEH: [], TRAINS: [],
+    WORLD_ANCHORS: { parkedVehicles: [] }, getGroundY: () => 0,
+    trafficHazards: { parkedGrid: createParkedGrid(), forecourt: [], release: v => releases.push(v.uid) },
+  };
+  initMath(ctx);
+  const lane = new ctx.PL([[-200, 0], [200, 0]]);
+  const road = {
+    i: 7, r: Object.freeze({ id: 'test', w: 4 }), midX: 0, midZ: 0, lanes: [lane],
+    pl: lane, veh: [ctx.VEH], yat: () => 0, out: [], get _vehCnt() { return ctx.VEH.length; },
+  };
+  ctx.EDGE_TILES = [{ cx: 0, cz: 0, radius: 300, edges: [road] }];
+  ctx.analyticalPicker = createAnalyticalPicker(ctx);
+  const sim = createSimulation(ctx);
+  ctx.disaster = sim;
+  sim.install('terrain', {
+    waterAt: () => false,
+    blocked: (x, z, pad = 0) => sim.ledger.craters.some(c => Math.hypot(x - c.x, z - c.z) < c.crater + pad),
+    impact: e => { if (!e.secondary) sim.ledger.craters.push(e); },
+  });
+  sim.install('debris', {});
+  const m = createMobility(ctx, sim);
+  sim.install('mobility', m);
+  function launch() {
+    assert.ok(sim.launch('kecil', { x: 0, y: 0, z: 0 }, 81));
+    for (let i = 0; i < 240 && !sim.ledger.craters.length; i++) sim.advanceFrame(STEP);
+    assert.equal(sim.ledger.craters.length, 1);
+    return sim.ledger.craters[0];
+  }
+  return { ctx, sim, m, lane, road, launch, releases };
+}
+
+test('a fixed-clock wave reaches cars, a bus and parked bikes progressively, with one wreck per vehicle and a repeatable reset', () => {
+  const { ctx, sim, m, road, launch, releases } = city();
+  const bus = { e: road, type: 'bus', s: 210, lane: 0, uid: 1, dwell: 8 };
+  const car = { e: road, type: 'car', s: 228, lane: 0, uid: 2 };
+  const bike = { kind: 'moto', x: -24, z: 0, y: 0.1 };
+  ctx.WORLD_ANCHORS.parkedVehicles.push(bike);
+  ctx.VEH.push(bus, car);
+  for (let i = 0; i < 2; i++) {
+    const e = launch();
+    assert.ok(road._cut);
+    assert.ok(!bus._wreck && !car._wreck && !bike._wreck);
+    sim.advanceFrame(13 * STEP);
+    assert.ok(bus._wreck && !car._wreck && !bike._wreck);
+    assert.equal(bus.dwell, 0);
+    sim.advanceFrame(2);
+    assert.ok(car._wreck && bike._wreck);
+    assert.ok(bus._wreck.time - e.time >= Math.hypot(10 - e.x, e.z) / e.speed);
+    assert.equal(m.stats().wrecks, 3);
+    assert.equal(m.stats().closedRoads, 1);
+    assert.equal(releases.length, 2 * (i + 1));
+    assert.equal(ctx.VEH.length, 2);
+    sim.reset();
+    assert.ok(!bus._wreck && !bike._wreck && !car._wreck && !road._cut);
+    assert.equal(ctx.disasterMobility, null);
+    assert.equal(m.stats().wrecks + m.stats().closedRoads, 0);
+  }
+});
+
+test('a closed directed exit invalidates cached routes, and an isolated approach stops instead of running off the edge', () => {
+  const { ctx, sim, m, road, launch } = city();
+  launch();
+  const approach = { pl: { L: 60 }, out: [road] }, alternative = { i: 8 };
+  const v = { type: 'bus', e: approach, nx: road, s: 42, v: 18 };
+  ctx.VEH.push(v);
+  ctx.trafficHazards.chooseNext = () => road;
+  assert.equal(m.roadGap(v, 5, () => alternative), Infinity);
+  assert.equal(v.nx, alternative);
+  assert.equal(m.stats().reroutes, 1);
+  v.nx = road;
+  assert.equal(m.roadGap(v, 5, () => null), 12);
+  v.s += 12;
+  assert.equal(m.roadGap(v, 5, () => assert.fail('no repeated route search')), 0);
+  v.nx = null;
+  assert.equal(m.roadGap(v, 5, () => null), 0);
+  sim.reset();
+  assert.equal(v.nx, road);
+  assert.equal(m.roadGap(v, 5, () => null), Infinity);
+});
+
+test('late parking streamed after the wave is affected, even before the rail and pedestrian stage has loaded', () => {
+  const { ctx, sim, launch } = city();
+  delete ctx.TRAINS;
+  launch();
+  sim.advanceFrame(3);
+  const parked = { x: 2, z: 0, kind: 'car' };
+  ctx.WORLD_ANCHORS.parkedVehicles.push(parked);
+  sim.advanceFrame(STEP);
+  assert.ok(parked._wreck);
+  sim.reset();
+  assert.equal(parked._wreck, null);
+});
+
+test('a subcritical pulse brakes without wrecking; expired shocks release and trapped pedestrians regain their prior elevation on reset', () => {
+  const { ctx, sim, m, road, launch } = city();
+  const v = { e: road, type: 'bus', uid: 4, s: 254, lane: 0, v: 9 };
+  ctx.VEH.push(v);
+  const event = launch();
+  assert.equal(m.shocked(v), false);
+  sim.advanceFrame(1);
+  assert.ok(m.shocked(v) && !v._wreck);
+  const p = { seg: road, x: 0, y: 0.24, z: 0, d: 1, s: 200, v: 1 };
+  m.flee(p, 0.2, event, () => 0.24);
+  assert.deepEqual([p.x, p.y, p.s, p.mv], [0, 0, 200, 0]);
+  sim.advanceFrame(8);
+  assert.equal(m.shocked(v), false);
+  sim.reset();
+  assert.equal(p.y, 0.24);
+});
+
+test('neither a macro traffic step nor a connector chord can skip a crater, including at high speed', () => {
+  const { sim, m, road, launch } = city();
+  launch();
+  for (const front of [0.8, 2.3, 5.5]) for (const v of [1, 4, 11, 24, 36]) {
+    const actor = { e: road, v, s: 50, lane: 0, nx: null };
+    for (let i = 0; i < 650; i++) {
+      const gap = m.roadGap(actor, front, () => null);
+      actor.s += Math.min(gap, v * 0.24);
+      if (!gap) break;
+    }
+    assert.ok(actor.s > 165 && actor.s < 182);
+    assert.equal(sim.blocked(actor.s - 200 + front, 0), false);
+  }
+  assert.equal(m.clearPath(-50, 0, 50, 0, 0.5), false);
+  assert.equal(m.clearPath(-50, 40, 50, 40, 0.5), true);
+});
+
+test('debris that settles after the pulse cuts an empty approach and still blocks pedestrians', () => {
+  const { ctx, sim, m, road, launch } = city();
+  const pl = new ctx.PL([[-60, 48], [60, 48]]);
+  const side = { ...road, i: 9, midZ: 48, pl, lanes: [pl] };
+  ctx.EDGE_TILES[0].edges.push(side);
+  launch();
+  sim.advanceFrame(5);
+  assert.ok(!side._cut);
+  sim.ledger.debris.push({ x: 0, z: 48, sx: 3, sz: 2 });
+  sim.advanceFrame(3 * STEP);
+  assert.ok(side._cut);
+  assert.ok(m.danger(1, 48));
+  assert.equal(m.clearPath(-10, 48, 10, 48, 0.36), false);
+});
+
+test('pedestrian evacuation follows the outward tangent and an open connected branch, without moving through an obstruction', () => {
+  const { ctx, sim, m, launch } = city();
+  const e = launch(), height = () => 0;
+  assert.equal(m.danger(70, 0), null);
+  sim.advanceFrame(1.25);
+  for (const sign of [-1, 1]) {
+    const seg = { pl: new ctx.PL([[sign * 20, 0], [sign * 50, 0]]), out: [[], []] };
+    const next = { pl: new ctx.PL([[sign * 51, 0], [sign * 85, 0]]), out: [[], []] };
+    seg.out[1].push({ seg: next, enterEnd: 0 });
+    const p = { x: sign * 45, z: 0, y: 0, seg, d: -1, s: 25, v: 1.6, lat: 0 };
+    assert.equal(m.danger(p.x, p.z), e);
+    for (let i = 0; i < 15; i++) {
+      const old = p.x;
+      m.flee(p, 0.2, e, height);
+      assert.ok(sign * (p.x - old) >= 0 && Math.abs(p.x - old) <= 5.2 * 0.2);
+    }
+    assert.equal(p.seg, next);
+    sim.ledger.debris.push({ x: sign * 61, z: 0, sx: 2, sz: 2 });
+    sim.advanceFrame(STEP);
+    for (let i = 0; i < 20; i++) m.flee(p, 0.45, e, height);
+    assert.ok(sign * p.x < 60);
+  }
+  assert.equal(m.stats().evacuations, 2);
+});
+
+test('rail head, trailing consist and both travel directions obey the obstruction envelope', () => {
+  const { ctx, sim, m, lane, launch } = city();
+  launch();
+  for (const dir of [1, -1]) {
+    const t = { c: { pl: lane }, dir, h: 200 - dir * 150, v: 16 };
+    ctx.TRAINS.push(t);
+    for (let i = 0; i < 500; i++) {
+      const gap = m.railGap(t, 60);
+      stepRailKinematics(t, Math.min(16, Math.sqrt(1.6 * gap)), 0.08);
+      t.h += Math.min(t.v * 0.08, gap) * dir;
+      assert.ok((200 - t.h) * dir > 19);
+    }
+    assert.ok(t._braking && t.v < 0.1);
+    t.h = 200 + dir * 45;
+    assert.equal(m.railGap(t, 60), 0);
+  }
+  sim.reset();
+  for (const t of ctx.TRAINS) assert.equal(m.railGap(t, 60), Infinity);
+});
+
+test('TransJakarta and station queues evacuate by real ramps or wait if the exit is cut', () => {
+  const { ctx, sim, launch } = city();
+  launch();
+  sim.advanceFrame(1);
+  const door = { deckId: 0, x: 30, y: 1, z: 0 };
+  ctx.WORLD_ANCHORS.halteEvents = { doors: [door], gates: [], skydeck: [] };
+  ctx.WORLD_ANCHORS.halteDecks = [{ cx: 30, cz: 0 }];
+  ctx.state.BUS_DWELLS = [{ x: 30, z: 0, id: 1, dwell: 10 }];
+  let released = 0;
+  const tj = createTransJakartaNpcController(ctx, {
+    findNearestWalkSeg: () => ({ y: 0 }), projectOnSeg: () => ({ x: -35, z: 0, s: 0 }),
+    releaseSeat: () => released++,
+  });
+  tj.beginFrame();
+  assert.equal(ctx.state.TJ_EVENT_STATS.activeDwellDoors, 0);
+  const p = { ...door, st: 'queue_door', seatIdx: 1 };
+  assert.equal(tj.stepHalteNpc(p, 0.2).mv, 0);
+  assert.equal(p.st, 'tj_ramp_out');
+  assert.equal(released, 1);
+  const prev = globalThis.window;
+  try {
+    globalThis.window = {};
+    const rail = initStationCommuterSim(ctx);
+    const q = { ...door, st: 'rail_wait', railStation: { x: -35, z: 0 } };
+    assert.equal(rail.stepRailPed(q, 0.2, ctx.R, ctx.rr).mv, 0);
+    assert.equal(q.st, 'rail_stair_out');
+    assert.equal(q.x, 30);
+  } finally {
+    if (prev === undefined) delete globalThis.window;
+    else globalThis.window = prev;
+  }
+});

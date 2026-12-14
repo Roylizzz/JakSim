@@ -28,3 +28,18 @@ Use the footprint as a conservative work envelope, not a surveyed parcel.
 Roof heights, equipment, louver rhythm, neutral cladding, doors, planters,
 lights, seats and paths are inferred. The setback is inside the model; no
 new driveway or relocation of neighboring sites.
+
+## Lot 8B / Lapo Porsea, reviewed 2026-12-14 WIB
+
+- VERIFIED: [operator](https://lapoporsea.com/) identifies 8B,
+  [front elevation](https://whatsnewindonesia.com/uploads/inline-images/Lapo%20Porsea%205.webp)
+  shows white stacked LAPO / PORSEA projecting from the left of the grey
+  diamond-strip screen, champagne fascia, recessed timber/glass door pairs,
+  downlights and a ribbed timber planter.
+- INFERRED: [venue pin](https://eatout.id/tempat/lapo-porsea-scbd-scbd)
+  (-6.2280826, 106.8101114) projects to (-1926.79,4916.46), about 5 m
+  behind the hall's north frontage and 17 m from its east face. Use two
+  existing north shop modules facing the left side of westbound w1244186476.
+  Mounting, proportions, channel letter shapes and planting are estimates.
+  No tenant boundary survey, extra road access or freestanding ad implied.
+  SESA west and the shared north entry remain separate.

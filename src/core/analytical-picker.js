@@ -140,6 +140,7 @@ export function createAnalyticalPicker(opts = {}) {
   let indexedLen = 0;
   let curStamp = 0;
   const hitsScratch = [];
+  let supportedHeight = null;
 
   const insertBBox = (e, x0, z0, x1, z1) => {
     const gx0 = Math.floor(x0 * invCell), gx1 = Math.floor(x1 * invCell);
@@ -230,7 +231,7 @@ export function createAnalyticalPicker(opts = {}) {
         return;
       }
       const y0 = Number.isFinite(rec.mh) ? rec.mh : 0;
-      const y1 = Math.max(y0 + 1.5, Number.isFinite(rec.h) ? rec.h : (Number.isFinite(f.top) ? f.top : 8));
+      const y1 = Math.max(y0 + 1.5, rec.mon ? f.top : Number.isFinite(rec.h) ? rec.h : (Number.isFinite(f.top) ? f.top : 8));
       const e = {
         id, kind, rec, pri: KIND_PRI[kind] ?? 2,
         x0, x1, y0, y1, z0, z1,
@@ -295,15 +296,40 @@ export function createAnalyticalPicker(opts = {}) {
     return null;
   }
 
+  // Reuse the grid even when a district's render buffers are cold.
+  function buildingsInBox(x0, z0, x1, z1, minY, visit) {
+    sync();
+    curStamp++;
+    for (let gx = Math.floor(x0 * invCell); gx <= Math.floor(x1 * invCell); gx++) {
+      for (let gz = Math.floor(z0 * invCell); gz <= Math.floor(z1 * invCell); gz++) {
+        const cellEntries = grid.get(_gridKey(gx, gz));
+        if (!cellEntries) continue;
+        for (const e of cellEntries) {
+          if (e.stamp === curStamp || (e.kind !== 'b' && e.kind !== 'm' && e.kind !== 'hi')) continue;
+          e.stamp = curStamp;
+          if (e.x1 < x0 || e.x0 > x1 || e.z1 < z0 || e.z0 > z1 || e.y1 < minY) continue;
+          const rec = e.rec, rings = resolveRings(e);
+          if (!rings?.[0]?.length) continue;
+          const f = FT[e.id];
+          visit({ id: String(rec.id ?? `${e.kind}:${e.x0}:${e.z0}:${e.y1}`), fid: e.id, rec, rings,
+            x: f.c?.[0] ?? (e.x0 + e.x1) * .5, z: f.c?.[1] ?? (e.z0 + e.z1) * .5,
+            x0: e.x0, x1: e.x1, z0: e.z0, z1: e.z1, y0: e.y0, y1: e.y1 });
+        }
+      }
+    }
+  }
+
   function testEntry(e, ox, oy, oz, dx, dy, dz, hits) {
-    const tBox = rayAABB(ox, oy, oz, dx, dy, dz, e.x0, e.y0, e.z0, e.x1, e.y1, e.z1);
+    const top = supportedHeight?.(e.id) ?? e.y1;
+    if (top <= e.y0) return;
+    const tBox = rayAABB(ox, oy, oz, dx, dy, dz, e.x0, e.y0, e.z0, e.x1, top, e.z1);
     if (tBox < 0) return;
 
     if (e.kind === 'b' || e.kind === 'm' || e.kind === 'hi') {
       if (e.hasPoly) {
         const rings = resolveRings(e);
         if (rings && rings.length && rings[0].length >= 3) {
-          const tP = rayExtrudedPrism(ox, oy, oz, dx, dy, dz, rings, e.y0, e.y1, inRingFn);
+          const tP = rayExtrudedPrism(ox, oy, oz, dx, dy, dz, rings, e.y0, top, inRingFn);
           if (tP >= 0) hits.push({ id: e.id, d: tP, pri: e.pri });
           return;
         }
@@ -418,6 +444,8 @@ export function createAnalyticalPicker(opts = {}) {
   return {
     sync,
     pickRay,
+    buildingsInBox,
+    setSupportedHeight(fn) { supportedHeight = fn; },
     getStats() { return { indexed: indexedLen, entries: entries.length, cells: grid.size }; },
   };
 }

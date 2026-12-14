@@ -762,7 +762,7 @@ export function initScbdSiteKit(ctx, H) {
       }
     }
 
-    /* East SCBD / Widya Chandra Roundabout Landscaping (-1612.0, 4949.0 & -1618.0, 4893.0) + Senopati-Eternity Curbed Apron Planter (-2215, 5112) */
+    /* East SCBD / Widya Chandra Roundabout Landscaping (-1612.0, 4949.0 & -1618.0, 4893.0) */
     for (const [rwx, rwz, radW] of [[-1612.0, 4949.0, 5.0], [-1618.0, 4893.0, 3.8]]) {
       const nK = Math.round(radW * 4);
       for (let k = 0; k < nK; k++) {
@@ -773,10 +773,8 @@ export function initScbdSiteKit(ctx, H) {
       LMK.put(matHedgeDark, cyl(rwx, rwz, 0.42, 0.52, radW * 0.72, radW * 0.65, 18), fidKit);
       scbdSiteProps.putFloralParterreBed(rwx, rwz, 0.0, radW * 0.84, radW * 0.42, { fid: fidKit });
     }
-    if (!hitsDrive(-2212.0, 5112.0, 1.2)) {
-      scbdSiteProps.putFloralParterreBed(-2212.0, 5112.0, 0.22, 18.0, 2.6, { fid: fidKit });
-      scbdSiteProps.putBenchAndBins(-2200.0, 5115.0, 0.22, 0.16, fidKit);
-    }
+    // The District 8 eastern bed and seating now belong to the service
+    // walk. The old bench at (-2200,5115) sat inside ov_068aecb4d5.
 
     /* 8) 18 PARC PLACE: w943464127 is a low planted teardrop, not
        a circular billboard. Ground owns the turf; scbd-mapped-gardens

@@ -29,11 +29,20 @@ import { KEBON_SIRIH_HOTELS_CURATION } from '../landmarks/kebon-sirih-hotels.js?
 import { SENAYAN_GBK_DPR_CURATION } from '../landmarks/senayan-gbk-dpr.js?curation-only';
 import { SENAYAN_CITY_ZONE_CURATION } from '../landmarks/senayan-city-zone.js?curation-only';
 import { SENAYAN_PRECINCT_CURATION } from '../landmarks/senayan-precinct-detail.js?curation-only';
+import { GBK_SOFTBALL_SUPPORT_CURATION } from '../landmarks/gbk-softball-stands.js?curation-only';
 import { SENAYAN_OUTER_RING_CURATION } from '../landmarks/senayan-outer-ring.js?curation-only';
 import { GBK_PRECINCT_CURATION } from '../landmarks/gbk-precinct-detail.js?curation-only';
 import { SENAYAN_SUDIRMAN_CURATION } from '../landmarks/senayan-sudirman-detail.js?curation-only';
 import { DPR_SENAYAN_PALMERAH_CURATION } from '../landmarks/dpr-senayan-palmerah-blocks.js?curation-only';
 import { SCBD_SEMANGGI_CURATION } from '../landmarks/scbd-semanggi.js?curation-only';
+import { GUNAWARMAN_SOUTH_CURATION } from '../landmarks/gunawarman-south-plan.js?curation-only';
+import { GUNAWARMAN_SIDE_CURATION } from '../landmarks/gunawarman-side-plan.js?curation-only';
+import { GUNAWARMAN_CORNERS_CURATION } from '../landmarks/gunawarman-corners-plan.js?curation-only';
+import { SENOPATI_SOUTH_CURATION } from '../landmarks/senopati-south-plan.js?curation-only';
+import { BALITUNG_GROUND_CURATION } from '../landmarks/balitung-ground-plan.js?curation-only';
+import { BALITUNG_IDENTITY_CURATION } from '../landmarks/balitung-identity-plan.js?curation-only';
+import { BALITUNG_RETURN_CURATION } from '../landmarks/balitung-return-plan.js?curation-only';
+import { isBalitungCourtGapfill } from '../landmarks/balitung-park-plan.js';
 import { SCBD_OUTER_DISTRICT_CURATION } from '../landmarks/scbd-outer-district-plan.js?curation-only';
 import { BLOKM_CSW_MBLOC_CURATION } from '../landmarks/blokm-csw-mbloc.js?curation-only';
 import { SUDIRMAN_KUNINGAN_CURATION } from '../landmarks/sudirman-kuningan-gatsu.js?curation-only';
@@ -168,6 +177,7 @@ class SkyGB {
     this.n = new Int8Array(initCap * 3);
     this.c = new Uint8Array(initCap * 3);
     this.m = new Uint8Array(initCap * 4);
+    this.owners = [];
   }
   _grow(need) {
     let nc = Math.max(this._cap + 1024, Math.ceil(this._cap * 1.5));
@@ -306,6 +316,12 @@ class SkyGB {
     g.setAttribute('normal', new THREE.BufferAttribute(n === this._cap ? this.n : this.n.slice(0, n * 3), 3, true));
     g.setAttribute('color', new THREE.BufferAttribute(n === this._cap ? this.c : this.c.slice(0, n * 3), 3, true));
     g.setAttribute('aSkyMeta', new THREE.BufferAttribute(n === this._cap ? this.m : this.m.slice(0, n * 4), 4, true));
+    // Features arrive in FT order. Keep runs, not a second per-vertex builder buffer.
+    const runs = this.owners;
+    const ids = runs[runs.length - 1] <= 65535 ? new Uint16Array(n) : new Float32Array(n);
+    for (let i = 0; i < runs.length; i += 2) ids.fill(runs[i + 1], runs[i], runs[i + 2] ?? n);
+    g.setAttribute('aDamageId', new THREE.BufferAttribute(ids, 1));
+    this.owners = null;
     this.p = this.n = this.c = this.m = null;
     this._cap = 0;
     g.computeBoundingSphere();
@@ -429,10 +445,18 @@ const NOTABLE_LANDMARK_CURATION = {
   ...SENAYAN_CITY_ZONE_CURATION,
   ...SENAYAN_PRECINCT_CURATION,
   ...SENAYAN_OUTER_RING_CURATION,
+  ...GBK_SOFTBALL_SUPPORT_CURATION,
   ...GBK_PRECINCT_CURATION,
   ...SENAYAN_SUDIRMAN_CURATION,
   ...DPR_SENAYAN_PALMERAH_CURATION,
   ...SCBD_SEMANGGI_CURATION,
+  ...SENOPATI_SOUTH_CURATION,
+  ...BALITUNG_GROUND_CURATION,
+  ...BALITUNG_IDENTITY_CURATION,
+  ...BALITUNG_RETURN_CURATION,
+  ...GUNAWARMAN_SOUTH_CURATION,
+  ...GUNAWARMAN_SIDE_CURATION,
+  ...GUNAWARMAN_CORNERS_CURATION,
   ...SCBD_OUTER_DISTRICT_CURATION,
   ...BLOKM_CSW_MBLOC_CURATION,
   ...SUDIRMAN_KUNINGAN_CURATION,
@@ -1625,6 +1649,7 @@ for (const r of REC.b) { if (r.n === 'Menara BCA' || r.n === 'Kempinski Private 
     continue;
   }
   if (MONAS_PARK_CLEANUP_IDS.has(r.id)) { r._skipOverlap = true; continue; }
+  if (isBalitungCourtGapfill(r)) { r._skipOverlap = true; continue; }
   if (r.n === 'Hotel Indonesia Kempinski') { r.h = 52; r.hs = 3; r.heightSource = 'curated_bespoke_override'; r.hNote = 'Ramayana Wing 14 lantai 52 m, Ganesha Wing 8 lantai (Wikipedia/setiapgedung.id); lobi 2 lantai: asumsi.'; }
   if (NOTABLE_LANDMARK_CURATION[r.id]) { const p = NOTABLE_LANDMARK_CURATION[r.id], pv = inferCuratedProvenance(p); r.n = p.n; r.h = p.h; if (p.mh) r.mh = p.mh; r.st = p.st; r.t = p.t; r.hs = pv.hs; r.heightSource = pv.heightSource; r.hNote = p.note; if (p.own) r.lm = { kind: 'own', note: p.note }; continue; }
   if (PETOJO_CURATION[r.id]) { const p = PETOJO_CURATION[r.id], pv = inferCuratedProvenance(p); r.n = p.n; r.h = p.h; if (p.mh) r.mh = p.mh; if (p.rf !== undefined) r.rf = p.rf; r.st = p.st; r.t = p.t; r.hs = pv.hs; r.heightSource = pv.heightSource; r.hNote = p.note; if (p.own) r.lm = { kind: 'own', note: p.note }; continue; }
@@ -2594,6 +2619,7 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
       const sk = skyChunkKey(c[0], c[1]);
       let sgb = SkyBk.get(sk);
       if (!sgb) { sgb = new SkyGB(); SkyBk.set(sk, sgb); }
+      sgb.owners.push(sgb._cnt, id + 1);
       const _h11 = (x) => { const v = Math.sin(x * 127.1) * 43758.5453; return v - Math.floor(v); };
       const st = r.st || 0;
       let isGlassPalette = st === 2;

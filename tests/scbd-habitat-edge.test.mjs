@@ -32,15 +32,16 @@ for(const variant of ['','-canonical']) test('Pacific Place / Lot 6: fitted path
     }
   }
   const mask=scbdPlantingMask(ctx), plants=[], meshes=[], builders=new Map();
-  let gap=Infinity,tri=0,glyphs=0;
+  let gap=Infinity,tri=0,glyphs=0,beerTri=0,beerSigns=0;
   const mat=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
   ctx.streetStreamer={enqueueShrubs(key,items){if(key.startsWith('scbd-habitat-'))plants.push(...items)}};
   ctx.addDet=(id,fn)=>builders.set(id,fn);
-  ctx.LMK={put(m,g,id){
+  ctx.LMK={put(m,g,id,meta){
     if(!['w1244186471','ov_a2021a76ea'].includes(id))return;
     assert.ok(m);
     const p=g.attributes.position;
     assert.ok(p.array.every(Number.isFinite));
+    if(meta?.owner==='w1244186471.beer-garden')beerTri+=(g.index?.count??p.count)/3;
     tri+=(g.index?.count??p.count)/3;
     for(let j=0;j<p.count;j++){
       const x=p.getX(j),z=p.getZ(j),d=idx.minGroundEdgeClearance(x,z,{maxDist:10,driveOnly:true});
@@ -53,9 +54,11 @@ for(const variant of ['','-canonical']) test('Pacific Place / Lot 6: fitted path
     rectFrameOf:()=>({L:30,W:15}),insetRing:ctx.LK.safeInset,outsetRing:ctx.LK.offR,
     hollowRimMiter:ctx.LK.hollowParapet,putSafeRoofPack(){},
     putFrame3DText(f,u,v,y,dir,text,h,d,m,id,opts){
-      assert.equal(text,'HABITAT PARK'); assert.equal(dir,-1);
-      const [x,z]=f.P(u,v), before=meshes.length;
-      put3DText(ctx.LMK,m,text,x,y,z,0,dir,h,d,id,opts.track,.14,opts);
+      assert.ok(['HABITAT PARK','KORI','SAOLA','BEER GARDEN'].includes(text));
+      assert.equal(dir,['HABITAT PARK','BEER GARDEN'].includes(text)?-1:1);
+      const [x,z]=f.P(u,v), before=meshes.length, prior=tri;
+      put3DText(ctx.LMK,m,text,x,y,z,0,dir,h,d,id,opts.track,opts.embed??.14,opts);
+      if(text==='BEER GARDEN'){beerSigns++;beerTri+=tri-prior;}
       glyphs+=meshes.length-before;
     }};
   Object.assign(ctx,{stoneLM:mat,matCyanGlass:mat,matAndesite:mat,box:ctx.LK.box,ext:ctx.LK.ext,cyl:ctx.LK.cyl});
@@ -96,13 +99,15 @@ for(const variant of ['','-canonical']) test('Pacific Place / Lot 6: fitted path
     if(z>4679.79&&z<4683.57)continue;
     floor(x,z);
   }
-  assert.ok(glyphs>6&&tri<9000&&plants.length>=80);
+  assert.equal(beerSigns,1);
+  assert.ok(beerTri>0 && beerTri<1800, 'Lot 6B geometry + lettering: '+beerTri);
+  assert.ok(glyphs>6&&tri-beerTri<9000&&plants.length>=80,JSON.stringify({glyphs,tri,plants:plants.length}));
   assert.equal(ctx.state.EXTRA_TREES.length,2);
   for(const [x,y,z] of [...plants,...ctx.state.EXTRA_TREES.map(([x,z,,,,,y])=>[x,y,z])]){
     assert.ok(mask.owns(x,z));
     assert.ok(Math.abs(yAt(x,z)-y)<.002,'floating plant '+[x,z,y,yAt(x,z)]);
     assert.ok(idx.minGroundEdgeClearance(x,z,{driveOnly:true,maxDist:12})>.65);
   }
-  t.diagnostic(JSON.stringify({gap,tri,plants:plants.length,glyphs,samples}));
+  t.diagnostic(JSON.stringify({gap,tri,beerTri,plants:plants.length,glyphs,samples}));
 });
 

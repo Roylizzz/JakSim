@@ -10,6 +10,14 @@
  * strictly inside its OSM polygon and clear of carriageways, buildings, water, and sterile zones.
  */
 
+// Both baked atlases have the same six corners, in opposite windings. Only
+// release the generic amenity pass when the authored South play garden fits.
+const BALITUNG = [[-2046.5,5348],[-2127.5,5347],[-2128,5297],[-2042.5,5336],[-2041.5,5340],[-2042,5345.5]];
+export function ownsBalitungPark({id,t,ring}) {
+  return id === 'w28207743' && t === 'pk' && ring?.length === BALITUNG.length &&
+    BALITUNG.every(([x,z]) => ring.some(([u,v]) => Math.abs(x-u) < .6 && Math.abs(z-v) < .6));
+}
+
 export const CURATED_HERO_PARK_RE = /monas|merdeka|istana|mahkamah|banteng|suropati|menteng|gbk|bung karno|senayan|dpr|mpr|literasi|tpu|pemakaman|makam|golf|ragunan|ancol|gelora|stadion|lapangan panahan|lapangan softball|lapangan baseball|lapangan hoki|lapangan tembak|hutan kota/i;
 
 function polyAreaAbs(ring) {
@@ -102,6 +110,7 @@ export function solveResidentialAmenities(areas, roadIntel, checks = {}, opts = 
   for (let ai = 0; ai < areas.length; ai++) {
     const item = areas[ai];
     if (!item || !item.ring || item.ring.length < 3) continue;
+    if (ownsBalitungPark(item)) continue; // balitung-green.js supplies the playground, seats and lamps.
     const t = item.t;
     if (t !== 'pi' && t !== 'pk' && t !== 'gd') continue;
     const name = String(item.n || '');
@@ -138,6 +147,8 @@ export function solveResidentialAmenities(areas, roadIntel, checks = {}, opts = 
     /* Lapangan Banteng courts are drawn by banteng-precinct.js */
     if (/^w1178759(818|82[1-8])$/.test(areaId)) continue;
 
+    // Daksa V: the old courts are part of the shaded Balitung courtyard.
+    if (areaId === 'w538876317' || areaId === 'w711024343') continue;
     if (t === 'pi' && A <= 3200) {
       // Find largest inscribed safe court rectangle inside polygon & clear of buildings/roads
       let courtL = 0, courtW = 0;

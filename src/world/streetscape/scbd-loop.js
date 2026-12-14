@@ -4,7 +4,7 @@ import { pacificNetworkIds, preparePacificNetwork } from './pacific-network.js';
 // extract, not arbitrary streets with similar names. Do not move road nodes.
 const west='w551619695', park='w650411424', north='w18565468', south='w18565473';
 const owners=new Set([...pacificNetworkIds,west,park,north,south,'w650564063','w650411429','w651984538','w28197697','w28191691','w650411432','w651990904',
-  'w652553883','w652553884','w18057975','w652355153','w22094234','w749330604','w650428282']);
+  'w652553883','w652553884','w18057975','w652355153','w22094234','w749330604','w650428282','w745183844','w28191657']);
 const same=(p,x,z)=>p[0]===x && p[1]===z;
 const near=(line,x,z,q)=>{
   for(let k=2;k<line.length;k+=2) {
@@ -73,6 +73,13 @@ export function prepareScbdLoop(DX,q,roads) {
     const rd=ways.get(id);
     if(rd && same(rd.pl.p.at(start?0:-1),x,z)) mute.set(id,start?16:32);
   };
+  // Ciawi I splits the same one-way main. The endpoint shader and
+  // pedestrian binder each proposed two zebras 9 m apart at this seam,
+  // despite no matching crossing in either xw table. Preserve Wolter.
+  if (ways.has('w745183844') && ways.has('w28191657')) {
+    suppress('w745183844',false,-2247.5,6088.5);
+    suppress('w28191657',true,-2247.5,6088.5);
+  }
   suppress('w28197697',true,-1964,5298.5);
   suppress('w651984538',false,-1964,5298.5);
   suppress(north,false,-1980.5,5114.5);

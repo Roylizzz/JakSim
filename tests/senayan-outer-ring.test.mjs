@@ -8,6 +8,8 @@ import {
   SENAYAN_OUTER_RING_CURATION,
   initSenayanOuterRing,
 } from '../src/world/landmarks/senayan-outer-ring.js';
+import { GBK_SOFTBALL_SUPPORT_CURATION } from '../src/world/landmarks/gbk-softball-stands.js';
+import { inGbkField } from '../src/world/landmarks/gbk-softball-field-plan.js';
 import { SENAYAN_GBK_DPR_CURATION } from '../src/world/landmarks/senayan-gbk-dpr.js';
 import { SENAYAN_PRECINCT_CURATION } from '../src/world/landmarks/senayan-precinct-detail.js';
 import { SENAYAN_SUDIRMAN_CURATION } from '../src/world/landmarks/senayan-sudirman-detail.js';
@@ -30,7 +32,15 @@ function loadExtract() {
     for (const [x, z] of r) { sx += x; sz += z; }
     blds.set(d.id, { id: d.id, ring: r, cx: sx / r.length, cz: sz / r.length });
   }
-  return { blds };
+  const extra = JSON.parse(zlib.gunzipSync(fs.readFileSync('public/data/overture-gapfill.json.gz')));
+  assert.equal(extra.meta.q, Qd);
+  for (const b of extra.buildings) {
+    if (GBK_SOFTBALL_SUPPORT_CURATION[b.id]) blds.set(b.id, {id:b.id, ring:pts2(b.r[0])});
+  }
+  const pitches = raw.filter(r => ['w403720888','w403720898','w403720899','w403720909'].includes(r.id))
+    .map(r => ({ id:r.id, ring:pts2(r.r[0]) }));
+  assert.equal(pitches.length, 4);
+  return { blds, pitches };
 }
 
 test('SENAYAN_OUTER_RING_CURATION: all 15 IDs exist in jakpus.json.gz, own: true, zero duplicates, wired cleanly', () => {
@@ -53,6 +63,7 @@ test('SENAYAN_OUTER_RING_CURATION: all 15 IDs exist in jakpus.json.gz, own: true
   const jakselSrc = fs.readFileSync('src/world/landmarks/jaksel-iconic-venues.js', 'utf8');
   const halteSrc  = fs.readFileSync('src/world/streetscape/transjakarta-haltes.js', 'utf8');
 
+  assert.match(osmBldSrc, /\.\.\.GBK_SOFTBALL_SUPPORT_CURATION/);
   assert.match(osmBldSrc, /SENAYAN_OUTER_RING_CURATION/, 'osm-buildings.js must spread SENAYAN_OUTER_RING_CURATION');
   assert.match(stage1Src, /initSenayanOuterRing/, 'stage1-south.js must invoke initSenayanOuterRing');
 
@@ -81,11 +92,11 @@ test('SENAYAN_OUTER_RING_CURATION: all 15 IDs exist in jakpus.json.gz, own: true
   assert.ok(npNorthEdge >= 4700.0, `THE_SPACE_PLAZA.northPavilion north edge (${npNorthEdge}) must stay >= 2 m clear of Cork & Screw w493602953 (4698.0)`);
 });
 
-test('initSenayanOuterRing builds all 15 buildings + outer streetscapes with 0 topology defects & safe tree species', () => {
+test('initSenayanOuterRing builds 15 landmarks, 6 GBK ancillary plots + outer streetscapes with 0 topology defects & safe tree species', () => {
   const prevWin = globalThis.window;
   globalThis.window = globalThis.window || {};
   try {
-    const { blds } = loadExtract();
+    const { blds, pitches } = loadExtract();
     const frame = (cx, cz, a) => {
       const u = [Math.cos(a), Math.sin(a)], v = [-u[1], u[0]];
       return { cx, cz, a, u, v, ry: -a, P: (du, dv) => [cx + u[0] * du + v[0] * dv, cz + u[1] * du + v[1] * dv] };
@@ -125,10 +136,24 @@ test('initSenayanOuterRing builds all 15 buildings + outer streetscapes with 0 t
     const dummyMat = () => new THREE.MeshStandardMaterial();
     const session = createGeoAuditSession();
     const detCbs = new Map();
+    const heights = new Map();
+    let currentId;
     const ctx = {
       LK: { frame, hip, safeInset, hollowParapet, polyLimasan },
       LMK: {
         put(_mat, g, fid) {
+          if (currentId === 'w403720960' || GBK_SOFTBALL_SUPPORT_CURATION[currentId]) {
+            const pts = g.attributes.position;
+            for (let i = 0; i < pts.count; i++) {
+              const x = pts.getX(i), y = pts.getY(i), z = pts.getZ(i);
+              heights.set(currentId, Math.max(y, heights.get(currentId) || 0));
+              for (const pitch of pitches) {
+                if (inGbkField(x, z, pitch.ring)) {
+                  assert.fail(`${currentId} cuts into ${pitch.id} at ${x},${z}`);
+                }
+              }
+            }
+          }
           session.record(g, { id: `sor_${session.parts.length}`, fid, role: 'building' });
         },
       },
@@ -142,11 +167,22 @@ test('initSenayanOuterRing builds all 15 buildings + outer streetscapes with 0 t
     };
 
     initSenayanOuterRing(ctx);
-    assert.equal(detCbs.size, 15, 'All 15 curated outer Senayan buildings must register addDet callbacks');
+    assert.equal(Object.keys(GBK_SOFTBALL_SUPPORT_CURATION).length, 6);
+    assert.deepEqual(new Set(detCbs.keys()), new Set([
+      ...Object.keys(SENAYAN_OUTER_RING_CURATION), ...Object.keys(GBK_SOFTBALL_SUPPORT_CURATION)
+    ]));
     for (const [id, cb] of detCbs) {
       const b = blds.get(id);
       assert.ok(b, `Missing footprint for ${id}`);
+      currentId = id;
       cb({ fid: 1, cx: b.cx, cz: b.cz, ring: b.ring });
+    }
+    for (const [id, entry] of Object.entries(GBK_SOFTBALL_SUPPORT_CURATION)) {
+      assert.equal(entry.own, true);
+      assert.ok(Math.abs(heights.get(id) - entry.h) < 0.07, `${id}: geometry and height disagree`);
+    }
+    for (const id of ['ov_9f1dfa2f14', 'ov_45c935b621']) {
+      assert.ok(heights.get(id) < 0.31, 'No building mass on the B/C practice rows');
     }
     assert.ok(session.parts.length >= 1600, `Expected >=1600 audited parts in outer Senayan ring, got ${session.parts.length}`);
     const defects = auditGeometryTopology(session.parts);

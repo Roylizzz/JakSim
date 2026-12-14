@@ -575,7 +575,7 @@ export function emitCommercialParcel(frame, opts, bld) {
   }
 
   const ySurf = 0.024;
-  const isMiniOrCompact = brand?.kit === 'alfamart' || brand?.kit === 'indomaret_std' || brand?.kit === 'indomaret_pt';
+  const isMiniOrCompact = !!brand?.mini;
   const effectiveTile = (surfaceTile === 0 && !isMiniOrCompact && apronD >= 4.4 && l >= 9.6 && hs(305) < 0.62) ? 2 : surfaceTile;
   const surfTint = effectiveTile === 1 && wantTires ? [0.82, 0.84, 0.86]
     : effectiveTile === 2 ? [0.95, 0.96, 0.98]
@@ -606,7 +606,7 @@ export function emitCommercialParcel(frame, opts, bld) {
   const cutW = Math.min(l * 0.44, apronD >= 4.8 ? 4.6 : 3.2);
   let cutCenter = pylonOnRight ? Math.max(cutW * 0.5 + 0.3, l * 0.34) : Math.min(l - cutW * 0.5 - 0.3, l * 0.66);
 
-  const isMinimarket = bKit === 'alfamart' || bKit === 'indomaret_std' || bKit === 'indomaret_pt';
+  const isMinimarket = !!brand?.mini;
   const canVehInfra = frame.vehicleAccess !== false && (frame.roadClass || 0) >= 2 && !frame.isResidentialBlock;
   const isWideCommercialGate = canVehInfra && (wantParkingGate || (apronD >= 4.8 && l >= 11.5 && (frame.roadClass || 0) >= 3 && !wantCafePatio && !isMinimarket));
   let placedGateOrGuard = false;

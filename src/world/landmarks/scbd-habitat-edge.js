@@ -130,6 +130,7 @@ export function buildHabitatArrival(ctx,fid,M,label) {
         ...(i%5<2?[.56,.27,.25,'shrubBloom']:[.15,.33,.13,'shrubPucuk'])]);
     }
   }
+  pondPlanting(ctx,rows);
   submitScbdPlanting(ctx,'scbd-habitat-edge',rows);
 }
 
@@ -154,51 +155,134 @@ export function buildHabitatShelter(ctx,{fid,ring},M) {
 }
 
 
-// The old bridge ran through the circular pavilion and used horizontal,
-// overlapping boxes at different levels. Share each successive deck section
-// with the next; both landings meet the .30 courtyard at pedestrian grade.
-export function buildHabitatSkywalk(ctx,fid,M) {
-  const {quad,tris,cyl,ext,safeInset}=ctx.LK;
-  const put=(m,g)=>ctx.LMK.put(m,g,fid);
-  // A single open coping. The old solid stone discs hid the water faces.
-  const trace=[];
-  const arc=(x,z,r,a,b,count)=>{
-    for(let k=0;k<=count;k++){
-      const angle=a+(b-a)*k/count;
-      trace.push([x+r*Math.cos(angle),z+r*Math.sin(angle)]);
-    }
-  };
-  arc(-1969,4722,11,1,5.91,21);
-  arc(-1957,4725.5,7.15,-2.13,2.48,14);
-  const inner=safeInset(trace,.56);
-  put(M.cream,ext([trace,inner],.24,.60));
-  put(M.water,ext([inner],.26,.535));
-  const boards=[],steel=[];
-  const rows=[];
-  for(let k=0;k<=20;k++){
-    const t=k/20, x=-1986+54*t, y=.30+1.35*Math.sin(Math.PI*t)**2;
-    const z=4710.38+12*Math.sin(Math.PI*t)**2*(1.35-.9*t);
-    const section=(v,h)=>[x,y+h,z+v];
-    const prev=rows.at(-1);
-    if(prev){
-      const span=(buf,u,h,v,j)=>buf.push(...quad(prev(u,h),prev(v,j),section(v,j),section(u,h)));
-      span(boards,-1.23,0,1.23,0);
-      span(steel,-1.23,-.20,1.23,-.20);
-      for(const s of [-1,1]){
-        const u=1.18*s;
-        span(steel,1.23*s,0,1.23*s,-.20);
-        for(const h of [.56,1.03]){
-          span(steel,u,h,u,h+.07);
-          span(steel,u-.04,h+.07,u+.04,h+.07);
-        }
-      }
-    }
-    for(const s of [-1,1]){
-      put(M.iron,cyl(x,z+s*1.18,y-.02,1.12,.051,.051,6));
-      if(k%3===0 && y>.72)put(M.iron,cyl(x,z+s*.96,.24,y-.42,.14,.12,7));
-    }
-    rows.push(section);
+// The two source images show timber promenades flanking an open, dark pond,
+// an inset, three-tier viewing apron, planted stone islets and white planters.
+// https://habitat.id/event-activities/private-event/ (Botanical Garden; the covered Amphitheater is a different space)
+// https://habitat.id/wp-content/uploads/2025/08/IMG_1399-2-scaled.jpg
+// https://assets-id.99.co/prod/assets/Habitat_Park_SCBD_dari_atas_7ab906085e/Habitat_Park_SCBD_dari_atas_7ab906085e.jpg
+// Working reconstruction, not a survey. Keep the deck within the existing
+// garden, between both pavilions, clear of the ticket axis and cafe tables.
+const pond = (x,z) => [-1967.45+x,4721.5+z];
+const seating = Array.from({length:11},(_,i)=>{
+  const x=(i-5)*1.24;
+  return [x,-5.94+.86*(x/6.2)**2];
+});
+// Cross sections, from the east shoulder of the stepped seating clockwise.
+// The inner edge is at .44; the timber falls gently to the .30 promenade.
+const stations = [
+  ...seating.map(([x,z])=>[x,z,x*1.12,z-2.54]),
+  [7.8,-5.04,8.56,-7.54],[9.35,-4.38,10.78,-6.51],
+  [10.35,-3.12,12.62,-4.48],[10.73,-1.50,13.34,-1.85],
+  [10.6,.44,13.24,.92],[9.93,2.54,12.15,3.72],
+  [8.86,4.04,10.68,5.83],[7.15,5.08,8.27,7.49],
+  [5.1,5.42,5.5,8.13],[2.6,5.28,2.38,7.99],
+  [.2,4.75,-.26,7.42],[-2.55,4.25,-2.77,6.9],
+  [-5.4,4.19,-5.48,6.83],[-7.75,3.76,-8.74,6.23],
+  [-9.47,2.83,-11.2,4.83],[-10.45,1.47,-12.8,2.61],
+  [-10.88,-.12,-13.51,.23],[-10.76,-1.83,-13.31,-2.42],
+  [-10.19,-3.36,-12.37,-4.8],[-9.08,-4.52,-10.46,-6.69],
+  [-7.66,-5.09,-8.32,-7.63],
+].map(([x,z,u,v])=>[pond(x,z),pond(u,v)]);
+
+const habitatBeds = [
+  // [ground polygon around a boardwalk bend, soil level, shrub centres].
+  [[[-5.3,-9.05],[-3,-9.65],[1.2,-9.58],[2,-9.09],[1,-8.79],[-3.4,-8.64]],.96,
+    [[-4,-9.02],[-3,-9.12],[-2,-9.17],[-1,-9.23],[0,-9.2],[.87,-9.16]]],
+  [[[9, -7.75],[7,-8.2],[4,-8.55],[4.6,-9.38],[7.5,-9.27],[10.1,-8.35]],1.17,
+    [[4.84,-8.88],[5.8,-8.87],[6.7,-8.75],[7.5,-8.6],[8.5,-8.31],[9.2,-8.24]]],
+  [[[-11.43,5.12],[-8.8,6.56],[-5.5,7.13],[-3.22,7.29],[-3.94,8.64],[-7.34,8.53],[-10.15,7.56]],1.05,
+    [[-10.21,6.35],[-9.44,6.94],[-8.54,7.35],[-7.46,7.55],[-6.47,7.75],[-5.48,7.87],[-4.4,7.97]]],
+  [[[.9,8.12],[5.5,8.41],[8.52,7.78],[10.58,6.27],[10.19,8.04],[7.74,9.21],[3.54,9.53],[1.26,9.06]],.90,
+    [[1.92,8.71],[2.87,8.8],[3.92,8.95],[4.95,8.94],[5.91,8.85],[6.86,8.7],[7.91,8.43],[8.85,7.97],[9.76,7.46]]],
+  // The stone-bound planting pocket in the water, not a potted tree.
+  [[[5.27,-.51],[6.41,-1.2],[7.72,-.97],[8.46,.04],[8.1,1.14],[7.16,1.69],[5.61,1.11]],.78,
+    [[6.36,.12],[7.16,-.38],[7.24,.67]]],
+].map(([ring,y,plants])=>({ring:ring.map(p=>pond(...p)),y,plants:plants.map(p=>pond(...p))}));
+
+function pondPlanting(ctx,rows) {
+  for(const {plants,y} of habitatBeds) for(const [i,[x,z]] of plants.entries()){
+    const reed=i%3===1;
+    rows.push([x,y,z,ctx.hj(x,z)*6.28,.91,reed?1.4:.74,.9,
+      ...(reed?[.22,.43,.15,'shrubPalm']:[.16,.35,.12,'shrubPucuk'])]);
   }
-  put(M.timber,tris(boards));
-  put(M.iron,tris(steel,true));
+}
+
+// Preserve the district entry point, but replace the invented 54 m bridge
+// across the water with the continuous, gently raked waterside deck.
+export function buildHabitatSkywalk(ctx,fid,M) {
+  const {quad,tris,ext,safeInset,box,frame}=ctx.LK;
+  const put=(m,g)=>ctx.LMK.put(m,g,fid);
+  const at=([x,z],y)=>[x,y,z];
+  const strip=(buf,a,b,c,d)=>buf.push(...quad(a,b,c,d));
+  const deck=[],rail=[],fascia=[];
+  const last=seating.length-1;
+
+  // The viewing apron is on the water, not a wall across the walkway.
+  const stage=seating.map(([x,z])=>pond(x,z+3.74));
+  const west=stations.at(-1)[0], east=stations[last+1][0];
+  const side=([x])=>[x,stage[0][1]];
+  const water=[side(west),...stage,side(east),...stations.slice(last+1).map(([p])=>p)];
+  for(const [index,edge] of [[0,west],[last,east]]){
+    // Continuous side landings: 1.46 and 1.60 m between the seats and water.
+    const lip=side(edge);
+    strip(deck,at(stations[index][0],.44),at(edge,.44),at(lip,.44),at(stage[index],.44));
+    strip(fascia,at(edge,.44),at(lip,.44),at(lip,.30),at(edge,.30));
+    strip(fascia,at(lip,.44),at(stage[index],.44),at(stage[index],.30),at(lip,.30));
+  }
+  put(M.water,ext([water],.25,.369));
+
+  for(let i=0;i<stations.length;i++){
+    const [a,b]=stations[i],[c,d]=stations[(i+1)%stations.length];
+    strip(deck,at(a,.44),at(b,.30),at(d,.30),at(c,.44));
+    if(i<=last || i===stations.length-1)continue;
+    strip(fascia,at(a,.44),at(c,.44),at(c,.30),at(a,.30));
+    // Double iron rails end short of the two landings.
+    const section=([x,z],[u,v],t,y)=>[x+(u-x)*t,y,z+(v-z)*t];
+    for(const h of [.98,1.48]){
+      const p=(t,y)=>section(a,b,t,y), q=(t,y)=>section(c,d,t,y);
+      strip(rail,p(.05,h),q(.05,h),q(.05,h+.063),p(.05,h+.063));
+      strip(rail,p(.036,h+.063),q(.036,h+.063),q(.064,h+.063),p(.064,h+.063));
+    }
+    const post=([x,,z])=>put(M.iron,box(frame(x,z,0),0,0,.43,.081,1.113,.081));
+    post(section(a,b,.05,0));
+    if(i===stations.length-2)post(section(c,d,.05,0));
+  }
+  put(M.timber,tris(deck));
+  put(M.iron,tris(rail,true));
+
+  // A curved observation bench with three solid risers. Flank openings
+  // allow access from the deck without putting a handrail through the seats.
+  const tiers=[[0,1.43],[.79,1.10],[1.58,.77],[2.37,.44],[3.74,.30]];
+  for(let i=0;i<last;i++){
+    const point=(n,d,h)=>at(pond(seating[n][0],seating[n][1]+d),h);
+    const A=(d,h)=>point(i,d,h), B=(d,h)=>point(i+1,d,h);
+    strip(fascia,A(0,.44),B(0,.44),B(...tiers[0]),A(...tiers[0]));
+    for(let k=0;k<tiers.length-1;k++){
+      const [s,h]=tiers[k],[e,t]=tiers[k+1];
+      strip(fascia,A(s,h),B(s,h),B(e,h),A(e,h));
+      strip(fascia,A(e,h),B(e,h),B(e,t),A(e,t));
+      for(const p of [i===0&&A,i===last-1&&B])if(p)
+        strip(fascia,p(s,.30),p(s,h),p(e,h),p(e,.30));
+    }
+  }
+  put(M.cream,tris(fascia,true));
+
+  for(const {ring,y} of habitatBeds){
+    put(M.cream,ext([ring],.24,y-.03));
+    put(M.soil,ext([safeInset(ring,.105)],y-.03,y));
+  }
+  // Individual broken rock edges emerge out of the islet and west bank.
+  for(const [x,z,r,h] of [[5.29,.24,.70,.68],[6.02,-.83,.42,.58],[7.45,1.64,.51,.64],
+    [8.27,.97,.74,.88],[8.47,-.53,.56,.61],[-8.8,-2.84,.89,.86],[-9.36,-1.42,.71,.69],
+    [-7.93,-3.48,.61,.56],[-8.46,-1.59,.4,.50],[-4.7,2.83,.52,.58],[-3.66,3.08,.63,.50]]){
+    const rock=[[-.91,.25],[-.59,-.78],[.48,-.95],[1,.32],[.36,.83],[-.45,.7]];
+    const p=(i,t,y)=>at(pond(x+r*t*rock[i][0],z+r*t*rock[i][1]),y);
+    const stone=[];
+    for(let i=0;i<rock.length;i++){
+      const j=(i+1)%rock.length;
+      strip(stone,p(i,1,.32),p(i,.63,h),p(j,.63,h),p(j,1,.32));
+      stone.push(p(i,.63,h),at(pond(x+r*.23,z),h+r*.19),p(j,.63,h));
+    }
+    put(M.stone,tris(stone));
+  }
 }

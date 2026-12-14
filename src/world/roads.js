@@ -1,7 +1,10 @@
+import { GBK_SOUTH_PLAZA } from './landmarks/gbk-south-plaza-plan.js';
 import { prepareScbdGateways, idxY, idxCheeks, scbdFinish } from './streetscape/scbd-gateways.js';
 import { prepareSudirmanFrontage } from './streetscape/sudirman-frontage.js';
 import { createPacificLampGuard } from './streetscape/pacific-clearance.js';
 import { preparePacificRoadEdges, fitPacificCrossing } from './streetscape/pacific-road-edges.js';
+import { gunawarmanSection } from './streetscape/gunawarman-verges.js';
+import { senopatiSection } from './streetscape/senopati-verges.js';
 import { prepareScbdLoop } from './streetscape/scbd-loop.js';
 import * as THREE from 'three';
 import { prepareEastway, eastwayProfile, eastwaySlipSide, EASTWAY_EXIT } from './streetscape/scbd-eastway.js';
@@ -2301,8 +2304,10 @@ const DRIVE_ANY = c => /^(primary|secondary|tertiary|residential|unclassified|bu
         }
       }
     }
-    if (['footway', 'pedestrian'].includes(r.c) && !yb && !r.underpass && pl.L > 30) for (let s = 20; s < pl.L - 5; s += 60) { const [x, z, tx, tz] = pl.at(s), lx = x + tz * (r.w / 2 + 0.8), lz = z - tx * (r.w / 2 + 0.8); if (!window.__elevDeckAt(lx, lz, 3.0)) LAMPS.push([lx, lz, 5.5, Math.atan2(-tx, -tz), 1.0]); }
-    if (cls >= 4 && !r._semCovered && (!yb || (r.bk === 'semanggi1961' && !SEMANGGI_CLOVER_META[r.id])) && !r.underpass && r.id !== TOL_MERAK_UNDERPASS_ID) { const tier = cls >= 6 ? 0.0 : 0.5, radL = cls >= 6 ? 11.2 : 9.0; for (let s = 10; s < pl.L - 4; s += 34) { if (yfn && yfn(s) > y0 + 0.35) continue; for (const sd of [1, -1]) { const [x, z, tx, tz] = pl.at(s), lx = x + tz * sd * (r.w / 2 + 1.4), lz = z - tx * sd * (r.w / 2 + 1.4); if (!window.__elevDeckAt(lx, lz, 3.0)) LAMPS.push([lx, lz, radL, Math.atan2(-tx * sd, -tz * sd), tier]); } } }
+    // GBK's paired T-heads sit on the side walks, not 1.8 m into its ceremonial paths.
+    if (['footway', 'pedestrian'].includes(r.c) && !yb && !r.underpass && pl.L > 30 &&
+        r.id !== GBK_SOUTH_PLAZA.carrier && !GBK_SOUTH_PLAZA.approaches[r.id]) for (let s = 20; s < pl.L - 5; s += 60) { const [x, z, tx, tz] = pl.at(s), lx = x + tz * (r.w / 2 + 0.8), lz = z - tx * (r.w / 2 + 0.8); if (!window.__elevDeckAt(lx, lz, 3.0)) LAMPS.push([lx, lz, 5.5, Math.atan2(-tx, -tz), 1.0]); }
+    if (cls >= 4 && !senopatiSection(r) && (!gunawarmanSection(r) || (mLiteRoad && r.c==='tertiary')) && !r._semCovered && (!yb || (r.bk === 'semanggi1961' && !SEMANGGI_CLOVER_META[r.id])) && !r.underpass && r.id !== TOL_MERAK_UNDERPASS_ID) { const tier = cls >= 6 ? 0.0 : 0.5, radL = cls >= 6 ? 11.2 : 9.0; for (let s = 10; s < pl.L - 4; s += 34) { if (yfn && yfn(s) > y0 + 0.35) continue; for (const sd of [1, -1]) { const [x, z, tx, tz] = pl.at(s), lx = x + tz * sd * (r.w / 2 + 1.4), lz = z - tx * sd * (r.w / 2 + 1.4); if (!window.__elevDeckAt(lx, lz, 3.0)) LAMPS.push([lx, lz, radL, Math.atan2(-tx * sd, -tz * sd), tier]); } } }
     ROADS.push({ r, pl, id, y0, yfn });
   }
   /* Busway lanes hug the car lanes behind their painted kanstin; OSM's separate centerlines leave grass/sidewalk

@@ -22,6 +22,8 @@ import { isInstitutionalCivic } from './civic-taxonomy.js';
 import { getRoadCorridorIntel } from '../road-corridor-intel.js';
 import { localBox, tubeBetween } from '../arch/tectonic-kernel.js';
 import { attachCpuDropOnUpload, wrapSharedGeometry } from '../tile-stream-manager.js';
+import { installCraterShader } from '../../disaster/crater-shader.js';
+import { installDamageShader } from '../../disaster/damage-gpu.js';
 
 export function initFacadeModules(ctx) {
   const {
@@ -625,7 +627,7 @@ export function initFacadeModules(ctx) {
     /* ========================================================================
        TIER A: PERMANENT MACRO OVERVIEW SILHOUETTES (840m super-cells, <80ms!)
        ======================================================================== */
-    const MAST = [];
+    const MAST = [], mastOwners = [];
     const macroCells = new Map();
     const macroEnv = { ctx, areaR, centroid, inRing, MAST, parcelStore };
     const MACRO_CELL = 840;
@@ -651,6 +653,7 @@ export function initFacadeModules(ctx) {
         macroCells.set(k, cell);
       }
       emitBuildingMacro(B, cell.builder, macroEnv);
+      while (mastOwners.length < MAST.length) mastOwners.push((ctx.BID.get(B.r.id) ?? -1) + 1);
       macroCount++;
     }
 
@@ -681,6 +684,15 @@ export function initFacadeModules(ctx) {
       const mg2 = mergeGeometries([colorize(new THREE.CylinderGeometry(0.25, 0.45, 1, 6).translate(0, 0.5, 0).toNonIndexed(), () => [0.75, 0.76, 0.78])]);
       const mm = new THREE.InstancedMesh(mg2, patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.6 }), 'mast'), MAST.length);
       const bl = new THREE.InstancedMesh(new THREE.SphereGeometry(0.55, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false }), MAST.length);
+      // The blinking beacon has its own unlit material, outside patch().
+      bl.material.onBeforeCompile = sh => {
+        installCraterShader(ctx, sh);
+        installDamageShader(ctx, sh);
+      };
+      const owners = new THREE.InstancedBufferAttribute(new Float32Array(mastOwners), 1);
+      owners.onUpload(function () { this.array = null; });
+      mm.geometry.setAttribute('aDamageId', owners);
+      bl.geometry.setAttribute('aDamageId', owners);
       MAST.forEach(([x, y, z, h], i) => {
         mm.setMatrixAt(i, M.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(1, h, 1)));
         bl.setMatrixAt(i, M.makeTranslation(x, y + h + 0.3, z));

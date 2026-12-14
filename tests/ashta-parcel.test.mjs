@@ -10,7 +10,8 @@ import { pointInRing, safeInset, offR } from '../src/world/arch/tectonic-kernel.
 import { filletGroundRoad } from '../src/world/roads.js';
 import { buildAshtaDistrict8, ASHTA_PLAN } from '../src/world/landmarks/ashta-district8.js';
 import { ashtaOverlaps } from '../src/world/landmarks/ashta-podium-plan.js';
-import { D8_OUTDOOR_DECKS } from '../src/world/landmarks/scbd-outer-district-plan.js';
+import { buildDistrict8EastWalk } from '../src/world/landmarks/district8-east.js';
+import { D8_OUTDOOR_DECKS, SCBD_GROUND_PADS } from '../src/world/landmarks/scbd-outer-district-plan.js';
 import { buildLanghamArrival, buildLanghamCourt } from '../src/world/landmarks/langham-court.js';
 
 const read = path => readFileSync(new URL('../'+path, import.meta.url));
@@ -135,5 +136,62 @@ for (const suffix of ['', '-canonical']) test('D8 door axes, gallery continuity,
       assert.ok(ring.some(([px,pz])=>Math.max(Math.abs(px-x),Math.abs(pz-z))<=q*.5),id);
     }
   }
+  // Pool 9 is a long water surface with an adjacent, unobstructed walk.
+  // Exclude the separate narrow waterfall and ground-level water wall.
+  const pf=ctx.LK.frame(-2305.5,5052,.2);
+  const spanOn=(pts,axis)=>{
+    const values=pts.map(([x,,z])=>axis[0]*x+axis[1]*z);
+    return Math.max(...values)-Math.min(...values);
+  };
+  const surfaces=baths.filter(([id,pts])=>id===hotel && pts.every(p=>p[1]>24)
+    && spanOn(pts,pf.u)>1);
+  assert.equal(surfaces.length,1);
+  const water=surfaces[0][1];
+  assert.ok(spanOn(water,pf.v)>2.6*spanOn(water,pf.u));
+  for(const u of [33.76,34.6,35.5]) for(let v=7;v<25.8;v+=.17) {
+    const ray=new THREE.Raycaster(new THREE.Vector3(...pf.P3(u,v,27.2)),down,0,3.2);
+    const hit=ray.intersectObjects(routes,false)[0];
+    assert.ok(hit&&Math.abs(hit.point.y-24.14)<.005,'pool walk '+[u,v,hit?.point.y]);
+  }
   for(const m of routes) m.material.dispose();
+
+  // Overture buildings are missing from the raw OSM-only check. Exercise
+  // both compiled variants, including the actual walk and wall geometry.
+  const pad=SCBD_GROUND_PADS.find(p=>p.id==='D8_Service_East');
+  const f=ctx.LK.frame(pad.cx,pad.cz,pad.ang);
+  const along=raw.find(r=>r.id==='w761196191');
+  const [[x0,z0],[x1,z1]]=decode(along.p);
+  const cross=([x,z])=>((x-x0)*(z0-z1)+(z-z0)*(x1-x0))/Math.hypot(x1-x0,z1-z0);
+  assert.ok(Math.abs(cross(f.P(-pad.L/2,0))-along.w/2-.15)<.001);
+  const localWalls=[...walls.entries()].filter(([,rg])=>rg.some(([x,z])=>x>-2260&&x<-2170&&z>4990&&z<5150));
+  for(const id of ['ov_059ca4039a','ov_1c365de81f','ov_068aecb4d5']) assert.ok(walls.has(id));
+  const east=[],canopy=ctx.state.EXTRA_TREES=[],plantStart=shrubs.length;
+  let gap=Infinity;
+  const verify=(x,z)=>{
+    gap=Math.min(gap,intel.minGroundEdgeClearance(x,z,{maxDist:15}));
+    assert.ok(cross([x,z])<=9.101 && cross([x,z])>=1.899);
+    for(const [id,rg] of localWalls) assert.ok(!pointInRing(x,z,rg),'east parcel '+id);
+  };
+  ctx.LMK.put=(m,g)=>{
+    const p=g.attributes.position;
+    for(let i=0;i<p.count;i++) verify(p.getX(i),p.getZ(i));
+    east.push(new THREE.Mesh(g,new THREE.MeshBasicMaterial({side:THREE.DoubleSide})));
+  };
+  buildDistrict8EastWalk(ctx,pad,materials);
+  assert.ok(canopy.length>=7 && shrubs.length-plantStart>=50);
+  for(const [x,z,,,,mode] of canopy) {
+    verify(x,z);
+    assert.equal(mode,2,'protected over repeated vegetation flushes');
+    assert.ok(!ctx.CUSTOM_NO_TREE_RECTS.some(([a,b,c,d])=>x>=a && x<=b && z>=c && z<=d));
+  }
+  for(const [x,,z] of shrubs.slice(plantStart)) verify(x,z);
+  assert.ok(gap>.14, 'service lane '+gap);
+  for(const u of [-2.5,-1.5,-.5]) for(let v=-53.9;v<54;v+=.31) {
+    const ray=new THREE.Raycaster(new THREE.Vector3(...f.P3(u,v,3.3)),down,0,3.2);
+    const hit=ray.intersectObjects(east,false)[0];
+    const expected=.45-Math.max(0,Math.abs(v)-51)*.05;
+    assert.ok(hit && Math.abs(hit.point.y-expected)<.004,'east walk '+[u,v,hit?.point.y]);
+  }
+  t.diagnostic(JSON.stringify({gap,trees:canopy.length,shrubs:shrubs.length-plantStart}));
+  for(const m of east) {m.geometry.dispose();m.material.dispose();}
 });

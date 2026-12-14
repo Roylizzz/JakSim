@@ -154,6 +154,8 @@ export const EXTRA_BRAND_DEFS = Object.freeze([
   { id: 120, re: /dunkin/i,                           kit: 'qsr_chain',      c1: [0.96, 0.95, 0.92], c2: [0.98, 0.42, 0.10], c3: [0.90, 0.20, 0.52] },
   /* 121: Kementerian Komunikasi dan Digital, official 2024 logo (Kepmen 656/2024). VERIFIED asset from Wikimedia Commons, colours from the SVG. */
   { id: 121, re: /komdigi|komunikasi\s*dan\s*digital|kominfo|komunikasi\s*dan\s*informatika/i, kit: 'civic_crest', c1: [0.0, 0.43, 0.69], c2: [0.0, 0.68, 0.90], c3: [0.96, 0.96, 0.95] },
+  /* 122: Circle K. Asset is the 2015 global logo (Wikimedia Commons, public domain). INFERRED for Indonesia: the 2017 rollout covered all licensed stores in Asia (insideretail.asia, 2017-06-23); no Indonesian store photo checked. */
+  { id: 122, re: /circle\s*k\b/i, kit: 'modern_mini', mini: 'konbini', c1: [0.93, 0.15, 0.13], c2: [0.96, 0.96, 0.95], c3: [0.96, 0.58, 0.12] },
 ]);
 
 /**
@@ -260,6 +262,7 @@ export const BRAND_ATLAS_LOGO_MAP = Object.freeze({
   112: { logoId: 'untar',              displayName: 'Universitas Tarumanagara', category: 'campus', bg: '#ffffff', accentTop: '#a81c22', accentBot: '#e2b628', padX: 0.16, padY: 0.08 },
   113: { logoId: 'binus',              displayName: 'BINUS University',    category: 'campus', bg: '#ffffff', accentTop: '#0090d4', accentBot: '#f28c1c', padX: 0.10, padY: 0.14 },
   114: { logoId: 'atma-jaya',          displayName: 'Unika Atma Jaya',     category: 'campus', bg: '#ffffff', accentTop: '#123c7e', accentBot: '#f29c1c', padX: 0.12, padY: 0.12 },
+  122: { logoId: 'circlek',           displayName: 'Circle K',            category: 'minimarket', bg: '#ffffff', accentTop: '#ee2722', accentBot: '#f6a01a', padX: 0.08, padY: 0.16 },
   121: { logoId: 'komdigi',           displayName: 'Kementerian Komunikasi dan Digital', category: 'gov', bg: '#ffffff', accentTop: '#006db0', accentBot: '#edbc1b', padX: 0.14, padY: 0.08 },
 });
 

@@ -1,0 +1,15 @@
+# Senopati south: the two back streets behind the retail front
+
+This pass is a contextual reconstruction, not a survey. Coordinates in JakSim X/Z metres. Use a south-facing-camera-position view looking north at (-2134,5278) for Belitung and (-2262,5260) for the return on the west of Gunawarman.
+
+## Supported by records
+
+* Both compiled OSM atlases: the second row, not the Senopati restaurant front, turns towards Jalan Belitung I (w652015785). West to east: w124080218, w124080245, w124080253, w124080269, w124080209, w124080178, w124080182 and w124080200. Each has fl=2 and no named tenant in the project's Overture enrichment release 2026-11-18. The order of vertices differs between world and world-canonical; derive the outward facade from its normal. The short western approach is only about 1.2 m from the edge of the road. The eastern lots have roughly 8–12 m of depth. The driveways belong there, not in front of every house. Keep an open pedestrian threshold opposite Belitung II.
+* The short building w498495092 addresses the unnamed lane (w1047091107), not the large Gunawarman fork. West of there w498495094 and w498495093 are concave. Keep existing names/heights but take the speculative cafe parasols off both. Model the envelopes including the elbow, without building in the Overture-filled courts or bridging the service lanes. South of service lane w1034390689, w538876319 has two OSM levels and a long free side towards Jalan Daksa V (w27989892); the other side borders the service road with little clearance.
+* [DKI Jakarta road list, Pergub 112/2020, entry 511](https://www.klaussa.com/peraturan/pergub-no-112-tahun-2020-provinsi-daerah-khusus-ibukota-jakarta-nomor-112-tahun-2020-tentang-nama-jalan) names Belitung I under Kebayoran Baru. [OpenStreetMap: Belitung I carriageway](https://www.openstreetmap.org/way/652015785), [Daksa V](https://www.openstreetmap.org/way/27989892). [DKI school listing p. 23](https://jdih.jakarta.go.id/peraturanWilayahDirectory/3105/2023KEP3105e-0052.pdf#page=23) gives SDN Selong 04 at Daksa IV, not evidence to rename a Daksa V wing.
+
+## Inferred, not confirmed at individual addresses
+
+[Gunawarman exterior photo](https://rumah.dijual.co.id/properti/6554985/rumah-mewah-gunawarman-kebayoran-baru-jakarta/) shows the street-edge sliding metal frontage, deep car shade and planted wall; [Selong exterior photo](https://www.realoka.com/218895-rumah-baru-dan-mewah-di-selong-kebayoran-baru) supports a sheltered porch, two-level plaster facade, garden and paved threshold. These are neighbourhood references only. No per-lot Street View was obtained. Gate cuts, eaves, colour, service roofs and plant locations are interpretive. Access gaps are coordinated with the street layer, not independent roads. No branding, tenant assertion, new tree primitives or new materials on this row.
+
+Run `node --test tests/senopati-south.test.mjs` for the two atlas checks, including elevations, ownership, road-edge and neighbour checks on emitted vertices, native shrub intake and a geometry budget. Intake is isolated; this is not a full-city visibility or FPS result.

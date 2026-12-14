@@ -51,7 +51,8 @@ function renderCityShadow(L, shRefreshed = false) {
   const nowMs = performance.now();
   const ang = CITYSH.last.angleTo(L), fr = ctx.state.frame - CITYSH.lastF;
   const needFirst = U.uCityOn.value < 0.5;
-  const castersChanged = DYN.staticCast.length !== CITYSH.lastCasterN && fr >= 10;
+  const castersChanged = (DYN.staticCast.length !== CITYSH.lastCasterN && fr >= 10)
+    || (SH.damageDirty && nowMs - CITYSH.lastBakeMs >= 160);
   /* Amortize CITYSH during continuous time-scrub, and automatically refresh when newly streamed Stage-1 casters join */
   const minAng = shRefreshed ? 0.008 : 0.012;
   const scrubbing = !needFirst && !ctx.state.__warming && (nowMs - SH.lastSunChangeMs) < 120;
@@ -147,6 +148,7 @@ function renderCityShadow(L, shRefreshed = false) {
     U.uCityTexel.value = 1 / CITYSH.size; U.uCityTexW.value = texW;
     U.uCityBias.value = (texW * 0.18) / Math.max(1, C.far - C.near);
     CITYSH.last.copy(L); CITYSH.lastF = ctx.state.frame; CITYSH.lastBakeMs = nowMs; CITYSH.lastCasterN = DYN.staticCast.length;
+    SH.damageDirty = false;
     return true;
   } finally {
     U.uCullR.value = prevCullR;
@@ -168,7 +170,7 @@ DYN.cam._reversedDepth = REV_Z;
 DYN.cam.layers.set(7);
 function wVis(o) { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; }
 function canCastShadow(o) {
-  if (!o.isMesh) return false;
+  if (!o.isMesh || o.userData.noShadowCaster) return false;
   const ud = o.userData;
   if (o.castShadow || ud._canCast || ud.dyn || ud.isTreeLOD || ud.cast) { ud._canCast = true; return true; }
   return false;
@@ -218,7 +220,19 @@ function watchReplayRoots(active) {
     watchedRoots.push(root);
   }
 }
+function unregisterCaster(o) {
+  if (o.userData._shEpoch !== _shEpoch) return;
+  o.userData._shEpoch = -1;
+  const list = o.userData._isDyn ? DYN.dynCast : DYN.staticCast;
+  const i = list.indexOf(o), j = DYN.cast.indexOf(o);
+  if (i >= 0) list.splice(i, 1);
+  if (j >= 0) DYN.cast.splice(j, 1);
+}
 const shadowRegistry = {
+  trackDynamic(mesh, scope) {
+    if (DYN.scanF >= 0) _registerCaster(mesh);
+    scope.trackCleanup(() => unregisterCaster(mesh));
+  },
   // Only the two streamers publish complete subtrees synchronously. Other
   // scene edits still invalidate the desktop replay fast path.
   publishCell(root, cell, mounted) {
@@ -228,14 +242,7 @@ const shadowRegistry = {
     if (mounted) {
       cell.traverse(_registerCaster);
     } else {
-      cell.traverse(o => {
-        if (o.userData._shEpoch !== _shEpoch) return;
-        o.userData._shEpoch = -1;
-        const list = o.userData._isDyn ? DYN.dynCast : DYN.staticCast;
-        const i = list.indexOf(o), j = DYN.cast.indexOf(o);
-        if (i >= 0) list.splice(i, 1);
-        if (j >= 0) DYN.cast.splice(j, 1);
-      });
+      cell.traverse(unregisterCaster);
     }
     ctx.state._staticVisDirty = true;
   },
@@ -328,8 +335,11 @@ function shadowFrame() {
       if (o.castShadow && wVis(o)) sig = (sig + o.id * 31 + 17) % 1000000007;
     }
   }
-  const need = SH.needStatic || sig !== DYN.sig || SH.sig !== SH._renderedSig || !DYN.init || noCache;
+  // Shader cuts affect depth, not registry membership or the visibility signature.
+  const recast = SH.localCutDirty && nowSh - SH._lastShadowRenderMs >= 80;
+  const need = SH.needStatic || recast || sig !== DYN.sig || SH.sig !== SH._renderedSig || !DYN.init || noCache;
   if (need) {
+    SH.localCutDirty = false;
     SH._forceImmediate = false;
     SH._lastShadowRenderMs = nowSh;
     SH._renderedSig = SH.sig;

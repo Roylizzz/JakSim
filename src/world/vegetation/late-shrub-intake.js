@@ -1,3 +1,5 @@
+import {isPcpDeck,onPcpSoil} from './pcp-deck-guard.js';
+
 // Late-authored foliage uses the same recipes as boot-time street shrubs.
 // No new geometry/material: only bounded, packed placement rows per cell and kind.
 export function createLateShrubIntake({ cells, cfgs, cellSize, allow = () => true }) {
@@ -11,6 +13,7 @@ export function createLateShrubIntake({ cells, cfgs, cellSize, allow = () => tru
     if (disposed || typeof key !== 'string' || !key.length || key.length > 96 ||
         !Array.isArray(rows) || rows.length > maxRows || owners.has(key) || owners.size >= maxOwners ||
         accepted + rows.length > maxTotalRows) return 0;
+    const roof=isPcpDeck(key);
     const bins = new Map();
     let n = 0;
     for (const row of rows) {
@@ -18,11 +21,11 @@ export function createLateShrubIntake({ cells, cfgs, cellSize, allow = () => tru
       const [x,y,z,,sx,sy,sz,r,g,b,kind] = row;
       const cfg = cfgByKind.get(kind);
       if (!cfg || row.slice(0,10).some(v => !Number.isFinite(v)) ||
-          Math.max(Math.abs(x),Math.abs(z)) > 20000 || y < -1 || y > 64 ||
+          Math.max(Math.abs(x),Math.abs(z)) > 20000 || y < -1 || (roof ? !onPcpSoil(key,row) : y > 64) ||
           [sx,sy,sz].some(v => v < 0.05 || v > 6) ||
           [r,g,b].some(v => v < 0 || v > 1.5)) continue;
       const id = [Math.round(x*20),Math.round(y*20),Math.round(z*20)].join(',');
-      if (positions.has(id) || !allow(row,cfg)) continue;
+      if (positions.has(id) || !allow(row,cfg,roof)) continue;
       positions.add(id);
       const ax=Math.floor(x/cellSize), az=Math.floor(z/cellSize), bucket=[kind,ax,az].join(',');
       if (!bins.has(bucket)) bins.set(bucket,{cfg,ax,az,items:[]});

@@ -62,6 +62,7 @@ export function initAudio(ctx) {
   const occlusion = createOcclusionSolver(ctx, gis);
   const frustum = createSpatialFrustum(ctx, occlusion);
   const director = createEventDirector();
+  const spatialMix = { frustum, frame: null, createVoice: () => entities.createSpatialVoice() };
 
   const stored = safeGet('dio.audio');
   let muted = stored === '0';
@@ -973,6 +974,8 @@ export function initAudio(ctx) {
 
     // 5) TIER A — Spatial Entities + Ambience Beds + AudioContext-Clock Sample Decks
     entities.update(ctx, camFrame, scan, state, stepDt, t, now);
+    spatialMix.frame = camFrame;
+    spatialMix.state = state;
     state.heroDuck = director.heroDuck;
     ambience.update(state, now);
     sampleBank?.tick(now);
@@ -1271,6 +1274,10 @@ export function initAudio(ctx) {
     getDebugSnapshot,
     get muted() { return muted; },
     get volume() { return volume; },
+    get spatialMix() {
+      return ready && !muted && volume > 0 && fsmState === 'RUNNING' && ac?.state === 'running' && spatialMix.frame
+        ? spatialMix : null;
+    },
     get ready() { return ready; },
     get fsmState() { return fsmState; },
     get hrtf() { return entities ? entities.hrtf : true; },

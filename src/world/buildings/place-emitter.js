@@ -1433,6 +1433,12 @@ export function emitBuildingDetail(B, bld, env) {
             if (brand) {
               // An inline outlet owns the wall, not a freestanding restaurant
               // or the public strip. Fit a fascia without a projecting yard.
+              // A minimarket that owns its frontage gets the whole storefront and forecourt, inline or not.
+              if (brand.mini && r.retail && frame && frame.frontClearM >= 2.0 && l >= 4.5 && l <= 22) {
+                emitStandaloneMinimarket({ frame, at, P, ang, l, mh, y1, fl, brand, hs, bld });
+                handledCommercialBrand = true;
+                break;
+              }
               if (r.retail && (r.retail.format === 'inline' || edgeClr < 2 || l < 6)) {
                 const sw = Math.min(4.8,l-.5,(y1-y0-2.4)*2);
                 if (sw >= 1 && edgeClr >= .2) {
@@ -1465,7 +1471,7 @@ export function emitBuildingDetail(B, bld, env) {
                 handledCommercialBrand = true;
                 break;
               }
-              if (brand.kit === 'indomaret_std' || brand.kit === 'indomaret_pt' || brand.kit === 'alfamart') {
+              if (brand.mini) {
                 emitStandaloneMinimarket({ frame, at, P, ang, l, mh, y1, fl, brand, hs, bld });
                 handledCommercialBrand = true;
                 break;

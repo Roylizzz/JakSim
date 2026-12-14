@@ -95,7 +95,7 @@ export function buildAshtaWalk(ctx, fid, f, helpers) {
 // https://www.google.com/maps/@-6.229415,106.807037,129m/data=!3m1!1e3
 // https://www.ahstatic.com/photos/c1i1_sw_00_p_2048x1536.jpg
 export function buildOddbirdReturn(ctx, fid, helpers) {
-  const { frame,box,hollowParapet,rect } = ctx.LK;
+  const { frame,box } = ctx.LK;
   const { trav,bronze,glass,deck,dark,wood,light,steel,water,green,rail,railV,bed }=helpers;
   const f=frame(-2305.5,5052,.20);
   const B=(m,...args)=>ctx.LMK.put(m,box(f,...args),fid);
@@ -106,24 +106,57 @@ export function buildOddbirdReturn(ctx, fid, helpers) {
     B(bronze,36.86,15.91,h,9.05,.49,22.68);
   for (let i=-6;i<=6;i++) B(trav,40.93,15.9+i*1.79,.14,.92,y-.93,.18);
   B(deck,36.10,15.91,y-.56,10.79,.56,22.64);
-  // Glazed door from the hotel and a clear aisle beside the water.
-  B(glass,31.14,14.05,y,1.58,3.18,4.76);
-  B(steel,31.49,14.05,y+3.15,2.36,.18,5.28);
-  for(const v of [11.78,14.05,16.32]) B(bronze,31.98,v,y,.17,3.15,.095);
-  const pool=rect(f,34.56,41.12,16.62,25.38);
-  ctx.LMK.put(trav,hollowParapet(pool,y-.01,y+.19,0,.26),fid);
-  B(water,37.84,21,y+.03,6.04,.13,8.24);
-  railV(f,41.28,4.8,27.01,y);
+  // 25hours' photos show a long infinity edge, green striped pitched
+  // cabanas on the facing bank, and a planted end. The old shelters
+  // sat north of a nearly square bath. Orientation inside
+  // this narrow return and all sizes are inferred, not survey data.
+  // https://25hours-hotels.com/jakarta/the-oddbird/restaurants-bars/cabana/
+  // https://25hours-hotels.com/wp-content/uploads/sites/39/2024/11/25h_theoddbird_cabana_header_1.jpg
+  // A clear landing turns south along the west bank, into a 2 m aisle.
+  B(glass,31.14,8.15,y,1.58,3.18,3.98);
+  B(steel,31.49,8.15,y+3.15,2.36,.18,4.28);
+  for(const v of [6.21,8.15,10.09]) B(bronze,31.98,v,y,.17,3.15,.095);
+
+  // The three stone returns stop at a recessed spillway on the east.
+  // The guards stop at the spillway rather than crossing the water.
+  const u0=35.85,u1=40.99,v0=10.37,v1=25.29;
+  const mid=(v0+v1)/2,span=v1-v0;
+  B(dark,(u0+u1)/2,mid,y,u1-u0,.105,span);
+  B(water,(u0+u1)/2,mid,y+.10,u1-u0,.13,span);
+  B(trav,u0-.12,mid,y,.24,.26,span+.48);
+  for (const v of [v0-.12,v1+.12]) B(trav,(u0+u1)/2,v,y,u1-u0,.26,.24);
+  B(dark,41.18,mid,y,.38,.046,span);
+  B(water,u1+.028,mid,y+.041,.061,.175,span-.05);
+  railV(f,41.28,4.8,v0,y);
+  railV(f,41.28,v1,27.01,y);
   for(const v of [4.81,27.01]) rail(f,30.97,41.29,v,y);
-  bed(f,31.56,40.90,5.62,y,1.04,.55);
-  for(const v of [8.12,11.43]) {
-    // Two green-framed fabric shelters with inset white cushions.
-    for(const u of [36.10,39.37]) for(const dz of [-1.42,1.42])
-      B(green,u,v+dz,y,.11,2.68,.10);
-    for(const dz of [-1.42,1.42]) B(green,37.74,v+dz,y+2.61,3.56,.15,.15);
-    for(let i=0;i<7;i++) B(i%2?green:trav,37.74,v+(i-3)*.405,y+2.68,3.41,.12,.401);
-    B(wood,37.28,v,y,2.52,.30,2.31);
-    B(light,37.28,v,y+.29,2.39,.14,2.21);
-    B(wood,36.29,v,y+.41,.35,.43,2.21);
+  bed(f,31.56,40.90,5.56,y,1.04,.55);
+  bed(f,31.48,40.90,26.30,y,.97,.50);
+  bed(f,31.48,33.26,17.27,y,1.30,.51);
+
+  // True ridged fabric, double-sided soffits and alternating valances.
+  // Two pooled geometries instead of a separate box per fabric strip.
+  const {tris,quad}=ctx.LK, fabric=[[],[]];
+  for(const v of [15.05,19.49]) {
+    for (const u of [31.48,33.38]) for(const dv of [-1.26,1.26])
+      B(green,u,v+dv,y,.085,2.34,.085);
+    B(wood,32.41,v,y,1.98,.30,2.42);
+    B(light,32.48,v,y+.29,1.81,.155,2.32);
+    B(wood,31.59,v,y+.42,.25,.44,2.33);
+    for (let i=0;i<8;i++) {
+      const a=31.24+i*.30,b=a+.30;
+      for (const s of [-1,1]) {
+        const lip=v+s*1.39;
+        const l=f.P3(a,lip,y+2.31),r=f.P3(b,lip,y+2.31);
+        fabric[i%2].push(...quad(l,r,f.P3(b,v,y+2.85),f.P3(a,v,y+2.85)),
+          ...quad(l,r,f.P3(b,lip,y+2.15),f.P3(a,lip,y+2.15)));
+      }
+    }
+  }
+  for(const [i,m] of [green,light].entries()) ctx.LMK.put(m,tris(fabric[i],true),fid);
+  for(const v of [11.39,12.58,22.23,23.42,24.61]) {
+    B(wood,32.41,v,y,2.09,.25,.75);
+    B(light,32.41,v,y+.24,2.02,.13,.71);
+    B(green,31.8,v,y+.36,.14,.044,.69);
   }
 }

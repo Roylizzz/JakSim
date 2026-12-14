@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { ASHTA_FRONT, ASHTA_BASES } from '../src/world/landmarks/ashta-podium-plan.js';
+import { GUNAWARMAN_NORTH_CURATION } from '../src/world/landmarks/gunawarman-north-plan.js';
 import {
   obbCorners, obbOverlap, inPoly, distToPolyline,
 } from '../src/world/landmarks/club-olympus-plan.js';
@@ -46,8 +47,10 @@ const sampleObb = (o, steps = 6) => {
   return pts;
 };
 
-test('all 87 SCBD outer district curated buildings exist in jakpus.json.gz, are wired, and have ZERO duplicate owners', () => {
-  assert.equal(SCBD_OUTER_CURATION_IDS.length, 87);
+test('SCBD outer and delegated Gunawarman buildings exist in jakpus.json.gz, are wired, and have ZERO duplicate owners', () => {
+  assert.equal(SCBD_OUTER_CURATION_IDS.length, 90 + Object.keys(GUNAWARMAN_NORTH_CURATION).length);
+  assert.ok(scbdOuterSrc.includes('buildGunawarmanNorth(ctx,'));
+  const northSrc = fs.readFileSync(new URL('../src/world/landmarks/gunawarman-north.js', import.meta.url), 'utf8');
   assert.ok(stage1SouthSrc.includes('initScbdOuterDistrict'), 'stage1-south.js must wire initScbdOuterDistrict');
   assert.ok(osmBldgsSrc.includes('SCBD_OUTER_DISTRICT_CURATION'), 'osm-buildings.js must spread SCBD_OUTER_DISTRICT_CURATION');
   assert.ok(treesBakeSrc.includes('SCBD_OUTER_NIGHT_LAMPS'), 'trees-wind-bakes.js must bake SCBD_OUTER_NIGHT_LAMPS into Stage-0 LMAP');
@@ -60,8 +63,12 @@ test('all 87 SCBD outer district curated buildings exist in jakpus.json.gz, are 
   for (const id of SCBD_OUTER_CURATION_IDS) {
     assert.ok(bldgIds.has(id), `${id} missing from jakpus.json.gz`);
     assert.equal(SCBD_OUTER_DISTRICT_CURATION[id].own, true, `${id} must be own: true`);
-    assert.ok(scbdOuterSrc.includes(`'${id}'`), `${id} missing addDet builder in scbd-outer-district.js`);
+    const delegated = Object.hasOwn(GUNAWARMAN_NORTH_CURATION, id);
+    assert.equal(scbdOuterSrc.includes(`'${id}'`), !delegated, `${id} outer builder mismatch`);
+    assert.equal(northSrc.includes(`'${id}'`), delegated, `${id} north builder mismatch`);
+    if (delegated) assert.equal(SCBD_OUTER_DISTRICT_CURATION[id], GUNAWARMAN_NORTH_CURATION[id]);
     for (const [fname, src] of otherSrcs) {
+      if (delegated && fname === 'gunawarman-north-plan.js') continue;
       assert.ok(!new RegExp(`\\b${id}\\s*:\\s*\\{[^\\n]*own:\\s*true`).test(src), `${id} already owned in ${fname}`);
     }
   }

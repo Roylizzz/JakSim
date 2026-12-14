@@ -92,7 +92,8 @@ const rowShader = `
 precision highp float;
 uniform sampler2D panel;
 uniform vec2 size, crop, origin, insetPx;
-uniform float opened, header, ratio;
+uniform vec2 pulse;
+uniform float opened, header, ratio, reveal;
 uniform vec3 sweepColor;
 out vec4 color;
 ${seamGLSL}
@@ -102,6 +103,20 @@ vec4 sampleRow(vec2 st) {
 void main() {
   vec2 uv=(gl_FragCoord.xy-origin)/crop;
   vec2 p=vec2(uv.x,1.-uv.y)*crop/ratio-insetPx;
+  // A choice stays visible. Send the same glass lip out from the pressed
+  // control without wiping the sheet or copying the city framebuffer.
+  if(pulse.x>=0.) {
+    vec2 delta=p-pulse;
+    float r=length(delta);
+    float travel=length(max(pulse,size-pulse))+14.;
+    float energy=smoothstep(0.,.14,reveal)*(1.-smoothstep(.5,1.,reveal));
+    vec2 dir=r>.01 ? delta/r : vec2(1.,0.);
+    GlassSeam lens=seamAt(travel*reveal-r,-dir,energy*smoothstep(0.,12.,r),vec2(0.,1.));
+    vec2 st=clamp((p+.42*lens.displacement)/size,vec2(0.),vec2(1.));
+    vec4 ink=textureLod(panel,st,0.);
+    color=coatGlass(focusInk(ink,st,lens,0.),st,lens,sweepColor,0.);
+    return;
+  }
   float h=max(.001,opened*(size.y-header));
   float lift=round((size.y-header-h)*ratio)/ratio;
   float row=p.y-lift-header;
@@ -193,7 +208,7 @@ async function snapshot(node, rect, css, ratio) {
   const copy = node.cloneNode(true);
   // Capture full-height controls but preserve the source chevron until settle.
   if (copy.classList.contains('collapsed')) copy.querySelector('#dockTog svg').style.transform='rotate(180deg)';
-  copy.classList.remove('collapsed','rows-moving');
+  copy.classList.remove('collapsed','rows-moving','liquid-sheet');
   copy.removeAttribute('inert');
   copy.querySelectorAll('[inert]').forEach(el => el.removeAttribute('inert'));
   const slider = copy.querySelector('#time');
@@ -214,7 +229,7 @@ async function snapshot(node, rect, css, ratio) {
   style.textContent = css + `
     *{animation:none!important;transition:none!important;backdrop-filter:none!important}
     #${node.id}{position:relative!important;inset:auto!important;width:${rect.width}px!important;
-      height:${rect.height}px!important;color:var(--ink);font:14px/1.4 var(--sans);-webkit-font-smoothing:antialiased;max-width:none!important;opacity:1!important;filter:none!important}
+      height:${rect.height}px!important;color:var(--ink);font:14px/1.4 var(--sans);-webkit-font-smoothing:antialiased;max-width:none!important;max-height:none!important;opacity:1!important;filter:none!important}
     #dockSlide{height:100%}
     #dockMore>div{transform:translateY(-${node.querySelector('#dockMore')?.scrollTop || 0}px)}
     button{transform:none!important}`;
@@ -258,7 +273,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
   const renderer = ctx.renderer;
   const reduced = matchMedia('(prefers-reduced-motion:reduce)');
   let show=1, open=Number(!initialFold), goalShow=show, goalOpen=open;
-  let rowsOnly=false, rowMaterial, visibilityMaterial;
+  let rowsOnly=false, rowMaterial, visibilityMaterial, sheet=null, choice=null;
   let version=0, pending=false, failed=false, watchdog=0, panels=[];
   let previousRow, rowMs;
   let start=0, fromShow, fromOpen, duration, ratio, bufW, bufH, tri, uniforms;
@@ -274,6 +289,8 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     clearTimeout(watchdog);
     ctx.renderHudLiquid=undefined;
     pending=false;
+    sheet?.classList.remove('liquid-sheet');
+    sheet=choice=null;
     show=goalShow; open=goalOpen;
     if (!scope.disposed) commit();
     document.body.classList.remove('liquid-active','liquid-mini');
@@ -303,6 +320,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
   scope.trackListener(renderer?.domElement,'webglcontextlost',stop);
   scope.trackCleanup(() => {
     stop();
+    ctx.revealHudSheet=undefined;
     tri?.geometry.dispose();
     visibilityMaterial?.dispose();
     rowMaterial?.dispose();
@@ -312,7 +330,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     const geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0, 3,-1,0, -1,3,0],3));
     uniforms={};
-    for(const k of ['size','crop','origin','insetPx']) uniforms[k]={ value:new THREE.Vector2() };
+    for(const k of ['size','crop','origin','insetPx','pulse']) uniforms[k]={ value:new THREE.Vector2() };
     for(const k of ['panel','city','header','ratio','opened','mirror','reveal']) uniforms[k]={ value:null };
     uniforms.sweepColor={value:new THREE.Color()};
     visibilityMaterial=new THREE.RawShaderMaterial({
@@ -332,7 +350,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     fromShow=show; fromOpen=open;
     const span=Math.max(Math.abs(goalShow-show),Math.abs(goalOpen-open));
     if (span<.001) return stop();
-    duration=(fromShow===goalShow?(goalOpen?820:750):goalShow?845:735)*Math.max(.32,Math.sqrt(span));
+    duration=choice ? 350 : sheet ? 430 : (fromShow===goalShow?(goalOpen?820:750):goalShow?845:735)*Math.max(.32,Math.sqrt(span));
     ctx.renderHudLiquid=draw;
   }
 
@@ -344,9 +362,9 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     const slide=dock.querySelector('#dockSlide');
     // Measure locally: a collapsed slide is already translated down, so its
     // clock offset must never be measured against the expanded outer dock.
-    const header=dock.querySelector('#timecard').getBoundingClientRect().bottom
+    const header=sheet ? 0 : dock.querySelector('#timecard').getBoundingClientRect().bottom
       -slide.getBoundingClientRect().top+parseFloat(getComputedStyle(slide).paddingBottom);
-    const items=(rowsOnly?[dock]:[dock,mini]).filter(n=>n.offsetWidth).map(node=>{
+    const items=(sheet?[sheet]:rowsOnly?[dock]:[dock,mini]).filter(n=>n.offsetWidth).map(node=>{
       const rect=node.getBoundingClientRect();
       const box=panelCrop(rect,ratio,bufW,bufH,rowsOnly);
       return {node,rect,box};
@@ -356,8 +374,12 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     if(token!==version) return;
     if(!tri) init();
     // Both gestures composite display-encoded snapshots rather than scene light.
-    const lime=getComputedStyle(dock).getPropertyValue('--lime').trim() || '#c9f23b';
-    uniforms.sweepColor.value.set(lime).convertLinearToSRGB();
+    const accent=getComputedStyle(sheet || dock).getPropertyValue('--lime').trim() || '#c9f23b';
+    uniforms.sweepColor.value.set(accent).convertLinearToSRGB();
+    if(choice) {
+      const b=choice.getBoundingClientRect(), {rect}=items[0];
+      uniforms.pulse.value.set(b.left+b.width/2-rect.left,b.top+b.height/2-rect.top);
+    } else uniforms.pulse.value.set(-1,-1);
     items.forEach(({node,rect,box},i)=>{
       const panel=new THREE.CanvasTexture(images[i]);
       panel.flipY=false;
@@ -380,21 +402,22 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
         renderer.getPixelRatio()!==ratio || renderer.getRenderTarget()) return stop();
     const now=performance.now();
     const first=start===null;
+    const local=rowsOnly || !!sheet;
     if (first) {
       start=now;
-      if(rowsOnly) {
+      if(local) {
         previousRow=now; rowMs=0;
-        dock.classList.add('rows-moving');
+        if(rowsOnly && !sheet) dock.classList.add('rows-moving');
       } else {
         document.body.classList.add('liquid-active','liquid-mini');
         commit();
       }
     }
-    if (rowsOnly) {
+    if (local) {
       rowMs=advanceFoldMs(rowMs,now-previousRow);
       previousRow=now;
     }
-    const t=Math.min(1,(rowsOnly?rowMs:now-start)/duration);
+    const t=Math.min(1,(local?rowMs:now-start)/duration);
     if (t>=1) return stop();
     // Slight acceleration into the roll, then a longer settling shoulder.
     const k=t*t*(3.-2.*t)+.85*t*t*(1.-t)*(1.-t);
@@ -426,12 +449,12 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
         u.insetPx.value.set(r.left,r.top);
         u.size.value.set(rect.width,rect.height);
         u.header.value=p.header;
-        u.opened.value=p.mini?1:open;
+        u.opened.value=sheet || p.mini?1:open;
         u.mirror.value=p.mini?-1:1;
         renderer.render(tri,camera);
       }
       // Re-arm once after a potential cold compile, not on every frame.
-      if (first && rowsOnly) {
+      if (first && local) {
         clearTimeout(watchdog);
         watchdog=setTimeout(stop,2400);
       }
@@ -445,7 +468,33 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     }
   }
 
+  function begin() {
+    clearTimeout(watchdog);
+    watchdog=setTimeout(stop,2400);
+    if (panels.length) return retarget();
+    if (pending) return;
+    pending=true;
+    const token=++version;
+    prepare(token).catch(error=>{ if(token===version) fail(error); });
+  }
+
+  // A temporary sheet occupies the dock's slot. Share the compositor and
+  // cancellation token, never race two owners of the final framebuffer.
+  ctx.revealHudSheet=(node,pressed=null)=>{
+    if(sheet) stop();
+    if(!node || failed || reduced.matches || document.hidden || !renderer?.isWebGLRenderer ||
+       renderer.getContext().isContextLost()) return;
+    if(pending || panels.length) stop();
+    sheet=node;
+    choice=pressed;
+    sheet.classList.add('liquid-sheet');
+    rowsOnly=!!choice;
+    show=0;
+    begin();
+  };
+
   return (visible,expanded,intro=false)=>{
+    if(sheet) stop();
     // Switching between the two optical paths must never reuse a body-only
     // texture as a full HUD. Reversals within either path keep their progress.
     const folding=!intro && Number(visible)===goalShow && visible;
@@ -457,12 +506,6 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
        renderer.getContext().isContextLost()) return stop();
     if (intro) document.body.classList.add('hud-hidden');
     dock.setAttribute('aria-busy','true');
-    clearTimeout(watchdog);
-    watchdog=setTimeout(stop,2400);
-    if (panels.length) return retarget();
-    if (pending) return;
-    pending=true;
-    const token=++version;
-    prepare(token).catch(error=>{ if(token===version) fail(error); });
+    begin();
   };
 }

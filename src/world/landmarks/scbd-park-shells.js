@@ -65,17 +65,40 @@ export function createScbdParkShells(ctx, palette) {
         block(mat, f, 0, -.27, base, w - .10, .31, .84);
         series(bays + 1, i => {
           const u = (i / bays - .5) * (w - .42);
-          block(mat, f, u, -.27, base, .24, y - .77 - base, .84);
+          pier(mat,f,u,base,y-.77,.24,-.70,.15);
         });
         if (timberShade && w > 12) {
           for (const v of [-.05, .18]) block(timber, f, 0, v, y - 1.42, w - .15, .15, .26);
         }
       }
     };
+
+    // Three folded faces, not a sealed prism buried in a wall. The jamb
+    // endpoints terminate in the sill and the head slab. Keep the same
+    // triangle budget as the existing 16-parcel park group.
+    const { tris, quad } = ctx.LK;
+    const pier = (mat,f,u,low,high,w,back,front) => {
+      const wall = (a,b,c,d) => quad(f.P3(a,b,low),f.P3(c,d,low),f.P3(c,d,high),f.P3(a,b,high));
+      const l=u-w/2,r=u+w/2;
+      put(mat,tris([...wall(l,back,l,front),...wall(l,front,r,front),...wall(r,front,r,back)]));
+    };
+    const pots = (f, offsets, v) => {
+      const plants=offsets.map((u,i)=>{
+        const [x,z]=f.P(u,v);
+        put(charcoal,cyl(x,z,PLINTH_EMBED_Y,.79,.27,.41,7));
+        return [x,.62,z,i*1.8,.72,.70,.72,.24,.50,.15,'shrubPucuk'];
+      });
+      ctx.streetStreamer?.enqueueShrubs?.('park-terrace-'+id,plants);
+    };
     const standingSeams = (f, width, depth, high, spacing) => {
-      const count = Math.floor(width / spacing);
-      series(count - 1, i => block(silver, f, ((i + 1) / count - .5) * width, -depth / 2,
-        high - .03, .075, .09, depth - .9));
+      const count = Math.floor(width / spacing), faces=[];
+      for(let i=1;i<count;i++) {
+        const u=(i/count-.5)*width;
+        const v=(x,y,d)=>f.P3(u+x,d,high+y);
+        for (const s of [-1,1]) faces.push(...quad(v(s*.065,0,-.26),v(0,.08,-.26),
+          v(0,.08,-depth+.26),v(s*.065,0,-depth+.26)));
+      }
+      if (faces.length) put(silver,tris(faces));
     };
     // Opposite façades serve different contexts: the motor showroom faces
     // service lane 1244186474, the public annexe looks into the dining walk.
@@ -99,12 +122,15 @@ export function createScbdParkShells(ctx, palette) {
       // A narrow pale roof runs *along* the west glazing. Behind it the
       // dark hall has a shallow pitched cross-section and stepped service
       // strip, not a second matching showroom or a single 45m flat slab.
-      const ridge = height - .01;
+      // The metal ridge cap owns the high point; both dark end returns
+      // tuck inside the pale deck. Flush tops used to fight across both
+      // 10 m ends, since the deck only partly overlaps the returns.
+      const ridge = height - .04, deckTop = 8.93, returnTop = deckTop - .09;
       skin(roof, south, [[-8.35,8.03],[-8.35,8.43],[7, ridge],[22.5,8.43],[22.5,8.03]], -48.12, 48.3);
-      block(silver, south, 7,-24,ridge-.065,.35,.073,48.4);
-      block(charcoal, f,0,-5.27,8.08,47.99,.70,10.58);
-      block(cream, f,0,-5.3,8.74,47.65,.19,10.13);
-      for(const u of [-16,-8,0,8,16]) block(silver,f,u,-5.3,8.89,.082,.10,10.12);
+      block(silver, south, 7,-23.97,height-.11,.35,.11,48.42);
+      block(charcoal, f,0,-5.27,8.08,47.80,.70,10.58);
+      block(cream, f,0,-5.3,deckTop-.19,47.65,.19,10.13);
+      for(const u of [-16,-8,0,8,16]) block(silver,f,u,-5.3,deckTop-.04,.082,.10,10.03);
       block(roof, f,-2,-12.34,8.07,24,.28,3.35);
       block(silver, f,9.2,-12.34,8.30,7.9,.34,3.49);
 
@@ -128,7 +154,7 @@ export function createScbdParkShells(ctx, palette) {
       block(black, f,-19.4,.61,.20,.83,1.60,.52);
       block(silver, f,-19.4,.86,.76,.68,.95,.18);
       block(mint, f,-19.4,.96,1.33,.44,.21,.06);
-      for(const u of [-19.7,-19.1]) block(charcoal,f,u,.97,.57,.08,.56,.10);
+      for(const u of [-19.66,-19.14]) block(charcoal,f,u,.97,.57,.08,.56,.10);
       // Workshop threshold slopes into the separate service link. The
       // profile is built in the outward direction, extruded across the door.
       const bay=frame(...f.P(12,0), f.a + Math.PI/2);
@@ -136,7 +162,7 @@ export function createScbdParkShells(ctx, palette) {
       block(black,f,12,-.29,.40,3.69,3.05,.93);
       block(glass,f,12,.16,.41,3.40,2.88,.22);
       block(silver,f,12,.27,.43,.095,2.84,.11);
-      block(timber,f,17,.0,.38,5.48,.54,1.57);
+      block(timber,f,17,.0,.34,5.48,.58,1.57);
       block(cream,f,17,.26,.90,5.57,.11,1.23);
       for(const u of [15.13,18.86]) block(charcoal,f,u,.35,1,.09,2.61,.16);
 
@@ -177,52 +203,133 @@ export function createScbdParkShells(ctx, palette) {
       block(charcoal,east,0,-.28,7.21,47.9,1.18,1.24);
       const north=face(0,-1).f;
       block(stone,north,0,-.35,.40,45.36,3.49,.91);
-      block(silver,north,-7,-.28,3.81,31.07,4.57,1.06);
-      block(charcoal,north,15.61,-.21,5.56,14.1,3.37,1.08);
-      block(charcoal,south,-15.49,-.21,5.56,14.19,3.37,1.08);
+      block(silver,north,-7,-.23,3.81,31.07,4.57,.96);
+      block(charcoal,north,15.61,-.21,5.49,14.1,returnTop-5.49,1.08);
+      block(charcoal,south,-15.49,-.21,5.49,14.19,returnTop-5.49,1.08);
       return;
     }
 
     if (id === 'w228375704' || id === 'w1047093428') {
+      // Two different halls. The old four-sided glass cage put posts through
+      // two doors and gave delivery elevations the same windows as the arcade.
       const market = id === 'w228375704', { f, length: w } = face(-1, 0);
-      const depth = market ? 55.4 : 53.1;
-      framed(height, market ? cream : timber, market ? 5.75 : 4.8, { level: 4.50 });
-      flat(roof, height, .55);
-      // Serial stepped metal roof sheds over the different rooms, not PV
-      // arrays or a leisure garden. Break the depth as well as the span.
+      const east = face(1, 0).f;
+      const base = market ? cream : stone, shade = market ? charcoal : timber;
+      slab(stone,ring,PLINTH_EMBED_Y,.25);
+      slab(glass,safeInset(ring,.67),.24,4.19);
+      slab(base,ring,4.12,4.53);
+      slab(glass,safeInset(ring,.85),4.51,5.94);
+      slab(shade,safeInset(ring,.14),5.92,height-.75);
+      flat(roof,height,.55);
+      for (const side of walls) {
+        const wall=side.f, span=side.length;
+        const westSide=wall===f;
+        const bays=westSide ? (market?3:2) : Math.round(span/5.6);
+        const pitch=(span-.6)/bays;
+        for(let i=0;i<=bays;i++) {
+          const u=(i-bays/2)*pitch;
+          // Don't put a pier through the bakery entrance.
+          if (market && wall===east && Math.abs(wall.P(u,0)[1]-4796.75)<6.45) continue;
+          pier(base,wall,u,.25,5.95,.38,-.90,.055);
+        }
+        if (!westSide) {
+          // Solid service piers in place of a continuous orange window wall.
+          for (const u of [-pitch*2.5,0,pitch*2.5]) {
+            if (Math.abs(u)+pitch>span/2) continue;
+            if (market && wall===east && Math.abs(wall.P(u,0)[1]-4796.75)<10) continue;
+            pier(shade,wall,u,.25,4.15,pitch*1.42,-.71,-.04);
+          }
+        }
+        block(base,wall,0,-.13,height-1.27,span-.32,.54,.46);
+      }
+      // Stepped sheet-metal fields with actual folded ridges and a recessed
+      // service zone, rather than uniformly coloured roof stickers.
+      const depth=market?55.4:53.1;
       const spans = market ? [[0,.38,.72, cream],[.38,.70,1,silver],[.70,1,.51,cream]]
         : [[0,.40,.66,stone],[.40,1,.96,silver]];
       for (const [a,b,t,m] of spans) {
         const u = ((a+b)/2-.5)*(w-1.55), width = (b-a)*(w-1.55)-.22;
         const len = depth * t - .5, high = height - .34 + a*.37;
         block(m, f, u, -.70-len/2, height-.6, width, high-height+.6, len);
-        const r = frame(...f.P(u,-.70), f.a);
-        standingSeams(r, width, len, high, 3.1);
+        standingSeams(frame(...f.P(u,-.70), f.a), width, len, high, 2.42);
       }
+      // Retain the five approaches in scbd-promenade-plan.js. Leave a
+      // minimum 3.96 m gap in furnishings at each landing.
       const bay = w / (market ? 3 : 2);
       series(market ? 3 : 2, i => {
         const u = bay*(i+.5)-w/2;
-        block(market ? charcoal : cream, f,u,.45,3.91,bay-.32,.34,1.85);
         entry(f,u,3.2,.25,3.24);
+        if (!market && !i) return;
+        block(market ? charcoal : cream, f,u,.45,3.91,bay-.32,.34,1.85);
+        const edge=bay/2-1.3;
         for (const s of [-1,1]) {
-          const c = u+s*(bay/2-1.3);
-          block(timber,f,c,.23,.24,.21,3.7,.52);
-          series(4,j=>block(timber,f,c+s*j*.29,.62,2.65,.12,1.31,1.17));
+          pier(timber,f,u+s*edge,.25,3.97,.21,-.7,.52);
+          block(timber,f,u+s*(edge-1.91),.52,.50,3.42,.17,.67);
+          block(black,f,u+s*(edge-1.91),.52,PLINTH_EMBED_Y,3,.66,.46);
         }
       });
       if (market) {
-        // Lot 6 Galeria / ChanChan. OSM host agrees with the geo-located
-        // listing; 2023 exterior shows the round flag over a dark glazing
-        // frame and a distinct Galeria entrance next to it.
-        const u = (4768 - f.cz) * f.u[1];
-        block(charcoal, f, u, .03, 2.34, 4.12, .23, .16);
-        const disk = new THREE.CylinderGeometry(.78, .78, .144, 32)
+        // 6C-09: black round flag and a separate Galeria doorway. The old
+        // letters floated above a glass plane set 63 cm behind the sign.
+        const u=(4768-f.cz)*f.u[1];
+        block(charcoal,f,u,.03,2.34,4.12,.23,.16);
+        block(black,f,u+3.02,-.29,2.6,3.64,.76,.8);
+        const disk = new THREE.CylinderGeometry(.78,.78,.144,20)
           .rotateX(Math.PI*.5).rotateY(f.ry).translate(...f.P3(u-.88,.43,3.53));
-        block(black, f, u-.88, .20, 3.51, .086, .12, .40);
+        block(black,f,u-.88,-.14,3.51,.086,.12,1.03);
         put(black,disk);
         sign('CHAN',f,u-.88,.505,3.52,.30,letter,.07);
         sign('CHAN',f,u-.88,.505,3.19,.30,letter,.07);
-        sign('GALERIA',f,u+3.02,.10,2.76,.40,letter,.095);
+        sign('GALERIA',f,u+3.02,.11,2.76,.40,letter,.095);
+
+        // Livingstone 6C-01: east service frontage, small metal letters on
+        // the LEFT concrete jamb, split step and timber soffit. See reference
+        // notes for the distinction between an atlas pin and a measured door.
+        const b=frame(...east.P((4796.75-east.cz)/east.u[1],0),east.a);
+        pier(cream,b,-3.91,.25,4.15,3.42,-.77,.28);
+        pier(cream,b,2.55,.25,4.15,.72,-.77,.28);
+        sign('LIVINGSTONE',b,-3.91,.28,1.94,.252,black,.20);
+        block(timber,b,0,-.02,3.74,11.8,.4,1.58);
+        block(cream,b,0,.78,3.82,11.84,.54,.23);
+        block(stone,b,0,.95,PLINTH_EMBED_Y,11.6,.31,2.22);
+        block(stone,b,0,-.11,.23,4.48,.19,1.19);
+        block(cream,b,.54,.65,PLINTH_EMBED_Y,3.39,.43,.38);
+        const ramp=frame(...b.P(-1.69,0),b.a+Math.PI/2);
+        skin(black,ramp,[[.46,.42],[2,.16],[2,PLINTH_EMBED_Y],[.46,PLINTH_EMBED_Y]],-.52,1.04);
+        // A-board plus taller menu standard at right, not a rooftop advert.
+        block(black,b,2.46,1.02,.17,.78,1.22,.21);
+        block(black,b,2.46,1.02,.15,.84,.08,.57);
+        block(black,b,3.23,.77,.15,.72,1.91,.14);
+        block(cream,b,3.23,.85,.41,.63,1.52,.047);
+        for (const [i,mat] of [redBrick,stone,timber].entries())
+          block(mat,b,3.23,.89,.49+i*.47,.57,.34,.046);
+        pots(b,[-4.97,4.23],.94);
+      } else {
+        // Flowey: gold wall letters beside the recessed entry, timber host
+        // stand, ribbed canopy and the real exterior stair over the terrace.
+        const u=-w/4;
+        pier(cream,f,u+2.99,.25,4.15,2.78,-.70,.14);
+        sign('FLOWEY',f,u+2.99,.14,2.33,.42,yellow,.11);
+        block(timber,f,u+3.16,.63,.25,1.63,1.03,.69);
+        block(stone,f,u+3.16,.63,1.28,1.73,.10,.74);
+        block(black,f,u,.55,3.67,10.23,.19,2.62);
+        for (const s of [-1,1]) block(charcoal,f,u+s*4.92,1.66,PLINTH_EMBED_Y,.21,3.88,.21);
+        series(6,i=>block(silver,f,u+(i-2.5)*1.83,.56,3.82,.10,.19,2.64));
+        const stair=[[-10.26,4.58],[-3.61,8.68],[-2.17,8.68],[-2.17,7.62],[-3.41,7.62],[-10.26,3.96]];
+        skin(cream,f,stair,1.28,.16);
+        const steps=[[-10.26,4.18]];
+        for(let i=0;i<22;i++) {
+          const x=-10.26+(i+1)*6.65/22;
+          steps.push([x,4.18+i*.16],[x,4.18+(i+1)*.16]);
+        }
+        steps.push([-2.17,7.70],[-2.17,7.45],[-3.43,7.45],[-10.26,3.94]);
+        skin(stone,f,steps,-.26,1.56);
+        block(stone,f,-2.93,-.14,4.45,1.5,3.19,.71);
+        // Recessed timber waiting bench runs under the stair, not across
+        // the landing; the row of live planting sits beyond it.
+        block(timber,f,u-3.23,.64,.47,2.11,.19,.62);
+        block(charcoal,f,u-3.23,.64,PLINTH_EMBED_Y,1.82,.64,.43);
+        pots(f,[u-3.77,u+3.18],2.15);
       }
       return;
     }
@@ -365,12 +472,91 @@ export function createScbdParkShells(ctx, palette) {
     const isK3=id==='w557560303', imperial=id==='w498977780', ramen=id==='w557560306';
     const backRow=['w498977778','w528667329','w528667395','w528667396'].includes(id);
     const front=face(backRow?-1:1,0), { f,length:w }=front;
-    const mat=imperial?timber:isK3?mint:ramen?black:backRow?cream:charcoal;
+    const fan=id==='w498977778', jon=id==='w528667396', lattice=id==='w528667328';
+    const mat=fan?redBrick:jon?cream:lattice?timber:imperial?timber:isK3?mint:ramen?black:backRow?cream:charcoal;
     framed(height,mat,imperial?4.20:3.55,{ level:height>=7.2?3.94:0, skip:front, timberShade:ramen });
     flat(id==='w528667396'||id==='w528667328'?silver:cream,height,.33);
     if(id==='w528667395') {
       block(stone,f,0,-.22,.25,w,3.54,.98);
       block(black,f,0,.23,.25,1.64,2.70,.21);
+      return;
+    }
+    // Service returns: never give the parking court the same floor-to-
+    // ceiling shopfront or signs as the pedestrian-facing short end.
+    const rear=face(backRow?1:-1,0);
+    pier(isK3?charcoal:mat,rear.f,0,.25,height-.78,rear.length-.8,-.72,.02);
+    block(stone,rear.f,0,.04,.25,2.04,2.67,.16);
+    block(black,rear.f,0,.31,2.91,2.41,.16,1.08);
+    // Vary service roof seams without adding fictitious roof amenities.
+    if (fan || jon || isK3 || lattice) standingSeams(f,w,16.2,height-.33,1.72);
+
+    if (fan) {
+      // The red counter is a bay within the unit, not a giant pavilion logo.
+      const u=-3.26;
+      pier(cream,f,0,3.08,height-.77,w-.16,-.72,.06);
+      for (const x of [-5.41,-1.41,5.25]) pier(redBrick,f,x,.25,3.10,.39,-.73,.17);
+      block(cream,f,u,.0,.24,4.14,.91,1.11);
+      block(redBrick,f,u,.02,1.14,4.17,.11,1.29);
+      block(redBrick,f,u,.00,2.98,4.63,.86,.42);
+      sign('FAN FRIES',f,u,.215,3.13,.46,letter,.07);
+      // Folded striped valance and checker inlay, batched by material.
+      for (const phase of [0,1]) {
+        const panels=[];
+        for(let i=phase;i<14;i+=2) {
+          const x=u+(i-7)*.33;
+          const A=(d,v,y)=>f.P3(x+d,v,y);
+          panels.push(...quad(A(0,.11,3.04),A(.33,.11,3.04),A(.33,1.01,2.73),A(0,1.01,2.73)),
+            ...quad(A(0,1.01,2.55),A(.33,1.01,2.55),A(.33,1.01,2.73),A(0,1.01,2.73)));
+          if (i>0 && i<13) {
+            const y=.67+phase*.22;
+            panels.push(...quad(A(0,.566,y),A(.33,.566,y),A(.33,.566,y+.22),A(0,.566,y+.22)));
+          }
+        }
+        put(phase?cream:redBrick,tris(panels,true));
+      }
+      entry(f,.08,2.23,.25,2.74);
+      return;
+    }
+    if (jon) {
+      // Low gabled glass and a red soffit return below a deep folded fascia.
+      const edge=w/2-.22;
+      const profile=[[-edge,3.32],[0,5.59],[edge,3.32],[edge,3.09],[0,5.36],[-edge,3.09]];
+      skin(cream,f,profile,-.74,1.86);
+      skin(redBrick,f,profile.map(([x,y])=>[x,y-.17]),-.70,1.77);
+      skin(stone,f,[[-edge,3.28],[0,5.55],[edge,3.28],[edge,5.81],[-edge,5.81]],-.73,.91);
+      for (const s of [-1,1]) {
+        pier(charcoal,f,s*(edge-.09),.23,3.45,.22,-.71,.31);
+        block(timber,f,s*3.26,.13,.23,2.71,.68,.75);
+        block(cream,f,s*3.26,.13,.90,2.78,.10,.86);
+      }
+      block(charcoal,f,0,-.29,3.11,w-.44,.17,.94);
+      sign('JON',f,-1.41,.18,3.2,.82,redBrick,.02);
+      sign('&',f,0,.18,3.2,.61,mint);
+      sign('LOU',f,1.45,.18,3.2,.82,redBrick,.02);
+      entry(f,0,2.52,.25,2.69);
+      return;
+    }
+    if (lattice) {
+      // The dated Izakaya photos verify the lattice, bowl and timber terrace.
+      // Preserve this architectural screen without asserting a current lease.
+      pier(timber,f,0,3.18,5.8,w-.17,-.78,.08);
+      block(cream,f,0,-.04,5.58,w-.14,.55,.49);
+      block(black,f,0,.51,3.10,w-.22,.22,2.43);
+      const weave=[];
+      for(let i=-5;i<=5;i++) for (const s of [-1,1]) {
+        const p=(d,t)=>f.P3(i*.78+d+t*s*.48,.113,4.4+t*1.13);
+        weave.push(...quad(p(-.044,-1),p(.044,-1),p(.044,1),p(-.044,1)));
+      }
+      put(stone,tris(weave));
+      skin(redBrick,f,[[-1.14,4.67],[-.85,4.10],[-.35,3.87],[.49,3.87],[.88,4.12],[1.2,4.67]],.07,.21);
+      for (const t of [0,.26]) skin(cream,f,[[t+.35,4.58],[t+1.04,5.32],[t+1.16,5.26],[t+.53,4.58]],.07,.18);
+      for (const s of [-1,1]) {
+        block(black,f,s*4.45,1.34,PLINTH_EMBED_Y,.13,3.33,.13);
+        block(timber,f,s*3.03,1.29,PLINTH_EMBED_Y,2.85,.78,.59);
+        block(light,f,s*3.03,1.59,.30,2.79,.06,.065);
+      }
+      entry(f,0,2.37,.25,2.66);
+      pots(f,[-3.46,-2.40,2.40,3.46],1.31);
       return;
     }
     const fascia = isK3?3.64:3.23;
@@ -382,6 +568,9 @@ export function createScbdParkShells(ctx, palette) {
     entry(f,0,2.39,.25,2.77);
     if(isK3) {
       block(mint,f,0,-.08,height-1.24,w,.66,1.32);
+      // Upper screen and bright frame, leaving the large dark reveal open.
+      block(coral,f,0,-.14,height-.62,w-.20,.62,.64);
+      for(const s of [-1,1]) pier(mint,f,s*(w/2-.71),4.74,height-1.04,1.37,-.70,.57);
       block(coral,f,-2.66,-.2,.25,2.48,3.4,1.27);
       for(const s of [-1,1]) for(const [i,c] of [yellow,coral,mint].entries())
         block(c,f,s*3.81,1.1,3.85+i*.255,2.06,.235,.14);
@@ -401,14 +590,10 @@ export function createScbdParkShells(ctx, palette) {
       for(const s of [-1,1]) series(id==='w557560305'?6:3,i=>
         block(panel,f,s*(1.92+i*.34),.02,.24,.19,fascia-.24,.79));
       if (height>7.2) block(panel,f,0,.08,4.86,w-.47,.28,1.56);
-      if (id==='w528667329' || id==='w528667328') {
+      if (id==='w528667329') {
         // Ribbed awning over the threshold. Supports sit beside the door.
         for(const s of [-1,1]) block(panel,f,s*(w/2-.64),.71,.14,.14,3.11,.17);
         series(7,i=>block(panel,f,(i-3)*(w-.7)/6,.28,4.28,.091,.11,1.6));
-      } else if (id==='w498977778' || id==='w528667396') {
-        // Shallow service counter on the other side of the path.
-        block(timber,f,-w*.29,.31,.18,2.38,.86,.52);
-        block(cream,f,-w*.29,.31,1.04,2.54,.11,.75);
       }
     }
   };

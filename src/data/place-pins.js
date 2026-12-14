@@ -3,17 +3,42 @@
    (Senopati, Gunawarman, Suryo, Purnawarman, Tulodong, Wolter Monginsidi frontages); places marked
    permanently or temporarily closed were dropped. First name is the street label, the rest are co-tenants.
    Confidence: pin-in-polygon, so a pin dropped on the wrong roof binds the wrong tenant. */
-export const PLACE_PINS = Object.freeze({
-  w123696101: ['Gamalama Resto & Cafe Jakarta'],
+// Retain the original observations for comparison with the authored plans,
+// not as fallback labels for lots already owned by Gunawarman builders.
+export const GUNAWARMAN_PIN_EVIDENCE = Object.freeze({
   w124075529: ['Toby’s Estate Gunawarman'],
+  w124080273: ['FLOR'], // overture: Jakarta Aesthetic Clinic
+  w393320622: ['Chief Barbershop & Coffee - Ciragil'], // overture: CHIEF Coffee Jakarta
+  w427926265: ['Technogym Jakarta', 'Prasetia Fit'], // overture: Prodia Gunawarman
+  w528332228: ['That’s Life Coffee'],
+  w528332261: ['Grainsly Ground - Gunawarman'], // overture: Bluezone Center
+  w528332263: ['SUCRE BY SHEILA'], // overture: SEL Gunawarman
+  w528332319: ['VITABON Official Store', 'Saint Anna Bakery Gunawarman', 'RELX PODS Authentic Gunawarman'],
+  w528332471: ['FOOGU Bar'], // overture: Yoise ramen
+  w528351499: ['% Arabica Jakarta Roastery'],
+  w528351514: ['20/20 House of Tequila', 'About All Day', 'Izzy Social Club'], // overture: Obagi Dermatology Medical Clinics
+  w528351519: ['ROSÉ Gunawarman', 'Kalyan Maison Gunawarman'], // overture: Kilo Kitchen
+  w528351538: ['DND Bar', 'Publish Gunawarman'], // overture: Sofia At The Gunawarman
+  w528351539: ['ZUI Bar & Resto', 'Growell Grocer (Senopati)', 'Lively Chips'], // overture: Winestop Gunawarman
+  w528351610: ['Gunawarman 15'],
+  w528351628: ['The Ice Bath Club - Gunawarman'],
+});
+
+// These pins now inform Senopati's authored frontages, not fallback identities.
+export const BALITUNG_PIN_EVIDENCE = Object.freeze({
   w124080198: ['Momo Paradise Senopati', 'Senoparty'], // Momo pin sits 0.1 m off the roof edge
   w124080210: ['Nanjya Monjya Senopati'], // overture: Garland Florist Jakarta
   w124080213: ['Dandelion Senopati Flagship Store', 'GARUDA KENCANA BATIK SENOPATI'], // overture: Forte Pilates
-  w124080228: ['Nasi Ayam ORI, SCBD', 'Pisang Madu PASTI - SCBD'], // overture: Buzz Coffee SCBD
   w124080249: ['Roger’s Salon Senopati'],
-  w124080273: ['FLOR'], // overture: Jakarta Aesthetic Clinic
-  w124080287: ['Sukabos'], // overture: Giora Coffee Brew
-  w124080295: ['The Bluebell Public House'], // overture: Siburian & Rekan
+  w529341141: ['ZODIAC'], // overture: Wilshire Restaurant
+  w529341142: ['DEMIE Bakmie 69, Senopati', 'Blow Jams Lovebar'], // overture: Zodiac Jakarta
+  w538876290: ['SALIRA'], // overture: Dance by Chatalia
+});
+
+export const PLACE_PINS = Object.freeze({
+  w123696101: ['Gamalama Resto & Cafe Jakarta'],
+  w124080228: ['Nasi Ayam ORI, SCBD', 'Pisang Madu PASTI - SCBD'], // overture: Buzz Coffee SCBD
+  // No. 25 is Giora × Tohang, not the No. 5 Sukabos pin (see senopati-north-shops.md).
   w124172348: ['Graha Cevril', 'JULIANI'], // overture: Car Spa
   w157347071: ['Pegadaian'], // overture: Yayasan Al Hidayah
   w157349957: ['Blooming Elise Flowers'], // overture: Vinir Indonesia
@@ -23,30 +48,16 @@ export const PLACE_PINS = Object.freeze({
   w318796444: ['GEELY GLOBAL GROUP SENOPATI'], // overture: Tata Pajak Indonesia
   w319075111: ['Pesta Kebun - Senopati'], // overture: thegardenosteria_id
   w383292876: ['Gontran Cherrier Senopati'],
-  w393320622: ['Chief Barbershop & Coffee - Ciragil'], // overture: CHIEF Coffee Jakarta
-  w427926265: ['Technogym Jakarta', 'Prasetia Fit'], // overture: Prodia Gunawarman
   w498514688: ['Haiyam - SCBD', 'Safe Kitchen, SCBD'], // overture: Warung Selamat Makan
   w498736842: ['Roger’s Salon Wolter'],
   w498736904: ['Starbucks Wolter Monginsidi'],
   w498736938: ['Bek & Brew - Senopati'],
   w498736955: ['MISUMI Lash & Beauty'], // overture: Mademoiselle Aesthetic and Slimming Clinic
-  w528332228: ['That’s Life Coffee'],
   w528332246: ['Jago Coffee 068- Nurul'],
-  w528332261: ['Grainsly Ground - Gunawarman'], // overture: Bluezone Center
-  w528332263: ['SUCRE BY SHEILA'], // overture: SEL Gunawarman
-  w528332319: ['VITABON Official Store', 'Saint Anna Bakery Gunawarman', 'RELX PODS Authentic Gunawarman'],
   w528332461: ['Ramen For The Soul - Wolter Monginsidi'], // overture: Holy Smokes Slow Smoked BBQ
   w528332467: ['MedikPro Senopati - Aesthetics & Slimming Center'], // overture: Kambing Bakar Cairo
-  w528332471: ['FOOGU Bar'], // overture: Yoise ramen
   w528338819: ['Sate Purnawarman'],
-  w528351499: ['% Arabica Jakarta Roastery'],
-  w528351514: ['20/20 House of Tequila', 'About All Day', 'Izzy Social Club'], // overture: Obagi Dermatology Medical Clinics
-  w528351519: ['ROSÉ Gunawarman', 'Kalyan Maison Gunawarman'], // overture: Kilo Kitchen
-  w528351538: ['DND Bar', 'Publish Gunawarman'], // overture: Sofia At The Gunawarman
-  w528351539: ['ZUI Bar & Resto', 'Growell Grocer (Senopati)', 'Lively Chips'], // overture: Winestop Gunawarman
   w528351593: ['Cove Moonstone - Kost SCBD'],
-  w528351610: ['Gunawarman 15'],
-  w528351628: ['The Ice Bath Club - Gunawarman'],
   w528624443: ['SNAPY digital printing & fotocopy jakarta selatan - wolter monginsidi'], // overture: FamilyMart Wolter Monginsidi
   w528624444: ['Dealer Chery Q'], // overture: Dentist & Dentists
   w528624448: ['DuaRoda Showroom (Senopati)'], // overture: Klinik Cikajang
@@ -76,8 +87,6 @@ export const PLACE_PINS = Object.freeze({
   w529329167: ['Noble One Senopati', 'Fritz Hansen Place', 'Nusantara Wedding', 'PT. Prime Capital'], // overture: 180 SPM
   w529329174: ['KAPYC COFFEE AND ROASTERY', 'Nukaka Studio'],
   w529341139: ['PRIVE at Ambiente'],
-  w529341141: ['ZODIAC'], // overture: Wilshire Restaurant
-  w529341142: ['DEMIE Bakmie 69, Senopati', 'Blow Jams Lovebar'], // overture: Zodiac Jakarta
   w529341206: ['MR. JAMES', '007 - Cocktail & Whisky Bar'], // overture: Cacaote
   w529341211: ['Giorgetti Jakarta by Prodotti'], // overture: The Replay Senopati
   w529341219: ['Valhalla Jakarta'],
@@ -91,9 +100,8 @@ export const PLACE_PINS = Object.freeze({
   w529358507: ['Ombé Kofie Senopati'],
   w529358508: ['Warung Senopati Ikan Goreng & Ikan Bakar'],
   w529358512: ['Roca Jakarta Gallery'], // overture: Roca Experience Center Indonesia
-  w538876290: ['SALIRA'], // overture: Dance by Chatalia
   w529341228: ['Steak 21 Senopati'], // pin drops on the forecourt; labelled satellite puts the restaurant on this roof. overture: Publico Bistro and Bar
-  w124080225: ['Dough Lab Senopati'], // pin 1.7 m off the edge, no other pin on this roof. overture: Anomali Coffee (Anomali is next door on w124080192)
+  // Off-edge Dough Lab pin superseded by the operator’s Pantja No. 37 address.
   w529341213: ['Yayasan Dharmabakti Indonesia'], // Jl. Senopati 76, pin 1.7 m off the edge
   // Mega Kuningan (headless Google Maps search, 2026-12-11); lots inside the satrio-malls ZONES are left to that module.
   w104760637: ['Plaza Inare'], // overture: JW Marriott Hotel Jakarta

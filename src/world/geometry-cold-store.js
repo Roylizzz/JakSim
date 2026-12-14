@@ -39,6 +39,13 @@ export function createGeometryColdStore(ctx, opts = {}) {
   const maxStageCountPerFrame = opts.maxStageCountPerFrame ?? (mLite ? 5 : 10);
   const maxStageBytesPerFrame = opts.maxStageBytesPerFrame ?? (mLite ? 2.4 : 6.0) * 1048576;
   const maxPacksInFlight = opts.maxPacksInFlight ?? (mLite ? 4 : 6);
+  // A GPU eviction cannot free the CPU copy of a newly merged, uncompressed
+  // batch. Apply backpressure to the producer, not to rendering or warmups.
+  const packHighWater = opts.packHighWater ?? maxInFlightBytes * 3;
+  let packBacklog = 0, draining = false;
+  function hasPackPressure() {
+    return !disposed && (draining || packBacklog >= packHighWater);
+  }
 
   const entries = [];
   const byGeo = new Map();
@@ -139,6 +146,7 @@ export function createGeometryColdStore(ctx, opts = {}) {
     entries.push(e);
     byGeo.set(g, e);
     stats.adopted++; stats.rawBytes += bytes; stats.cpuBytes += bytes;
+    packBacklog += bytes;
     return true;
   }
 
@@ -319,7 +327,7 @@ export function createGeometryColdStore(ctx, opts = {}) {
   function update(frame) {
     if (disposed) return;
     if (frame % 300 === 0) scan();
-    if (!entries.length) return;
+    if (!entries.length) { packBacklog = 0; draining = false; return; }
     const cam = ctx.state.cam;
     if (!cam) return;
     _frustum.setFromProjectionMatrix(_m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth);
@@ -450,9 +458,16 @@ export function createGeometryColdStore(ctx, opts = {}) {
         startedBytes += e.bytes;
       }
     }
-    // 2) Throttled background packs: cap at maxPacksInFlight (4-6) so background compression NEVER starves incoming pans!
-    if (_packCands.length && _warmCands.length === 0 && warmInFlight === 0 && packInFlight < maxPacksInFlight) {
-      const cap = Math.min(_packCands.length, maxPacksInFlight - packInFlight);
+    // Exclude pinned and visible-but-not-uploaded buffers: waiting for those
+    // to compress could prevent a held region from ever completing its flush.
+    packBacklog = 0;
+    for (const e of _packCands) packBacklog += e.bytes;
+    draining = packBacklog >= packHighWater * (draining ? .5 : 1);
+    const warming = _warmCands.length || warmInFlight;
+    const limit = warming ? (draining && pool.size > 1 ? 1 : 0) : maxPacksInFlight;
+    if (_packCands.length && packInFlight < limit) {
+      if (draining) _packCands.sort((a, b) => b.bytes - a.bytes);
+      const cap = Math.min(_packCands.length, limit - packInFlight);
       for (let i = 0; i < cap && pool.inFlightBytes < maxInFlightBytes; i++) {
         pack(_packCands[i]);
       }
@@ -493,6 +508,7 @@ export function createGeometryColdStore(ctx, opts = {}) {
     for (const e of entries) { if (e.busy || e.staged) busy++; else if (e.gpu) gpu++; else if (e.arrays) hot++; else cold++; if (e.needed && !e.gpu && !e.arrays) waiting++; }
     const mb = v => +(v / 1048576).toFixed(1);
     return { entries: entries.length, cold, gpu, hot, busy, waiting, stagedQueue: stageQueue.length, rawMB: mb(stats.rawBytes), cpuMB: mb(stats.cpuBytes), gpuMB: mb(stats.gpuBytes), blobMB: mb(stats.blobBytes), budgetMB: mb(budget),
+      packBacklogMB: mb(packBacklog), draining: hasPackPressure(),
       workers: stats.workers, adopted: stats.adopted, skipped: stats.skipped, packs: stats.packs, warms: stats.warms, staged: stats.staged, canceled: stats.canceled, staleDropped: stats.staleDropped, evictions: stats.evictions, released: stats.released, failed: stats.failed };
   }
 
@@ -532,5 +548,5 @@ export function createGeometryColdStore(ctx, opts = {}) {
     try { pool.dispose(); } catch (_) {}
   }
 
-  return { scan, adoptMesh, update, getStats, getBuildField: () => buildField, dispose };
+  return { scan, adoptMesh, update, getStats, hasPackPressure, getBuildField: () => buildField, dispose };
 }

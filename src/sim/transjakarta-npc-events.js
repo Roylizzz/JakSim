@@ -118,7 +118,7 @@ export function createTransJakartaNpcController(ctx, deps) {
     }
     for (let bi = 0; bi < dwells.length; bi++) {
       const b = dwells[bi];
-      if (b.dwell <= 0.4) continue;
+      if (b.dwell <= 0.4 || ctx.disasterMobility?.danger(b.x, b.z)) continue;
       let bestDoor = null, bestDist = 18.5;
       for (let di = 0; di < events.doors.length; di++) {
         const d = events.doors[di];
@@ -204,7 +204,7 @@ export function createTransJakartaNpcController(ctx, deps) {
    *   tj_ramp_in -> to_gate -> tap_gate -> to_door -> queue_door -> board_bus -> riding_tj -> alight_bus -> tap_exit_gate -> tj_ramp_out -> sidewalk walk!
    */
   function stepHalteNpc(p, dt) {
-    const st = p.st;
+    let st = p.st;
     const isTjState = (
       st === 'tj_ramp_in' || st === 'tj_ramp_out' ||
       st === 'to_gate' || st === 'tap_gate' || st === 'tap_exit_gate' ||
@@ -212,6 +212,13 @@ export function createTransJakartaNpcController(ctx, deps) {
       st === 'board_bus' || st === 'riding_tj' || st === 'alight_bus'
     );
     if (!isTjState) return null;
+    const hazard = ctx.disasterMobility;
+    if (hazard && st !== 'riding_tj' && st !== 'tj_ramp_out' && hazard.danger(p.x, p.z)) {
+      if (p.seatIdx >= 0) releaseSeat(p);
+      _beginExitRamp(p);
+      if (p.st === 'walk') return null;
+      st = p.st;
+    }
 
     /* 1) Ground approach to ramp foot -> climbing explicit access ramp/stairs onto halte deck (zero diagonal wall/busway clipping!) */
     if (st === 'tj_ramp_in') {
@@ -269,6 +276,9 @@ export function createTransJakartaNpcController(ctx, deps) {
     /* 2) Walking down explicit exit ramp from halte deck back to ground sidewalk (smooth 3D elevation!) */
     if (st === 'tj_ramp_out') {
       const rp = p.tjRamp;
+      if (hazard && rp && !hazard.clearPath(p.x, p.z, rp.groundX, rp.groundZ, 0.4)) {
+        return { handled: true, mv: 0, actM: 4, visible: true };
+      }
       p.stT -= dt;
       if (!rp || p.stT <= 0) {
         const sw = findNearestWalkSeg ? findNearestWalkSeg(p.x, p.z, p.seg, 55) : p.seg;
@@ -399,7 +409,7 @@ export function createTransJakartaNpcController(ctx, deps) {
       let destEntry = null;
       if (busStop && busStop.door.deckId !== p.tjOriginDeck) {
         destEntry = busStop;
-      } else if (p.stT <= -14.0) {
+      } else if (p.stT <= -14.0 && !(hazard && ctx.trafficHazards.byUid.has(p.tjBusId))) {
         /* Fallback only to a nearby corridor halte (< 950 m) if boarded bus recycled off-slab */
         let bestD = 950;
         for (const entry of activeDoorByDeck.values()) {

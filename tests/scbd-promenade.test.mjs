@@ -46,7 +46,13 @@ for (const suffix of ['', '-canonical']) test('SCBD pedestrian spine : clear doo
   assert.ok(!blocksParkApproach(spur.r.id,-1910,4690,1,0));
   const walls=raw.filter(r=>r.k==='b'&&near(decode(r.r[0]))).map(r=>[r.id,decode(r.r[0])]);
   const intel=createRoadCorridorIndex(roads);
-  assert.equal(PARK_APPROACHES.length,20);
+  assert.equal(PARK_APPROACHES.length,21);
+  const bakery=PARK_APPROACHES.filter(a=>a.way==='w1244186473');
+  assert.equal(bakery.length,1);
+  assert.equal(bakery[0].host,'w228375704');
+  assert.ok(blocksParkApproach('w1244186473',-1899.2,4796.75,0,1));
+  assert.ok(!blocksParkApproach('w1244186473',-1891.1,4796.75,0,1),'opposite curb untouched');
+  assert.ok(!blocksParkApproach('w1244186473',-1899.2,4786,0,1),'adjacent bays untouched');
   assert.equal(new Set(PARK_APPROACHES.map(l=>l.host)).size,14);
   for(const {host,way,corners:[a,b,c,d]} of PARK_APPROACHES){
     const wall=walls.find(([id])=>id===host)?.[1];

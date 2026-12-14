@@ -1,3 +1,4 @@
+import { initGbkSoftballStand } from './gbk-softball-stands.js';
 import { parkVehicle } from '../../sim/parked-cars.js';
 import * as THREE from 'three';
 import {
@@ -37,7 +38,7 @@ export const SENAYAN_OUTER_RING_CURATION = {
   w754516403:  { n: 'Indonesia Arena GBK (Plasa & Galeri Luar)', h: 12.0, st: 2, t: 'stadium', own: true, note: 'Plasa granit bertingkat, galeri roster berlubang, pagar GBK & monumen huruf 3D INDONESIA ARENA yang menggantikan poligon duplikat 9 m di bawah Indonesia Arena (w29203124).' },
   w153303496:  { n: 'Balai Sidang Jakarta Convention Center (Assembly Hall)', h: 16.0, st: 2, t: 'public', own: true, note: 'Kompleks Assembly Hall & Cendrawasih JCC berfasad batu travertin-kaca gelap, atap berusuk tembaga-terakota dengan skylight monitor, halaman utilitas MEP & huruf 3D JAKARTA CONVENTION CENTER.' },
   w1371873079: { n: 'Hall A Jakarta Convention Centre', h: 16.5, st: 2, t: 'public', own: true, note: 'Sayap pameran selatan Hall A JCC sepanjang Jl. Gerbang Pemuda berkolonade putih, atap pameran berusuk perak-tembaga, kanopi drop-off & huruf 3D JCC HALL A.' },
-  w403720960:  { n: 'Tribun Stadion Softball & Baseball GBK', h: 14.5, st: 2, t: 'stadium', own: true, note: 'Tribun utama Stadion Softball/Baseball GBK beratap kantilever hijau-toska miring menghadap lapangan diamond, press box kaca, menara lampu sorot & pagar besi GBK.' },
+  w403720960:  { n: 'Tribun Stadion Softball GBK', h: 15.1, st: 2, t: 'stadium', own: true, note: 'Tribun terbuka dua sisi beratap baja miring dan galeri penghubung. Tinggi dan detail perkiraan.' },
   w227727334:  { n: 'Apartemen Senayan Residence Tower 1', h: 84.0, st: 2, t: 'apartments', own: true, note: 'Menara hunian neoklasik krem-beige Apartemen Senayan Residence Tower 1 berloggia balkon reses & atap mahkota limas merah-cokelat gelap dengan lentera cupola.' },
   w227727336:  { n: 'Apartemen Senayan Residence Tower 2', h: 84.0, st: 2, t: 'apartments', own: true, note: 'Menara hunian neoklasik krem-beige Apartemen Senayan Residence Tower 2 berloggia balkon reses & atap mahkota limas merah-cokelat gelap dengan lentera cupola.' },
   w227727338:  { n: 'Apartemen Senayan Residence Tower 3', h: 84.0, st: 2, t: 'apartments', own: true, note: 'Menara hunian neoklasik krem-beige Apartemen Senayan Residence Tower 3 berloggia balkon reses & atap mahkota limas merah-cokelat gelap dengan lentera cupola.' },
@@ -98,7 +99,7 @@ export function initSenayanOuterRing(ctx) {
   const matPertRed    = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xc92a2a, roughness: 0.38, metalness: 0.18 }), 'sorRed',  { scale: 0.36, wetK: 0.16 });
   const matPertGrn    = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x1e6b3e, roughness: 0.46, metalness: 0.24 }), 'sorGrn',  { scale: 0.38, wetK: 0.18 });
   const matGold       = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xd8b254, roughness: 0.28, metalness: 0.74 }), 'sorGld',  { scale: 0.34, wetK: 0.14 });
-  const matBrickRed   = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x9b5241, roughness: 0.76, metalness: 0.02 }), 'sorBrk',  { scale: 0.38, wetK: 0.26 });
+  const matClayField  = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xb8764a, roughness: 0.88, metalness: 0.02 }), 'sorBrk',  { scale: 0.38, wetK: 0.26 });
   const matBikeGrn    = archSolidPBR(new THREE.MeshStandardMaterial({
     color: 0x2b8753, roughness: 0.68, metalness: 0.02,
     polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -8,
@@ -291,75 +292,13 @@ export function initSenayanOuterRing(ctx) {
   });
 
   /* =========================================================================
-     3) GBK SOFTBALL & BASEBALL STADIUM GRANDSTAND (`w403720960`, `-2525.5, 4382.4`)
-        Angled dark-teal cantilevered roof facing the diamonds, tiered concrete deck,
-        press box, 4 LED floodlight masts, cream-pier black GBK fence & manicured turf!
+     3) GBK Softball Stadium: two exposed seating banks and shared access.
      ========================================================================= */
-  addDet('w403720960', ({ fid, cx, cz, ring }) => {
-    const b = ringBounds(ring);
-    const ang = dominantWallAngle(ring);
-    const fS = frame(b.cx, b.cz, ang);
-    const inGls = safeInset(ring, 0.72) || ring;
-
-    // 1) Tight elevated concrete grandstand apron strictly inside plot (ZERO overlapping green turf slab z-fighting the OSM softball fields!)
-    LMK.put(matStone,     box(fS, 0, 0, PLINTH_EMBED_Y, b.w + 4.8, 0.44, b.d + 4.8), fid);
-    LMK.put(matAndesite,  box(fS, 0, 0, 0.28, b.w + 2.0, 0.22, b.d + 2.0), fid);
-    LMK.put(matStone,     ext([ring], -0.10, 0.65), fid);
-
-    // 2) Ground-floor white concourse & dugout colonnade with deeply recessed glass
-    LMK.put(matGlassDk, ext([inGls], 0.65, 6.2), fid);
-    LMK.put(matWhite,   ext([ring], 0.65, 1.55), fid);
-    LMK.put(matWhite,   ext([ring], 5.85, 6.85), fid);
-    for (const e of edges(ring, 8.0)) {
-      const nBay = Math.max(4, Math.floor(e.l / 5.4));
-      for (let k = 0; k <= nBay; k++) {
-        LMK.put(matWhite, box(e.fr, (k / nBay) * e.l, -0.32, 0.65, 0.68, 6.4, 0.85), fid);
-      }
-    }
-
-    // 3) Tiered concrete grandstand seating risers + angled cantilevered dark-teal steel roof (`step_263_shot_1`)
-    for (let st = 0; st < 5; st++) {
-      LMK.put(matStone, box(fS, 0, -10.5 + st * 4.4, 6.8 + st * 0.78, 38.0, 0.78, 4.2), fid);
-      LMK.put(matTealRoof, box(fS, 0, -10.5 + st * 4.4, 7.58 + st * 0.78, 36.5, 0.14, 1.25), fid);
-    }
-    // Structural raker trusses + angled teal cantilevered roof shell + white fascia edge
-    for (let u = -18.5; u <= 18.5; u += 6.16) {
-      const pA = fS.P(u, -16.5), pB = fS.P(u, 15.5);
-      LMK.put(matWhite, cyl(pA[0], pA[1], 6.4, 7.4, 0.36, 0.30, 8), fid);
-      LMK.put(matDarkCharc, tubeBetween([pA[0], 13.6, pA[1]], [pB[0], 11.4, pB[1]], 0.24, 6), fid);
-    }
-    const gCan = new THREE.BoxGeometry(44.5, 0.65, 36.0);
-    gCan.rotateX(0.085);
-    gCan.rotateY(fS.ry);
-    gCan.translate(b.cx, 13.0, b.cz);
-    LMK.put(matTealRoof, gCan, fid);
-    // White press box seated cleanly on a raised vertical structural curb STRICTLY ABOVE the tilted teal roof (`y >= 14.55`, ZERO roof-clipping hole!)
-    LMK.put(matDarkCharc, box(fS, 0, -13.5, 13.65, 17.2, 0.95, 6.8), fid);
-    LMK.put(matWhite,     box(fS, 0, -13.5, 14.60, 16.6, 2.95, 6.2), fid);
-    LMK.put(matGlassDk,   box(fS, 0, -10.4, 15.10, 14.5, 1.85, 0.45), fid);
-    LMK.put(matTealRoof,  box(fS, 0, -13.5, 17.55, 18.0, 0.40, 7.2), fid);
-    // Spectator walkway benches & perimeter planter beds along front promenade
-    for (const du of [-14.0, -5.0, 5.0, 14.0]) {
-      LMK.put(woodLM,      box(fS, du, 23.2, 0.28, 3.2, 0.46, 0.72), fid);
-      LMK.put(matAndesite, box(fS, du, 24.4, PLINTH_EMBED_Y, 3.8, 0.56, 1.15), fid);
-      LMK.put(matHedge,    box(fS, du, 24.4, 0.42, 3.3, 0.52, 0.78), fid);
-    }
-
-    // 4) 4 Tall Stadium LED Floodlight Masts around the grandstand perimeter
-    for (const [du, dv] of [[-24, -22], [24, -22], [-24, 22], [24, 22]]) {
-      const [fx, fz] = fS.P(du, dv);
-      LMK.put(matSilverAcp, cyl(fx, fz, PLINTH_EMBED_Y, 22.5, 0.34, 0.18, 8), fid);
-      LMK.put(matDarkCharc, box(frame(fx, fz, ang), 0, 0, 21.8, 4.2, 1.85, 0.42), fid);
-      LMK.put(matFloodLed,  box(frame(fx, fz, ang), 0, 0.26, 22.0, 3.8, 1.45, 0.12), fid);
-    }
-
-    // 5) Cream-pier black iron GBK fence & TRUE 3D `GBK SOFTBALL STADIUM`
-    const fSW = fS.P(-25, 24), fSE = fS.P(25, 24);
-    putFenceSegment(fSW[0], fSW[1], fSE[0], fSE[1], matCream, matDarkCharc, fid, 2.2, 5.0);
-    put3DTextOnRing(LMK, edges, matWhite, 'GBK SOFTBALL', ring, cx, cz, 0, 1, 6.35, 1.25, 0.28, fid, {
-      track: 0.16, embed: 0.18, carrierMat: matTealRoof, maxFrac: 0.65,
-    });
-  });
+  initGbkSoftballStand(ctx, {
+    stone: matStone, white: matWhite, dark: matDarkCharc, glass: matGlassDk,
+    teal: matTealRoof, silver: matSilverAcp, lamp: matFloodLed,
+    clay: matClayField, turf: matTurf,
+  }, 'GBK SOFTBALL');
 
   /* =========================================================================
      4) APARTEMEN SENAYAN RESIDENCE TOWERS 1–3 (`w227727334`, `w227727336`, `w227727338`)

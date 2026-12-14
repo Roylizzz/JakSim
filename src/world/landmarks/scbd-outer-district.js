@@ -1,12 +1,29 @@
+import { buildCivicCourts } from './scbd-civic-courts.js';
+import { buildTulodongCourts } from './scbd-tulodong-courts.js';
 import { tulodongX } from './scbd-tulodong-x.js';
+import { buildDistrict8EastWalk } from './district8-east.js';
 import { connectTwinDeck } from './district8-west.js';
+import { buildBraudFronts } from './senopati-braud.js';
+import { buildGunawarmanSouth } from './gunawarman-south.js';
+import { buildGunawarmanSide } from './gunawarman-side.js';
+import { buildGunawarmanCorners } from './gunawarman-corners.js';
+import { scbdPlantingScope } from './scbd-planting-batch.js';
+import { buildBalitungGround } from './balitung-ground.js';
+import { buildBalitungPark } from './balitung-park.js';
+import { buildBalitungIdentity } from './balitung-identity.js';
+import { buildBalitungGreen } from './balitung-green.js';
+import { buildBalitungReturn } from './balitung-return.js';
+import { buildGunawarmanNorth } from './gunawarman-north.js';
+import { buildSenopatiNorthShops } from './senopati-north-shops.js';
 import { buildTulodongEdge } from './scbd-tulodong-edge.js';
 import { buildLanghamCourt } from './langham-court.js';
 import * as THREE from 'three';
+import { buildSouthStreet } from './senopati-street.js';
 import { createGroundGrammar } from './ground-grammar.js';
 import { put3DText } from './text-3d.js';
 import { buildLouveredMepYard, buildResortPoolDeckFurniture } from './tectonic-grammar.js';
 import { buildTheGunawarman, gunawarmanHotelSite } from './the-gunawarman.js';
+import { buildSenopatiSouth } from './senopati-south.js';
 import { buildGunawarman35, gunawarman35Site } from './gunawarman-35.js';
 import {
   SCBD_OUTER_DISTRICT_CURATION as outerSites,
@@ -20,6 +37,15 @@ import {
 } from './scbd-outer-district-plan.js';
 
 export { SCBD_OUTER_DISTRICT_CURATION, SCBD_OUTER_CURATION_IDS } from './scbd-outer-district-plan.js';
+
+// Third field: private apron depth to the pedestrian strip, metres.
+export const SENOPATI_NORTH_SHOPS = Object.freeze([
+  ['w124080189','jiwa',6.31], ['w124080192','anomali',5.26],
+  ['w124080276','studio',6.02], ['w124080281','rr',7.31],
+  ['w124080287','giora',8.11], ['w124080270','f45',9.06],
+  ['w124080208','flip',7.70], ['w124080225','court',10.59],
+  ['w124080246','pantja',15.80], ['w124080295','bluebell',10.52],
+]);
 
 export function initScbdOuterDistrict(ctx) {
   const { LMK, LK, REC, ROADS, OCC, ROADCLS, BID, FT, addDet, archSolidPBR, archGlassPBR, inRing } = ctx;
@@ -83,9 +109,9 @@ export function initScbdOuterDistrict(ctx) {
   /* ---- Suppress stray Stage-0 wild trees & random dark street-furniture shrubs across outer SCBD / Widya Chandra / Senopati! ---- */
   (ctx.CUSTOM_NO_TREE_RECTS = ctx.CUSTOM_NO_TREE_RECTS || []).push(
     [-2568, -2528, 4798, 4828], // Summitmas Motorcycle Parking & Shelter
-    [-1650, -1618, 4876, 4896], // Kantor Lurah & Puskesmas Senayan Conblock Court
-    [-1616, -1596, 4796, 4824], // Akademi Pariwisata JIHS Entry Gate & Guardhouse
-    [-2220, -2194, 5048, 5112], // Jl. Tulodong Atas East Promenade
+    [-1652, -1623, 4879, 4890], // Kantor Lurah & Puskesmas Senayan Conblock Court
+    [-1612, -1599, 4802, 4824.5], [-1626, -1612, 4807, 4814],
+    [-1609, -1576, 4818, 4824.5], [-1590, -1575, 4798, 4818], // Akademi Pariwisata JIHS Entry Gate & Guardhouse
     [-2360, -2332, 5154, 5180], // KFC Senopati Forecourt
     [-2166, -2142, 5176, 5202], // Anomali Coffee Senopati Apron
     [-1720, -1680, 5008, 5042], // Widya Chandra East Ministerial Garden
@@ -95,9 +121,9 @@ export function initScbdOuterDistrict(ctx) {
   );
   (ctx.CUSTOM_STERILE_RECTS = ctx.CUSTOM_STERILE_RECTS || []).push(
     [-2568, -2528, 4798, 4828],
-    [-1650, -1618, 4876, 4896],
-    [-1616, -1596, 4796, 4824],
-    [-2220, -2194, 5048, 5112],
+    [-1652, -1623, 4879, 4890],
+    [-1612, -1599, 4802, 4824.5], [-1626, -1612, 4807, 4814],
+    [-1609, -1576, 4818, 4824.5], [-1590, -1575, 4798, 4818],
     gwSite.noTreeRect,
     g35Site.noTreeRect,
     [-1860, -1520, 4760, 5145], // Sterilize Widya Chandra & Tulodong Bawah from random black 2D street-furniture shrub blobs!
@@ -120,7 +146,7 @@ export function initScbdOuterDistrict(ctx) {
         if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0];
         if (p[1] < z0) z0 = p[1]; if (p[1] > z1) z1 = p[1];
       }
-      if (x1 >= -2700 && x0 <= -1460 && z1 >= 4460 && z0 <= 5500) localOcc.push([rg, x0, x1, z0, z1]);
+      if (x1 >= -2700 && x0 <= -1460 && z1 >= 4460 && (z0 <= 5500 || (z0 <= 6150 && x1 >= -2480 && x0 <= -1980))) localOcc.push([rg, x0, x1, z0, z1]);
     }
   }
   const localRoads = [];
@@ -455,41 +481,68 @@ export function initScbdOuterDistrict(ctx) {
       { pad: matSlate, screen: matCharcoal, dark: matAndesite, pipe: matSilver }, fid);
   });
 
-  /* 2B) Anomali Coffee Senopati (w124080192). Google Maps photo (Sep 2026): brick lower wall, rust-steel band carrying red
-     ANOMALI COFFEE letters, black steel-gridded glazing above, corrugated metal roof with a deep eave. Bay rhythm is inferred. */
-  addDet('w124080192', ({ fid, ring, cx, cz, scaleR }) => {
-    const ob = fitObb(ring, cx, cz), fr = ob.fr, L = ob.L, W = ob.W, H = 9.2, yB0 = 3.7, yB1 = 4.65;
-    LMK.put(matAndesite,  ext([scaleR(ring, 1.02)], -0.15, 0.45), fid);
-    LMK.put(matGlassWarm, ext([safeInset(ring, 0.5) || scaleR(ring, 0.93)], 0.45, H - 0.7), fid);
-    LMK.put(matBrickGw,   ext([scaleR(ring, 1.004)], 0.45, 1.25), fid);
-    LMK.put(matCorten,    ext([scaleR(ring, 1.012)], yB0, yB1), fid);
-    for (const [hl, hw, isV] of [[L, W, true], [W, L, false]]) {
-      const n = Math.max(2, Math.round(hl / 3.2)), step = hl / n;
-      for (const sv of [-1, 1]) {
-        const at = (t, y0, h, tw, d) => isV ? box(fr, t, sv * hw * 0.5, y0, tw, h, d) : box(fr, sv * hw * 0.5, t, y0, d, h, tw);
-        for (let i = 0; i <= n; i++) LMK.put(matBrickGw, at(-hl / 2 + i * step, 1.25, yB0 - 1.25, 0.62, 0.5), fid);
-        for (let t = -hl / 2 + 1.1; t < hl / 2 - 0.5; t += 1.1) LMK.put(matCharcoal, at(t, yB1, H - 0.9 - yB1, 0.09, 0.16), fid);
-        for (const y of [yB1 + 0.05, yB1 + 1.6, H - 2.1, H - 0.95]) LMK.put(matCharcoal, at(0, y, 0.1, hl, 0.16), fid);
-      }
-    }
-    LMK.put(matRibMetal, hip(fr, -L * 0.5 - 1.1, L * 0.5 + 1.1, -W * 0.5 - 1.1, W * 0.5 + 1.1, H - 0.85, H + 1.35), fid);
-    const [sx, sz] = fr.P(0, -W * 0.5 - 0.14);
-    put3DText(LMK, matFlagRed, 'ANOMALI COFFEE', sx, yB0 + 0.16, sz, -fr.v[0], -fr.v[1], 0.62, 0.12, fid, 0.10, 0.06);
-    LMK.put(gg.matPedGranite, box(fr, 0, -W * 0.50 - 2.2, 0.06, L * 0.95, 0.14, 3.8), fid);
+  const matGunawarmanShopGlass=archSolidPBR(
+    new THREE.MeshStandardMaterial({color:0x28414a,roughness:.18,metalness:.21}),
+    'soShopGlass',{scale:.36,wetK:.12},
+  );
+  buildGunawarmanNorth(ctx,{
+    trim:matTrav,concrete:matRawConc,cream:matCream,stone:matAndesite,dark:matCharcoal,
+    glass:matGunawarmanShopGlass,wood:matDarkWood,brick:matBrickGw,teak:matTeak,tile:matTerra,
+    bronze:matBronze,silver:matRibMetal,slate:matSlate,soil:matSoilMulch,glow:matLampGlow,
   });
 
-  /* 2C) Kopi KANO Senopati (w498714777): 3-story crisp white stucco + travertine portal frame + terracotta hip roof + black curved awning! */
-  addDet('w498714777', ({ fid, ring, cx, cz, scaleR }) => {
-    const ob = fitObb(ring, cx, cz), fr = ob.fr, L = ob.L, W = ob.W, H = 10.2;
-    LMK.put(matAndesite,  ext([scaleR(ring, 1.01)], -0.15, 0.65), fid);
-    LMK.put(matGlassWarm, ext([scaleR(ring, 0.92)], 0.65, H - 0.8), fid);
-    for (let y = 0.65; y < H - 0.8; y += 3.1) LMK.put(matCream, ext([scaleR(ring, 1.006)], y, y + 1.05), fid);
-    // Projecting travertine portal frame + black curved awning facing street
-    LMK.put(matTrav,     box(fr, -L * 0.42, -W * 0.50, 0.65, 0.72, H - 1.2, 0.85), fid);
-    LMK.put(matTrav,     box(fr, +L * 0.42, -W * 0.50, 0.65, 0.72, H - 1.2, 0.85), fid);
-    LMK.put(matTrav,     box(fr, 0, -W * 0.50, H - 1.1, L * 0.92, 0.68, 0.88), fid);
-    LMK.put(matCharcoal, box(fr, 0, -W * 0.50 - 0.85, 3.45, L * 0.72, 0.42, 1.65), fid);
-    LMK.put(matTerra,    hip(fr, -L * 0.52, L * 0.52, -W * 0.52, W * 0.52, H - 0.5, H + 2.2), fid);
+  buildGunawarmanSouth(ctx,{
+    cream:matCream,sand:matTrav,stone:matAndesite,wood:matTeak,dark:matCharcoal,
+    navy:matNavyFacade,clay:matTerra,brick:matBrickGw,steel:matRibMetal,bronze:matBronze,
+    slate:matSlate,glass:matGunawarmanShopGlass,soil:matSoilMulch,paver:gg.matPavingBlock,gold:matGold,
+  });
+  buildGunawarmanSide(ctx,{
+    stone:matAndesite,cream:matCream,sand:matTrav,concrete:matRawConc,tile:matTerra,
+    dark:matDarkRoofMtl,steel:matCharcoal,wood:matTeak,glass:matGunawarmanShopGlass,
+    slate:matSlate,soil:matSoilMulch,clay:matBrickGw,navy:matNavyFacade,
+  });
+  buildGunawarmanCorners(ctx,{
+    paver:gg.matPavingBlock,steel:matCharcoal,slate:matSlate,cream:matCream,
+    wood:matTeak,glass:matGunawarmanShopGlass,sand:matTrav,soil:matSoilMulch,stone:matAndesite,
+    red:matFlagRed,brick:matBrickGw,gold:matGold,silver:matRibMetal,tile:matTerra,dark:matDarkRoofMtl,
+  });
+
+  // Same kerb contacts in both passes. Reuse the South palette and batch
+  // all five parcels/park builders into the streamer's bounded plant intake.
+  const balitung = scbdPlantingScope(ctx, 'balitung');
+  const finishes = {
+    stone:matAndesite, cream:matCream, concrete:matRawConc, dark:matCharcoal,
+    steel:matRibMetal, bronze:matBronze, teak:matTeak, wood:matDarkWood,
+    tile:matTerra, brick:matBrickGw, slate:matSlate, glass:matGunawarmanShopGlass,
+    soil:matSoilMulch, paver:gg.matPavingBlock, sand:matTrav, olive:matOliveRoof,
+    red:matFlagRed, gold:matGold, white:matCream, tactile:matTactileYel, green:matCourtGrn,
+    blue:matGioiBlue, coral:matCoral, water:matPoolWater, iron:matDarkRoofMtl,
+    glow:matLampGlow, navy:matNavyFacade,
+  };
+  buildBalitungGround(balitung.ctx, LMK, LK, addDet, finishes);
+  buildBalitungPark(balitung.ctx, LMK, LK, addDet, finishes, { id:'w498495093' });
+  buildBalitungGreen(balitung.ctx, LMK, LK, addDet, finishes);
+  buildBalitungIdentity(balitung.ctx, LMK, LK, addDet, finishes);
+  buildBalitungReturn(balitung.ctx, LMK, LK, addDet, finishes);
+  balitung.flush();
+
+  // 2B) North Senopati frontages and the return onto Tulodong Atas.
+  buildSenopatiNorthShops(ctx, SENOPATI_NORTH_SHOPS.map(([id,shop,reach])=>[id,shop,outerSites[id].h,reach]), {
+    trim:matTrav, concrete:matRawConc, cream:matCream, stone:matAndesite,
+    dark:matCharcoal, charcoal:matNavyFacade, glass:matGlassCool, wood:matDarkWood,
+    brick:matBrickGw, corten:matCorten, teak:matTeak, tile:matTerra,
+    bronze:matBronze, silver:matRibMetal, red:matFlagRed, gold:matGold,
+    navy:matNavyFacade, slate:matSlate, soil:matSoilMulch,
+  });
+
+  /* 2C) Side-by-side Senopati frontages and the Gunawarman corner. */
+  buildBraudFronts(ctx, [
+    ['w498714777','kopitiam'], ['w318794662','bakery'], ['w318794661','bend'],
+  ], {
+    white:matCream, cream:matTrav, stone:matStoneGwD, paver:gg.matPavingBlock,
+    metal:matRibMetal, teak:matTeak, iron:matCharcoal, navy:matBlueTotem,
+    // Avoid the office shader's bookcase rooms in a 1 m arched sash.
+    glass:matGunawarmanShopGlass, soil:matSoilMulch, slate:matSlate, tile:matTerra,
   });
 
   /* 2D) Pasar Tulodong Atas (w521807780): Corrugated double-slope monitor market hall + white container office + PLN kiosk + precast panel wall! */
@@ -528,11 +581,19 @@ export function initScbdOuterDistrict(ctx) {
     tan:matTanCanopy, slate:matSlate, soil:matSoilMulch,
   });
 
+  buildTulodongCourts(ctx, [
+    ['w124080202','screen'], ['w124080205','return'], ['w124080290','narrow'],
+  ].map(([id,kind])=>[id,kind,outerSites[id].h]), {
+    cream: matCream, light: matTrav, stone: matAndesite, wood: matDarkWood,
+    dark: matCharcoal, tile: matTerra, slate: matSlate, glass: matGlassCool, soil: matSoilMulch,
+    tree(x,z,species,scale,pad,base) {
+      if (isSpotClear(x,z,1.8,1.2)) ctx.state.EXTRA_TREES.push([x,z,species,scale,pad,3,base]);
+    },
+  }, 'scbd-tulodong-homes');
+
   /* Remaining Senopati boutiques */
   const senopatiBoutiques = [
     ['w529358513', 9.8,  'trav_terrace'],
-    ['w318794662', 10.4, 'wood_bistro'],
-    ['w318794661', 10.8, 'white_modern'],
     ['w498714769', 10.5, 'colonial_hip'],
     ['w529358475', 10.2, 'trav_terrace'],
     ['w529358458', 9.4,  'colonial_hip'],
@@ -576,63 +637,17 @@ export function initScbdOuterDistrict(ctx) {
   /* ==========================================================================
      3) 19 CURATED SCBD EAST / SENAYAN CIVIC, WIDYA CHANDRA & CAPITAL-EAST BUILDINGS (own: true)
      ========================================================================== */
-  /* 3A) Akademi Pariwisata Jakarta International Hotels (JIHS — w157344786, 8-vertex U-shaped campus: 100% concave-safe!) */
-  addDet('w157344786', ({ fid, ring, scaleR }) => {
-    const H = 11.4;
-    LMK.put(matAndesite,  ext([scaleR(ring, 1.008)], -0.15, 0.95), fid);
-    LMK.put(matGlassCool, ext([safeInset(ring, 0.45) || scaleR(ring, 0.94)], 0.95, H - 1.0), fid);
-    for (let y = 0.95; y < H - 1.0; y += 3.4) LMK.put(matCream, ext([ring], y, y + 1.15), fid);
-    emitEdgePilasters(ring, 0.95, H - 1.8, 4.4, matTrav, 0.52, 0.52, fid);
-    // Verified z19 Satellite: light-grey standing-seam metal roof strictly on the 3 solid U-wings (ZERO floating across U-courtyard!)
-    LMK.put(matRibMetal, ext([safeInset(ring, 0.42) || scaleR(ring, 0.95)], H - 1.05, H - 0.55), fid);
-    LMK.put(matCream,    hollowParapet(ring, H - 1.0, H + 0.55, 0, 0.50), fid);
-    // North connector spine glass skylight (-1583.0, 4791.5, strictly inside U-spine!)
-    const fNorthSpine = frame(-1583.0, 4791.5, -0.07);
-    LMK.put(matSilver,    box(fNorthSpine, 0, 0, H - 0.54, 21.0, 0.22, 4.2), fid);
-    LMK.put(matGlassCool, box(fNorthSpine, 0, 0, H - 0.34, 19.6, 0.58, 3.4), fid);
-    // West wing screened rooftop HVAC yard (-1595.5, 4804.0, strictly inside west wing!)
-    buildLouveredMepYard(LMK, ctx.LK, frame(-1595.5, 4804.0, -0.07), { u: 0, v: 0, yRoof: H - 0.54, w: 6.2, d: 8.6, h: 1.95, nFans: 2, withDucts: false },
-      { pad: matSlate, screen: matSilver, dark: matCharcoal, pipe: matCream }, fid);
-    // East wing solar thermal collectors (-1569.5, 4801.5, strictly inside east wing!)
-    const fEWing = frame(-1569.5, 4801.5, -0.07);
-    for (let dv = -6.0; dv <= 6.0; dv += 3.0) {
-      LMK.put(matCharcoal, box(fEWing, 0, dv, H - 0.50, 6.4, 0.28, 1.8), fid);
-      LMK.put(matGlassCool, box(fEWing, 0, dv, H - 0.22, 6.0, 0.08, 1.5), fid);
-    }
-    // D' Canteen JIHS paved inner courtyard patio & umbrella tables strictly INSIDE the open U-court (-1583.5, 4808.5)!
-    const fCt = frame(-1583.5, 4808.5, -0.07);
-    LMK.put(gg.matPedGranite, box(fCt, 0, 0, 0.06, 9.5, 0.14, 14.5), fid);
-    for (const dv of [-3.5, +3.5]) {
-      const [ux, uz] = fCt.P(0, dv);
-      LMK.put(matBronze,    cyl(ux, uz, 0.20, 2.35, 0.04, 0.05, 6), fid);
-      LMK.put(matTanCanopy, new THREE.ConeGeometry(1.35, 0.45, 10).translate(ux, 2.60, uz), fid);
-      LMK.put(matTeak,      cyl(ux, uz, 0.78, 0.08, 0.78, 0.78, 10), fid);
-    }
-  });
-
-  /* 3B) Kantor Lurah Senayan (w157344787, VERIFIED Jun 2025 SV: 2-story LIME-GREEN civic facade + 3D KANTOR LURAH + terracotta hip!) */
-  addDet('w157344787', ({ fid, ring, cx, cz, scaleR }) => {
-    const ob = fitObb(ring, cx, cz), fr = ob.fr, L = ob.L, W = ob.W, H = 9.2;
-    LMK.put(matAndesite,  ext([scaleR(ring, 1.015)], -0.15, 0.65), fid);
-    LMK.put(matGlassCool, ext([scaleR(ring, 0.92)], 0.65, H - 0.8), fid);
-    for (let y = 0.65; y < H - 0.8; y += 3.6) LMK.put(matLimeCivic, ext([scaleR(ring, 1.008)], y, y + 1.45), fid);
-    for (const sv of [-1, 1]) {
-      for (let u = -L * 0.44; u <= L * 0.44; u += 3.2) LMK.put(matCream, box(fr, u, sv * (W * 0.49), 0.65, 0.42, H - 1.2, 0.48), fid);
-    }
-    LMK.put(matTerra, hip(fr, -L * 0.54, L * 0.54, -W * 0.54, W * 0.54, H - 0.5, H + 2.6), fid);
-    const [kx, kz] = fr.P(0, +W * 0.50 + 0.26);
-    put3DText(LMK, matCream, 'KANTOR LURAH', kx, 4.95, kz, fr.v[0], fr.v[1], 0.62, 0.12, fid, 0.10, 0.08);
-  });
-
-  /* 3C) Puskesmas Kelurahan Senayan (w157344791, VERIFIED Jun 2025 SV: Cream/white stucco + terracotta hip + green entry awning!) */
-  addDet('w157344791', ({ fid, ring, cx, cz, scaleR }) => {
-    const ob = fitObb(ring, cx, cz), fr = ob.fr, L = ob.L, W = ob.W, H = 5.4;
-    LMK.put(matAndesite,  ext([scaleR(ring, 1.015)], -0.15, 0.55), fid);
-    LMK.put(matGlassCool, ext([scaleR(ring, 0.92)], 0.55, H - 0.6), fid);
-    LMK.put(matCream,     ext([scaleR(ring, 1.006)], 0.55, 1.65), fid);
-    LMK.put(matCream,     ext([scaleR(ring, 1.006)], 3.85, H - 0.45), fid);
-    LMK.put(matLimeCivic, box(fr, 0, +W * 0.50 + 0.9, 3.35, L * 0.55, 0.24, 1.85), fid);
-    LMK.put(matTerra,     hip(fr, -L * 0.54, L * 0.54, -W * 0.54, W * 0.54, H - 0.4, H + 2.2), fid);
+  // 3A-C: the courts, roofs and kerb-to-door approaches share the host fid.
+  const civicSites = [];
+  for (const [id, role] of [
+    ['w157344786','campus'], ['w157344787','office'], ['w157344791','clinic']
+  ]) addDet(id, b => civicSites.push([role,b]));
+  buildCivicCourts(ctx, civicSites, SCBD_GROUND_PADS, {
+    rock: matAndesite, white: matCream, lime: matLimeCivic, metal: matSilver,
+    glass: matGlassCool, dark: matCharcoal, terra: matTerra, blue: matBlueTotem,
+    paving: gg.matPedGranite, soil: matSoilMulch, timber: matTeak, red: matFlagRed,
+    tan: matTanCanopy, emerald: matEmerald, rib: matRibMetal, slate: matSlate,
+    bronze: matBronze, trav: matTrav, brick: matBrickGw
   });
 
   /* 3D) Masjid Daarussalaam Tulodong Bawah (w157344789, VERIFIED Apr 2022 SV: Mint-green over black ceramic base + emerald dome + olive canopy!) */
@@ -941,7 +956,7 @@ export function initScbdOuterDistrict(ctx) {
   addDet('w124080185', ({ fid }) => buildTheGunawarman(ctx, LMK, LK, {
     stone: matStoneGw, stoneDark: matStoneGwD, brick: matBrickGw, cream: matCream, glass: matGlassWarm, glassRoof: matCharcoal,
     steel: matCharcoal, metal: matRibMetal, wood: matDarkWood, gold: matGold, lamp: matLampGlow, leaf: matLeafMid,
-    roof: matSlate, paving: matTrav,
+    roof: matSlate, paving: matTrav, soil: matSoilMulch,
   }, fid));
   for (const id of ['w124080177', 'w124080180', 'w124080289', 'w124080294']) addDet(id, () => {});
   // Gunawarman 35 / Monolog (w123696162): WOFF 2023 glass-block corner block with tile-clad stair drum.
@@ -973,7 +988,6 @@ export function initScbdOuterDistrict(ctx) {
 
   // Named Senopati lots; sign text follows the Google pin on each footprint (2026-12-11), blank where unverified.
   for (const [id, H, wallMat, trimMat, roofKind, signLabel] of [
-    ['w124080246', 7.6, matNavyFacade, matTeak,      'flat', 'PANTJA'],
     ['w124080190', 7.4, matCream,      matCharcoal,  'flat', 'PIERRE'],
     ['w124080236', 8.2, matCharcoal,   matTeak,      'flat', ''],
     ['w529329241', 8.4, matTrav,       matTerra,     'hip',  'CRUMBLE'],
@@ -1001,18 +1015,17 @@ export function initScbdOuterDistrict(ctx) {
     });
   }
 
-  /* 3M) 15 Senopati / Selong / Gunawarman Surrounding Commercial & Cafe Blocks (replaces blank grey shed w124080189, dark box next to mosque w124080205, pitch-black box w124080208 & big blocks across from ASHTA!) */
+  // The second, larger L-shaped lot now owns the Balitung pool court above.
+  buildSenopatiSouth(ctx, [
+    ['w498495094', outerSites.w498495094.h],
+  ], {
+    stone: matAndesite, cream: matCream, sand: matTrav, concrete: matRawConc,
+    tile: matTerra, dark: matDarkRoofMtl, steel: matCharcoal, wood: matTeak,
+    glass: matGlassCool, slate: matSlate, soil: matSoilMulch, clay: matBrickGw,
+  });
+
+  /* 3M) Remaining Senopati and Selong blocks without the new parcel-specific builders. */
   for (const [id, H, wallMat, finMat, style] of [
-    ['w124080189', 8.2,  matTrav,  matTeak,     'cafe'],
-    ['w124080208', 8.2,  matCream, matCharcoal, 'cafe'],
-    ['w124080202', 7.8,  matTrav,  matDarkWood, 'cafe'],
-    ['w124080205', 8.0,  matTrav,  matTeak,     'cafe'],
-    ['w124080276', 8.0,  matCream, matTerra,    'cafe'],
-    ['w124080281', 8.0,  matTrav,  matCharcoal, 'cafe'],
-    ['w124080290', 7.8,  matCream, matBronze,   'cafe'],
-    ['w124080270', 7.8,  matCream, matBronze,   'cafe'],
-    ['w498495094', 10.2, matTrav,  matTeak,     'terrace'],
-    ['w498495093', 12.2, matCream, matBronze,   'terrace'],
     ['w528336409', 11.8, matTrav,  matCharcoal, 'terrace'],
     ['r5517210',   12.2, matTrav,  matBronze,   'office'],
     ['w529345262', 11.4, matCream, matGold,     'terrace'],
@@ -1090,83 +1103,21 @@ export function initScbdOuterDistrict(ctx) {
     pushNightPool(p.cx, p.cz, 22);
   }
 
-  /* 4B) Kantor Lurah & Puskesmas Senayan Shared Conblock Civic Court (1:1 Jun 2025 SV!) */
-  {
-    const p = SCBD_GROUND_PADS[1]; // KantorLurah_Court (-1635.0, 4885.5, 16 x 7)
-    const fK = frame(p.cx, p.cz, p.ang);
-    LMK.put(gg.matPedGranite, box(fK, 0, 0, 0.06, p.L, 0.14, p.W), -1);
-    // Green steel motorcycle carport canopy on west half
-    LMK.put(matLimeCivic, box(fK, -4.4, 0, 2.55, 6.2, 0.14, 4.4), -1);
-    for (const su of [-7.2, -1.6]) for (const sv of [-1.9, +1.9]) {
-      LMK.put(matCharcoal, cyl(...fK.P(su, sv), 0.14, 2.42, 0.06, 0.07, 6), -1);
-    }
-    // White POSKO KELURAHAN tent canopy + red-white BANK DKI ATM pylon + Merah Putih flagpole
-    LMK.put(matCream,   box(fK, +2.4, -0.6, 2.35, 3.4, 0.14, 3.4), -1);
-    LMK.put(matCream,   new THREE.ConeGeometry(2.4, 0.85, 4).rotateY(Math.PI * 0.25).translate(...fK.P(+2.4, -0.6).flatMap((v, idx) => idx === 0 ? [v, 2.88] : [v])), -1);
-    LMK.put(matFlagRed, box(fK, +6.6, +1.8, 0.16, 0.85, 2.65, 0.65), -1);
-    LMK.put(matCream,   box(fK, +6.6, +1.8, 1.95, 0.88, 0.55, 0.68), -1);
-    const [fx, fz] = fK.P(+6.2, -1.8);
-    LMK.put(matSilver,  cyl(fx, fz, 0.14, 9.5, 0.05, 0.08, 6), -1);
-    LMK.put(matFlagRed, box(frame(fx, fz, 0), 0.78, 0, 8.95, 1.55, 0.48, 0.05), -1);
-    LMK.put(matCream,   box(frame(fx, fz, 0), 0.78, 0, 8.47, 1.55, 0.48, 0.05), -1);
-    pushNightPool(p.cx, p.cz, 18);
-  }
+  // 4B/C: civic courts now follow the host shells above.
+  for (const pad of SCBD_GROUND_PADS.slice(1,3)) pushNightPool(pad.cx,pad.cz,18);
 
-  /* 4C) Akademi Pariwisata JIHS Entry Gate + White SCBD East Security Guardhouse + Blue Totem + Bamboo Screen! */
-  {
-    const p = SCBD_GROUND_PADS[2]; // JIHS_East_Gate (-1607.5, 4810.0, 6 x 14)
-    const fJ = frame(p.cx, p.cz, p.ang);
-    LMK.put(gg.matPedGranite, box(fJ, 0, 0, 0.06, p.L, 0.14, p.W), -1);
-    // White flat-roofed SCBD East security guardhouse + blue SCBD vertical totem
-    LMK.put(matCream,     box(fJ, 0, -4.6, 0.14, 3.4, 2.8, 3.2), -1);
-    LMK.put(matGlassCool, box(fJ, 0, -4.6, 1.45, 3.5, 1.0, 3.3), -1);
-    LMK.put(matCharcoal,  box(fJ, 0, -4.6, 2.94, 4.2, 0.24, 4.0), -1);
-    LMK.put(matBlueTotem, box(fJ, -2.0, +4.4, 0.14, 0.45, 4.2, 1.15), -1);
-    LMK.put(matCream,     box(fJ, -2.24, +4.4, 3.1, 0.06, 0.85, 0.92), -1);
-    // Overhead JIHS entry steel portal gantry + swing gate
-    LMK.put(matCharcoal,  box(fJ, 0, -1.2, 0.14, 0.24, 4.2, 0.24), -1);
-    LMK.put(matCharcoal,  box(fJ, 0, +2.6, 0.14, 0.24, 4.2, 0.24), -1);
-    LMK.put(matBlueTotem, box(fJ, 0, +0.7, 3.75, 0.45, 0.85, 4.4), -1);
-    // Sculpted sunlit 3D tropical bamboo & heliconia planter border (ZERO dark billboard blobs!)
-    putSculptedPlanter(fJ, +2.2, 0, 0.14, 12.2, 0.88, { curbMat: matRawConc, hCurb: 0.42, heliconia: true });
-    pushNightPool(p.cx, p.cz, 18);
-  }
-
-  /* 4D) Jl. Tulodong Atas / District 8 East Pedestrian Granite Promenade + Striped Kanstin + Hedges + Bougainvillea Wall! */
-  {
-    const p = SCBD_GROUND_PADS[3]; // TulodongAtas_Prom (-2206.0, 5080.0, 10 x 56, ang 0.22)
-    const fT = frame(p.cx, p.cz, p.ang);
-    LMK.put(gg.matPedGranite, box(fT, 0, 0, 0.08, p.L, 0.16, p.W), -1);
-    // Black-and-white striped kanstin curb lining the west & east promenade edges
-    for (let dv = -26.5; dv <= 26.5; dv += 1.4) {
-      const isDark = Math.round(dv / 1.4) % 2 === 0;
-      LMK.put(isDark ? matCharcoal : matCream, box(fT, -4.8, dv, 0.06, 0.34, 0.24, 1.38), -1);
-      LMK.put(isDark ? matCharcoal : matCream, box(fT, +4.8, dv, 0.06, 0.34, 0.24, 1.38), -1);
-    }
-    // Precast concrete panel perimeter wall + sculpted sunlit 3D bougainvillea planter & clipped emerald border hedge!
-    LMK.put(matRawConc, box(fT, +4.4, 0, 0.16, 0.28, 2.35, 52.0), -1);
-    for (let dv = -24; dv <= 24; dv += 4.0) {
-      LMK.put(matRawConc, box(fT, +4.4, dv, 0.16, 0.42, 2.55, 0.42), -1);
-    }
-    for (let dv = -20; dv <= 20; dv += 8.0) {
-      putClippedHedgeBox(fT, +3.6, dv, 0.22, 0.82, 6.8, 0.78, { curbMat: matRawConc, flowering: true });
-      putClippedHedgeBox(fT, -3.6, dv, 0.22, 0.72, 6.4, 0.54, { curbMat: matAndesite });
-    }
-    // Double-post matte-black architectural streetlamps + structured royal/ketapang shade trees
-    for (let dv = -22; dv <= 22; dv += 11.0) {
-      const [lx, lz] = fT.P(-1.8, dv);
-      LMK.put(matCharcoal, cyl(lx, lz, 0.18, 5.2, 0.07, 0.09, 6), -1);
-      LMK.put(matLampGlow, box(fT, -1.8, dv, 5.38, 0.56, 0.12, 0.28), -1);
-      pushNightPool(lx, lz, 16);
-      const [tx, tz] = fT.P(+1.2, dv + 5.2);
-      if (isSpotClear(tx, tz, 1.8, 0.9)) {
-        ctx.state.EXTRA_TREES.push([tx, tz, 11, 0.74, 0.4, 2]);
-        putTreeCollarPit(tx, tz, p.ang, 0.22);
-      }
-    }
-  }
+  // Inside District 8, on the east side of the w761196191 service lane.
+  buildDistrict8EastWalk(ctx,SCBD_GROUND_PADS[3],{
+    pave:gg.matPedGranite, stone:matAndesite, concrete:matRawConc, soil:matSoilMulch,
+    dark:matCharcoal, cream:matCream, light:matLampGlow, teak:matTeak,
+  });
 
   /* 4E) Jl. Senopati Full Boulevard Suite (West & East of ASHTA — VERIFIED Jun 2025 SV: secondary road y=0.444 -> bike lane y=0.460, granite sidewalk y=0.58!) */
+  buildSouthStreet(ctx, {
+    stone: matAndesite, concrete: matRawConc, dark: matCharcoal, rib: matSilver,
+    paving: gg.matPedGranite, tactile: matTactileYel, bike: matBikeGrn, cream: matCream,
+    teak: matTeak, soil: matSoilMulch, gold: matGold, glow: matLampGlow,
+  }, pushNightPool, localOcc);
   for (const seg of SENOPATI_CORRIDOR_SEGS) {
     const len = Math.hypot(seg.b[0] - seg.a[0], seg.b[1] - seg.a[1]);
     const ang = Math.atan2(seg.b[1] - seg.a[1], seg.b[0] - seg.a[0]);
@@ -1248,8 +1199,11 @@ export function initScbdOuterDistrict(ctx) {
     const ang = Math.atan2(seg.b[1] - seg.a[1], seg.b[0] - seg.a[0]);
     const fE = frame(seg.a[0], seg.a[1], ang);
     for (const sd of [-1, 1]) {
+      const onGate = (z, radius) => seg.id === 'wc_v_n' && sd < 0 && z + radius > 4808.7 && z - radius < 4813;
       for (let s = 7.5; s < len - 7.5; s += 2.2) {
         const [cxC, czC] = fE.P(s, sd * (seg.halfW + 0.58));
+        // w28788940: an unbroken curb/planting strip used to close the Lot 21 gate.
+        if (onGate(czC, 1.5)) continue;
         if (!isCurbClear(cxC, czC, seg.a, seg.b, 0.65, 1.65)) continue;
         const isDark = Math.floor(s / 2.2) % 2 === 0;
         LMK.put(isDark ? matCharcoal : matCream, box(fE, s, sd * (seg.halfW + 0.58), 0.24, 2.05, 0.22, 0.30), -1);
@@ -1257,18 +1211,18 @@ export function initScbdOuterDistrict(ctx) {
       }
       for (let s = 11.0; s < len - 10.0; s += 20.0) {
         const [lx, lz] = fE.P(s, sd * (seg.halfW + 1.85));
-        if (isCurbClear(lx, lz, seg.a, seg.b, 0.85, 1.65)) {
+        if (!onGate(lz, 1) && isCurbClear(lx, lz, seg.a, seg.b, 0.85, 1.65)) {
           LMK.put(matCharcoal, cyl(lx, lz, 0.28, 5.2, 0.07, 0.09, 6), -1);
           LMK.put(matLampGlow, box(fE, s, sd * (seg.halfW + 1.35), 5.42, 0.38, 0.10, 0.58), -1);
           pushNightPool(lx, lz, 20);
         }
         // Contextual raised granite curb planting bed strictly aligned in setback strip (replaces burik black random sidewalk blobs!)
         const [pxP, pzP] = fE.P(s + 5.2, sd * (seg.halfW + 2.45));
-        if (isSpotClear(pxP, pzP, 1.4, 1.35)) {
+        if (!onGate(pzP, 3.7) && isSpotClear(pxP, pzP, 1.4, 1.35)) {
           putSculptedPlanter(fE, s + 5.2, sd * (seg.halfW + 2.45), 0.20, 3.6, 0.84, { curbMat: matRawConc, hCurb: 0.34, heliconia: (Math.floor(s) % 2 === 0) });
         }
         const [tx, tz] = fE.P(s + 10.5, sd * (seg.halfW + 2.95));
-        if (isSpotClear(tx, tz, 2.0, 1.25)) {
+        if (!onGate(tz, 4.7) && isSpotClear(tx, tz, 2.0, 1.25)) {
           const sp = h2(tx, tz) > 0.55 ? 11 : 12;
           ctx.state.EXTRA_TREES.push([tx, tz, sp, 0.72, 0.4, 2]);
           putTreeCollarPit(tx, tz, ang, 0.22);

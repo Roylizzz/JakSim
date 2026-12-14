@@ -269,7 +269,10 @@ export function emitStandaloneMinimarket({ frame, at, P, ang, l, mh, y1, fl, bra
   const maxCan = Math.min(2.15, Math.max(1.15, frame.frontClearM - 0.62));
   const isAlfa = brand.kit === 'alfamart';
   const isPoint = brand.kit === 'indomaret_pt';
+  const isKonbini = brand.mini === 'konbini';
+  const fam = isKonbini ? 'konbini' : isAlfa ? 'alfamart' : 'indomaret';
   const CERAMIC_1 = [0.91, 0.91, 0.89];
+  let porchO = 1.2, deckY = mh + 0.2, konbiniCurb = false;
   const ef = ensureEf(frame);
   const ledger = ensureLedger(frame);
   const sink = makeProceduralSink(bld);
@@ -283,12 +286,60 @@ export function emitStandaloneMinimarket({ frame, at, P, ang, l, mh, y1, fl, bra
   // Reserve pedestrian door corridor FIRST so bins, ATM booths, carts, and motos NEVER block the entrance!
   ledger.reserveForce(mid - 1.25, mid + 1.25, 0.0, Math.min(2.25, Math.max(1.4, apronD - 0.35)), 'door_corridor');
 
-  if (isAlfa) {
+  if (isKonbini) {
+    /* FamilyMart, Lawson, Circle K: a glass box on slim piers under a shallow bracketed canopy
+       that carries the brand band, with seats outside.
+       VERIFIED: FamilyMart Indonesia stores keep eat-in areas inside and outside (FreshPlaza, Cibubur opening).
+       INFERRED: canopy depth, band proportions, glazing rhythm, Lawson and Circle K seating. */
+    const kD = Math.min(1.05, Math.max(0.7, frame.frontClearM - 0.65));
+    porchO = Math.min(1.2, maxCan);
+    deckY = mh + 0.18;
+    konbiniCurb = apronD >= kD + 1.5;
+    buildPlinthAndCurbRamp(sink, ef, {
+      uCenter: ef.uOf(mid), width: l, plinthDepth: kD, plinthH: 0.18,
+      rampU: ef.uOf(pylonOnRight ? l * 0.2 : l * 0.8), rampW: 1.4,
+      curbO: konbiniCurb ? apronD - 0.5 : null,
+      curbCutU0: frame.vehicleAccess === false ? null : fCut0,
+      curbCutU1: frame.vehicleAccess === false ? null : fCut1,
+      tileCol: [0.86, 0.86, 0.84],
+    });
+    const sfW = Math.max(3.2, l * 0.95);
+    buildRecessedStorefrontBay(sink, ef, {
+      uCenter: ef.uOf(mid), width: sfW, yBot: 0.18, height: GF - 0.40,
+      bayPitch: Math.max(1.05, (sfW - 0.5) / Math.max(3, Math.round(sfW / 1.6))),
+      pierW: 0.2, pierDepth: 0.46,
+      frameCol: [0.30, 0.32, 0.35], pierCol: WHITE, glassCol: COOL_WIN, hasSlidingDoor: true,
+    });
+    const canAnchor = buildAnchoredCanopy(sink, ef, {
+      uCenter: ef.uOf(mid), width: l + 0.12, ySoffit: GF - 0.2, fasciaH: 0.94, depth: porchO,
+      support: 'corner_brackets', fasciaCol: WHITE, stripeCol1: brand.c1,
+      stripeCol2: brand.id === 11 ? brand.c2 : brand.c3,
+      soffitCol: WHITE, steelCol: [0.30, 0.32, 0.35],
+    });
+    emitFlushCanopySign(bld, canAnchor, 2.3, 0.78, brand.id, sink, ef, { frameCol: [0.97, 0.97, 0.95], trimCol: brand.c1 });
+    if (frame.side?.frame && frame.side.clearM >= 1.2) buildWallBracketedAC(sink, frame.side.frame, { u: 0, y: GF - 0.55, o: 0.04 });
+    else buildWallBracketedAC(sink, ef, { u: ef.uOf(pylonOnRight ? l * 0.84 : l * 0.16), y: GF + 1.1, o: 0.06 });
+    // Eat-in seats sit on the side away from the pylon, outside the door corridor.
+    if (frame.frontClearM >= 3.4 && l >= 7) {
+      const sets = brand.id === 12 ? 2 : hs(841) < 0.5 ? 1 : 0;
+      const dir = pylonOnRight ? 1 : -1, u0 = pylonOnRight ? 1.3 : l - 1.3;
+      for (let i = 0; i < sets; i++) {
+        const u = u0 + dir * i * 2.4, o = kD + 1.25;
+        if (Math.abs(u - mid) < 2.4 || o + 1.2 > apronD) break;
+        if (!ledger.tryReserve(u - 1.2, u + 1.2, o - 1.2, o + 1.2, 'eat_in', 0.08)) continue;
+        const [x, z] = P(u, o);
+        if (i === 0 && hs(842) < 0.6) bld.addPrim('umbrella', x, mh, z, ang, 0.95, 0.95, 0.95, brand.c1);
+        else bld.addPrim('bistro', x, mh, z, ang, 0.95, 0.95, 0.95, WHITE);
+      }
+    }
+  } else if (isAlfa) {
     /* ========================================================================
        ALFAMART / ALFAMIDI — 8-PART CANTILEVERED ANATOMY
        ======================================================================== */
     const stepD = Math.min(1.22, Math.max(0.72, frame.frontClearM - 0.65));
     const has3dCurb = apronD >= stepD + 1.55;
+    porchO = Math.min(1.40, maxCan);
+    deckY = mh + 0.24;
     const motoCount = frame.vehicleAccess !== false && apronD >= 3.55 && l >= 6.5 ? Math.min(4, Math.max(2, Math.floor((l - 3.0) / 0.98))) : 0;
     const motoBayO = motoCount > 0 ? Math.min(apronD - 1.35, stepD + 1.25) : null;
     const motoStartEdge = pylonOnRight ? 0.85 : Math.max(0.85, l - 0.85 - motoCount * 0.92);
@@ -367,6 +418,8 @@ export function emitStandaloneMinimarket({ frame, at, P, ang, l, mh, y1, fl, bra
        ======================================================================== */
     const porchD = Math.min(1.98, Math.max(1.42, maxCan));
     const has3dCurb = apronD >= porchD + 1.45;
+    porchO = porchD;
+    deckY = mh + 0.20;
 
     // Deeper veranda plinth beneath grounded arcade columns + entry step + ramp + 3D kanstin curbs
     buildPlinthAndCurbRamp(sink, ef, {
@@ -442,7 +495,7 @@ export function emitStandaloneMinimarket({ frame, at, P, ang, l, mh, y1, fl, bra
     const sEf = s.frame || fromParcelEdge({ a: s.a, b: s.b || s.P(s.l, 0), tx: s.t[0], tz: s.t[1], nx: s.n[0], nz: s.n[1], l: s.l }, mh);
     const sMid = s.l * 0.5;
     const sClear = Math.max(1.4, s.clearM || 2.2);
-    const sDepth = isAlfa ? Math.min(1.25, sClear - 0.50) : Math.min(1.75, Math.max(1.20, sClear - 0.50));
+    const sDepth = isAlfa || isKonbini ? Math.min(1.25, sClear - 0.50) : Math.min(1.75, Math.max(1.20, sClear - 0.50));
 
     buildPlinthAndCurbRamp(sink, sEf, {
       uCenter: sEf.uOf(sMid),
@@ -469,10 +522,10 @@ export function emitStandaloneMinimarket({ frame, at, P, ang, l, mh, y1, fl, bra
       ySoffit: GF - 0.22,
       fasciaH: isAlfa ? 1.24 : 1.06,
       depth: sDepth,
-      support: isAlfa ? 'corner_brackets' : 'columns',
-      fasciaCol: isAlfa ? brand.c1 : brand.c3,
-      stripeCol1: isAlfa ? brand.c2 : brand.c1,
-      stripeCol2: isAlfa ? WHITE : brand.c2,
+      support: isAlfa || isKonbini ? 'corner_brackets' : 'columns',
+      fasciaCol: isKonbini ? WHITE : isAlfa ? brand.c1 : brand.c3,
+      stripeCol1: isKonbini ? brand.c1 : isAlfa ? brand.c2 : brand.c1,
+      stripeCol2: isKonbini ? (brand.id === 11 ? brand.c2 : brand.c3) : isAlfa ? WHITE : brand.c2,
       soffitCol: WHITE,
       steelCol: isAlfa ? [0.24, 0.26, 0.29] : METAL_S,
     });
@@ -493,7 +546,7 @@ export function emitStandaloneMinimarket({ frame, at, P, ang, l, mh, y1, fl, bra
   }
 
   // Rear Service Elevation
-  emitRearServiceElevation(frame, bld, { binCol: isAlfa ? [0.95, 0.76, 0.10] : [0.12, 0.40, 0.78] });
+  emitRearServiceElevation(frame, bld, { binCol: isKonbini ? [0.42, 0.45, 0.48] : isAlfa ? [0.95, 0.76, 0.10] : [0.12, 0.40, 0.78] });
 
   // Upper floor (if 2F renovated house/shophouse conversion)
   const nF = Math.max(0, Math.floor((y1 - (mh + GF + 1.15)) / fl));
@@ -515,23 +568,91 @@ export function emitStandaloneMinimarket({ frame, at, P, ang, l, mh, y1, fl, bra
     doorU: mid,
     wantPylon: true,
     wantAtm: !!frame.retail?.atm,
-    wantMotoShelter: !isAlfa && l >= 9.0 && frame.frontClearM >= 4.3,
+    wantMotoShelter: !isAlfa && !isKonbini && l >= 9.0 && frame.frontClearM >= 4.3,
     wantBollards: false,
-    wantAquaLpg: true,
-    wantCrates: true,
+    wantAquaLpg: !isKonbini,
+    wantCrates: !isKonbini,
     wantCones: true,
-    skipRoadsideCurb: apronD >= (isAlfa ? 2.8 : 3.2),
+    skipRoadsideCurb: isKonbini ? konbiniCurb : apronD >= (isAlfa ? 2.8 : 3.2),
     maxDepth: 9.2,
   }, bld);
 
   // Indomaret Point outdoor bistro OR Indomaret UMKM gerobak checked strictly against `pf.ledger`!
-  if (!isAlfa && frame.frontClearM >= 3.2 && l >= 6.5) {
+  if (!isAlfa && !isKonbini && frame.frontClearM >= 3.2 && l >= 6.5) {
     const exU = pylonOnRight ? Math.max(1.35, l * 0.18) : Math.min(l - 1.35, l * 0.82);
     const exO = Math.min(2.35, frame.frontClearM - 1.15);
     if (ledger.tryReserve(exU - 0.85, exU + 0.85, exO - 0.75, exO + 0.75, 'umkm_bistro', 0.12)) {
       const [ex, ez] = P(exU, exO);
       if (isPoint) bld.addPrim('bistro', ex, mh, ez, ang, 0.96, 0.96, 0.96, [0.22, 0.24, 0.26]);
       else if (hs(745) < 0.65) bld.addPrim('cart', ex, mh, ez, ang, 0.92, 0.92, 0.92, [0.92, 0.38, 0.12]);
+    }
+  }
+  emitMinimarketLife({ frame, at, P, ang, l, mh, GF, porchO, deckY, brand, hs, bld, ledger, fam, pylonOnRight });
+}
+
+const MINI_PROMO = {
+  alfamart: [[0.85, 0.12, 0.14], [0.96, 0.80, 0.10], [0.06, 0.32, 0.70]],
+  indomaret: [[0.96, 0.84, 0.14], [0.90, 0.34, 0.14], [0.06, 0.34, 0.72]],
+};
+const SCOOTER_COLS = [[0.12, 0.13, 0.15], [0.92, 0.92, 0.92], [0.70, 0.10, 0.12], [0.14, 0.30, 0.62], [0.52, 0.54, 0.57]];
+const FREEZER_LIDS = [[0.84, 0.14, 0.16], [0.10, 0.36, 0.76], [0.96, 0.62, 0.10]];
+
+/* Promo and street life on a minimarket forecourt: canopy banners, roll-up banners by the door,
+   an A-frame, an ice-cream chest on the porch, a UMKM cart and riders waiting at the curb.
+   Each item is seeded per store and placed only where the ledger still has room after the
+   parcel's corridor, pylon, bays and seating, so two stores of one chain never match. */
+function emitMinimarketLife({ frame, at, P, ang, l, mh, GF, porchO, deckY, brand, hs, bld, ledger, fam, pylonOnRight }) {
+  const apronD = Math.min(9.2, Math.max(0, frame.frontClearM - 0.38));
+  const mid = l * 0.5;
+  const promo = MINI_PROMO[fam] || [brand.c1, brand.c3, [0.96, 0.96, 0.94]];
+  const pick = k => promo[Math.floor(hs(k) * promo.length) % promo.length];
+  if (l >= 5.5 && hs(811) < 0.8) {
+    const yTop = mh + GF - 0.22;
+    for (const [i, f] of [[0, 0.2], [1, 0.8]]) {
+      if (i === 1 && hs(812) < 0.35) continue;
+      at('banner', l * f, porchO - 0.06, yTop - 0.6, Math.min(1.4, l * 0.22), 0.56, 1, pick(813 + i));
+    }
+  }
+  if (apronD >= porchO + 0.9) {
+    const n = hs(815) < 0.5 ? 2 : 1;
+    for (let i = 0; i < n; i++) {
+      const u = mid + (i ? 1 : -1) * 1.75, o = porchO + 0.3;
+      if (u < 0.5 || u > l - 0.5 || !ledger.tryReserve(u - 0.4, u + 0.4, o - 0.25, o + 0.25, 'promo_rollup', 0.05)) continue;
+      at('banner', u, o, mh + 0.05, 0.6, 1.6, 1, pick(816 + i));
+    }
+  }
+  if (apronD >= porchO + 1.2 && hs(818) < 0.55) {
+    const u = mid + (hs(819) < 0.5 ? -1 : 1) * 2.4, o = porchO + 0.7;
+    if (u > 0.6 && u < l - 0.6 && ledger.tryReserve(u - 0.35, u + 0.35, o - 0.3, o + 0.3, 'promo_aframe', 0.05)) {
+      const [x, z] = P(u, o);
+      bld.addPrim('aframe', x, mh, z, ang, 1, 1, 1, [1, 1, 1]);
+    }
+  }
+  if (l >= 6 && hs(821) < 0.6) {
+    // The chest stays on the porch slab (every plinth is at least 0.7 m deep).
+    const u = hs(822) < 0.5 ? 0.95 : l - 0.95, o = 0.1;
+    if (ledger.tryReserve(u - 0.7, u + 0.7, o, o + 0.6, 'freezer', 0.04)) {
+      at('box', u, o, deckY, 1.25, 0.82, 0.58, [0.95, 0.95, 0.94]);
+      at('box', u, o - 0.01, deckY + 0.82, 1.27, 0.07, 0.60, FREEZER_LIDS[Math.floor(hs(823) * FREEZER_LIDS.length) % FREEZER_LIDS.length]);
+    }
+  }
+  // Alfamart forecourts host UMKM carts too (INFERRED from street practice, like Indomaret's).
+  if (fam === 'alfamart' && frame.frontClearM >= 3.2 && l >= 6.5 && hs(824) < 0.5) {
+    const u = pylonOnRight ? Math.max(1.35, l * 0.18) : Math.min(l - 1.35, l * 0.82), o = Math.min(2.35, frame.frontClearM - 1.15);
+    if (ledger.tryReserve(u - 0.85, u + 0.85, o - 0.75, o + 0.75, 'umkm_bistro', 0.12)) {
+      const [x, z] = P(u, o);
+      bld.addPrim('cart', x, mh, z, ang, 0.92, 0.92, 0.92, hs(825) < 0.5 ? [0.14, 0.44, 0.78] : [0.92, 0.38, 0.12]);
+    }
+  }
+  if (frame.vehicleAccess !== false && apronD >= 3.0 && hs(826) < 0.75) {
+    const n = 1 + Math.floor(hs(827) * 3), o = Math.max(porchO + 1.1, apronD - 1.15);
+    let placed = 0;
+    for (let i = 0; i < 6 && placed < n; i++) {
+      const u = 0.9 + ((hs(828 + i) + i * 0.37) % 1) * (l - 1.8);
+      if (Math.abs(u - mid) < 1.6 || !ledger.tryReserve(u - 0.5, u + 0.5, o - 0.95, o + 0.95, 'ojol_wait', 0.05)) continue;
+      const [x, z] = P(u, o);
+      bld.addPrim('motoSingle', x, mh, z, ang + (hs(835 + i) - 0.5) * 0.4, 0.96, 0.96, 0.96, SCOOTER_COLS[Math.floor(hs(851 + i) * SCOOTER_COLS.length) % SCOOTER_COLS.length]);
+      placed++;
     }
   }
 }

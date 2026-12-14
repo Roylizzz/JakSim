@@ -1,4 +1,5 @@
 import { placeWestwayBed } from '../vegetation/scbd-westway-refuge.js';
+import { senopatiForecourt } from '../streetscape/senopati-verges.js';
 import { scbdPlantingMask } from '../vegetation/scbd-planting-mask.js';
 import { placeScbdPublicVerges } from './scbd-public-verges.js';
 import { placeScbdGardens } from './scbd-mapped-gardens.js';
@@ -23,7 +24,10 @@ export function initScbdGarden(ctx) {
   const spatial = clearance(roads,blds,{ ...SP.ZONE, z:[4180,SP.ZONE.z[1]] });
   const nativeBeds = scbdPlantingMask(ctx);
   const plan = SP.planGarden(roads,blds,lots,id=>rings.get(id),spatial);
-  const elsewhere = ([x,z]) => !nativeBeds.owns(x,z);
+  // Northern Gunawarman forecourts. Generic 5m-offset troughs and
+  // automatic palms used to sit across the vehicle thresholds.
+  const elsewhere = ([x,z]) => !nativeBeds.owns(x,z) && !senopatiForecourt(x,z)
+    && !(z>5245 && z<5490 && Math.abs(x+Math.max(2206.5,2210.5-.028*(z-5265)))<13);
 
   for (const [x, z, a, i] of plan.beds.filter(elsewhere)) {
     const f = frame(x, z, a); bed(f, 0, 0, 0.22, 4.2, 1.1, i);

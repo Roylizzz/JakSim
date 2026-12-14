@@ -98,6 +98,16 @@ export function scbdPlantingMask(ctx) {
     // block scatter crowns from growing out of the pool, not the outer lawn.
     if (x > -1729.3 && x < -1708.1 && z > 4597.8 && z < 4616) return true;
     if (publicVerge(x,z)) return true;
+    // Residence 8: w513330874 owns the raised pool podium and the
+    // landscaped core of w1034453798. Preserve the exterior verges and
+    // the adjacent Senopati trees. Match district8-west.js site frame.
+    if (x>-2401 && x<-2340 && z>4980 && z<5047) {
+      const dx=x+2442, dz=z-5089;
+      const u=.969404*dx+.245473*dz, v=.969404*dz-.245473*dx;
+      if ((u>47 && u<77 && v>-107 && v<-66) ||
+          (u>24 && u<42 && v>-95.5 && v<-77.5) ||
+          (u>23 && u<43 && v>-106 && v<-96)) return true;
+    }
     // Keep the shuttle shelter and its boarding apron out of scatter.
     if (x>-1866 && x<-1854 && z>4724 && z<4737) return true;
     // The garden planner can otherwise place a trunk in the middle of
@@ -110,6 +120,23 @@ export function scbdPlantingMask(ctx) {
       if (z>=4797.6 && z<=4815 && Math.abs(x+1644.5-(z-4806.25)*9/16.5)<1.07) return true;
       const reach=-(x+1715.25)*.473-(z-4791)*.881;
       if (reach>=0 && reach<=3.28 && Math.abs((x+1715.25)*.881-(z-4791)*.473)<8.36) return true;
+    }
+    // Keep the three Kav. 59 approaches clear of auto-scattered trees,
+    // lamps and hedge blocks. Match the actual entrance axes, not a bbox.
+    if (x > -2516 && x < -2378 && z > 4570 && z < 4714) {
+      const a=x+2482.75, b=z-4612.5, c=x+2438.25, d=z-4648.5;
+      if (Math.abs(.7916*a-.6111*b)<17.6 && Math.abs(.6111*a+.7916*b+9.6)<10.3) return true;
+      if (Math.abs(.6167*c+.7873*d)<18.1 && Math.abs(-.7873*c+.6167*d+3.72)<4.4) return true;
+      const e=x+2401.75, f=z-4692.5;
+      if (Math.abs(.5907*e+.8069*f+4)<13.3 && Math.abs(-.8069*e+.5907*f+5.5)<6.28) return true;
+    }
+    // Radjiman: two separate reservations, not a void across the
+    // Sudirman sidewalk, the service drive or the Sequis garden.
+    if (x>-2330 && x<-2284 && z>4451 && z<4492) {
+      const dx=x+2303.75, dz=z-4481.25;
+      const u=.84161*dx-.54011*dz, v=.54011*dx+.84161*dz;
+      if (u>=-14 && u<=3.88 && v>=-18.96 && v<=-5.34) return true;
+      if (u>=8 && u<=19.76 && v>=-18.96 && v<=0) return true;
     }
     // S. Widjojo / Sequis Center: only the parcel-side island between
     // the drives and the chamfer landing. Leave the Sudirman verge public.

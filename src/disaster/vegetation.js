@@ -1,0 +1,155 @@
+import { computeTreeInstanceScale } from '../world/vegetation/tree-clearance.js';
+import { treeAspect } from '../world/vegetation/tree-wind.js';
+import { hash, rng } from './random.js';
+import { STEP } from './meteor.js';
+
+// Gameplay thresholds, not surveyed root strengths. Trunk section and root
+// volume resist overturning; narrow crowns spill wind and palms flex.
+export function treeResponse(spec, pressure, scale, roof, anchorage, broken) {
+  const roots = (roof ? .60 : 1) * (.80 + .40 * anchorage) * Math.sqrt(Math.max(.35, scale));
+  const section = Math.sqrt(spec.r / .34);
+  const spill = spec.bamboo ? 1.7 : spec.column ? 1.27 : spec.palm ? 1.18 : 1;
+  const resistance = roots * spill * (.29 + .26 * section) * (broken ? .83 : 1);
+  const load = pressure / resistance;
+  return {
+    fallen: load >= 1,
+    broken: pressure >= .27 * spill * (.72 + .28 * section),
+    bend: Math.min(.83, spec.flex * (.38 * load + .48 * pressure)),
+  };
+}
+
+function scatter(sim, record, spec, scale, wood) {
+  const { id, x, y, z, dx, dz, height, pressure, seed } = record;
+  const random = rng(seed);
+  const radius = Math.max(.055, spec.r * scale * .52);
+  const kick = (wood ? 4 : 8) + pressure * (wood ? 9 : 15);
+  const side = (random() - .5) * kick;
+  const bark = spec.bark;
+  const color = wood ? (Math.round(bark[0] * 255) << 16) | (Math.round(bark[1] * 255) << 8)
+    | Math.round(bark[2] * 255) : (spec.palm ? 0x839842 : 0x567535);
+  return sim.debris.spawn({
+    x, y: y + height * (wood ? .53 : .82), z,
+    vx: dx * kick - dz * side, vy: 1 + random() * 5, vz: dz * kick + dx * side,
+    sx: wood ? Math.min(3.6, height * .25) : (spec.palm ? .89 : .45),
+    sy: wood ? radius : .045, sz: wood ? radius : .24,
+    angle: Math.atan2(-dz, dx) + random() - .5,
+    material: wood ? 'wood' : 'foliage', color, seed: wood ? seed : seed ^ 0x734a, entityId: id,
+  });
+}
+
+export function createVegetation(ctx, sim) {
+  const scope = ctx.resources.createScope('disaster-vegetation');
+  const wind = ctx.treeWind, trees = sim.ledger.trees, fronts = [];
+  let settleAt = 0, emitted = 0;
+
+  function impact(event, first = 0) {
+    const hits = [], r = event.reach;
+    for (const tile of ctx.TREE_TILES) {
+      if (tile.minX > event.x + r || tile.maxX < event.x - r ||
+          tile.minZ > event.z + r || tile.maxZ < event.z - r) continue;
+      for (const batch of tile.wind.values()) {
+        const slots = batch.slots;
+        for (let i = 0; i < slots.length; i += 2) {
+          const index = slots[i];
+          if (index < first) continue;
+          const tree = ctx.TREES[index], dx = tree[0] - event.x, dz = tree[1] - event.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 >= r * r || wind.culled.has(tree)) continue;
+          hits.push({ index, batch, slot: i / 2, distance: Math.sqrt(d2) });
+        }
+      }
+    }
+    if (!hits.length) return;
+    hits.sort((a, b) => a.distance - b.distance || a.index - b.index);
+    const budget = event.secondary ? 4 : ctx.CFG?.mobileLite ? 16 : 48;
+    fronts.push({ event, hits, next: 0, budget, stride: Math.max(1, Math.floor(hits.length / budget)) });
+  }
+
+  function strike(front, hit) {
+    const { event: e } = front, { index, batch, slot, distance } = hit;
+    const tree = ctx.TREES[index];
+    if (wind.culled.has(tree)) return;
+    const [x, z, sp, src, shr, , base = .08] = tree;
+    const id = `tree:${index}`, old = trees.get(id);
+    const pressure = sim.pressure(e, x, z);
+    const roof = base > 1;
+    const ground = ctx.terrain.getBaseY(x, z);
+    const drop = roof ? 0 : Math.min(0, ctx.getGroundY(x, z) - ground);
+    if (old?.fallen) {
+      if (drop < old.drop) {
+        old.drop = drop;
+        wind.pulse(batch, slot, old.dx, old.dz, old.time, drop - 1);
+        settleAt = Math.max(settleAt, sim.time);
+      }
+      return;
+    }
+    if (pressure < .025 && drop > -.2) return;
+    const spec = ctx.SPEC[sp], park = wind.isPark(x, z);
+    const scale = computeTreeInstanceScale(src, ctx.hj(x, z), shr, park);
+    const response = treeResponse(spec, pressure, scale, roof, ctx.hj(x + 3, z), !!old);
+    const fallen = response.fallen || drop < -.2, broken = response.broken || !!old;
+    const radial = distance || Math.hypot(e.vx, e.vz);
+    const dx = distance ? (x - e.x) / distance : radial ? e.vx / radial : 1;
+    const dz = distance ? (z - e.z) / distance : radial ? e.vz / radial : 0;
+    const time = e.time + distance / e.speed;
+    const force = Math.max(.001, response.bend);
+    wind.pulse(batch, slot, dx * force, dz * force, time, fallen ? drop - 1 : broken ? 2 : 1);
+    if (!fallen && (!broken || old)) return;
+    const height = spec.H * scale * treeAspect(ctx.hj(z, x), park);
+    const record = { id, x, z, y: roof ? base : ground + base, species: spec.name, height,
+      fallen, broken: true, drop, time, pressure, dx, dz, seed: hash(`${e.seed}/${id}`) };
+    trees.set(id, record);
+    settleAt = Math.max(settleAt, time + 1.2);
+    if (front.budget && sim.time - time < .1 && (front.next - 1) % front.stride === 0) {
+      for (const wood of [true, false]) {
+        if (!front.budget) break;
+        if (scatter(sim, record, spec, scale, wood) !== false) emitted++;
+        front.budget--;
+      }
+    }
+  }
+
+  function invalidate(immediate) {
+    if (ctx.SH) ctx.SH.needStatic = ctx.SH.damageDirty = true;
+    if (immediate && ctx.U?.uCityOn) ctx.U.uCityOn.value = 0;
+  }
+
+  function step() {
+    for (let i = 0; i < fronts.length;) {
+      const front = fronts[i], radius = sim.wave(front.event);
+      while (front.next < front.hits.length && front.hits[front.next].distance <= radius) {
+        strike(front, front.hits[front.next++]);
+      }
+      if (front.next === front.hits.length) fronts.splice(i, 1);
+      else i++;
+    }
+    if (settleAt && sim.time >= settleAt) {
+      invalidate(false);
+      settleAt = 0;
+    }
+  }
+
+  function reset() {
+    if (trees.size) invalidate(true);
+    fronts.length = settleAt = emitted = 0;
+    wind.reset();
+  }
+
+  wind.onGrowth = first => {
+    for (const event of sim.ledger.impacts) impact(event, first);
+  };
+  scope.trackCleanup(() => {
+    wind.onGrowth = null;
+    reset();
+  });
+  return {
+    impact, step, reset,
+    render(alpha = 0) { wind.clock.value = sim.time + alpha * STEP; },
+    stats() {
+      let fallen = 0;
+      for (const tree of trees.values()) if (tree.fallen) fallen++;
+      return { fallen, broken: trees.size - fallen, debris: emitted, fronts: fronts.length };
+    },
+    dispose() { scope.dispose(); },
+  };
+}

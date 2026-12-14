@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { GUNAWARMAN_HOTEL, buildTheGunawarman, gunawarmanHotelSite } from '../src/world/landmarks/the-gunawarman.js';
 import { SENOPATI_CORRIDOR_SEGS, SCBD_OUTER_DISTRICT_CURATION, SCBD_OUTER_NIGHT_LAMPS } from '../src/world/landmarks/scbd-outer-district-plan.js';
 import { GUNAWARMAN_35, buildGunawarman35, gunawarman35Site } from '../src/world/landmarks/gunawarman-35.js';
-import { PLACE_PINS } from '../src/data/place-pins.js';
+import { GUNAWARMAN_PIN_EVIDENCE, PLACE_PINS } from '../src/data/place-pins.js';
 import { ParcelStore } from '../src/world/buildings/parcel-loader.js';
 import { buildOwnershipIndex } from '../scripts/lib/ownership-index.mjs';
 import { offR, safeInset, PLINTH_EMBED_Y } from '../src/world/arch/tectonic-kernel.js';
@@ -130,7 +130,12 @@ test('Google pin names reach the compiled parcels and never shadow a curated lot
     if (!store.readInto(id, out)) continue;
     assert.equal(out.placeName, names[0], `${id} compiled with a stale place name`);
   }
-  assert.equal(store.readInto('w528351538', out) && out.placeName, 'DND Bar', 'Sofia must not be bound to the lot at z 5684');
+  for (const id of Object.keys(GUNAWARMAN_PIN_EVIDENCE)) {
+    assert.ok(bIds.has(id) && curated(id) && !PLACE_PINS[id], `${id} needs a curated owner instead of a fallback pin`);
+    const identity = own.byId.get(id).find(r => r.role === 'identity' && r.name);
+    assert.equal(store.readInto(id, out) && out.placeName, identity.name, `${id} lost its curated label`);
+  }
+  assert.equal(store.readInto('w528351538', out) && out.placeName, 'Publish Gunawarman / DND Bar', 'Sofia must not be bound to the lot at z 5684');
   assert.equal(store.readInto('w124080185', out) && out.placeName, 'The Gunawarman');
 });
 

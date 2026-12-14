@@ -20,11 +20,14 @@
    ZERO overlap with sibling scbd-semanggi.js / scbd-district-env.js / scbd-site-kit.js / jaksel-iconic-venues.js!
    ============================================================================ */
 
+import { GUNAWARMAN_NORTH_CURATION } from './gunawarman-north-plan.js';
+
 export const SCBD_OUTER_DISTRICT_CURATION = {
+  ...GUNAWARMAN_NORTH_CURATION,
   /* ---- A) SCBD SOUTH / JL. SENOPATI & TULODONG ATAS VERIFIED LANDMARKS (4 named + 9 boutique blocks + 9 Tulodong parcels) ---- */
   w498714771: { n: 'KFC Senopati (Naughty by Nature)', h: 8.4, st: 2, t: 'commercial', own: true, note: 'Eks KFC Naughty by Nature Jl. Senopati No. 24A: bangunan ritel 2 lantai beton ekspos brutalist berkanopi plafon kayu hangat, balkon kaca lantai 2, & amfiteater tangga depan.' },
-  w124080192: { n: 'Anomali Coffee Senopati', h: 9.2, st: 2, t: 'commercial', own: true, note: 'Anomali Coffee Jl. Senopati No. 8: kafe 2 lantai berfasad kisi kayu vertikal cokelat gelap, kaca rangka baja hitam di atas pilar batu, papan nama 3D tembaga ANOMALI, & halaman parkir batu kobel.' },
-  w498714777: { n: 'Greyhound Cafe Gunawarman', h: 10.2, st: 2, t: 'commercial', own: true, note: 'Pin Google Maps (dicek 2026-12-11): Greyhound Cafe Gunawarman; Uncle Z Kopitiam di tepi lot. Kopi KANO (Jl. Senopati 32) ada di w498714776.' },
+  w124080192: { n: 'Anomali Coffee Senopati', h: 9.2, st: 2, t: 'cafe', own: true, note: 'Jl. Senopati 19. Foto September 2026: bata, baja corten, kisi kaca dan atap seng. Pintu dan papan menghadap Senopati.' },
+  w498714777: { n: 'Uncle Z Kopitiam Senopati', h: 10.4, st: 3, t: 'commercial', own: true, note: 'Jl. Senopati 34: foto memperlihatkan empat jendela lengkung per deret, daun biru dan BRAUD tepat di sebelahnya. Overture cocok; bukan Greyhound Gunawarman.' },
   w521807780: { n: 'Pasar Tulodong Atas', h: 6.4, st: 1, t: 'commercial', own: true, note: 'Pasar Tulodong Atas (Jl. Senopati Dalam No. 8): los pasar rakyat beratap seng monitor berventilasi silang di tepi SCBD Lot 17 lengkap kantor kontainer putih, kios PLN, & dinding panel beton.' },
   w529358513: { n: 'Bangunan Jl. Senopati', h: 9.8, st: 2, t: 'commercial', own: true, note: 'Penghuni belum terverifikasi: tidak ada pin Google Maps di footprint ini (dicek 2026-12-11).' },
   w318794662: { n: 'BRAUD® Cafe Jakarta', h: 10.4, st: 2, t: 'commercial', own: true, note: 'Pin Google Maps (dicek 2026-12-11): BRAUD® Cafe Jakarta (2,7 m dari tepi), Overture setuju; Veloria Eatery (Jl. Senopati 38) 4,5 m dari tepi.' },
@@ -47,9 +50,10 @@ export const SCBD_OUTER_DISTRICT_CURATION = {
   w124080231: { n: 'Bangunan Tulodong Atas', h: 7.12, st: 2, t: 'building', own: true, note: 'Dua tingkat menurut Overture. Teras dan parkir motor ditafsirkan dari konteks jalan.' },
 
   /* ---- B) SCBD EAST / SENAYAN CIVIC & WIDYA CHANDRA VERIFIED LANDMARKS (8 named + 8 villas/blocks) ---- */
-  w157344786: { n: 'Akademi Pariwisata Jakarta International Hotels (JIHS)', h: 12.2, st: 2, t: 'commercial', own: true, note: 'Kampus JIHS / Politeknik Jakarta Internasional (Jl. Widya Chandra V): gedung kampus berbentuk U beratap metal bergaris abu muda, skylight, gerbang baja berbanner JIHS, & pos jaga SCBD Timur.' },
-  w157344787: { n: 'Kantor Lurah Senayan', h: 11.4, st: 2, t: 'government_office', own: true, note: 'Kantor Kelurahan Senayan (Jl. Tulodong Bawah X No. 4): gedung pemerintahan 2 lantai berfasad hijau limau khas dengan tulisan timbul KANTOR LURAH, jendela jalusi, atap limasan terakota, & halaman conblock lengkap kanopi motor, tenda posko, tiang bendera, & ATM Bank DKI.' },
-  w157344791: { n: 'Puskesmas Kelurahan Senayan', h: 6.4, st: 2, t: 'government_office', own: true, note: 'Gedung Puskesmas Kelurahan Senayan berdampingan dengan Kantor Lurah: dinding plester krem-putih, atap perisai genteng terakota, & kanopi masuk hijau.' },
+  // Tulodong X and Lot 21: docs/research/scbd-civic-courts.md
+  w157344786: { n: 'Politeknik Jakarta Internasional (JIHS)', h: 12.2, st: 3, t: 'commercial', own: true, note: 'Kampus Lot 21, tiga lantai dengan halaman terbuka. Jalur ke Widya Chandra V dan rancangan gerbang merupakan perkiraan.' },
+  w157344787: { n: 'Kantor Lurah Senayan', h: 11.4, st: 2, t: 'government_office', own: true, note: 'Kantor Kelurahan Senayan, Jl. Tulodong Bawah X No. 3. Dua lantai mengikuti studi fasad sebelumnya, berbeda dari empat tingkat di OSM. Susunan halaman merupakan perkiraan.' },
+  w157344791: { n: 'Puskesmas Kelurahan Senayan', h: 6.4, st: 1, t: 'government_office', own: true, note: 'Puskesmas Senayan satu lantai di sisi timur kelurahan. Dinding timur dimundurkan untuk menjaga badan Jalan Widya Chandra VIII.' },
   w157344789: { n: 'Masjid Daarussalaam Tulodong Bawah', h: 7.2, st: 2, t: 'mosque', own: true, note: 'Masjid Daarussalaam (Jl. Tulodong Bawah VIII No. 11): fasad hijau mint di atas plint keramik hitam, jendela lengkung cokelat, pilar gerbang hijau bertingkat, kubah zamrud, & kanopi rangka baja hijau zaitun.' },
   w521818847: { n: 'Masjid Al-Maahir (Kemenperin)', h: 8.6, st: 2, t: 'mosque', own: true, note: 'Masjid Al-Maahir kompleks Inspektorat Jenderal Kemenperin (Jl. Widya Chandra VIII): balai ibadah krem-terakota dengan gable segitiga putih & kubah perak.' },
   w498514650: { n: 'Inspektorat Jenderal Kementerian Perindustrian RI', h: 14.2, st: 2, t: 'government_office', own: true, note: 'Kompleks Inspektorat Jenderal Kemenperin (Jl. Widya Chandra VIII): gedung perkantoran 3 lantai arang gelap bermenara tangga kisi vertikal, kaca aluminium reses, halaman parkir berpagar besi geometris, & saluran drainase berjembatan pelat beton.' },
@@ -87,8 +91,8 @@ export const SCBD_OUTER_DISTRICT_CURATION = {
   w124080224: { n: 'Resto Bumbu Satu', h: 7.8, st: 2, t: 'restaurant', own: true, note: 'Pin Google Maps (dicek 2026-12-11): Resto Bumbu Satu. Overture masih menempel Yellowfin ke gedung ini; pin Google Yellow Fin ada di w124080230.' },
   w124080230: { n: 'Yellow Fin Senopati', h: 7.8, st: 2, t: 'restaurant', own: true, note: 'Pin Google Maps (dicek 2026-12-11): Yellow Fin (Jl. Senopati 46), GOKUNIKU, Per GRAMS & SOIRÉE Bar satu gedung. Label 3 Wise Monkeys lama salah: 3 Wise Monkeys sekarang di Jl. Teuku Umar.' },
   w124080236: { n: 'Bangunan Jl. Gunawarman', h: 8.2, st: 2, t: 'restaurant', own: true, note: 'Penghuni belum terverifikasi: tidak ada pin Google Maps di footprint ini (dicek 2026-12-11). Overture masih menyebut Sookdal Premium Korean BBQ, tapi Google hanya punya cabang Sookdal di Pondok Indah; pin terdekat A Jima Umroh & Haji.' },
-  w124080246: { n: 'Pantja Senopati', h: 7.6, st: 2, t: 'restaurant', own: true, note: 'Pantja Jl. Senopati: restoran & cocktail bar berfasad bata arang-biru tua & kayu minimalis, ceruk masuk berlengkung halus, lampu dinding hangat, & planter depan.' },
-  w124080190: { n: 'PIERRE Senopati', h: 7.4, st: 2, t: 'commercial', own: true, note: 'Pin Google Maps (dicek 2026-12-11): PIERRE (Jl. Senopati 39) & The Cocktail Club. Dough Lab ada di gedung sebelah (w124080225).' },
+  w124080246: { n: 'Pantja Senopati', h: 8.4, st: 2, t: 'restaurant', own: true, note: 'Jl. Senopati 37. Portal bata melengkung sesuai foto. Dough Lab mencatat gerai di Pantja, bukan penyewa mandiri di no. 39.' },
+  w124080190: { n: 'PIERRE Senopati', h: 7.4, st: 2, t: 'commercial', own: true, note: 'Pin Google Maps (dicek 2026-12-11): PIERRE (Jl. Senopati 39) & The Cocktail Club. Dough Lab kini terdaftar di Pantja No. 37.' },
   w529329241: { n: 'Crumble Crew Selong', h: 8.4, st: 2, t: 'commercial', own: true, note: 'Crumble Crew Selong-Senopati: kafe & bakery artisan berfasad krem-terakota hangat, jendela lengkung, & dek makan outdoor berpayung kanvas.' },
   w124080185: { n: 'The Gunawarman', h: 19.4, st: 2, t: 'hotel', own: true, note: 'Hotel butik The Gunawarman (Jl. Gunawarman No. 3): 4 lantai bergaya Eropa, lantai dasar batu abu berpelengkung di atas plint bertangga, lantai atas bata merah-cokelat berpilaster & quoin batu, kanopi baja-kaca gantung bertuliskan THE GUNAWARMAN. Menampung Sofia, Kitte, &Sons, Csaba. Dibangun oleh the-gunawarman.js.' },
   w124080177: { n: 'The Gunawarman', h: 14.2, st: 2, t: 'hotel', own: true, note: 'Jejak OSM lama di lot hotel The Gunawarman; massa nyata dibangun oleh the-gunawarman.js.' },
@@ -107,16 +111,19 @@ export const SCBD_OUTER_DISTRICT_CURATION = {
   w529345262: { n: 'Le Mansion Senopati', h: 11.4, st: 3, t: 'commercial', own: true, note: 'Kompleks hunian & butik Le Mansion Senopati berfasad krem neoklasik, balkon berpagar besi, & teras taman atap.' },
   w157359586: { n: 'HW Ambyar Superclub Senopati', h: 9.2, st: 2, t: 'commercial', own: true, note: 'Pin Google Maps (dicek 2026-12-11): HW Ambyar Superclub, Overture setuju; Goodtime Restaurant & Bar di tepi. Yayasan Dharmabakti (Jl. Senopati 76) ada di w529341213.' },
   w157350392: { n: 'Ruko Jl. Senopati', h: 15.6, st: 4, t: 'commercial', own: true, note: 'Penghuni belum terverifikasi: tidak ada pin Google Maps di footprint ini (dicek 2026-12-11); Overture menyebut Bakmi Bahagia Baru (confidence 0,45).' },
-  w124080189: { n: 'Janji Jiwa Culture Senopati', h: 8.2, st: 2, t: 'restaurant', own: true, note: 'Pin Google Maps (dicek 2026-12-11): Janji Jiwa Culture, Apotik Senopati & Le Gourmet di footprint ini. Fasad belum difoto.' },
-  w124080208: { n: 'Rai Fitness & Flip Burger Senopati', h: 8.2, st: 2, t: 'commercial', own: true, note: 'Pin Google Maps (dicek 2026-12-11): Rai Fitness Senopati dan Flip Burger; Cerita Roti & Grains of Glory di tepi lot.' },
-  w124080202: { n: 'Ruko Jl. Senopati', h: 7.8, st: 2, t: 'commercial', own: true, note: 'Penghuni belum terverifikasi: tidak ada pin Google Maps di footprint ini (dicek 2026-12-11); pin CoHive ada di w124080227.' },
-  w124080205: { n: 'Ruko Jl. Senopati', h: 8.0, st: 2, t: 'restaurant', own: true, note: 'Penghuni belum terverifikasi: tidak ada pin Google Maps di footprint ini (dicek 2026-12-11).' },
-  w124080276: { n: 'Ruko Jl. Senopati', h: 8.0, st: 2, t: 'restaurant', own: true, note: 'Penghuni belum terverifikasi: tidak ada pin Google Maps di footprint ini (dicek 2026-12-11); Overture menyebut Cakrawala Putra Nusantara PT.' },
-  w124080281: { n: 'The RR Chocolate Senopati', h: 8.0, st: 2, t: 'restaurant', own: true, note: 'Pin Google Maps (dicek 2026-12-11): The RR Chocolate dan Ray White Kebayoran Senopati.' },
-  w124080290: { n: 'Ruko Jl. Senopati', h: 7.8, st: 2, t: 'commercial', own: true, note: 'Penghuni belum terverifikasi: tidak ada pin Google Maps di footprint ini (dicek 2026-12-11).' },
-  w124080270: { n: 'F45 Training Senopati', h: 7.8, st: 2, t: 'restaurant', own: true, note: 'Pin Google Maps (dicek 2026-12-11): F45 Training Senopati, Overture setuju.' },
+  w124080189: { n: 'Janji Jiwa Culture Senopati', h: 8.2, st: 2, t: 'cafe', own: true, note: 'Kompleks no. 15 juga memuat Le Gourmet dan Apotik Senopati. Urutan pintu dalam persil ditafsirkan.' },
+  w124080208: { n: 'Rai Fitness & Flip Burger Senopati', h: 10.8, st: 2, t: 'commercial', own: true, note: 'Kompleks Senopati 27–29. Awning belang, dinding bata dan logo bulat mengikuti foto 2016; tampilan sekarang belum terukur.' },
+  w124080202: { n: '', h: 8.35, st: 2, t: 'residential', own: true, note: 'OSM 2011: hunian dua lantai, bata dan genteng. Kisi serambi dan halaman teduh perkiraan; penggunaan terkini belum terkonfirmasi.' },
+  w124080205: { n: '', h: 8.58, st: 2, t: 'residential', own: true, note: 'OSM 2011: hunian dua lantai, bata dan genteng. Serambi terbuka dan atap gelap perkiraan; penggunaan terkini belum terkonfirmasi.' },
+  w124080276: { n: 'Ruko Jl. Senopati', h: 8.0, st: 2, t: 'commercial', own: true, note: 'Belum ada nama terverifikasi; bukaan, balkon dan kisi kayu mewakili tipologi setempat.' },
+  w124080281: { n: 'The RR Chocolate Senopati', h: 11.2, st: 2, t: 'restaurant', own: true, note: 'Jl. Senopati 23. Fasad kisi kayu dan kanopi lebar; ketinggian tiga tingkat adalah perkiraan.' },
+  w124080290: { n: '', h: 8.27, st: 2, t: 'residential', own: true, note: 'OSM 2011: hunian dua lantai, bata dan genteng. Beranda sempit dan kanopi masuk perkiraan; penggunaan terkini belum terkonfirmasi.' },
+  w124080287: { n: 'Giora Coffee Brew × Tohang’s Barber', h: 8.55, st: 2, t: 'commercial', own: true, note: 'Alamat bersama no. 25 dikonfirmasi operator Tohang. Jejak dari Overture dan urutan persil; etalase dan posisi pintu perkiraan.' },
+  w124080225: { n: 'Bangunan Jl. Senopati', h: 8.3, st: 2, t: 'commercial', own: true, note: 'Pin lama Dough Lab di luar jejak. Gerai kini terdaftar di Pantja; penyewa gedung ini belum pasti.' },
+  w124080295: { n: 'The Bluebell Public House', h: 7.9, st: 2, t: 'restaurant', own: true, note: 'Jl. Tulodong Atas 10 A–B. Fasad dari foto operator Basho; tidak mengklaim persil tetangga.' },
+  w124080270: { n: 'F45 Training Senopati North', h: 10.8, st: 2, t: 'commercial', own: true, note: 'Alamat studio 27–29 terkonfirmasi. Fasad kompleks ditafsirkan dari tetangga dan identitas studio.' },
   w498495094: { n: 'Bangunan Jl. Senopati', h: 10.2, st: 2, t: 'commercial', own: true, note: 'Penghuni belum terverifikasi: tidak ada pin Google Maps di footprint ini (dicek 2026-12-11); Veloria Eatery (Jl. Senopati 38) terpin 4,5 m di luar tepinya.' },
-  w498495093: { n: 'Bangunan Jl. Gunawarman', h: 12.2, st: 3, t: 'commercial', own: true, note: 'Penghuni belum terverifikasi: tidak ada pin Google Maps di footprint ini (dicek 2026-12-11). Satelit Google 2026 menunjukkan kanopi pohon & atap memanjang rendah, bukan massa tunggal 66 × 60 m.' },
+  w498495093: { n: 'Bangunan Jl. Gunawarman', h: 12.2, st: 3, t: 'building', own: true, note: 'Atap gelap bersiku, kolam dan pelataran terlihat di citra satelit; tinggi, akses dan rincian fasad merupakan perkiraan.' },
   w528336409: { n: 'Bangunan Jl. Purnawarman', h: 11.8, st: 3, t: 'commercial', own: true, note: 'Penghuni belum terverifikasi: tidak ada pin Google Maps di footprint ini (dicek 2026-12-11).' },
 };
 
@@ -134,16 +141,25 @@ export const D8_OUTDOOR_DECKS = Object.freeze([
   { id: 'D8_North_SportCourt',   cx: -2235.0, cz: 4994.0, L: 17.5, W: 25.0, ang: 0.20, yBase: 10.5 },
 ]);
 
+// OSM w761196191 runs from the southern junction to the north-east.
+// The east walk follows the service road; Tulodong Atas sits beyond the
+// low buildings. Leave a 15 cm gutter off the 3.5 m wide carriageway.
+const serviceAngle = Math.atan2(40,172.5);
+const eastOfDrive = (u,v) => [
+  -2232 + Math.cos(serviceAngle)*u - Math.sin(serviceAngle)*v,
+   5144 + Math.sin(serviceAngle)*u + Math.cos(serviceAngle)*v,
+];
+const [eastX,eastZ] = eastOfDrive(5.5,-68);
+
 /* ---- VERIFIED GROUND CIVIC & STREETSCAPE PADS (B: [] R: [] verified!) ---- */
 export const SCBD_GROUND_PADS = Object.freeze([
   // 1) Summitmas South Motorcycle Parking Apron + Tan Covered Shelter + Gatehouse (step_366_shot_2 + step_514!)
   { id: 'Summitmas_MotoPark', cx: -2548.0, cz: 4812.0, L: 28.0, W: 16.0, ang: 0.14 },
-  // 2) Kantor Lurah & Puskesmas Senayan Shared Conblock Parking Court + Green Moto Carport + Posko + Bank DKI ATM + Flagpole!
+  // 2) Kantor Lurah & Puskesmas Senayan shared court datum; separate thresholds and a roofed motorcycle bay.
   { id: 'KantorLurah_Court',  cx: -1635.0, cz: 4885.5, L: 16.0, W: 7.0,  ang: 0.00 },
-  // 3) JIHS / Akademi Pariwisata East Entry Portal + White SCBD East Security Guardhouse + Blue Totem + Bamboo Screen!
+  // 3) JIHS / Akademi Pariwisata East Entry Portal + guardhouse datum, blue gateway and open access toward Widya Chandra V.
   { id: 'JIHS_East_Gate',     cx: -1607.5, cz: 4810.0, L: 6.0,  W: 14.0, ang: 0.00 },
-  // 4) Jl. Tulodong Atas / District 8 East Pedestrian Granite Promenade + Striped Kanstin + Hedges + Bougainvillea Wall!
-  { id: 'TulodongAtas_Prom',  cx: -2206.0, cz: 5080.0, L: 10.0, W: 56.0, ang: 0.22 },
+  { id: 'D8_Service_East', cx:eastX, cz:eastZ, L:7.2, W:108, ang:serviceAngle },
 ]);
 
 /* ---- WIDYA CHANDRA MINISTERIAL COMPOUND GARDENS (MATHEMATICALLY PROVEN CLEAR OF ALL OSM BUILDINGS & ROADS!) ---- */
@@ -158,31 +174,17 @@ export const SENOPATI_CORRIDOR_SEGS = Object.freeze([
   { id: 'senopati_w1', a: [-2650.0, 5059.5], b: [-2632.0, 5061.5], halfW: 4.15 },
   { id: 'senopati_w2', a: [-2632.0, 5061.5], b: [-2568.0, 5072.0], halfW: 4.15 },
   { id: 'senopati_w2b', a: [-2568.0, 5072.0], b: [-2471.0, 5096.5], halfW: 4.15 },
-  { id: 'senopati_w3', a: [-2457.0, 5100.5], b: [-2348.0, 5137.5], halfW: 4.15 },
-  // Jl. Senopati east of ASHTA, on the OSM centreline (w28197757, w650254719, w650428282, w651979441, w28197697); the old
-  // e1/e2 pair ran up to 15 m north of it in front of Anomali. Gaps leave the Gunawarman, Tulodong and Suryo mouths open.
-  { id: 'senopati_e1', a: [-2241.0, 5176.0], b: [-2190.0, 5194.0], halfW: 4.15 },
-  { id: 'senopati_e2', a: [-2180.0, 5198.0], b: [-2136.0, 5217.0], halfW: 4.15 },
-  { id: 'senopati_e3', a: [-2136.0, 5217.0], b: [-2032.0, 5262.0], halfW: 4.15 },
-  { id: 'senopati_e4', a: [-2032.0, 5262.0], b: [-2001.0, 5278.0], halfW: 4.15 },
+  // West from Purnawarman through the Gunawarman fork to the SCBD
+  // approaches uses the live way set in senopati-verges.js.
   { id: 'senopati_e5', a: [-1964.0, 5299.0], b: [-1918.0, 5325.0], halfW: 4.15 },
   { id: 'senopati_e6', a: [-1918.0, 5325.0], b: [-1873.0, 5354.0], halfW: 4.15 },
   { id: 'senopati_e7', a: [-1873.0, 5354.0], b: [-1805.0, 5401.0], halfW: 4.15 },
   { id: 'senopati_e8', a: [-1805.0, 5401.0], b: [-1723.0, 5466.0], halfW: 4.15 },
-  // Jl. Gunawarman Boutique Cafe Boulevard (Yellow Fin -> Sookdal -> Djournal House!)
-  { id: 'gunawarman_n', a: [-2241.0, 5175.5], b: [-2219.5, 5188.5], halfW: 3.15 },
-  { id: 'gunawarman_n2', a: [-2219.5, 5188.5], b: [-2212.5, 5195.0], halfW: 3.15 },
-  { id: 'gunawarman_n3', a: [-2212.5, 5195.0], b: [-2208.5, 5209.5], halfW: 3.15 },
-  { id: 'gunawarman_n4', a: [-2208.5, 5209.5], b: [-2210.5, 5242.5], halfW: 3.15 },
-  // Follows OSM w457855456/w652042791/w652042270 (x ~ -2210 -> -2207); the old diagonal to (-2178, 5385) cut through the east-side lots.
-  { id: 'gunawarman_s', a: [-2210.5, 5242.5], b: [-2207.5, 5342.0], halfW: 3.15 },
-  { id: 'gunawarman_s2', a: [-2207.5, 5342.0], b: [-2206.5, 5411.0], halfW: 3.15 },
+  // Gunawarman follows its live ways; no hand-drawn duplicate strips.
 ]);
 
 export const TULODONG_ATAS_NIGHT_SEGS = Object.freeze([
-  // Eliminates pitch-black night dead zone across Lot 17 / Jl. Tulodong Atas / Pasar Tulodong Atas (-2200..-2040, 4950..5180)!
-  { id: 'tul_atas_ns',   a: [-2188.5, 5022.0], b: [-2189.0, 5188.0], halfW: 2.75 },
-  { id: 'tul_atas_ew',   a: [-2186.0, 5140.0], b: [-1968.0, 5222.0], halfW: 2.85 },
+  // Actual Atas bends, including the mosque elbow, are owned by senopati-street.js.
   { id: 'lot17_conn_ns', a: [-2149.0, 5006.0], b: [-2150.0, 5052.0], halfW: 2.05 },
   { id: 'lot17_conn_ew', a: [-2146.0, 5042.0], b: [-2072.0, 5042.0], halfW: 2.05 },
 ]);
@@ -216,7 +218,7 @@ export const SCBD_OUTER_NIGHT_LAMPS = Object.freeze([
   [-2304, 4812, 30], [-2300, 4856, 30], [-2255, 4990, 28], [-2252, 5080, 28],
   [-2548, 4812, 32], [-2480, 4910, 28], [-2420, 4925, 28],
   // Lot 17 / Jl. Tulodong Atas / Pasar Tulodong Atas / Black Owl South (KILLS pitch-black night dead zone!)
-  [-2206, 5055, 32], [-2206, 5092, 32], [-2188, 5025, 30], [-2188, 5065, 30],
+  [...eastOfDrive(2.56,-92),26], [...eastOfDrive(2.56,-44),26], [-2188, 5025, 30], [-2188, 5065, 30],
   [-2188, 5105, 30], [-2188, 5142, 32], [-2188, 5178, 30],
   [-2155, 5005, 32], [-2150, 5042, 32], [-2115, 5042, 34], [-2080, 5042, 34],
   [-2120, 4990, 34], [-2080, 4990, 34], [-2140, 5085, 34], [-2095, 5095, 34],

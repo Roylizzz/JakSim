@@ -53,6 +53,7 @@ import { initCameraPickingHud } from './ui/camera-picking-hud.js';
 import { initShadowsWindAQ } from './loop/shadows-wind-aq.js';
 import { initAudio } from './audio/audio-engine.js';
 import { initFrameLoop } from './loop/frame-loop.js';
+import { initDisasters } from './disaster/runtime.js';
 import { createTileDecodePool, loadPrebakedAssets } from './core/compiled-loader.js';
 import { createResourceRegistry } from './core/resource-registry.js';
 import { createTileStreamManager } from './world/tile-stream-manager.js';
@@ -328,6 +329,7 @@ async function boot() {
   if (!/[?&]nosplit/.test(location.search)) ctx.giantSplitter = createGiantMeshSplitter(ctx);
   ctx.giantSplitter?.run();
   ctx.coldStore?.scan();
+  initDisasters(ctx);
   await step('frameLoop', () => initFrameLoop(ctx));
 
   const totalMs = Math.round(performance.now() - _tBoot0);
@@ -516,6 +518,7 @@ async function boot() {
     mobileLite: mLite,
     memLean: !!ctx.CFG?.memLean,
     idlePrefetch: !mLite,
+    hasPackPressure: () => ctx.coldStore?.hasPackPressure(),
     getBuildField: () => ctx.buildField,
     isPointerBusy: () => !!(ctx.ptrs && ctx.ptrs.size > 0),
     loadBundle: async (bundleKey) => {

@@ -1,3 +1,4 @@
+import { buildFxSenayanGate } from './fx-senayan-gate.js';
 import { parkVehicle } from '../../sim/parked-cars.js';
 import { buildPatungPemuda } from './patung-pemuda.js';
 import * as THREE from 'three';
@@ -6549,6 +6550,10 @@ export function initSenayanGbkDpr(ctx) {
   /* FX SUDIRMAN (w119772918 — Full own:true + verified HARRIS Suites rooftop pool/tennis deck + sky-garden + MEP
      + bespoke fX Residence / Sudirman Place 52F tower on real OSM REC.p footprint w1068757718!) */
   addDet('w119772918', ({ fid, cx, cz, ring, f, o }) => {
+    buildFxSenayanGate(ctx, fid, {
+      black: matDprIron, steel: matGbkTruss, white: mat3dSenSilver,
+      amber: mat3dSenOrange, yellow: matStcYellow, paver: matDprPaverG,
+    });
     const H = 34.2;
     /* Podium belakang ACP putih-perak + kaca ritel & atrium reses >= 0.56 m (ZERO buried glass!) */
     LMK.put(matAndesite,  ext([ring], -0.15, 1.15), fid);

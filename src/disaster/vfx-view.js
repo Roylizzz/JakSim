@@ -1,0 +1,201 @@
+import * as THREE from 'three';
+import { rng } from './random.js';
+import { STEP, PROFILES } from './meteor.js';
+import { vertexShader, fragmentShader } from './vfx-shader.js';
+
+export const SMOKE = 0, DUST = 1, MIST = 2, FLAME = 3, SPARK = 4, SPRAY = 5;
+const ROCK = 6, PLASMA = 7, FRONT = 8;
+const MAX_BODIES = 1 + Math.max(...Object.values(PROFILES).map(p => p.fragments));
+const SEGMENTS = 80, STRIDE = 12;
+
+function stone() {
+  const g = new THREE.IcosahedronGeometry(1, 14);
+  const { position, uv } = g.attributes;
+  const rand = rng(743);
+  const scars = Array.from({ length: 31 }, (_, i) => {
+    const angle = i * 2.39996, y = 1 - 2 * (i + 0.5) / 31, d = Math.sqrt(1 - y * y);
+    const radius = 0.108 + 0.19 * rand();
+    return { x: d * Math.cos(angle), y, z: d * Math.sin(angle), radius, depth: radius * (0.42 + rand() * 0.42) };
+  });
+  // Intersect radial rays with cleavage planes, then scour bowls with raised lips.
+  // Shared edge vertices are evaluated from direction only, including at UV seams.
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    const facet = Math.max(1, (x + y * 0.27 - z * 0.26) / 0.74, (z - y * 0.68) / 0.93,
+      (-y - x * 0.58 - z * 0.13) / 0.86, (y - z * 0.6) / 0.98, (-x + z * 0.45) / 0.93);
+    let pit = 0, rim = 0;
+    for (const s of scars) {
+      const u = 2 * (1 - x * s.x - y * s.y - z * s.z) / (s.radius * s.radius);
+      if (u > 1.6) continue;
+      pit += s.depth * Math.max(0, 1 - u);
+      rim += s.depth * 0.19 * Math.max(0, 1 - Math.abs(u - 1) * 2.5);
+    }
+    const r = 1 / facet - pit + rim + 0.088 * Math.sin(4 * y + z * 2) * Math.cos(x * 5 - z)
+      + 0.043 * Math.cos(13 * z - 8 * y) * Math.sin(9 * x + 4 * y) + 0.018 * Math.sin(35 * x - 13 * y - z * 9);
+    position.setXYZ(i, x * r * 1.08, y * r * 0.88, z * r);
+    uv.setXY(i, pit, rim);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+function sheath() {
+  // Axis +Y points into the flow. The shoulders are detached compression cones.
+  const profile = [
+    [0, -7.9], [0.37, -6.1], [1.01, -4.23], [1.94, -3.78], [1.12, -3.69],
+    [1.26, -2.16], [1.72, -1.71], [1.27, -1.56], [1.29, -0.56], [1.23, 0.32],
+    [1.06, 0.74], [0.74, 1.04], [0.38, 1.2], [0, 1.26],
+  ];
+  return new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 40);
+}
+
+function turbulence() {
+  const rand = rng(1927), n = 32;
+  const data = new Uint8Array(n ** 3);
+  for (let i = 0; i < data.length; i++) data[i] = rand() * 256;
+  const texture = new THREE.Data3DTexture(data, n, n, n);
+  texture.format = THREE.RedFormat;
+  texture.wrapS = texture.wrapT = texture.wrapR = THREE.RepeatWrapping;
+  texture.minFilter = texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function batch(root, name, base, mat, limit) {
+  const g = new THREE.InstancedBufferGeometry();
+  g.index = base.index;
+  for (const key in base.attributes) g.setAttribute(key, base.attributes[key]);
+  const data = new Float32Array(limit * STRIDE);
+  const instances = new THREE.InstancedInterleavedBuffer(data, STRIDE).setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('origin', new THREE.InterleavedBufferAttribute(instances, 4, 0));
+  g.setAttribute('motion', new THREE.InterleavedBufferAttribute(instances, 4, 4));
+  g.setAttribute('effect', new THREE.InterleavedBufferAttribute(instances, 4, 8));
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.name = name;
+  mesh.userData.dyn = true;
+  mesh.frustumCulled = false;
+  root.add(mesh);
+  const range = { start: 0, count: 0 };
+  function submit(count) {
+    g.instanceCount = count;
+    mesh.visible = count > 0;
+    if (!count) return;
+    range.count = count * STRIDE;
+    instances.clearUpdateRanges();
+    instances.updateRanges.push(range);
+    instances.needsUpdate = true;
+  }
+  return { data, submit };
+}
+
+function write(data, i, x, y, z, r, vx, vy, vz, w, kind, intensity, t, seed) {
+  let j = i * STRIDE;
+  data[j++] = x; data[j++] = y; data[j++] = z; data[j++] = r;
+  data[j++] = vx; data[j++] = vy; data[j++] = vz; data[j++] = w;
+  data[j++] = kind; data[j++] = intensity; data[j++] = t; data[j] = seed;
+}
+
+export function createVfxView(ctx, root, scope, capacity, frontCount) {
+  const U = ctx.U;
+  const uniforms = {
+    clock: { value: 0 },
+    volume: { value: scope.trackTexture(turbulence()) },
+    sunDir: U?.uSunDir ?? { value: new THREE.Vector3(0.4, 0.85, -0.35) },
+    sunCol: U?.uSunCol ?? { value: new THREE.Color(1, 1, 1) },
+    skyCol: U?.uAmbCol ?? { value: new THREE.Color(0.3, 0.3, 0.3) },
+    ppm: U?.uPpm ?? { value: 1 },
+    chordSteps: { value: 4 },
+  };
+  // Identical program for both depth policies. No per-size, weather or light defines.
+  const shader = { uniforms, vertexShader, fragmentShader, premultipliedAlpha: true, toneMapped: false };
+  const solid = new THREE.ShaderMaterial({ ...shader, blending: THREE.NoBlending });
+  const translucent = new THREE.ShaderMaterial({ ...shader, transparent: true, depthWrite: false });
+  const bodies = batch(root, 'meteor-rock', stone(), solid, MAX_BODIES);
+  const rings = batch(root, 'shock-front', new THREE.PlaneGeometry(2, 2, 1, 4), translucent, frontCount * SEGMENTS);
+  const sprites = batch(root, 'ejecta-plumes', new THREE.PlaneGeometry(2, 2), translucent, capacity);
+  const plasma = batch(root, 'meteor-plasma', sheath(), translucent, MAX_BODIES);
+  scope.trackObject(root);
+
+  // Bucket sort alpha volumes without mutating the simulation's emitter order.
+  const heads = new Int32Array(256), next = new Int32Array(capacity);
+  const items = new Array(capacity), depths = new Float32Array(capacity);
+  let n = 0, near = 0, far = 0;
+  function gather(list, m) {
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i], depth = m ? p.x * m[2] + p.y * m[6] + p.z * m[10] : 0;
+    if (!n || depth < near) near = depth;
+      if (!n || depth > far) far = depth;
+      depths[n] = depth;
+      items[n++] = p;
+    }
+  }
+
+  function render(sim, alpha, clouds, motes, fires, fronts) {
+    uniforms.clock.value = sim.time;
+    const count = Math.min(MAX_BODIES, sim.projectiles.length);
+    for (let i = 0; i < count; i++) {
+      const p = sim.projectiles[i];
+      const x = p.px + alpha * (p.x - p.px), y = p.py + alpha * (p.y - p.py), z = p.pz + alpha * (p.z - p.pz);
+      const seed = (p.seed & 65535) / 65536;
+      const angle = p.angle - (1 - alpha) * p.spin * STEP;
+      write(bodies.data, i, x, y, z, p.radius, p.vx, p.vy, p.vz, angle, ROCK, p.heat, 0, seed);
+      write(plasma.data, i, x, y, z, p.radius, p.vx, p.vy, p.vz, angle, PLASMA, p.heat, 0, seed);
+    }
+    bodies.submit(count);
+    plasma.submit(count);
+    let segments = 0;
+    for (const f of fronts) {
+      const e = f.event, radius = sim.wave(e);
+      if (radius <= 0) continue;
+      const arc = Math.PI * 2 / SEGMENTS;
+      const width = Math.min(radius * 0.42, 2 + e.reach * 0.018);
+      const water = sim.terrain?.waterY;
+      let y = water?.(e.x + radius, e.z) ?? ctx.getGroundY(e.x + radius, e.z);
+      for (let j = 0; j < SEGMENTS; j++) {
+        const a = (j + 1) * arc;
+        const x = e.x + Math.cos(a) * radius, z = e.z + Math.sin(a) * radius;
+        const y1 = water?.(x, z) ?? ctx.getGroundY(x, z);
+        write(rings.data, segments++, e.x, y, e.z, radius, arc * j, arc, y1, width,
+          FRONT, e.strength, radius / e.reach, e.water ? 1 : 0);
+        y = y1;
+      }
+    }
+    rings.submit(segments);
+    const m = ctx.state?.cam?.matrixWorldInverse?.elements;
+    n = 0;
+    // Limit density lookups when zooming into overlapping plumes. Never
+    // discard particles or change the lifetime of a ledger entry for LOD.
+    let area = 0;
+    for (const p of clouds) {
+      const radius = p.radius * (0.74 + 2.5 * Math.sqrt(p.age / p.life));
+      area += radius * radius;
+    }
+    const cover = Math.PI * area * uniforms.ppm.value ** 2;
+    const budget = ctx.CFG?.mobileLite ? 520000 : 2200000;
+    uniforms.chordSteps.value = cover > budget * 3 ? 1 : cover > budget ? 2 : 4;
+    gather(clouds, m); gather(motes, m); gather(fires, m);
+    heads.fill(-1);
+    const scale = 255 / Math.max(1, far - near);
+    for (let i = 0; i < n; i++) {
+      const b = Math.min(255, Math.max(0, (depths[i] - near) * scale | 0));
+      next[i] = heads[b]; heads[b] = i;
+    }
+    let out = 0;
+    for (let b = 0; b < heads.length; b++) {
+      for (let j = heads[b]; j >= 0; j = next[j]) {
+        const p = items[j], t = p.age / p.life, flame = p.kind === FLAME;
+        write(sprites.data, out++, p.x, p.y, p.z, p.radius, flame ? p.wx : p.vx, p.vy,
+          flame ? p.wz : p.vz, p.age, p.kind, p.intensity, t, p.seed);
+      }
+    }
+    sprites.submit(n);
+    root.visible = !!(count || n || segments);
+  }
+
+  function reset() {
+    root.visible = false;
+    bodies.submit(0); plasma.submit(0); rings.submit(0); sprites.submit(0);
+  }
+  reset();
+  return { render, reset };
+}

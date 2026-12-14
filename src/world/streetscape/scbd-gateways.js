@@ -7,6 +7,12 @@ const semanggi = [
   ['syn_sem_gap4_n','w28138314','w760021881',['w369519946','w369519948'],'w1103319817'],
 ];
 const junctions = [
+  ['w28191657','w685390239',-2249,6065], // Gunawarman / Senjaya (entry)
+  ['w28191657','w685390241',-2248.5,6047], // Senjaya return
+  ['w202367176','w745183844',-2245.5,6138.5], // Wolter / Gunawarman, at grade
+  ['w652298944','w28378113',-2147.5,5894], // Cipayung II / Ciawi IV
+  ['w28197757','w761196190',-2296.5,5153.5], // Senopati / District 8 service exit
+  ['w652015785','w28207717',-2004.5,5350.5], // Belitung I / III
   ['w567640858','w567641403',-2339,4767.5], // west roundabout exit
   ['w519500171','w731130820',-2221,5425.5], // Gunawarman / Daksa IV
   ['w981177509','w981177508',-1914,5159],   // Tulodong court

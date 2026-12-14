@@ -71,6 +71,27 @@ test('PredictiveWorldStreamer prefetches SCBD ahead of camera velocity before vi
   assert.equal(streamer.getRegionState('scbd'), REGION_STATE.RESIDENT);
 });
 
+test('pack pressure pauses between modules and resumes once without publishing a partial region', async () => {
+  const built = [];
+  let pressure = false;
+  const streamer = createPredictiveWorldStreamer({
+    regions: [{ id: 'a', bundle: 'west', cx: 0, cz: 0, r: 300, tasks: ['a1', 'a2'] }],
+    hasPackPressure: () => pressure,
+    loadBundle: async () => [['a1', () => { built.push(1); pressure = true; }], ['a2', () => built.push(2)]],
+    buildTask: async (_, name, fn) => fn(),
+    flushSubzone: async () => built.push('flush'),
+  });
+  streamer.update(0, 0, 2, 1000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(built, [1]);
+  assert.equal(streamer.getRegionState('a'), REGION_STATE.BUNDLE_READY);
+  pressure = false;
+  streamer.update(0, 0, 2, 1100);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(built, [1, 2, 'flush']);
+  assert.equal(streamer.getRegionState('a'), REGION_STATE.RESIDENT);
+});
+
 test('PredictiveWorldStreamer cancels stale queued sub-zones and pivots priority on rapid direction reversal', async () => {
   const builtOrder = [];
   let releaseFirst;

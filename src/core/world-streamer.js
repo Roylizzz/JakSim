@@ -344,6 +344,7 @@ export function createPredictiveWorldStreamer({
   onError,
   getBuildField,
   isPointerBusy,
+  hasPackPressure,
   mobileLite = false,
   memLean = false,
   idlePrefetch = false,
@@ -565,7 +566,7 @@ export function createPredictiveWorldStreamer({
   // Bundle resolution and module dispatch both happen between camera updates.
   // A ready bundle alone is not permission to emit geometry.
   function _canBuild(r) {
-    return r.forced || (allowBuild && (r.requested || r.ring <= 1));
+    return r.forced || (allowBuild && (r.requested || r.ring <= 1) && !hasPackPressure?.());
   }
 
   function _pickNextCandidate() {

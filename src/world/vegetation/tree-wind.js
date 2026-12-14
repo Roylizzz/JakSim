@@ -1,0 +1,134 @@
+import { BufferGeometry, InstancedBufferAttribute } from 'three';
+
+export function treeAspect(sample, park) {
+  return park ? .88 + .25 * sample : .80 + .42 * sample;
+}
+
+// xy = horizontal impulse, z = arrival time. w: 1 elastic, 2 stripped,
+// negative = uprooted, including vertical displacement into a crater.
+const vertex = `
+  if (aTreePulse.w != 0.0 && (aTreePulse.w != 1.0 || uTreeTime - aTreePulse.z < 2.0)) {
+    float age = max(0.0, uTreeTime - aTreePulse.z);
+    bool down = aTreePulse.w < 0.0;
+    float tip = down ? smoothstep(0.0, 1.12, age) : 0.0;
+    float spring = age < 2.0 ? sin(9.0 * age) * exp(-2.8 * age) : 0.0;
+    vec3 p = mix(transformed, position, tip);
+    if (down || aTreePulse.w > 1.5) {
+      // Primary branch and its leaf cards share aPh.x. Trunks have phase 0.
+      bool snapped = aPh.x > 0.0 && fract(aPh.x * 0.73 + tp) < (down ? 0.48 : 0.26);
+      #ifdef TREE_LEAF
+        float loss = snapped ? 1.0 : (down ? 0.42 : 0.18);
+      #else
+        float loss = snapped ? 0.74 : 0.0;
+      #endif
+      p -= (position - aLeaf.xyz) * (loss * smoothstep(0.0, 0.36, age));
+    }
+    vec3 offset = im3 * p;
+    offset.xz += aTreePulse.xy * (spring * max(0.0, offset.y) * (1.0 - tip));
+    if (down) {
+      vec2 dir = normalize(aTreePulse.xy);
+      float angle = 1.49 * tip;
+      float along = dot(dir, offset.xz);
+      offset.xz += dir * ((cos(angle) - 1.0) * along + sin(angle) * offset.y);
+      offset.y = cos(angle) * offset.y - sin(angle) * along;
+      offset.y = mix(offset.y, max(0.04, offset.y), tip) + tip * (aTreePulse.w + 1.0);
+      #if defined(STANDARD) && !defined(FLAT_SHADED)
+        vec3 n = transpose(mat3(viewMatrix)) * transformedNormal;
+        float side = dot(dir, n.xz);
+        n.xz += dir * ((cos(angle) - 1.0) * side + sin(angle) * n.y);
+        n.y = cos(angle) * n.y - sin(angle) * side;
+        transformedNormal = mat3(viewMatrix) * n;
+        vNormal = normalize(transformedNormal);
+      #endif
+    }
+    // Instance Y has an independent aspect scale. Undo each column separately.
+    transformed = (transpose(im3) * offset) * vec3(isc2, 1.0 / max(dot(im3[1], im3[1]), 1e-4), isc2);
+  }`;
+
+// wrapSharedGeometry strips all shared VBOs on disposal. Only the pulse
+// attribute belongs to these wrappers, not to the city-wide base geometry.
+function disposePulse() {
+  this.index = null;
+  this.attributes = { aTreePulse: this.attributes.aTreePulse };
+  BufferGeometry.prototype.dispose.call(this);
+}
+
+export function createTreeWind() {
+  const clock = { value: 0 };
+  const culled = new WeakSet(), city = new Map(), touched = new Set();
+  const idle = new InstancedBufferAttribute(new Float32Array(4), 4, false, 1 << 24);
+
+  function patch(shader) {
+    shader.uniforms.uTreeTime = clock;
+    shader.vertexShader = 'uniform float uTreeTime; attribute vec4 aTreePulse;\n' + shader.vertexShader;
+  }
+
+  // Tile and city buffers preserve append order through Stage 1. Keep two
+  // integers per tree, never a second copy of transforms or species metadata.
+  function add(tile, sp, id, citySlot) {
+    tile.wind ??= new Map();
+    if (!tile.wind.has(sp)) tile.wind.set(sp, { slots: [] });
+    tile.wind.get(sp).slots.push(id, citySlot);
+  }
+
+  function allocate(batch) {
+    const attr = new InstancedBufferAttribute(new Float32Array(batch.meshes[0].count * 4), 4);
+    if (batch.attr) attr.array.set(batch.attr.array);
+    batch.attr = attr;
+    for (const mesh of batch.meshes) {
+      mesh.geometry.setAttribute('aTreePulse', attr);
+      mesh.geometry.userData.disposeIdle = mesh.geometry.dispose;
+      mesh.geometry.dispose = disposePulse;
+    }
+    touched.add(batch);
+  }
+
+  function bind(batch, meshes) {
+    batch.meshes = meshes;
+    if (batch.attr) allocate(batch);
+    else for (const mesh of meshes) mesh.geometry.setAttribute('aTreePulse', idle);
+  }
+
+  function bindCity(sp, meshes) {
+    if (!city.has(sp)) city.set(sp, {});
+    bind(city.get(sp), meshes);
+  }
+
+  function bindTile(tile, sp) {
+    const batch = tile.wind.get(sp);
+    batch.city = city.get(sp);
+    bind(batch, [...tile.nearBySp.get(sp).meshes, ...tile.farBySp.get(sp).meshes]);
+  }
+
+  function write(batch, slot, x, z, time, mode) {
+    if (!batch.attr) allocate(batch);
+    const a = batch.attr;
+    a.setXYZW(slot, x, z, time, mode);
+    a.addUpdateRange(slot * 4, 4);
+    a.needsUpdate = true;
+  }
+
+  function pulse(batch, slot, x, z, time, mode) {
+    write(batch, slot, x, z, time, mode);
+    write(batch.city, batch.slots[slot * 2 + 1], x, z, time, mode);
+  }
+
+  function reset() {
+    clock.value = 0;
+    for (const batch of touched) {
+      for (const mesh of batch.meshes) {
+        const g = mesh.geometry, { attributes, index } = g;
+        g.dispose();
+        g.attributes = attributes;
+        g.index = index;
+        g.dispose = g.userData.disposeIdle;
+        g.userData.disposeIdle = undefined;
+        g.setAttribute('aTreePulse', idle);
+      }
+      batch.attr = null;
+    }
+    touched.clear();
+  }
+
+  return { vertex, patch, add, bindTile, bindCity, culled, pulse, clock, reset };
+}

@@ -1,0 +1,17 @@
+# GBK Plaza Selatan and Softball connection
+
+- [Google Maps satellite, Plaza Selatan and Taman Kota](https://www.google.com/maps/@-6.2220,106.8051,230m/data=!3m1!1e3): inspected 14 December 2026. The circle at w403720919 carries the Patung Bung Karno map label and radial reddish/gray dry paving, not an open reflecting pool. The walk to Sudirman and the walk toward Stadion Utama meet the ring. Retain the vehicle/service topology and keep street fixtures out of the pedestrian clear strip. Path widths are model estimates, not measured.
+- [Sekretariat Negara / PPKGBK](https://setneg.go.id/baca/index/dibalik_karya_figuratif_patung_bung_karno): 4.40 m bronze figure by Edhi Sunarso, installed at GBK for the 2018 Asian Games, facing Jenderal Sudirman. The official photo and [a 2022 ground photo](https://commons.wikimedia.org/wiki/File:Patung_Soekarno_di_Stadion_Utama_GBK_(2022).jpg) establish the safari suit, peci, coat, dark engraved plinth, planted edge. Mesh is interpretive, not a scan. Pose/plinth dimensions and radial paving subdivisions are fitted, not surveyed.
+- Both compiled atlases contain the circular path; only legacy has a generic fountain polygon in the same courtyard. The old hand-built jet/pond effect resulted from that legacy area plus a separate imposed reflecting pond and timber pier. The coordinate-specific exclusion keeps unrelated water features. No route, access right, pedestrian graph or street speed change.
+
+
+## Softball grounds, near Gate 5
+
+- [Google Maps satellite, GBK Softball Stadium](https://www.google.com/maps/@-6.22382,106.80532,244m/data=!3m1!1e3) shows three orange-brown infields opening out from the shared facilities. [GBK's Softball venue](https://gbk.id/venue/stadion-softball-gbk-42) and [reservation page](https://reservation.gbk.id/en/venue/lapangan-softball-1) describe the scale and natural turf. [TVRI Jakarta photo](https://tvrijakartanews.com/article/News/9581) shows covered stands, open orange clay and screening. Historic atlas display names are not evidence that these are the separate Stadion Baseball arena.
+- Home plate and infield center are fitted to the satellite and clipped to the atlas pitch boundary; field paint stays above the clay/turf with explicit offsets. The previous arbitrary bounding-box yaw and synthetic white/teal dugouts are removed. Skin and markings are artistic model approximations; no new roads or spectator access rights.
+
+## Public realm and opposite fX frontage
+
+- Plaza Selatan's two flanking mapped parking polygons are crossed by service circulation. Do not emit decorative island and car boxes over the same parking already handled by the city pass. Place real car models only from lane-aligned bays whose footprint is inside the area and outside every local through lane. Preserve the existing service-road graph and the two parking-side pedestrian landings.
+- [GBK complex map](https://gbk.id/petagbk) and aerial above constrain the Gate 5 approach, JPO landing, north stand access, and planted strip. Park lamps and benches sit on short paving pads outside the walking path. Precise installed street furniture counts and fit dimensions are not surveyed.
+- Across Jalan Pintu Satu Senayan are fX Sudirman and Gedung D (Dikti), not ARTOTEL. [ANTARA at fX](https://www.antaranews.com/berita/744320/pengunjung-penutupan-asian-games-diimbau-tak-parkir-di-fx-sudirman) documents the black slatted SENAYAN GATE. The original gateway is separate from temporary parking barriers. The model registers to the existing driveway and does not edit routes or permissions.

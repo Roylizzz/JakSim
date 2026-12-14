@@ -1,3 +1,4 @@
+import { isGbkSouthParkingStrip } from '../streetscape/gbk-south-access.js';
 import { istoraApproach } from '../streetscape/istora-arrival-plan.js';
 import * as THREE from 'three';
 import { PLINTH_EMBED_Y } from '../arch/tectonic-kernel.js';
@@ -344,7 +345,7 @@ export function initGbkRoadCorridorEngine(ctx) {
 
   const istora = istoraApproach(ctx.roadIntel);
   const hitsAnyBuilding = (x, z, pad = 1.2) => {
-    if (istora.reserved(x,z,pad)) return true;
+    if (istora.reserved(x,z,pad) || isGbkSouthParkingStrip(x,z,pad)) return true;
     const arr = bldGrid.get(roadKey(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!arr) return false;
     for (let i = 0; i < arr.length; i++) {
@@ -522,6 +523,8 @@ export function initGbkRoadCorridorEngine(ctx) {
 
   for (let wIdx = 0; wIdx < targetWays.length; wIdx++) {
     const way = targetWays[wIdx];
+    // The Pintu 5 walk owns lamp, tree, seating and drain offsets here.
+    if (way.id === 'w1109613969') continue;
     const samples = smoothAndResamplePolyline(way.pts, 2.2);
     if (samples.length < 2) continue;
 

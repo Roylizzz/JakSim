@@ -28,6 +28,7 @@
     "check": "npm test && npm run audit:perf && npm run audit:geo && npm run build"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
     "martinez-polygon-clipping": "0.9.1",
     "motion": "12.43.0",
     "polyclip-ts": "0.16.8",

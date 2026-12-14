@@ -1,0 +1,362 @@
+// Keep actors in their real lane, tile and render pool. Only the damage and
+// temporary route decisions belong to the disaster clock.
+export function createMobility(ctx, sim) {
+  const { roads, wrecks } = sim.ledger;
+  const events = [], edges = [], parked = [], damaged = [], fleeing = new Set();
+  const at = new Float64Array(4), pulse = { x: 0, z: 0, p: 0 };
+  let until = 0, cursor = 0, reroutes = 0, emergencyStops = 0;
+  let dirty = 0, debrisCount = 0, parkedCount = 0;
+
+  function close(e, s, reason) {
+    if (e._cut) return;
+    e._cut = true;
+    roads.set(e.i, { id: e.i, road: e.r?.id, s, reason, time: sim.time });
+  }
+
+  function blockedLane(lane, s, lat, pad) {
+    lane.atInto(Math.max(0, Math.min(lane.L, s)), at);
+    return sim.blocked(at[0] + lat * at[3], at[1] - lat * at[2], pad);
+  }
+
+  function inspect(e) {
+    if (e._cut) return;
+    for (const lane of e.lanes) {
+      const n = Math.max(1, Math.ceil(lane.L / 2));
+      for (let i = 0; i <= n; i++) {
+        const s = lane.L * i / n;
+        if (blockedLane(lane, s, 0, 1.25)) {
+          close(e, s, 'obstruction');
+          return;
+        }
+      }
+    }
+  }
+
+  function impact(event) {
+    ctx.disasterMobility = api;
+    events.push(event);
+    until = Math.max(until, event.time + event.reach / event.speed + 0.65);
+    for (const tile of ctx.EDGE_TILES) {
+      if (Math.hypot(tile.cx - event.x, tile.cz - event.z) > tile.radius + event.reach + 40) continue;
+      for (const e of tile.edges) {
+        const distance = Math.hypot(e.midX - event.x, e.midZ - event.z) - e.pl.L * 0.5 - e.r.w;
+        if (distance > event.reach + 40) continue;
+        if (!e._hazard) {
+          e._hazard = true;
+          edges.push(e);
+        }
+        if (distance <= event.crater + 5) inspect(e);
+      }
+    }
+    indexParking(event);
+  }
+
+  function indexParking(event) {
+    const anchors = ctx.WORLD_ANCHORS?.parkedVehicles;
+    const grid = ctx.trafficHazards.parkedGrid(anchors);
+    if (events.length === 1) parkedCount = anchors?.length || 0;
+    for (let gx = Math.floor((event.x - event.reach) / 240); gx <= (event.x + event.reach) / 240; gx++) {
+      for (let gz = Math.floor((event.z - event.reach) / 240); gz <= (event.z + event.reach) / 240; gz++) {
+        const cell = grid.get(((gx + 1024) << 12) | (gz + 1024));
+        if (!cell) continue;
+        for (const p of cell) {
+          const distance = Math.hypot(p.x - event.x, p.z - event.z);
+          if (!p._wreck && distance <= event.reach) parked.push({ p, event, distance });
+        }
+      }
+    }
+  }
+
+  function wreck(v, x, y, z, power, stationary) {
+    if (v._wreck) return;
+    const type = stationary ? v.kind || 'car' : v.type;
+    const tilt = Math.sin(x * 71 + z * 13) < 0 ? -1 : 1;
+    const roll = tilt * (type.startsWith('moto') ? 1.45 : 0.18 + power * 0.68);
+    const damage = {
+      id: stationary ? `park:${x}:${z}` : `vehicle:${v.uid}`, type, x, z,
+      y: (sim.terrain.blocked(x, z, 0) ? ctx.getGroundY(x, z) : y ?? 0.12) + Math.abs(roll) * 0.48,
+      time: sim.time, power, roll, yaw: tilt * (0.12 + 0.46 * power), parked: stationary,
+    };
+    v._wreck = damage;
+    damaged.push(v);
+    wrecks.push(damage);
+    if (!stationary) {
+      v.v = v.acc = v.dwell = v.dwellGlow = 0;
+      v.brake = -1;
+      if (v.spbu) v.spbu.spd = 0;
+      else close(v.e, v.s, 'wreck');
+      ctx.trafficHazards.release(v);
+    }
+  }
+
+  function strike(v, x, y, z) {
+    if (v._wreck) return;
+    const p = sim.field(x, z, pulse).p;
+    if (p >= (v.type === 'moto' ? 0.34 : v.type === 'bus' || v.type === 'container' ? 0.65 : 0.5) ||
+        (p > 0 && sim.terrain.blocked(x, z, 0))) {
+      wreck(v, x, y, z, p, false);
+    } else if (p > 0.04) {
+      v._shockUntil = Math.max(v._shockUntil || 0, sim.time + 0.6 + p * 6);
+    }
+  }
+
+  function step() {
+    if (!events.length) return;
+    // Settled rubble can cut an otherwise empty approach long after the wave.
+    for (let i = 0; dirty > 0 && i < 6; i++, dirty--) {
+      inspect(edges[cursor]);
+      cursor = (cursor + 1) % edges.length;
+    }
+    // The shared obstruction index syncs at the end of this fixed tick.
+    const obstacles = sim.ledger.debris.length + (sim.ledger.props?.size ?? 0);
+    if (obstacles !== debrisCount) {
+      debrisCount = obstacles;
+      dirty = edges.length;
+    }
+    // Stage 1 appends parking after the disaster tools can already be used.
+    const anchors = ctx.WORLD_ANCHORS?.parkedVehicles;
+    if (anchors && anchors.length !== parkedCount) {
+      ctx.trafficHazards.parkedGrid(anchors);
+      for (let i = anchors.length < parkedCount ? 0 : parkedCount; i < anchors.length; i++) {
+        const p = anchors[i];
+        if (!p || p._wreck) continue;
+        for (const event of events) {
+          const distance = Math.hypot(p.x - event.x, p.z - event.z);
+          if (distance <= event.reach) parked.push({ p, event, distance });
+        }
+      }
+      parkedCount = anchors.length;
+    }
+    for (let i = parked.length - 1; i >= 0; i--) {
+      const { p, event, distance } = parked[i];
+      if (sim.wave(event) < distance) continue;
+      const power = sim.pressure(event, p.x, p.z);
+      if (power >= (p.kind?.startsWith('moto') ? 0.32 : 0.48) || sim.terrain.blocked(p.x, p.z, 0)) {
+        wreck(p, p.x, p.y, p.z, power, true);
+      }
+      parked[i] = parked[parked.length - 1];
+      parked.pop();
+    }
+    if (sim.time > until) return;
+    for (const e of edges) {
+      if (!e._vehCnt) continue;
+      for (let li = 0; li < e.veh.length; li++) {
+        for (const v of e.veh[li]) {
+          if (v._wreck) continue;
+          e.lanes[li].atInto(v.s, at);
+          const lat = (v.lat || 0) + (v.laneSlide || 0);
+          strike(v, at[0] + lat * at[3], e.yat(v.s), at[1] - lat * at[2]);
+        }
+      }
+    }
+    for (const v of ctx.trafficHazards.forecourt) {
+      const sp = v.spbu;
+      const y = ctx.trafficHazards.sample(sp.dock, sp.ln, sp.s, at);
+      strike(v, at[0], y, at[1]);
+    }
+  }
+
+  function roadGap(v, front, chooseNext) {
+    const e = v.e;
+    if (v.nx?._cut && !v._noExit) {
+      const next = chooseNext(v);
+      if (next) {
+        v.nx = next;
+        reroutes++;
+      } else {
+        // A null next edge normally means "continue out of the map".
+        // Retain the closed edge for resumption after reset instead.
+        v._noExit = true;
+      }
+    }
+    if (!v.nx && !v._noExit) {
+      if (e.uTurn?._cut) v._noExit = true;
+      else for (const o of e.out) if (o._cut) { v._noExit = true; break; }
+    }
+    const noExit = v.nx?._cut || (!v.nx && v._noExit);
+    let gap = noExit ? Math.max(0, e.pl.L - v.s - front - 1) : Infinity;
+    if (!e._hazard) return gap;
+    const lane = e.lanes[v.lane], lat = (v.lat || 0) + (v.laneSlide || 0);
+    const look = Math.max(0, Math.min(e.pl.L - v.s, front + 7 + v.v * v.v / 6));
+    const n = Math.max(1, Math.ceil(look / 1.5));
+    for (let i = 0; i <= n; i++) {
+      const d = i * look / n;
+      if (blockedLane(lane, v.s + d, lat, 1.1)) {
+        close(e, v.s + d, 'obstruction');
+        gap = Math.min(gap, Math.max(0, d - front - 1.6));
+        break;
+      }
+    }
+    return gap;
+  }
+
+  function clearPath(x, z, endX, endZ, pad) {
+    const dx = endX - x, dz = endZ - z;
+    const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (1.5 * pad)));
+    for (let i = 1; i <= n; i++) if (sim.blocked(x + dx * i / n, z + dz * i / n, pad)) return false;
+    return true;
+  }
+
+  function railGap(train, length) {
+    const pl = train.c.pl;
+    const look = 18 + train.v * 2 + train.v * train.v / 1.6;
+    pl.atInto(Math.max(0, Math.min(train.h, pl.L)), at);
+    if (!near(at[0], at[1], length + look)) return Infinity;
+    let gap = Infinity;
+    for (let d = -length; d <= look; d += 2) {
+      const s = train.h + train.dir * d;
+      if (s < 0 || s > pl.L) continue;
+      pl.atInto(s, at);
+      if (sim.blocked(at[0], at[1], 1.9)) {
+        gap = Math.max(0, d - 5);
+        break;
+      }
+      if (d <= 0 && sim.time <= until && sim.field(at[0], at[1], pulse).p > 0.12) {
+        train._shockUntil = sim.time + 6;
+      }
+    }
+    if (gap < Infinity && !train._braking) emergencyStops++;
+    train._braking = gap < Infinity;
+    return gap;
+  }
+
+  function near(x, z, pad) {
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i];
+      if ((x - e.x) ** 2 + (z - e.z) ** 2 <= (e.reach + 40 + pad) ** 2) return true;
+    }
+    return false;
+  }
+
+  function danger(x, z) {
+    let threat = null, best = -Infinity;
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i], d2 = (x - e.x) ** 2 + (z - e.z) ** 2;
+      if (d2 > (e.reach + 40) ** 2) continue;
+      const d = Math.sqrt(d2), age = sim.time - e.time - d / e.speed;
+      if (age < 0) {
+        if (d <= e.crater * 1.12 + 2 && sim.blocked(x, z, 1.8)) return e;
+        continue;
+      }
+      const p = sim.pressure(e, x, z);
+      if ((age > 12 + p * 42 || p < 0.025) && !sim.blocked(x, z, 12)) continue;
+      const score = p - age * 0.003;
+      if (score > best) { best = score; threat = e; }
+    }
+    return threat;
+  }
+
+  // Choose a connected exit, never a straight-line shortcut through a building.
+  // New crosswalk entries still belong to the normal signal/yield controller.
+  function escapeJunction(p, seg, end, e, cfd) {
+    if (cfd && !end) return;
+    const opts = cfd ? seg.out : seg.out[end];
+    let best = -Infinity, chosen = null, enter = 0;
+    for (const opt of opts) {
+      const next = cfd ? opt : opt.seg, start = cfd ? 0 : opt.enterEnd;
+      if (next.kind === 'xw' || (cfd && (!next.cfdClosed || next._cut))) continue;
+      next.pl.atInto(start ? next.pl.L : 0, at);
+      if (!clearPath(p.x, p.z, at[0] + at[3] * p.lat, at[1] - at[2] * p.lat, 0.42)) continue;
+      next.pl.atInto(start ? Math.max(0, next.pl.L - 10) : Math.min(next.pl.L, 10), at);
+      if (sim.blocked(at[0], at[1], 0.6)) continue;
+      const score = Math.hypot(at[0] - e.x, at[1] - e.z) - (next === p.prevSeg ? 18 : 0);
+      if (score > best) { best = score; chosen = next; enter = start; }
+    }
+    const exit = seg.midExit?.[end];
+    if (!chosen && !exit) return;
+    p.prevSeg = seg;
+    const next = chosen || exit.seg;
+    p._detour = null;
+    if (cfd) p.cfdE = next;
+    else p.seg = next;
+    p.st = 'walk';
+    p.d = enter ? -1 : 1;
+    p.s = chosen ? (enter ? next.pl.L : 0) : exit.s;
+  }
+
+  function flee(p, dt, e, heightAt) {
+    const cfd = !!p.cfdE, seg = cfd ? p.cfdE : p.seg;
+    const pl = seg.pl, lat = p.lat || 0;
+    const crossing = seg.kind === 'xw';
+    const power = sim.pressure(e, p.x, p.z);
+    const step = dt * Math.min(5.2, (p.v || 1.2) * (1.65 + power * 1.65));
+    if (!fleeing.has(p)) fleeing.add(p);
+    p.mv = 0;
+    if (sim.terrain.blocked(p.x, p.z, 0)) {
+      if (p._groundBefore == null) p._groundBefore = p.y;
+      p.y += (ctx.getGroundY(p.x, p.z) - p.y) * Math.min(1, dt * 6);
+      return;
+    }
+    if (crossing && seg.xw) seg.xw.activePeds++;
+    if (sim.blocked(p.x, p.z, 0.28) || sim.wave(e) < Math.hypot(p.x - e.x, p.z - e.z)) return;
+    pl.atInto(p.s, at);
+    const outward = (p.x - e.x) * at[2] + (p.z - e.z) * at[3];
+    if (!crossing && p._detour !== seg && Math.abs(outward) > 0.5) p.d = outward > 0 ? 1 : -1;
+    // A seated passenger or a connector can be several metres from the lane.
+    // Walk back to its projection before consuming any more arc length.
+    const offset = Math.hypot(at[0] + at[3] * lat - p.x, at[1] - at[2] * lat - p.z);
+    let s = p.s;
+    if (offset < 0.08) {
+      s = Math.max(0, Math.min(pl.L, p.s + step * p.d));
+      if (s === p.s && step > 0) {
+        escapeJunction(p, seg, p.d > 0 ? 1 : 0, e, cfd);
+        return;
+      }
+      pl.atInto(s, at);
+    }
+    const dx = at[0] + at[3] * lat - p.x, dz = at[1] - at[2] * lat - p.z;
+    const k = Math.min(1, step / Math.max(0.001, Math.hypot(dx, dz)));
+    const x = p.x + dx * k, z = p.z + dz * k;
+    if (!clearPath(p.x, p.z, x, z, 0.36)) {
+      // Keep the reversal until the next junction rather than oscillating
+      // against the same piece of rubble every pedestrian tick.
+      p._detour = seg;
+      p.d *= -1;
+      return;
+    }
+    p.s = s;
+    p.x = x; p.z = z;
+    const y = cfd ? seg.yat(s) : heightAt(seg, s);
+    p.y += (y - p.y) * Math.min(1, dt * 8);
+    p.mv = k > 0 && dx * dx + dz * dz > 1e-8 ? 1 : 0;
+  }
+
+  function reset() {
+    for (const e of edges) {
+      e._hazard = e._cut = false;
+      roads.delete(e.i);
+    }
+    for (const v of damaged) {
+      if (!v._wreck.parked) {
+        v.brake = 0;
+        v._hasSnap = false;
+      }
+      v._wreck = null;
+    }
+    for (const v of ctx.VEH) {
+      if (v._noExit && !v.nx) v.nx = ctx.trafficHazards.chooseNext(v);
+      if (v._shockUntil) v._shockUntil = 0;
+      if (v._noExit) v._noExit = false;
+    }
+    for (const t of ctx.TRAINS || []) { t._shockUntil = 0; t._braking = false; }
+    for (const p of fleeing) {
+      p._detour = null;
+      if (p._groundBefore != null) {
+        p.y = p._groundBefore;
+        p._groundBefore = null;
+        p._visSnap = false;
+      }
+    }
+    events.length = edges.length = parked.length = damaged.length = wrecks.length = 0;
+    until = cursor = reroutes = emergencyStops = dirty = debrisCount = parkedCount = 0;
+    fleeing.clear();
+    ctx.disasterMobility = null;
+  }
+
+  const api = {
+    impact, step, reset, dispose: reset, roadGap, clearPath, railGap, near, danger, flee,
+    shocked: v => v._shockUntil > sim.time,
+    stats: () => ({ closedRoads: roads.size, wrecks: wrecks.length, reroutes, evacuations: fleeing.size, emergencyStops }),
+  };
+  return api;
+}

@@ -191,7 +191,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
 
   const NO_TOLL_TYPES = new Set(['moto', 'bajaj', 'mikro']);
   function canUseEdge(type, e) {
-    if (!e) return false;
+    if (!e || e._cut) return false;
     if (e.bus) return type === 'bus';
     /* INVARIAN MUTLAK JAKARTA: TOL KHUSUS RODA 4+ (MOBIL, TAKSI, BOXVAN, TRUK, KONTAINER, BUS). NOL MOTOR/BAJAJ/MIKRO DI TOL! */
     if (e.isToll) return !NO_TOLL_TYPES.has(type);
@@ -830,6 +830,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
   /* Exact physical lateral conflict check between two vehicles sharing a lane:
      NEVER trust boolean `split` intent alone, AND check swept lateral envelope during active lane changes! */
   const _sameLaneBlocks = (a, b) => {
+    if (b._wreck) return true;
     const latA = (a.lat || 0) + (a.laneSlide || 0);
     const latB = (b.lat || 0) + (b.laneSlide || 0);
     const lim = VT[a.type].hw + VT[b.type].hw + 0.22;
@@ -1903,12 +1904,15 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
           cx: SX0 + (gx + 0.5) * EDGE_TILE_SZ,
           cz: SZ0 + (gz + 0.5) * EDGE_TILE_SZ,
           half: EDGE_TILE_SZ * 0.72,
+          edges: [], radius: 0,
           occ: [],
         };
         _etMap.set(k, tl);
         EDGE_TILES.push(tl);
       }
       e._tile = tl;
+      tl.edges.push(e);
+      tl.radius = Math.max(tl.radius, tl.half + e.pl.L * 0.5 + e.r.w);
       e._tileIdx = -1;
       e._vehCnt = 0;
       e._visTick = -1;
@@ -1975,15 +1979,16 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
     _vehByUid.set(v.uid, v);
     _trHave[v.type] = (_trHave[v.type] || 0) + 1;
   };
-  const _vehRemoveAt = idx => {
-    if (idx < 0 || idx >= VEH.length) return;
-    const v = VEH[idx];
+  const releaseVehicleLocks = v => {
     if (v._resJId >= 0) {
       junctionController.releaseBoxReservation(v._resJId, v.uid);
       v._resJId = -1;
     }
+    if (v._pendingResJId >= 0) {
+      junctionController.releaseBoxReservation(v._pendingResJId, v.uid);
+      v._pendingResJId = -1;
+    }
     junctionController.clearWaitFor(v.uid);
-    _vehByUid.delete(v.uid);
     if (v.hailReq) {
       const req = v.hailReq;
       if (req.state === 'riding' || req.state === 'dropping') {
@@ -1996,6 +2001,12 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       v.hailReq = null;
       v.carryingPax = false;
     }
+  };
+  const _vehRemoveAt = idx => {
+    if (idx < 0 || idx >= VEH.length) return;
+    const v = VEH[idx];
+    releaseVehicleLocks(v);
+    _vehByUid.delete(v.uid);
     const last = VEH.length - 1;
     if (idx !== last) {
       const m = VEH[last];
@@ -2436,6 +2447,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
 
   function stepTraffic(dt) {
     const { CAM, ENV } = ctx;
+    const hazard = ctx.disasterMobility;
     if (CITY_SCHED.scrubBurst > 0) CITY_SCHED.scrubBurst = Math.max(0, CITY_SCHED.scrubBurst - dt);
     const cRush = CITY_SCHED.rush, cRushPM = CITY_SCHED.rushPM, cMid = CITY_SCHED.midday, cNight = CITY_SCHED.nightPKL, cLate = CITY_SCHED.lateNight, cCfd = CITY_SCHED.cfd, cJam = CITY_SCHED.jamK;
     const _dmStr = CITY_SCHED.dayMode === 2 ? 'cfd' : CITY_SCHED.dayMode === 1 ? 'friday' : 'work';
@@ -2572,7 +2584,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       while (checked < maxCheck && nTrim < maxTrim && VEH.length > 0) {
         if (idx >= VEH.length) idx = 0;
         const v = VEH[idx];
-        if (v.spbu) { idx = (idx + 7) % VEH.length; checked++; continue; }
+        if (v.spbu || v._wreck) { idx = (idx + 7) % VEH.length; checked++; continue; }
         const overType = have[v.type] > want[v.type] + 6;
         const farRecycle = VIEW.ok && !overType && nTrim < 6 && Math.hypot(v.e.midX - VIEW.cx, v.e.midZ - VIEW.cz) > 2900 && R() < 0.008;
         if (overType || farRecycle) {
@@ -2744,9 +2756,15 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
           const me = L[i];
           if (me._stepF === simTick) continue;
           me._stepF = simTick;
+          if (me._wreck) continue;
           const P = VT[me.type];
           let capOff = Math.min(me.v0, macMax);
           let hardMaxS = 1e9;
+          if (hazard) {
+            const distance = hazard.roadGap(me, P.front, chooseNext);
+            hardMaxS = Math.min(hardMaxS, me.s + distance);
+            capOff = hazard.shocked(me) ? 0 : Math.min(capOff, Math.sqrt(6 * distance));
+          }
           let isRedOrGate = false;
 
           /* Same-lane leader headway invariant */
@@ -2830,7 +2848,9 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
           const me = L[i];
           if (me._stepF === simTick) continue;
           me._stepF = simTick;
+          if (me._wreck) continue;
           const P = VT[me.type];
+          const hazardGap = hazard ? hazard.roadGap(me, P.front, chooseNext) : Infinity;
           const meSplit = me.split && splitAllowed;
           let gap = 1e4, dv = 0;
           let ld = null, ld2 = null;
@@ -3245,6 +3265,8 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
           if (wetSlow > 0.18) capV *= (1 - 0.24 * Math.min(1, wetSlow));
           if (_trWCtx.disaster > 0.15) capV *= (1 - 0.28 * _trWCtx.disaster);
           if (isCfdBlock && me.type !== 'bus') capV = 16.0;
+          if (hazardGap < gap) { gap = hazardGap; dv = me.v; }
+          if (hazard?.shocked(me)) capV = 0;
 
           /* 2L. Rain-Coupled IDM + JERK-LIMITED LONGITUDINAL ACCELERATION + HARD NON-PENETRATION INVARIANT */
           const oldS = me.s;
@@ -3258,6 +3280,11 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
           me.v = _trAccOut.v;
           me.brake += ((me.acc < -0.42 || (me.v < 1.8 && gap < 6.0) ? 1 : 0) - me.brake) * Math.min(1, eDt * 8.5);
           me.s += me.v * eDt;
+          if (me.s >= oldS + hazardGap) {
+            me.s = oldS + hazardGap;
+            me.v = me.acc = 0;
+            me.brake = 1;
+          }
 
           /* HARD CLAMP: Secara matematis mustahil me melewati bumper belakang leader ld/ld2 ATAU menabrak kendaraan melintang di simpang! */
           if (hardCrossBlock) {
@@ -3345,7 +3372,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
 
           /* 2M. Nonholonomic Curvature-Continuous Multi-Lane Change (strict forward-distance quintic S-curve!) */
           me.lcCd = (me.lcCd || 2.8) - eDt;
-          if (me.lcCd <= 0 && e.lanes.length >= 2) {
+          if (me.lcCd <= 0 && e.lanes.length >= 2 && !e._cut) {
             me.lcCd = rr(2.8, 5.5);
             const newLi = tryLaneChange(me, e, li, gap, capV);
             if (newLi >= 0) {
@@ -3387,7 +3414,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
         if (L && L.length) {
           for (let vi = L.length - 1; vi >= 0; vi--) {
             const v = L[vi];
-            if (v.spbu || v.fueledCd > 0) continue;
+            if (v.spbu || v.fueledCd > 0 || v._wreck || e._cut || dock.exitE._cut) continue;
             if (v.type !== 'car' && v.type !== 'taxi' && v.type !== 'moto') continue;
             if (v.s < dock.entryS - 4.2 || v.s > dock.entryS + 4.5) continue;
             if (v._spbuCheckId === st.id) continue;
@@ -3432,6 +3459,16 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
           for (let qi = 0; qi < ln.queue.length; qi++) {
             const v = ln.queue[qi], sp = v.spbu, Pv = VT[v.type];
             if (!sp) { ln.queue.splice(qi, 1); qi--; continue; }
+            if (v._wreck) continue;
+            if (hazard) {
+              evalSpbuPathInto(dock, ln, sp.s, _trAt);
+              evalSpbuPathInto(dock, ln, Math.min(p.Ltot, sp.s + Pv.front + 2), _trAt2);
+              if (hazard.shocked(v) || dock.exitE._cut || !hazard.clearPath(_trAt[0], _trAt[1], _trAt2[0], _trAt2[1], 1)) {
+                sp.spd = v.v = 0;
+                v.brake = 1;
+                continue;
+              }
+            }
             const prevSpd = sp.spd;
             const lead = qi > 0 ? ln.queue[qi - 1] : null;
             const maxS = lead
@@ -3536,7 +3573,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
 
     for (let qi = 0; qi < _transQ.length; qi++) {
       const v = _transQ[qi];
-      if (v.spbu || v._vehIdx < 0) continue;
+      if (v.spbu || v._vehIdx < 0 || v._wreck) continue;
       if (cCfd > 0.55 && v.type !== 'bus' && v.e.cfdClosed) {
         plAtExtInto(v.e.lanes[v.lane], v.s, _trAt);
         if (!inView(_trAt[0], _trAt[1], 40) || v.s >= v.e.pl.L - 2) {
@@ -3546,6 +3583,12 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
         }
       }
       if (v.s >= v.e.pl.L) {
+        if (v.nx?._cut) {
+          v.s = Math.max(0, v.e.pl.L - 0.08);
+          v.v = 0;
+          v.brake = 1;
+          continue;
+        }
         if (!v.nx) {
           plAtExtInto(v.e.lanes[v.lane], v.s, _trAt);
           const pastSlab = _trAt[0] < SX0 - 16 || _trAt[0] > SX1 + 16 || _trAt[1] < SZ0 - 16 || _trAt[1] > SZ1 + 16;
@@ -3561,6 +3604,11 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
 
         /* Pastikan lajur tujuan di nx benar-benar kosong secara fisik (pakai lebar bodi nyata, bukan boolean split!) */
         const laneFree = (lIdx) => {
+          if (hazard && (nx._hazard || v.e._hazard)) {
+            plAtExtInto(v.e.lanes[v.lane], v.e.pl.L, _trAt);
+            nx.lanes[lIdx].atInto(Math.min(nx.pl.L, v.s - v.e.pl.L + P.front), _trAt2);
+            if (!hazard.clearPath(_trAt[0], _trAt[1], _trAt2[0], _trAt2[1], 1)) return false;
+          }
           const arr = nx.veh[lIdx];
           for (let k = 0; k < arr.length; k++) {
             const o = arr[k];
@@ -3802,13 +3850,14 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       const slot = _trPool.count;
       if (slot >= _trPool.cap) continue;
 
-      const meshKey = v.type === 'container' ? 'semiCab' : ((v.carryingPax && v.sub === 'motoOjol') ? 'motoPillion' : (v.sub || v.type));
+      const wreck = v._wreck;
+      const meshKey = wreck && isMotoV ? 'motoParked' : v.type === 'container' ? 'semiCab' : ((v.carryingPax && v.sub === 'motoOjol') ? 'motoPillion' : (v.sub || v.type));
       const mIdx = VMESH_IDX.get(meshKey);
       if (mIdx === undefined) continue;
 
       const sClamp = v.spbu ? 0 : Math.max(0, Math.min(v.e.pl.L, v.s));
       const roadSlope = (!v.spbu && v.e.rd.yfn) ? THREE.MathUtils.clamp(Math.atan2(v.e.yat(Math.min(v.e.pl.L, sClamp + 1.5)) - v.e.yat(Math.max(0, sClamp - 1.5)), 3.0), -0.22, 0.22) : 0;
-      const fy = v.spbu ? fySpbu : v.e.yat(sClamp);
+      const fy = wreck ? wreck.y : v.spbu ? fySpbu : v.e.yat(sClamp);
       const vLocR = hasAnyRain ? rainAtSafe(px, pz) : 0;
       const drawCol = (v.type === 'moto' && vLocR > 0.16 && v.rainCol) ? v.rainCol : v.col;
 
@@ -3830,8 +3879,12 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       _trPool.cX[slot] = px; _trPool.cY[slot] = fy; _trPool.cZ[slot] = pz;
       _trPool.cYaw[slot] = v.ry; _trPool.cPit[slot] = pitTot; _trPool.cRol[slot] = v.rol; _trPool.cBrk[slot] = v.brake;
       _trPool.cWheel[slot] = v.wheelPh || 0;
+      if (wreck) {
+        _trPool.cYaw[slot] += wreck.yaw;
+        _trPool.cRol[slot] = wreck.roll;
+      }
 
-      v._sX = px; v._sY = fy; v._sZ = pz; v._sYaw = v.ry; v._sPit = pitTot; v._sRol = v.rol; v._sBrk = v.brake; v._sWheel = v.wheelPh || 0;
+      v._sX = px; v._sY = fy; v._sZ = pz; v._sYaw = _trPool.cYaw[slot]; v._sPit = pitTot; v._sRol = _trPool.cRol[slot]; v._sBrk = v.brake; v._sWheel = v.wheelPh || 0;
 
       let rearKind = 0, rx = px, ry2 = fy, rz = pz, rYaw = v.ry;
       if (v.type === 'bus' || v.type === 'container') {
@@ -3861,6 +3914,11 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       _trPool.colR[slot] = drawCol.r; _trPool.colG[slot] = drawCol.g; _trPool.colB[slot] = drawCol.b;
       const trC = v.trailerCol || CONTAINER_PALETTE[0];
       _trPool.trColR[slot] = trC.r; _trPool.trColG[slot] = trC.g; _trPool.trColB[slot] = trC.b;
+      if (wreck) {
+        _trPool.colR[slot] = _trPool.trColR[slot] = 0.094;
+        _trPool.colG[slot] = _trPool.trColG[slot] = 0.063;
+        _trPool.colB[slot] = _trPool.trColB[slot] = 0.048;
+      }
       _trPool.speed[slot] = v.v;
       _trPool.roadSlope[slot] = roadSlope;
       _trPool.dwellGlow[slot] = v.dwellGlow || 0;
@@ -3872,8 +3930,8 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       _trPool.hId[slot] = hId;
       const inUnderpass = fy < -0.45 || !!(v.e && v.e.r && v.e.r.underpass);
       const turnSig = v._turnSig || 0;
-      const wantHead = writeReal && (headEnvOn || vLocR > 0.16 || inUnderpass || Math.abs(turnSig) > 0.25);
-      const wantTail = writeReal && (wantHead || (v.brake || 0) > 0.18 || Math.abs(turnSig) > 0.25);
+      const wantHead = !wreck && writeReal && (headEnvOn || vLocR > 0.16 || inUnderpass || Math.abs(turnSig) > 0.25);
+      const wantTail = !wreck && writeReal && (wantHead || (v.brake || 0) > 0.18 || Math.abs(turnSig) > 0.25);
       const wantSpray = sprayOn && !isMoto && !inUnderpass && v.v > 3.0 && (vLocR > 0.14 || wetGlobal > 0.30);
       const wantTrail = trailsOn && v.v > 2.0;
       const leadGap = v._leadGap != null ? v._leadGap : 99;
@@ -4117,16 +4175,17 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
             for (let ci = 0; ci < cell.length; ci++) {
               const p = cell[ci];
               if (p.x < VIEW.x0 - 8 || p.x > VIEW.x1 + 8 || p.z < VIEW.z0 - 8 || p.z > VIEW.z1 + 8) continue;
-              if (p.isOjolStand && ((ci * 0.6180339) % 1) > ojolFrac) continue;
+              if (!p._wreck && p.isOjolStand && ((ci * 0.6180339) % 1) > ojolFrac) continue;
               // Parking anchors only. A bike stopped in traffic still has its rider.
               const vKey = p.kind?.startsWith('moto') ? 'motoParked' : VMESH[p.kind] ? p.kind : 'car';
               const im = VMESH[vKey];
               const idx = counts[vKey] || 0;
               if (!im || idx >= im.instanceMatrix.count) continue;
-              Q.setFromAxisAngle(Y, p.yaw || 0);
-              M.compose(Pv.set(p.x, p.y ?? 0.12, p.z), Q, S);
+              Q.setFromAxisAngle(Y, (p.yaw || 0) + (p._wreck?.yaw || 0));
+              if (p._wreck) Q.multiply(_qc.setFromAxisAngle(_xA, p._wreck.roll));
+              M.compose(Pv.set(p.x, p._wreck?.y ?? p.y ?? 0.12, p.z), Q, S);
               im.setMatrixAt(idx, M);
-              im.setColorAt(idx, _parkCol.setRGB(p.r ?? 0.75, p.g ?? 0.76, p.b ?? 0.78));
+              im.setColorAt(idx, p._wreck ? _parkCol.setRGB(0.094, 0.063, 0.048) : _parkCol.setRGB(p.r ?? 0.75, p.g ?? 0.76, p.b ?? 0.78));
               /* Parked vehicles use aBrake = -1.0 sentinel -> ignition-off (ZERO glowing headlights/taillights all night!) */
               im.geometry.attributes.aBrake.array[idx] = -1.0;
               im.geometry.attributes.aVehId.array[idx] = Math.abs(Math.sin(p.x * 12.9898 + p.z * 78.233)) % 1;
@@ -4318,6 +4377,8 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
   }
 
   Object.assign(ctx, {
+    trafficHazards: { release: releaseVehicleLocks, forecourt: SPBU_VEH, sample: evalSpbuPathInto,
+      parkedGrid: syncParkedGrid, byUid: _vehByUid, chooseNext },
     BUS_E, CFD_EDGES, CITY_SCHED, DRIVE, DRIVE_E, EDGES, EDGE_TILES, EDGE_TILE_SZ, OJOL, SIGNALS, SIGP, SLAB_CLIP, VEH, VGEO, VIEW, VMESH, _isThamrinSudirman, _xA, beamGeo, canUseEdge, inView, interpolateTraffic, junctionController, junctionTopology, nkey, rainAtSafe, sigState, sprayMesh, stepTraffic, updView, vehMat
   });
 }

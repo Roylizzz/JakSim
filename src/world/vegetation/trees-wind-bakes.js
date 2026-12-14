@@ -1,3 +1,5 @@
+import { HABITAT_PAVED_RING } from '../terrain-engine.js';
+import { createTreeWind, treeAspect } from './tree-wind.js';
 import { siantarShade } from './cideng-siantar-plan.js';
 import { scbdPlantingMask } from '../vegetation/scbd-planting-mask.js';
 import { carRoadsFrom, fitBarrierToKerb } from './barrier-kerb-plan.js';
@@ -30,6 +32,10 @@ import { outline as juandaOutline } from '../landmarks/juanda-plan.js';
 import { HI_NO_TREE_RECTS } from '../landmarks/hotel-indonesia-plan.js';
 import { SENAYAN_CITY_NO_TREE_RECTS, SENAYAN_GOLF_NO_TREE_RECTS } from '../landmarks/senayan-city-zone-plan.js';
 import { SENAYAN_PRECINCT_NO_TREE_RECTS, SENAYAN_PRECINCT_NIGHT_LAMPS } from '../landmarks/senayan-precinct-plan.js';
+import { isLegacyGbkStatueFountain } from '../landmarks/gbk-south-plaza-plan.js';
+import { createGbkPlayingSurfaceMask } from './gbk-playing-surface-mask.js';
+import { isGbkSouthParkingStrip } from '../streetscape/gbk-south-access.js';
+import { softballWalkPlan } from '../landmarks/gbk-south-walks.js';
 import { GBK_PRECINCT_NO_TREE_RECTS, GBK_PRECINCT_NIGHT_LAMPS } from '../landmarks/gbk-precinct-plan.js';
 import { THAMRIN_PRECINCT_NO_TREE_RECTS } from '../landmarks/thamrin-precinct-plan.js';
 import { SCBD_OUTER_NIGHT_LAMPS } from '../landmarks/scbd-outer-district-plan.js';
@@ -42,6 +48,11 @@ export async function initVegetationAndBakes(ctx) {
     Buckets, CFG, DRIVE_ANY, DX, FT, GLSL_COMMON, GPU, GREEN, HALTE_OSM, ISTANA_PLAZAS, JPO_CLEAR, LAMPS, LENGGANG, LENGGANG_IDS, LK, LMK, MA_PLAZAS, MOBILE, MODB, NON_GREEN, OCC, ORN, PICK, PL, Qd, RAILPL, REC, ROADS, SD, SIDEWALK, SW, SX0, SX1, SZ0, SZ1, T3, U, WATERP, WF, addFeat, areaR, centroid, chunkInstanced, colorize, flatPoly, goldM, hj, hoverable, inRing, insetRing, lampLM, loaderSet, mulberry, orient, patch, pts2, renderer, rep, scene, setMeta, stoneLM, tick0, waterMat, windAt
   } = ctx;
 const scbdBeds = scbdPlantingMask(ctx);
+const gbkWalk = softballWalkPlan((cx,cz,a) => {
+  const u=[Math.cos(a),Math.sin(a)], v=[-u[1],u[0]];
+  return {cx,cz,a,u,v,P:(du,dv)=>[cx+u[0]*du+v[0]*dv,cz+u[1]*du+v[1]*dv]};
+});
+const gbkPlayingSurface = createGbkPlayingSurfaceMask(REC.a, pts2, [gbkWalk.deck,gbkWalk.spur,gbkWalk.apron]);
 const westway = westwayRefuge(ctx.roadIntel);
 loaderSet('Menumbuhkan pohon…', 0.52); await tick0();
 const _vp = {}, _vpM = (k, t0) => { _vp[k] = Math.round(performance.now() - t0); };
@@ -207,7 +218,7 @@ function genTree(S, seed, lod) {
       if (i) len += p.distanceTo(pts[i - 1]);
       for (let k = 0; k <= rad; k++) { const th = k / rad * Math.PI * 2; let r = radii[i]; if (root && i === 0) r *= 1 + 0.55 * Math.max(0, Math.cos(th * 5 + seed)); if (root && i === 1) r *= 1 + 0.18 * Math.max(0, Math.cos(th * 5 + seed));
         const nn = n1.clone().multiplyScalar(Math.cos(th)).addScaledVector(n2, Math.sin(th)); W.P.push(p.x + nn.x * r, p.y + nn.y * r, p.z + nn.z * r); W.N.push(nn.x, nn.y, nn.z);
-        const sh = 0.82 + rnd() * 0.3; W.C.push(bark.r * sh, bark.g * sh, bark.b * sh); W.UV.push(th * radii[i] * 2, len); W.WI.push(...wts[i]); W.PH.push(ph1, ph2); W.LF.push(0, 0, 0, -1); }
+        const sh = 0.82 + rnd() * 0.3; W.C.push(bark.r * sh, bark.g * sh, bark.b * sh); W.UV.push(th * radii[i] * 2, len); W.WI.push(...wts[i]); W.PH.push(ph1, ph2); W.LF.push(pts[0].x, pts[0].y, pts[0].z, -1); }
       if (i) { const r0 = base + (i - 1) * (rad + 1), r1 = base + i * (rad + 1); for (let k = 0; k < rad; k++) W.I.push(r0 + k, r0 + k + 1, r1 + k, r0 + k + 1, r1 + k + 1, r1 + k); }
     }
   }
@@ -398,6 +409,7 @@ function genTree(S, seed, lod) {
     g.setAttribute('aPh', new THREE.Float32BufferAttribute(B.PH, 2)); g.setAttribute('aLeaf', new THREE.Float32BufferAttribute(B.LF, 4)); g.setIndex(B.I); g.computeBoundingSphere(); return g; };
   return { wood: mk(W), leaf: L.P.length ? mk(L) : null };
 }
+const treeWind = ctx.treeWind = createTreeWind();
 const TREE_V = `
   /* Ultra-Lean Minimal Macro Wind Physics (ZERO vertex texture fetches, ZERO storm loop, 2x sin total!):
      uses global diurnal uWind.xy/z + traveling park wave uWindAdv + monotonic uWindPh.x + rain droop uWindMeta.w */
@@ -435,11 +447,15 @@ const TREE_V = `
     dy -= k * k * (Fm * 0.0075 + _rainLd * 0.012);
   }
   transformed += transpose(im3) * vec3(dsp.x, dy, dsp.y) * isc2;
+#endif
+#ifdef USE_INSTANCING
+  ${treeWind.vertex}
 #endif`;
 function treeMat(leaf, far) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: leaf ? 1.0 : 0.92, metalness: 0.0, envMapIntensity: leaf ? 0.2 : 1.0, side: leaf ? THREE.DoubleSide : THREE.FrontSide, map: leaf ? leafAtlas : null, alphaTest: leaf ? (far ? 0.38 : 0.5) : 0 });
   m.defines = { NO_VOL: '' }; if (far) m.defines.TREE_FAR = ''; if (leaf) m.defines.TREE_LEAF = ''; // overdraw daun tinggi: raymarch 9 sampel per fragmen daun = pemborosan, cukup tanah & bangunan yang membawa shafts
   return patch(m, 'tree3' + (leaf ? 'L' : 'W') + (far ? 'F' : ''), sh => {
+    treeWind.patch(sh);
     sh.vertexShader = rep(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec3 aWind; attribute vec2 aPh; attribute vec4 aLeaf; varying vec2 vTUv; varying float vGu;');
     sh.vertexShader = rep(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>' + TREE_V + '\nvTUv = uv;');
     sh.fragmentShader = rep(sh.fragmentShader, '#include <common>', '#include <common>\nvarying vec2 vTUv; varying float vGu;');
@@ -518,6 +534,7 @@ function treeMat(leaf, far) {
 }
 function treeDepthMat(leaf, far) { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leaf ? leafAtlas : null, alphaTest: leaf ? (far ? 0.24 : 0.42) : 0 }); if (far) m.defines = { TREE_FAR: '' }; if (leaf) m.defines = Object.assign(m.defines || {}, { TREE_LEAF: '' });
   m.userData.dynCast = false; /* Keep near-LOD trees inside high-res static Cascade 0 shadow map instead of low-res DYN! */ return patch(m, 'tree3D' + (leaf ? 'L' : 'W') + (far ? 'F' : ''), sh => { sh.vertexShader = rep(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec3 aWind; attribute vec2 aPh; attribute vec4 aLeaf; varying float vGu;');
+    treeWind.patch(sh);
     sh.vertexShader = rep(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>' + TREE_V);
     /* Three.js r180 WebGLShadowMap overwrites customDepthMaterial.alphaTest from color material -> lock shadow threshold directly in GLSL! */
     if (leaf) sh.fragmentShader = rep(sh.fragmentShader, '#include <alphatest_fragment>', `if ( diffuseColor.a < ${far ? '0.24' : '0.42'} ) discard;`); }); }
@@ -527,6 +544,7 @@ _vpM('atlas+mats', _vpt); _vpt = performance.now();
 /* Proteksi penuh kawasan Taman Monas & Silang Monas (permintaan Alex: vegetasi Monas 100% dibiarkan utuh!) */
 const _MONAS_C = ctx.state.MONAS ? ctx.state.MONAS.c : [-39.25, -908.0];
 const isMonasZone = (x, z) => Math.abs(x - _MONAS_C[0]) < 430 && Math.abs(z - _MONAS_C[1]) < 430;
+treeWind.isPark = isMonasZone;
 /* Jl. Medan Merdeka Barat central median between the two Koridor 1 busways (OSM w449670336 x~-524..-512,
    w1239781921 / w1239787817 / w449670348 x~-504..-490): planted with the Monas park stock, not the arterial palm swap. */
 const inMerdekaBaratMedian = (x, z) => x > -515 && x < -493 && z > -1360 && z < -380;
@@ -2176,6 +2194,15 @@ const WIDE_HIGHWAY_BAN_SP = new Set([0, 1, 6, 7, 10, 14]);
     Object.assign(window.__treeClear, { finalDrop, finalPush, finalDownshift, kept: clean.length });
   }
 }
+// A final guard after the push-out passes: neither OSM nor synthetic trees
+// belong on the mapped playing surfaces. Keep the separate park/paths intact.
+let gbkPlayingSurfaceDrop = 0, gbkParkingStripDrop = 0;
+compactTrees(([x,z]) => {
+  if (gbkPlayingSurface.contains(x, z, 1.15)) { gbkPlayingSurfaceDrop++; return true; }
+  if (isGbkSouthParkingStrip(x,z)) { gbkParkingStripDrop++; return true; }
+  return false;
+});
+if (window.__treeClear) Object.assign(window.__treeClear, { gbkPlayingSurfaceDrop, gbkParkingStripDrop, kept: TREES.length });
 /* ================================================================
    MEDAN ANGIN sadar-gedung. Grid 10 m di atas seluruh wilayah data.
    1) rintangan: footprint OSM tinggi >= 7 m = padat (H = tinggi). Tajuk pohon = hambatan berpori (redaman per sel).
@@ -2245,7 +2272,7 @@ let _stage1TreesDone = false;
   const Q = new THREE.Quaternion(), E = new THREE.Euler(), _pV = new THREE.Vector3(), _sV = new THREE.Vector3();
   const byTile = new Map();
   const bySpeciesFar = new Map();
-  TREES.forEach(t => {
+  TREES.forEach((t, id) => {
     if (!t || !Number.isFinite(t[0]) || !Number.isFinite(t[1])) return;
     const gx = Math.floor(t[0] / TREE_TILE_SZ), gz = Math.floor(t[1] / TREE_TILE_SZ);
     const tk = _k2(gx, gz);
@@ -2268,6 +2295,7 @@ let _stage1TreesDone = false;
     if (!tileMap.farGroups.has(sp0)) tileMap.farGroups.set(sp0, []);
     tileMap.farGroups.get(sp0).push(t);
     if (!bySpeciesFar.has(sp0)) bySpeciesFar.set(sp0, []);
+    treeWind.add(tileMap, sp0, id, bySpeciesFar.get(sp0).length);
     bySpeciesFar.get(sp0).push(t);
   });
 
@@ -2308,12 +2336,18 @@ let _stage1TreesDone = false;
     const colBuf = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       const [x, z, , src, shr, , yRaw] = arr[i];
-      const hTer = (Number.isFinite(yRaw) && yRaw > 1.0) ? 0 : (ctx.terrainH ? ctx.terrainH(x, z) : 0);
+      if (treeWind.culled.has(arr[i])) {
+        matBuf[i * 16 + 15] = 1;
+        continue;
+      }
+      // Stage 1 can rebuild a species during a disaster. Its rest transform
+      // always uses undeformed terrain; the pulse applies the excavation once.
+      const hTer = (Number.isFinite(yRaw) && yRaw > 1.0) ? 0 : ctx.terrain.getBaseY(x, z);
       const yBase = (Number.isFinite(yRaw) ? yRaw : 0.08) + hTer;
       const inM = isMonasZone(x, z);
       const hAge = hj(x, z), hAsp = hj(z, x);
       const sc = computeTreeInstanceScale(src, hAge, shr, inM);
-      const scY = sc * (inM ? (0.88 + 0.25 * hAsp) : (0.80 + 0.42 * hAsp));
+      const scY = sc * treeAspect(hAsp, inM);
       E.set((hj(x + 1, z) - 0.5) * (inM ? 0.06 : 0.11), hj(x, z + 1) * 6.28, (hj(x + 2, z) - 0.5) * (inM ? 0.06 : 0.11));
       Q.setFromEuler(E);
       _mTmp.compose(_pV.set(x, yBase, z), Q, _sV.set(sc, scY, sc));
@@ -2374,6 +2408,7 @@ let _stage1TreesDone = false;
       parts.push(im);
     }
     farSpMeshes.set(sp, parts);
+    treeWind.bindCity(sp, parts);
     farSpArrs.set(sp, arr);
     TGROUPS.push({ arr, lods: [[], [], parts], palm: !!S.palm });
   }
@@ -2390,6 +2425,7 @@ let _stage1TreesDone = false;
     treeTilesRoot.add(farGroup);
     const tile = {
       tk, cx, cz, rad,
+      wind: tileData.wind,
       minX: tileData.minX, maxX: tileData.maxX, minZ: tileData.minZ, maxZ: tileData.maxZ, maxY: 12,
       sphere: tightSphere,
       nearGroup, farGroup,
@@ -2426,6 +2462,7 @@ let _stage1TreesDone = false;
         ms.push(im);
       }
       tile.farBySp.set(sp, { arr, meshes: ms });
+      treeWind.bindTile(tile, sp);
     }
     TREE_TILES.push(tile);
     tileByTk.set(tk, tile);
@@ -2471,6 +2508,7 @@ let _stage1TreesDone = false;
           const x = t[0], z = t[1];
           const isRoofT = Number.isFinite(t[6]) && t[6] > 1.0;
           if (!isRoofT && isInOpenWater(x, z, 0.90)) {
+            treeWind.culled.add(t);
             im.setMatrixAt(i, zeroM);
             dirty = true;
             culled++;
@@ -2479,6 +2517,7 @@ let _stage1TreesDone = false;
           if (t[5] === 2) continue;
           for (let f = 0; f < noFns.length; f++) {
             if (noFns[f](x, z, t)) {
+              treeWind.culled.add(t);
               im.setMatrixAt(i, zeroM);
               dirty = true;
               culled++;
@@ -2523,6 +2562,7 @@ let _stage1TreesDone = false;
         continue;
       }
       if (protMode !== 3 && inStage1NoRect(px, pz)) continue;
+      if (gbkPlayingSurface.contains(px, pz, 1.15) || isGbkSouthParkingStrip(px,pz)) continue;
       if (isInOpenWater(px, pz, 0.90)) continue;
       /* Zero JPO Deck, Flyover Deck, Open-Water Overhang & Bus-Shelter Penetration for Stage-1 ground trees */
       const scGpuSt1 = computeTreeInstanceScale(0, hj(px, pz), sc || 1.0, isMonasZone(px, pz));
@@ -2652,6 +2692,7 @@ let _stage1TreesDone = false;
           if (ty > tile.maxY) tile.maxY = ty;
         }
         tile.count++;
+        treeWind.add(tile, sp0, TREES.length - 1, farArr.length - 1);
         let rec = touchedTiles.get(tk);
         if (!rec) { rec = { tile, nearSp: new Set(), farSp: new Set() }; touchedTiles.set(tk, rec); }
         const va = NVAR > 1 ? Math.floor(hj(t[0] * 1.3, t[1] * 0.7) * NVAR) : 0;
@@ -2692,6 +2733,7 @@ let _stage1TreesDone = false;
           parts.push(im);
         }
         farSpMeshes.set(sp, parts);
+        treeWind.bindCity(sp, parts);
       }
       // Rebuild ONLY touched species inside existing 2400m tiles (ZERO duplicate Stage-1 tiles!)
       for (const { tile, nearSp, farSp } of touchedTiles.values()) {
@@ -2726,6 +2768,7 @@ let _stage1TreesDone = false;
             tile.farMeshes.push(im);
             entry.meshes.push(im);
           }
+          treeWind.bindTile(tile, sp);
         }
       }
     }
@@ -2736,11 +2779,13 @@ let _stage1TreesDone = false;
         for (let i = 0; i < tile.nearMeshes.length; i++) if (tile.nearMeshes[i].userData) tile.nearMeshes[i].userData._treeArr = null;
         for (let i = 0; i < tile.farMeshes.length; i++) if (tile.farMeshes[i].userData) tile.farMeshes[i].userData._treeArr = null;
         tile.nearBySp = null; tile.farBySp = null;
+        for (const batch of tile.wind.values()) batch.slots = Uint32Array.from(batch.slots);
       }
       farSpArrs.clear();
       farSpMeshes.clear();
       tileByTk.clear();
     }
+    if (fresh.length) treeWind.onGrowth?.(TREES.length - fresh.length);
     window.__stage1TreesFlushed = { added: fresh.length, culled };
     if (typeof document !== 'undefined' && document.body) {
       document.body.dataset.treeClear = JSON.stringify({
@@ -3388,6 +3433,11 @@ if (!U.uEnvSdfTex.value || U.uEnvSdfTex.value._isPlaceholder) {
     /* paved ring + west arm filled nonzero: the even-odd NON_GREEN pass above cancels where they overlap other paving */
     for (const ring of [pelataranOctagon(), WEST_ARM_PLAZA]) { const pp = new Path2D(); ring.forEach(([x, z], j) => { const [px, py] = P(x, z); j ? pp.lineTo(px, py) : pp.moveTo(px, py); }); pp.closePath(); cx.fill(pp); }
   }
+  // Authored Habitat paving and pond were absent from NON_GREEN.
+  // Apply the actual hardscape ring to the existing green texture, not GLSL.
+  cx.fill(pathOf([HABITAT_PAVED_RING], P));
+  // Maintained sports turf is the authored surface, not procedural tall grass.
+  for (const ring of gbkPlayingSurface.rings) cx.fill(pathOf([ring], P));
   for (const L of LENGGANG) { const p = pathOf(L.rings, P); cx.fill(p); cx.lineWidth = 14 * s; cx.stroke(p); }
   for (const [x0, x1, z0, z1] of [...ISTANA_PLAZAS, ...MA_PLAZAS]) { const [px, py] = P(x0 - 1.2, z0 - 1.2); cx.fillRect(px, py, (x1 - x0 + 2.4) * s, (z1 - z0 + 2.4) * s); }
   /* kolam air mancur depan & Halaman Tengah Istana Merdeka + Amfiteater, Kolam, & Track Lari Lapangan Banteng + Plaza Katedral + GBK SUGBK/Madya + Bundaran Senayan + Taman Literasi + M Bloc: bebas rumput liar 3D */
@@ -3658,7 +3708,7 @@ if (ctx.state.ISTIQLAL_FOUNTAINS) for (const isf of ctx.state.ISTIQLAL_FOUNTAINS
 {
   const Bw = new Buckets(); const F = DX.fount || { n: [], p: [] };
   const isNearIstiqlalFount = (x, z) => Math.hypot(x - 337.2, z + 1297.7) < 28;
-  for (const f of F.p) { const r = orient([pts2(f.r)])[0], A = Math.abs(areaR(r)), c = centroid(r); if ((ctx.state.HI && Math.hypot(c[0] - ctx.state.HI.c[0], c[1] - ctx.state.HI.c[1]) < 40) || isNearIstiqlalFount(c[0], c[1])) continue;
+  for (const f of F.p) { const r = orient([pts2(f.r)])[0], A = Math.abs(areaR(r)), c = centroid(r); if ((ctx.state.HI && Math.hypot(c[0] - ctx.state.HI.c[0], c[1] - ctx.state.HI.c[1]) < 40) || isNearIstiqlalFount(c[0], c[1]) || isLegacyGbkStatueFountain(c[0], c[1])) continue;
     const id = addFeat('w', { n: f.n || 'Air mancur', t: 'fountain', w: '', id: '' }, c, 6); FT[id].ring = r; FT[id].note = 'Kolam dari poligon amenity=fountain OSM; pola semburan adalah ilustrasi.';
     { const inn = insetRing(r, Math.min(0.55, Math.sqrt(A) * 0.06)); /* kolam = bibir batu (dinding luar + koping + dinding dalam), air turun di bawah bibir; dulu poligon rata = "kotak" */
       if (inn) { LMK.put(stoneLM, LK.ext([r, inn.slice().reverse()], 0, 0.62), id); Bw.add('f', flatPoly([inn], 0.4, id)); } else Bw.add('f', flatPoly([r], 0.38, id));
@@ -3676,7 +3726,7 @@ if (ctx.state.ISTIQLAL_FOUNTAINS) for (const isf of ctx.state.ISTIQLAL_FOUNTAINS
         if (w1 - w0 < 4) continue; for (const [vf, st] of [[0.1, 0], [0.5, 1], [0.9, 0]]) { const v = w0 + (w1 - w0) * vf, P = o.P(u, v);
           if (inRing(P[0], P[1], r)) JET_ARR.push([P[0], P[1], st, (st ? u / 4.7 : u / 1.9) % 1]); } L = u - ux; ux = u; } }
     else if (A > 25) JET_SPEC.push([c[0], c[1], Math.min(Math.sqrt(A) * 0.3, 16), Math.min(700, 60 + A * 0.6), 0.38]); }
-  for (const [x2, z2] of F.n) { const x = x2 * Qd, z = z2 * Qd; if ((ctx.state.HI && Math.hypot(x - ctx.state.HI.c[0], z - ctx.state.HI.c[1]) < 60) || isNearIstiqlalFount(x, z)) continue; const ring = Array.from({ length: 16 }, (_, i) => [x + Math.cos(i / 16 * 6.283) * 2.6, z + Math.sin(i / 16 * 6.283) * 2.6]);
+  for (const [x2, z2] of F.n) { const x = x2 * Qd, z = z2 * Qd; if ((ctx.state.HI && Math.hypot(x - ctx.state.HI.c[0], z - ctx.state.HI.c[1]) < 60) || isNearIstiqlalFount(x, z) || isLegacyGbkStatueFountain(x, z)) continue; const ring = Array.from({ length: 16 }, (_, i) => [x + Math.cos(i / 16 * 6.283) * 2.6, z + Math.sin(i / 16 * 6.283) * 2.6]);
     LMK.put(stoneLM, LK.ext([ring, ring.map(([px, pz]) => [x + (px - x) * 0.82, z + (pz - z) * 0.82]).reverse()], 0, 0.62), -1); LMK.put(stoneLM, LK.cyl(x, z, 0, 0.9, 0.35, 0.28, 10), -1);
     Bw.add('f', flatPoly([ring.map(([px, pz]) => [x + (px - x) * 0.82, z + (pz - z) * 0.82])], 0.4, -1)); JET_SPEC.push([x, z, 1.2, 60, 0.4]); }
   /* waduk/situ/kolam/sungai 2D (natural=water): tanggul batu miter mulus di tepi daratan, OTOMATIS melompati tepi jahitan air-ke-air di percabangan sungai (NOL bendungan batu memotong kali!) */

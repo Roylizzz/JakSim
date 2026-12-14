@@ -1,3 +1,5 @@
+import { buildFairgroundsArrival } from './scbd-fairgrounds-arrival.js';
+import { submitScbdPlanting } from './scbd-planting-batch.js';
 import { clipAxis } from '../ground-lattice.js';
 import { computeWallAlignedOBB, offR, PLINTH_EMBED_Y, ringSignedArea, safeInset, strutBetween } from '../arch/tectonic-kernel.js';
 
@@ -60,8 +62,8 @@ function tiledRoof(ctx, fid, footprint, eave, rise, shift, ridgeMat) {
 }
 
 export function buildFairgrounds(ctx, H, M, { fid, ring }, northTenant) {
-  const { LMK, ext, box, matAndesite } = ctx;
-  const { matScbdDark: frame, matScbdWhite: pale, mat3DWhite, mat3DGold, hollowRimMiter, recessedShell, putFrame3DText } = H;
+  const { LMK, ext, matAndesite } = ctx;
+  const { matScbdDark: frame, matScbdWhite: pale, hollowRimMiter, recessedShell } = H;
   const { body, main, west, north } = fairgroundsPlan(ring);
   const put = (mat, geo) => LMK.put(mat, geo, fid);
   put(matAndesite, ext([body], PLINTH_EMBED_Y, 0.21));
@@ -95,20 +97,7 @@ export function buildFairgrounds(ctx, H, M, { fid, ring }, northTenant) {
   }
   const n = edgeFacing(ctx, body, 0, -1);
   if (!n) return;
-  // Bottega and a single shared directory, not 3 copies around the block.
-  put(frame, box(n, -12.5, 0.94, 3.56, 15.1, 0.4, 3.78));
-  put(M.wood, box(n, -12.5, 2.72, 3.92, 15.15, 1.41, 0.23));
-  putFrame3DText(n, -12.5, 2.85, 4.18, 1, northTenant, 0.95, 0.17, mat3DGold, fid);
-  put(frame, box(n, 10, 1.36, 3.47, 17.5, 0.39, 4.6));
-  put(frame, box(n, 10, 3.54, 3.73, 17.54, 2.34, 0.32));
-  putFrame3DText(n, 10, 3.72, 4.83, 1, 'FAIRGROUNDS', 0.93, 0.16, mat3DWhite, fid);
-  putFrame3DText(n, 10, 3.72, 3.97, 1, 'BENGKEL SPACE', 0.59, 0.12, mat3DWhite, fid);
-  for (const du of [2, 18]) {
-    put(frame, box(n, du, 2.96, PLINTH_EMBED_Y, 0.28, 3.68, 0.33));
-    put(M.wood, box(n, du, 3.15, 0.19, 0.25, 3.35, 0.10));
-  }
-  put(matAndesite, box(n, 10, 1.84, PLINTH_EMBED_Y, 17.34, 0.345, 3.73));
-  put(M.warm, box(n, 10, 3.34, 3.39, 15.65, 0.11, 0.11));
+  buildFairgroundsArrival(ctx, H, M, fid, n, edgeFacing(ctx, body, -1, 0), northTenant);
 }
 
 /*
@@ -139,10 +128,58 @@ export function lot8Plan(ring) {
   return { site, walk, sesa, wings };
 }
 
+// 8B, Lapo Porsea. Two existing shop modules, not a second footprint.
+// The operator confirms 8B; the photo documents the offset two-line letters,
+// folded metal canopy and paired reveals. North bay assignment is inferred
+// from the POI and w1244186476. See docs/research/scbd-lot8.md.
+function porseaFront({ f, bay, put, member, fid, H, M, shrubs, stone }) {
+  const { matScbdDark: steel, matScbdSilver: silver, mat3DWhite, putFrame3DText } = H;
+  const span = 2 * bay - .42;
+  const part = (m,...a) => member(m, f, ...a);
+  part(stone, 0,.1,4.51, span,3.41,.26);
+  for (const y of [4.84,7.86]) part(silver,0,.28,y,span,.12,.16);
+  // Diamond tracery sits *behind* the projecting channel letters.
+  for (let i=-4;i<=4;i++) {
+    const x = i * (span-.8)/8;
+    part(silver,x,.26,4.95,.28,2.91,.1);
+    for (const side of [-1,1]) for (const y of [5.04,7.76]) {
+      put(steel,strutBetween(f.P3(x,.32,y),f.P3(x+.17*side,.32,6.4),.058,.055));
+    }
+  }
+  const offset = -span*.245;
+  for (const [y,w] of [[6.56,5.12],[5.36,3.18]]) part(steel,offset,.27,y,w,.092,.154);
+  putFrame3DText(f,offset,.36,6.04,1,'LAPO',1.19,.21,mat3DWhite,fid,{track:.24});
+  putFrame3DText(f,offset,.36,5.14,1,'PORSEA',.49,.14,mat3DWhite,fid,{track:.19});
+  // Extend the stock timber soffit, not the glazed wall. The canopy fascia
+  // is satin cladding, not a night-emissive gold billboard.
+  part(M.wood,0,1.67,3.68,span,.31,.89);
+  part(M.cladding,0,2.09,3.7,span,1.02,.19);
+  part(silver,0,2.11,3.65,span,.074,.23);
+  for(let i=-5;i<=5;i++) part(M.warm,i*span/12,1.74,3.624,.18,.062,.14);
+  for (const side of [-1,1]) {
+    put(steel,strutBetween(f.P3(side*(bay-.36),.05,2.86),
+      f.P3(side*(bay-.36),1.85,3.73),.14,.14));
+    const door = side * bay*.56;
+    for (const dx of [-1.08,1.08]) part(M.wood,door+dx,-.45,.18,.26,3.52,.73);
+    part(M.wood,door,-.51,3.08,2.24,.53,.65);
+    part(steel,door,-.68,.18,.078,2.94,.22);
+    for (const dx of [-.14,.14]) part(silver,door+dx,-.56,.94,.044,1.19,.26);
+  }
+  // Keep both flanking approaches and the outer aisle free of props.
+  const len=bay*.71;
+  part(M.wood,0,1.58,.18,len,.7,.85);
+  for(let j=-8;j<=8;j++) part(steel,j*len/18,2.01,.21,.026,.64,.028);
+  for(let i=-3;i<=3;i++) {
+    const [x,z]=f.P(i*len/7,1.58);
+    shrubs.push([x,.87,z,i*1.6,.59,.42+.03*Math.cos(i),.52,.27,.45,.1,'shrubPucuk']);
+  }
+}
+
 export function buildLot8(ctx, H, M, { fid, ring }) {
   const { LMK, LK, ext, box, matAndesite } = ctx;
   const { matScbdDark: steel, matScbdWhite: ivory, matScbdSilver: silver, mat3DWhite, putFrame3DText, hollowRimMiter } = H;
   const { site, walk, sesa, wings } = lot8Plan(ring);
+  const shrubs = [];
   const put = (mat, geo) => LMK.put(mat, geo, fid);
   const member = (mat, f, u, v, y, w, h, d) => put(mat, box(f, u, v, y, w, h, d));
   const base = LK.frame(site.cx, site.cz, site.a);
@@ -176,10 +213,16 @@ export function buildLot8(ctx, H, M, { fid, ring }) {
     member(M.warm, n, 0, 0.85, 3.61, w - 0.52, 0.1, 0.12);
     member(steel, n, 0, -0.07, 4.08, w - 0.2, 0.38, 1.48);
     const bays = Math.round(w / (isMarket ? 5.7 : 7.0)), bay = (w - 0.62) / bays;
+    const porsea = !isMarket && bays >= 4 && bay >= 6;
+    if (porsea) {
+      const f = LK.frame(...n.P(2*bay - (w-.62)/2,0),n.a);
+      porseaFront({ f, bay, put, member, fid, H, M, shrubs, stone:matAndesite });
+    }
     for (let i = 0; i <= bays; i++) {
       const x = i * bay - (w - 0.62) / 2;
+      if (porsea && i === 2) continue; // replaces the intermediate column
       member(isMarket ? M.wood : ivory, n, x, -0.26, 0.17, 0.38, 4.33, 1.11);
-      if (i < bays) {
+      if (i < bays && !(porsea && i === 1)) {
         member(steel, n, x + bay / 2, -0.69, 0.22, 0.11, 3.52, 0.22);
         if (!isMarket) {
           member(steel, n, x + bay / 2, 0.04, 5.03, bay - 0.6, 2.3, 0.15);
@@ -297,9 +340,11 @@ export function buildLot8(ctx, H, M, { fid, ring }) {
   arrival(west,2.67,11.8);
   function planter(f,u,v,length) {
     member(matAndesite,f,u,v,.18,length,.48,1.08);
-    member(M.planting,f,u,v,.66,length-.16,.46,.91);
-    for(let i=0;i<Math.floor(length);i++)
-      put(M.planting,ctx.cyl(...f.P(u-length/2+i+.54,v),1.1,.19+i%3*.08,.43,.24,7));
+    const count = Math.ceil(length/.8);
+    for(let i=0;i<count;i++) {
+      const [x,z] = f.P(u+((i+.5)/count-.5)*length,v);
+      shrubs.push([x,.65,z,i*1.3,.87,.65+.07*(i%3),.77,.18,.39,.13,'shrubPucuk']);
+    }
     member(M.wood,f,u,v+.7,.59,length-.1,.095,.44);
     for(const side of [-1,1]) member(steel,f,u+side*(length/2-.42),v+.7,.18,.12,.42,.38);
   }
@@ -314,4 +359,5 @@ export function buildLot8(ctx, H, M, { fid, ring }) {
       put(steel,ctx.cyl(x,z,3.52,.075,.19,.18,8));
     }
   }
+  submitScbdPlanting(ctx,'scbd-lot8-fronts',shrubs);
 }

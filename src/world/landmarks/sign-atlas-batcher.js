@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { attachCpuDropOnUpload } from '../tile-stream-manager.js';
+import { stampDamageOwners } from '../../disaster/damage-gpu.js';
 
 const ATLAS_SZ = 2048;
 const PAD_PX = 2;
@@ -302,7 +303,7 @@ export function createSignAtlasBatcher(ctx) {
     });
   };
 
-  const enqueueGeometry = (mat, geo, px, pz, minZ = 0.72) => {
+  const enqueueGeometry = (mat, geo, px, pz, minZ = 0.72, fid = -1) => {
     const meta = mat?.userData?._signMeta;
     let canPack = !!(meta && !meta.repeat && !meta.isPreAtlas);
     if (canPack && geo?.attributes?.uv) {
@@ -331,6 +332,7 @@ export function createSignAtlasBatcher(ctx) {
     meta.batched = true;
 
     const g = geo.index ? geo.toNonIndexed() : geo;
+    g.userData.fid = fid;
     if (g !== geo) geo.dispose();
     const pos = g.attributes.position;
     const uv = g.attributes.uv;
@@ -387,6 +389,7 @@ export function createSignAtlasBatcher(ctx) {
     for (const bucket of pendingCells.values()) {
       if (!bucket.geos.length) continue;
       const merged = mergeGeometries(bucket.geos);
+      if (merged) stampDamageOwners(merged, bucket.geos);
       for (let i = 0; i < bucket.geos.length; i++) bucket.geos[i].dispose();
       bucket.geos.length = 0;
       if (!merged) continue;
@@ -445,7 +448,7 @@ export function createSignAtlasBatcher(ctx) {
     }
   };
 
-  const tryEnqueueLMK = (mat, geo, minZ = 0.72) => {
+  const tryEnqueueLMK = (mat, geo, minZ = 0.72, fid = -1) => {
     const meta = mat?.userData?._signMeta;
     if (!meta || meta.repeat || meta.isPreAtlas) return false;
     const pos = geo?.attributes?.position;
@@ -462,7 +465,7 @@ export function createSignAtlasBatcher(ctx) {
     const cx = bb ? (bb.min.x + bb.max.x) * 0.5 : 0;
     const cz = bb ? (bb.min.z + bb.max.z) * 0.5 : 0;
     const span = bb ? Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) : 0;
-    enqueueGeometry(mat, geo, cx, cz, span >= 16 ? 0.58 : minZ);
+    enqueueGeometry(mat, geo, cx, cz, span >= 16 ? 0.58 : minZ, fid);
     return true;
   };
 

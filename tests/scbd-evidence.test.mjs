@@ -50,7 +50,10 @@ test('SCBD district env curates Wave P4 Tulodong/Masjid Nurul Iman buildings and
   assert.match(env, /matRedBrick/);
   assert.match(env, /matEcRoof/);
   assert.match(env, /putRoofSkyGarden/);
-  assert.match(env, /putWudhuPavilion/);
+  // The disconnected wudhu pavilion overlapped Pasar Tulodong Atas.
+  // Physical gate, market and lane clearances: scbd-black-owl.test.mjs.
+  assert.match(env, /addDet\('w521807781', host => buildNurulIslam/);
+  assert.doesNotMatch(env, /putWudhuPavilion/);
   assert.doesNotMatch(env, /Math\.random\(/);
 });
 

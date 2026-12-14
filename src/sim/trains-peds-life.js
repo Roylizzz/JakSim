@@ -891,6 +891,7 @@ const _syncTrainPool = (im, cnt) => {
   if (cnt > 0) _uploadRange(im.instanceMatrix, cnt);
 };
 function stepTrain(dt) {
+  const hazard = ctx.disasterMobility;
   const { NCAR, PITCH, VMAX, ACC, DEC, pool } = TRAINS; dt = Math.min(dt, 0.1);
   const writeReal = U.uCel.value <= 0.35;
   const krlFxOn = U.uCel.value > 0.02;
@@ -928,7 +929,10 @@ function stepTrain(dt) {
       T.v = (T.isLRT ? 14.5 : VMAX) * 0.88;
       T.done.clear();
     }
-    if (T.turnPause > 0) {
+    const safeRun = hazard ? hazard.railGap(T, tLen) : Infinity;
+    if (safeRun === 0) {
+      T.v = T.acc = T.doorOpen = 0;
+    } else if (T.turnPause > 0) {
       T.turnPause -= dt;
       T.v = 0;
       T.doorOpen = 0;
@@ -964,7 +968,7 @@ function stepTrain(dt) {
         vt = Math.min(vt, 7.2);
         const dEnd = L - T.h;
         vt = Math.min(vt, Math.sqrt(2 * DEC * Math.max(0, dEnd)));
-        if (dEnd < 0.45 && T.v < 1.2) {
+        if (dEnd < 0.45 && T.v < 1.2 && dEnd <= safeRun) {
           T.h = L; T.v = 0; T.turnPause = 1.8;
         }
       }
@@ -977,7 +981,7 @@ function stepTrain(dt) {
         if (ds < -4.5) { T.done.add(s); continue; }
         const vBrake = ds > 0 ? Math.sqrt(2 * DEC * ds) : 0;
         vt = Math.min(vt, ds > 0.25 ? Math.max(0.55, vBrake) : vBrake);
-        if (ds <= 0.32 && ds > -4.0 && T.v < 1.6) {
+        if (ds <= 0.32 && ds > -4.0 && T.v < 1.6 && ds <= safeRun) {
           T.h = s + dir * tLen / 2;
           T.v = 0;
           T.acc = 0;
@@ -1014,8 +1018,10 @@ function stepTrain(dt) {
           else vt = Math.min(vt, Math.sqrt(2 * DEC * Math.max(0, gap - 65)));
         }
       }
+      if (hazard) vt = hazard.shocked(T) ? 0 : Math.min(vt, Math.sqrt(1.6 * safeRun));
       stepRailKinematics(T, vt, dt, T.doorOpen, T.passengersCrossing || 0);
-      T.h += T.v * dir * dt;
+      T.h += Math.min(T.v * dt, safeRun) * dir;
+      if (T.v * dt >= safeRun) T.v = T.acc = 0;
     }
     const tMs = T.ms || [];
     for (let mi = 0; mi < tMs.length; mi++) tMs[mi]._n0 = tMs[mi]._n;
@@ -2346,7 +2352,35 @@ function _pushPedSnapshot(p, targetMv, actM, scaleVal, dt, isJog) {
   p._visSnap = true;
 }
 
+const _streetStates = new Set(['walk', 'pause', 'cross_xw', 'wait_xw', 'to_seat', 'from_seat', 'sit_bench',
+  'hail_book', 'hail_wave', 'hail_board', 'to_portal', 'from_portal']);
+function stepEvacuee(hazard, p, dt, visible) {
+  if ((!p.seg && !p.cfdE) || !_streetStates.has(p.st) || CITY_INTEL.agentInside.has(p.id)) return false;
+  const threat = hazard.danger(p.x, p.z);
+  if (!threat) return false;
+  if (p.seatIdx >= 0) releaseSeat(p);
+  if (p.hailReq?.pedId === p.id) {
+    p.hailReq.active = false;
+    p.hailReq.state = 'free';
+    p.hailReq = null;
+  }
+  if (p.st !== 'cross_xw') {
+    p.st = 'walk';
+    p.stT = 10;
+    p.portal = p.nextSeg = null;
+  }
+  const x = p.x, z = p.z;
+  hazard.flee(p, dt, threat, _segYAt);
+  if (p.mv) p.yaw = stepDampedYaw(p.yaw, Math.atan2(z - p.z, p.x - x), dt, 9, 7);
+  p.sitK = Math.max(0, (p.sitK || 0) - dt * 5);
+  _pedRebucket(p);
+  if (visible && inView(p.x, p.z, 36)) _pushPedSnapshot(p, p.mv * 1.8, p.mv ? 3 : 4, 1.05, dt, !!p.mv);
+  else p._visSnap = false;
+  return true;
+}
+
 function stepPeds(dt) {
+  const hazard = ctx.disasterMobility;
   const { CAM, ENV } = ctx;
   /* Unified high-quality 12-joint human NPCs via 4-layer ECS + 60/120Hz Render Interpolation (zero roleScale shrinking!) */
   const writeReal = true;
@@ -2417,6 +2451,7 @@ function stepPeds(dt) {
     const list = tl.list;
     if (!list.length) continue;
     const tlVis = inView(tl.cx, tl.cz, tl.half + 95);
+    const localHazard = hazard?.near(tl.cx, tl.cz, tl.half) ? hazard : null;
     if (!tlVis) {
       if ((tl.idx & 15) !== offSlice) continue;
       for (let i = list.length - 1; i >= 0; i--) {
@@ -2424,6 +2459,7 @@ function stepPeds(dt) {
         if (p._stepF === stepId) continue;
         p._stepF = stepId;
         if (p.stand) continue;
+        if (localHazard && (!p.cfdE || cfdOn >= 0.04) && stepEvacuee(hazard, p, offDt, false)) continue;
         if (p.role === 'cfd' && p.cfdE) {
           if (cfdOn < 0.04) { p.mv = 0; continue; }
           p.s += p.v * 1.15 * p.d * offDt;
@@ -2456,13 +2492,16 @@ function stepPeds(dt) {
           continue;
         }
         p.s += (p.v || 1.1) * p.d * offDt;
-        if (p.s > p.seg.pl.L || p.s < 0) {
+        const crossed = p.s > p.seg.pl.L || p.s < 0;
+        if (crossed) {
           const endIdx = p.s > p.seg.pl.L ? 1 : 0;
           const opts = p.seg.out[endIdx];
           if (opts.length) {
             const ch = opts[Math.floor(R() * opts.length)];
             p.seg = ch.seg; p.s = ch.enterEnd === 0 ? 0.1 : Math.max(0, ch.seg.pl.L - 0.1); p.d = ch.enterEnd === 0 ? 1 : -1;
           } else { p.d *= -1; p.s = Math.max(0, Math.min(p.seg.pl.L, p.s)); }
+        }
+        if (hazard || crossed) {
           p.seg.pl.atInto(p.s, _pedAt);
           p.x = _pedAt[0] + _pedAt[3] * p.lat; p.z = _pedAt[1] - _pedAt[2] * p.lat; p.y = _segYAt(p.seg, p.s);
           _pedRebucket(p);
@@ -2476,6 +2515,7 @@ function stepPeds(dt) {
       if (p._stepF === stepId) continue;
       p._stepF = stepId;
       let mv = 0, actM = 0;
+      if (localHazard && (!p.cfdE || cfdOn >= 0.04) && stepEvacuee(hazard, p, dt, true)) continue;
 
       /* Persistent Schedule-Driven Indoor/Outdoor State (ZERO dwarf roleScale shrinking!):
          When an agent's schedule moves indoors, they either walk into a nearby portal or wait indoors cleanly. */
@@ -2572,13 +2612,16 @@ function stepPeds(dt) {
     if (!inView(p.x, p.z, 95) && p.st !== 'in_vehicle' && p.st !== 'inside_portal') {
       if ((stepId & 3) === 0 && (!p.st || p.st === 'walk' || p.st === 'cross_xw')) {
         p.s += (p.v || 1.1) * p.d * dt * 4;
-        if (p.s > p.seg.pl.L || p.s < 0) {
+        const crossed = p.s > p.seg.pl.L || p.s < 0;
+        if (crossed) {
           const endIdx = p.s > p.seg.pl.L ? 1 : 0;
           const opts = p.seg.out[endIdx];
           if (opts.length) {
             const ch = opts[Math.floor(R() * opts.length)];
             p.seg = ch.seg; p.s = ch.enterEnd === 0 ? 0.1 : Math.max(0, ch.seg.pl.L - 0.1); p.d = ch.enterEnd === 0 ? 1 : -1;
           } else { p.d *= -1; p.s = Math.max(0, Math.min(p.seg.pl.L, p.s)); }
+        }
+        if (hazard || crossed) {
           p.seg.pl.atInto(p.s, _pedAt);
           p.x = _pedAt[0] + _pedAt[3] * p.lat; p.z = _pedAt[1] - _pedAt[2] * p.lat; p.y = _segYAt(p.seg, p.s);
           _pedRebucket(p);
@@ -3159,12 +3202,15 @@ function stepLivingCity(dt) {
   if (writeReal && cfdK > 0.04 && CFD_BIKES.length) {
     for (let i = 0; i < CFD_BIKES.length; i++) {
       const b = CFD_BIKES[i];
-      b.s += b.v * dt;
-      if (b.s >= b.e.pl.L) {
+      if (!b.e._cut) b.s += b.v * dt;
+      if (!b.e._cut && b.s >= b.e.pl.L) {
         let nexts = b.e._cfdOut;
         if (!nexts) nexts = b.e._cfdOut = b.e.out.filter(o => o.cfdClosed);
-        if (nexts.length) { b.s -= b.e.pl.L; b.e = nexts[Math.floor(R() * nexts.length)]; }
-        else b.s = 0;
+        if (nexts.length) {
+          const next = nexts[Math.floor(R() * nexts.length)];
+          if (next._cut) b.s = b.e.pl.L;
+          else { b.s -= b.e.pl.L; b.e = next; }
+        } else b.s = b.e._hazard ? b.e.pl.L : 0;
       }
       b.e.pl.atInto(b.s, _pedAt);
       const x = _pedAt[0], z = _pedAt[1], tx = _pedAt[2], tz = _pedAt[3];

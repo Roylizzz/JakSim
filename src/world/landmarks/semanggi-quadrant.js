@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mkCutoutWordmarkMat, mkOfficialLogoMat, mountLogoFlushOnRing, mountLogoOnFrame } from './official-logos.js';
 import { registerParcelExclusion } from '../arch/parcel-ledger.js';
+import { buildYamahaCenter } from './gatot-yamaha.js';
 import { mandiriTower } from './scbd-mandiri.js';
 import { mk3DChannelMat, put3DText } from './text-3d.js';
 import { buildLouveredMepYard, buildBmuAndRoofSafety } from './tectonic-grammar.js';
@@ -79,7 +80,7 @@ export const SEMANGGI_QUADRANT_CURATION = {
   w1214084114: { n: 'Halte TransJakarta Polda Metro Jaya', h: 6.5, st: 2, t: 'public', own: true, note: 'Halte BRT TransJakarta Polda Metro Jaya terhubung langsung JPO Cincin Baja Sudirman.' },
 
   /* Koridor Jl. Garnisun Dalam (SE Semanggi) */
-  w122152185:  { n: 'Yamaha Musik Indonesia', h: 18, st: 1, t: 'commercial', own: true, note: 'Gedung showroom & pusat Yamaha Musik Indonesia di Jl. Gatot Subroto / Garnisun Dalam.' },
+  w122152185:  { n: 'Yamaha Music Center', h: 18, st: 1, t: 'commercial', own: true, note: 'Jl. Jend. Gatot Subroto Kav. 4. Sekolah musik di lantai 3 dan 4, auditorium di lantai 5.' },
   w120840844:  { n: 'Gedung Otorita Asahan', h: 15, st: 1, t: 'government', own: true, note: 'Gedung perkantoran lembaga Otorita Asahan di koridor Jl. Garnisun Dalam.' },
   w120840862:  { n: 'Kedutaan Besar Republik Uzbekistan', h: 11, st: 1, t: 'government', own: true, note: 'Kompleks Kedutaan Besar Uzbekistan bergaya vila diplomatik putih-toska di koridor Jl. Garnisun.' },
   w124163125:  { n: 'Rumah Sakit Jakarta (Jakarta Hospital)', h: 16, st: 1, t: 'hospital', own: true, note: 'Rumah Sakit Jakarta 4 lantai Jl. Jend. Sudirman Kav. 49 / Jl. Garnisun: fasad putih klinis, pita spandrel abu-abu, sirip kaca teal cekung, aksen kuning-amber vertikal, rotunda lengkung bertajuk kata timbul, kanopi porte-cochere & taman pulau oval depan.' },
@@ -882,7 +883,7 @@ export function initSemanggiQuadrant(ctx) {
     const matAtmaRoofRed   = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xb84028, roughness: 0.54, metalness: 0.04 }), 'atmRfR', { scale: 0.34, wetK: 0.22 });
     const matTjBlue        = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x0c59a8, roughness: 0.28, metalness: 0.32 }), 'tjBlu',  { scale: 0.32, wetK: 0.14 });
     const matPatrolBlue    = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x163d78, roughness: 0.26, metalness: 0.42 }), 'polBlu', { scale: 0.34, wetK: 0.12 });
-    const matYamahaPurp    = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x482274, roughness: 0.34, metalness: 0.24 }), 'ymhPrp', { scale: 0.34, wetK: 0.16 });
+    const matYamahaIndigo  = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x333d80, roughness: 0.34, metalness: 0.24 }), 'ymhPrp', { scale: 0.34, wetK: 0.16 });
 
     const signPromoterPar = mkOfficialLogoMat(ctx, null, {
       bg: '#1e2228', wPx: 512, hPx: 112, dayGlow: 0.10, nightGain: 1.65,
@@ -925,14 +926,6 @@ export function initSemanggiQuadrant(ctx) {
         c.font = '900 54px "Helvetica Neue", Arial, sans-serif';
         c.fillStyle = '#c65422';
         c.fillText('ATMA JAYA', W * 0.5, H * 0.74);
-      },
-    });
-    const signYamaha = mkOfficialLogoMat(ctx, null, {
-      bg: '#482274', wPx: 512, hPx: 128, dayGlow: 0.12, nightGain: 1.70,
-      extraDraw: (c, W, H) => {
-        c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.font = '800 58px "Helvetica Neue", Arial, sans-serif';
-        c.fillText('YAMAHA MUSIC', W * 0.5, H * 0.52);
       },
     });
     const mkTjHalteSign = (label) => mkOfficialLogoMat(ctx, null, {
@@ -1397,17 +1390,12 @@ export function initSemanggiQuadrant(ctx) {
   }
 
   /* E) JL. GARNISUN DALAM STRIP (Yamaha Musik Indonesia w122152185, Otorita Asahan w120840844, Kedubes Uzbekistan w120840862) */
-  addDet('w122152185', ({ fid, ring }) => {
-    const H = 18.0;
-    const rf = rectFrameOf(ring, [1, -1]);
-    LMK.put(matYamahaPurp, ext([safeInset(ring, 0.14)], -0.15, 4.6), fid);
-    LMK.put(matCyanGlass,  ext([safeInset(ring, 0.38)], 0.6, 4.2), fid);
-    LMK.put(matPoldaBlueG, ext([safeInset(ring, 0.65)], 4.6, H - 2.0), fid);
-    for (let y = 5.4; y <= H - 2.4; y += 3.6) LMK.put(matSilver, ext([safeInset(ring, 0.18)], y, y + 0.82), fid);
-    LMK.put(matYamahaPurp, ext([safeInset(ring, 0.10)], H - 2.4, H + 0.55), fid);
-    LMK.put(matRoofDk,     ext([safeInset(ring, 1.3)],  H - 1.0, H + 0.15), fid);
-    mountLogoOnFrame(ctx, rf, 0, -(rf.hW + 0.18), H - 0.9, Math.min(16, rf.L * 0.72), 2.8, Math.PI, signYamaha, { mat: matYamahaPurp, depth: 0.20, fid });
-  });
+  addDet('w122152185', host => buildYamahaCenter(ctx, host, {
+    stone: matHospStone, pier: matSulWhite, roof: matRoofDk, band: matYamahaIndigo,
+    glass: matPoldaBlueG, showroom: matCyanGlass, frame: matDark, metal: matSilver,
+    paving: matHospGrey, asphalt: matAndesite, lawn: matHospTurf,
+    letters: mk3DChannelMat(patch, rep, 'yamahaGatot', 0xf7f9fc, 'vec3(1.1,1.2,1.32)', {dayGlow:.15,nightGlow:1.35}),
+  }));
   addDet('w120840844', ({ fid, ring, o }) => {
     const H = 15.0;
     LMK.put(matSulWhite,   ext([safeInset(ring, 0.14)], -0.15, 3.0), fid);

@@ -256,16 +256,17 @@ function zoomAt(k, sx, sy) {
   if (Math.abs(kk - 1) > 1e-4) ctx.audio?.notifyZoom?.(Math.log2(kk) * 2.8);
 }
 const MOUSE = { x: -1, y: -1, dirty: false, in: false, gx: 0, gz: 0, push: 0 };
-const ptrs = new Map(); ctx.state.dragMoved = 0; let pinch0 = 0, pinchAng0 = 0, lastPinchMid = null, wasMultiTouch = false, pinchLiftUntil = 0;
+const ptrs = new Map(); ctx.state.dragMoved = 0; let pinch0 = 0, pinchAng0 = 0, lastPinchMid = null, wasMultiTouch = false, pinchLiftUntil = 0, tapOwner;
 const clearFocusLock = () => { focus.lockF = -1; focus.lockWorld = null; focus.lockY = null; focus.lockTimer = 0; };
 canvas.addEventListener('pointerdown', e => {
-  MOUSE.x = e.clientX; MOUSE.y = e.clientY; MOUSE.in = true; MOUSE.dirty = true; MOUSE.type = e.pointerType;
+  MOUSE.x = e.clientX; MOUSE.y = e.clientY; MOUSE.in = !ctx.disasterTap; MOUSE.dirty = true; MOUSE.type = e.pointerType;
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
   ptrs.set(e.pointerId, [e.clientX, e.clientY]);
   if (ptrs.size === 1) {
     ctx.state.dragMoved = 0;
     wasMultiTouch = false;
-    ctx.onCloudPointerDown?.(e.clientX, e.clientY);
+    tapOwner = ctx.disasterTap;
+    if (!tapOwner) ctx.onCloudPointerDown?.(e.clientX, e.clientY);
   } else if (ptrs.size === 2) {
     wasMultiTouch = true;
     ctx.state.dragMoved = 99;
@@ -276,7 +277,7 @@ canvas.addEventListener('pointerdown', e => {
   }
 });
 canvas.addEventListener('pointermove', e => {
-  MOUSE.x = e.clientX; MOUSE.y = e.clientY; MOUSE.dirty = true; MOUSE.in = true; MOUSE.type = e.pointerType;
+  MOUSE.x = e.clientX; MOUSE.y = e.clientY; MOUSE.dirty = true; MOUSE.in = !ctx.disasterTap; MOUSE.type = e.pointerType;
   /* Jika user sengaja menggeser kursor cukup jauh setelah klik fokus tilt-shift, lepas kunci klik supaya live hover kembali mengalir mulus */
   if (ptrs.size === 0 && (focus.lockF >= 0 || focus.lockWorld || focus.lockY !== null) && ctx.state.pinnedF < 0) {
     if (Math.hypot(e.clientX - focus.lockMouseX, e.clientY - focus.lockMouseY) > 26) clearFocusLock();
@@ -311,8 +312,11 @@ const endPtr = e => {
     if (was2 && ptrs.size === 1) pinchLiftUntil = performance.now() + 140;
   }
   const tapSlop = e.pointerType === 'touch' ? 12 : 4;
-  if (e.type === 'pointerup' && !wasMultiTouch && ctx.state.dragMoved <= tapSlop && ptrs.size === 0) onClick(e.clientX, e.clientY);
-  if (ptrs.size === 0) wasMultiTouch = false;
+  if (e.type === 'pointerup' && !wasMultiTouch && ctx.state.dragMoved <= tapSlop && ptrs.size === 0 && tapOwner === ctx.disasterTap) {
+    if (!tapOwner) onClick(e.clientX, e.clientY);
+    else if (e.button === 0) tapOwner(e.clientX, e.clientY);
+  }
+  if (ptrs.size === 0) { wasMultiTouch = false; tapOwner = undefined; }
 };
 canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
 canvas.addEventListener('pointerleave', () => { MOUSE.in = false; MOUSE.dirty = true; });
@@ -335,7 +339,7 @@ function groundAt(sx, sy, out = new THREE.Vector3()) {
   const vpW = Math.max(1, innerWidth), vpH = Math.max(1, innerHeight);
   ndc.set(sx / vpW * 2 - 1, -(sy / vpH) * 2 + 1);
   ray.setFromCamera(ndc, ctx.state.cam);
-  if (ctx.terrain && ctx.terrain.mode === 'dem') {
+  if (ctx.terrain && (ctx.terrain.mode === 'dem' || ctx.disaster?.ledger.craters.length)) {
     const o = ray.ray.origin, d = ray.ray.direction;
     return ctx.terrain.raycastHeight(o.x, o.y, o.z, d.x, d.y, d.z, out);
   }
@@ -429,7 +433,8 @@ const PRI = { b: 3, m: 3, hi: 2, l: 2, w: 1, r: 1, a: 0 };
 let candF = -2; ctx.state.candN = 0;
 function resolveHover() {
   /* Hentikan raycasting CPU 30 Hz sepenuhnya saat Mode Pilih gedung nonaktif! */
-  if (!HOVER_ON) {
+  if (!HOVER_ON || ctx.disasterTap) {
+    if (ctx.disasterTap) setHover(-1);
     if (ctx.state.rawHoverF >= 0) ctx.state.rawHoverF = -1;
     ctx.state.candN = 0;
     return false;
@@ -771,6 +776,8 @@ const AREA_LABELS = [
   /* Jakarta Selatan: poros Palmerah · DPR -> GBK · Senayan -> Semanggi · SCBD -> CSW · M Bloc · Blok M */
   ['DPR/MPR RI · Palmerah', 'Gedung Nusantara', 106.80010, -6.21045, 72, 'palmerah', 2],
   ['Senayan · GBK', 'Stadion Utama GBK', 106.80263, -6.21831, 40, 'senayan', 3],
+  ['Senayan · GBK Softball', 'GBK Softball', 106.80486, -6.22341, 12, 'senayan', 2],
+  ['Senayan · GBK Plaza Selatan', 'GBK Plaza Selatan', 106.80518, -6.22200, 7, 'senayan', 2],
   ['Simpang Semanggi', 'Jl. Jend. Sudirman', 106.81300, -6.22060, 24, 'scbd', 2],
   ['SCBD · District 8', 'Treasury · Pacific Place · BEI', 106.80780, -6.22620, 165, 'scbd', 3],
   ['Plaza Senayan · Sency', 'Jl. Asia Afrika', 106.79840, -6.22640, 48, 'senayan', 2],

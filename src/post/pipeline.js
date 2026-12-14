@@ -3190,6 +3190,10 @@ const GRADE = new ShaderPass({
     uHeat: U.uHeat, uFlash: U.uFlash, uCamWorldG: { value: new THREE.Matrix4() }, uSmogTexG: U.uSmogTex, uSmogXfG: U.uSmogXf, uWindG: U.uWind,
     uSunScr: { value: new THREE.Vector4(-2, -2, 0, 0) }, uMoonScr: { value: new THREE.Vector4(-2, -2, 0, 0) }, uAsp: { value: 1.5 },
     uSunHeat: { value: new THREE.Vector4(-2, -2, 0, 0) }, uSunHeatG: { value: 0 },
+    uEntryLight: { value: new THREE.Vector4(0,0,0,0) },
+    uEntryFlow: { value: new THREE.Vector4() },
+    uImpactFront: { value: new THREE.Vector4(0,0,0,0) },
+    uImpactParams: { value: new THREE.Vector4(0,0,0,0) },
     uInvProj: { value: new THREE.Matrix4() }, uSunView: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) }, uAmbCol: { value: new THREE.Color(0.4, 0.4, 0.4) }, uTime: { value: 0 }, uZoomG: { value: 1.5 },
     uFuseCloud: { value: 0 }, uFuseHasCloud: { value: 0 }, uFuseVeilOn: { value: 0 }, uFuseVeilK: { value: 0 },
     tFuseCloud: { value: null }, tFuseCloudPrev: { value: null }, uFuseCloudBlend: { value: 1.0 },
@@ -3204,6 +3208,7 @@ const GRADE = new ShaderPass({
     uniform float uFocus, uBand, uStr, uScrim, uTopH, uMaxPx, uPersp, uBloomStr, uBokehOn, uFxaaOn;
     uniform float uNight, uHour, uWet, uAmt, uWarm, uCel, uExp, uAsp, uHeat, uFlash, uRevZ; uniform float uStyl; uniform vec3 uWB;
     uniform vec4 uSunScr, uMoonScr, uSunHeat; uniform float uSunHeatG;
+    uniform vec4 uEntryLight, uEntryFlow, uImpactFront, uImpactParams;
     uniform mat4 uInvProj, uCamWorldG; ${CFG.mobileShader ? '' : 'uniform sampler2D uSmogTexG;'} uniform vec4 uSmogXfG; uniform vec3 uWindG;
     uniform vec3 uSunView, uSunCol, uAmbCol;
     uniform float uTime;
@@ -3286,8 +3291,52 @@ const GRADE = new ShaderPass({
       }`}
       /* [SOLAR HEAT MIRAGE] limb + nearby sky/clouds refract through the hot air column in front of the sun */
       vec2 sunW = sunHeatOffset(vUv, uSunHeat, uAsp, uTime);
+      vec2 shockTap = vec2(0.0);
+      float incandescence = 0.0;
+      if ((uImpactParams.x > 0.0 || uEntryLight.w > 0.0) && isSkyC < 0.5) {
+        vec4 v = uInvProj * vec4(vUv*2.0-1.0, mix(zC*2.0-1.0,zC,uRevZ),1.0);
+        vec3 wp = (uCamWorldG * (v / v.w)).xyz;
+        if (uEntryLight.w > 0.0) {
+          vec3 delta = wp - uEntryLight.xyz;
+          float scale = 6.0 * uEntryLight.w;
+          incandescence = 1.65 * scale*scale / (scale*scale + dot(delta,delta));
+          // Closest point on the visible ray to the trailing compression cone.
+          // A facade in front of the wake must not refract with the background.
+          if (uEntryFlow.w > 0.0) {
+            vec3 ray = uPersp > 0.001 ? normalize(wp-uCamWorldG[3].xyz) : -uCamWorldG[2].xyz;
+            vec3 axis = uEntryFlow.xyz;
+            float k = dot(axis,ray);
+            float along = clamp((k*dot(ray,delta)-dot(axis,delta))/max(.002,1.-k*k),0.,7.*uEntryFlow.w);
+            vec3 off = delta + axis*along;
+            float behind = dot(off,ray);
+            vec3 radial = off-ray*behind;
+            float edge = (length(radial)-1.16*uEntryFlow.w-.28*along)/uEntryFlow.w;
+            float ridge = (1.-smoothstep(.0,.46,abs(edge))) * smoothstep(0.,uEntryFlow.w,behind)
+              * (1.-smoothstep(3.,7.,along/uEntryFlow.w));
+            sUv0 += px * (radial * mat3(uCamWorldG)).xy * inversesqrt(.01+dot(radial,radial)) * ridge * 2.4;
+          }
+        }
+        if (uImpactParams.x > 0.0) {
+          vec3 delta = wp - uImpactFront.xyz;
+          float d = length(delta), age = uImpactParams.y, r = uImpactParams.z;
+          float envelope = 1.0 - smoothstep(0.65,1.0,d/uImpactParams.x);
+          float slope = (d-uImpactFront.w) / max(3.0,r*.34);
+          float ridge = max(0.0,1.0-abs(slope));
+          float k = ridge*ridge * envelope;
+          float hot = exp(-d/(1.6*r) - age*.52);
+          vec2 normal = (delta * mat3(uCamWorldG)).xy;
+          normal *= inversesqrt(.01 + dot(normal,normal));
+          shockTap = px * normal * k * 4.3 * uImpactParams.w;
+          sUv0 += shockTap * (1.0 + .42*slope);
+          sUv0.y += px.y * sin(dot(wp.xz,vec2(.73,.37)) + age*11.0) * hot * 2.8 * uImpactParams.w;
+          incandescence += k*.18 + hot * (3.7*exp(-age*6.3) + .12);
+        }
+      }
       sUv0 = clamp(sUv0 + sunW, px, vec2(1.0) - px);
       vec3 hdr0 = texture2D(tDiffuse, sUv0).rgb;
+      if (dot(shockTap,shockTap) > 1.e-8) {
+        hdr0 = .6*hdr0 + .2*(texture2D(tDiffuse,sUv0-shockTap).rgb + texture2D(tDiffuse,sUv0+shockTap).rgb);
+      }
       if (_badF(hdr0.r) || _badF(hdr0.g) || _badF(hdr0.b)) hdr0 = vec3(0.0);
       hdr0 = clamp(hdr0, 0.0, 48.0);
       if (heatK > 0.02) hdr0 += vec3(0.016, 0.012, 0.004) * heatK * hotM;
@@ -3401,6 +3450,7 @@ const GRADE = new ShaderPass({
         hdr0 = clamp(hdr0, 0.0, 12.0);
       }
       vec3 hdr = hdr0 * uExp + vec3(0.025, 0.032, 0.050) * uFlash * rW;
+      hdr += vec3(1.0,.42,.11) * incandescence * (.23 + min(hdr,vec3(1.0))) * (1.0-_fuseClA);
       hdr += sunHeatGlow(vUv, uSunHeat, uAsp, uSunHeatG * rW, uWarm) * (1.0 - _fuseClA * 0.85);
       /* [FUSED JIMENEZ KAWASE BLOOM + DAY WARM / NIGHT WET-AIR OPTICAL HALATION] */
       if (uBloomStr > 0.005) {

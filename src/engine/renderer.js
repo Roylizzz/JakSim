@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { CEL_LIGHTING_GLSL } from '../shaders/cel-shaders.js';
 import { parseSimpleEmissiveSnippet } from '../core/shader-dedup.js';
+import { installCraterShader } from '../disaster/crater-shader.js';
+import { installDamageShader } from '../disaster/damage-gpu.js';
 
 export function initRenderer(ctx) {
   const {
@@ -1193,6 +1195,9 @@ function patch(mat, key, fn, opt) {
   /* Airborne actors (jets, helicopters, birds) must NEVER be squashed to y=0 and rocketed upward by the building reveal wave! */
   const _noRise = Boolean(opt?.noRise) || key === 'jet' || key === 'heli' || key === 'heliR' || key === 'bird2';
   const _buildLayer = _resolveBuildLayer(mat, key, _noRise);
+  // Canonical buckets share one program even when their source keys differ.
+  const _damage = (_uniArchFlag && (!fn || fn === hoverable || _isUniEmi))
+    || ((_buildLayer === 2 || _buildLayer === 3) && !key.startsWith('tree') && !key.startsWith('shrub'));
   if (_buildLayer !== 2) {
     mat.userData.uni = Object.assign({}, mat.userData.uni, { uBuildLayer: { value: _buildLayer } });
   }
@@ -1204,6 +1209,8 @@ function patch(mat, key, fn, opt) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n/*__JK_VLIB__*/\nvarying vec3 vWPos;\nuniform vec4 uRise;\nuniform float uBuildLayer;\n' + (_allowRk ? 'uniform float uRkEnable;\nattribute vec4 aRkFade;\nvarying float vRkF;\n' : '')).replace('#include <project_vertex>', '#include <project_vertex>\n' + WPOS_V + (_noRise ? '' : RISE_V));
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + (isPropTier ? '#define PROP_TIER 1\n' : '') + '/*__JK_FLIB__*/\nvarying vec3 vWPos;\n' + (_allowRk ? 'uniform float uRkEnable;\nvarying float vRkF;\n' : ''));
     fn && fn(sh);
+    installCraterShader(ctx, sh);
+    if (_damage) installDamageShader(ctx, sh);
     if (_allowRk) {
       if (sh.vertexShader.includes('#include <begin_vertex>')) {
         sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -1453,7 +1460,7 @@ function patch(mat, key, fn, opt) {
   mat.customProgramCacheKey = () => _finalKey; return mat;
 }
 const rep = (s, a, b) => { if (!s.includes(a)) { if (_probingRep) { _probeRepMiss = true; return s; } console.warn('chunk missing', a); } return s.replace(a, b); };
-// hover uses separate vector outline (LineSegments2) + analytical feature picker; only building-mat reads aMeta/vMeta
+// Hover uses the analytical picker. Building materials and structural cuts read aMeta.
 function hoverable() {}
 const setMeta = (g, id, hs = 0, col = -1) => { const n = g.attributes.position.count, a = new Float32Array(n * 4); for (let i = 0; i < n; i++) a.set([id, hs, col, 0], i * 4); g.setAttribute('aMeta', new THREE.BufferAttribute(a, 4)); return g; };
 
@@ -1671,6 +1678,8 @@ function patchRiseDepthMaterial(depthMat, keySuffix = '') {
             gl_Position = projectionMatrix * mvPosition;
           }
         }`);
+    installCraterShader(ctx, sh);
+    installDamageShader(ctx, sh);
   };
   depthMat.customProgramCacheKey = () => 'riseDepth_' + keySuffix + '_' + depthMat.side;
   return depthMat;

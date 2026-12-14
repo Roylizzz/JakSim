@@ -1,0 +1,140 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { createResourceRegistry } from '../src/core/resource-registry.js';
+import { CELL, FID_PAGES, damageUniforms, stampDamageOwners } from '../src/disaster/damage-gpu.js';
+import { createDamageView } from '../src/disaster/damage-view.js';
+import { initLandmarkToolkit } from '../src/world/landmarks/toolkit.js';
+import { indexStaticTriangles } from '../src/world/index-static-triangles.js';
+import { splitGeometryByGrid } from '../src/world/spatial-split.js';
+
+function fixture() {
+  const ctx = { SX0: -512, SZ0: -512, SX1: 512, SZ1: 512, resources: createResourceRegistry(),
+    getGroundY: () => -7.5, SH: {}, U: { uCityOn: { value: 1 } } };
+  const uniforms = damageUniforms(ctx);
+  const view = createDamageView(ctx, {});
+  function read(key, offset) {
+    const bytes = uniforms.uDamageAtlas.value.image.data;
+    const page = bytes[key * 4] + 256 * bytes[key * 4 + 1] + 65536 * bytes[key * 4 + 2];
+    if (!page) return null;
+    const i = (256 * page + offset) * 4;
+    return bytes[i + 2] ? [(bytes[i] + 256 * bytes[i + 1]) / 64 - 128, bytes[i + 2], bytes[i + 3]] : null;
+  }
+  function spatial(x, z) {
+    const grid = uniforms.uDamageGrid.value;
+    const a = Math.floor((x - grid.x) / CELL), b = Math.floor((z - grid.y) / CELL);
+    return read(FID_PAGES + (a >> 4) + grid.z * (b >> 4), (a % 16) + (b % 16) * 16);
+  }
+  return { ctx, uniforms, view, spatial, owner: fid => read(fid >> 8, fid % 256) };
+}
+
+test('sparse FT pages survive growth, coexist with spatial cells and upload only dirty rows', () => {
+  const { ctx, view, owner, uniforms } = fixture();
+  const ids = [0, 1, 255, 256, 65535, 65536, 16777214];
+  for (let i = 1; i <= 512; i++) ids.push(i * 257);
+  for (const fid of ids) view.damage({ fid, cutY: fid % 407 - 12.25, state: 2, seed: fid });
+  view.render();
+  for (const fid of ids) assert.deepEqual(owner(fid), [fid % 407 - 12.25, 2, fid & 255]);
+  assert.equal(owner(258), null);
+  assert.equal(view.stats().skipped, 0);
+  assert.equal(ctx.resources.getSummary().scopeCount, 1);
+  const tex = uniforms.uDamageAtlas.value;
+  const version = tex.version;
+  view.render();
+  assert.equal(tex.version, version);
+  view.damage({ fid: 1, state: 4, cutY: 0, seed: 5 });
+  view.render();
+  assert.equal(tex.version, version + 1);
+  assert.equal(tex.updateRanges.length, 1);
+  assert.equal(tex.updateRanges[0].count, tex.image.width * 4);
+  assert.deepEqual(owner(1), [0, 4, 5]);
+  assert.equal(uniforms.uDamageOn.value, true);
+  assert.equal(ctx.SH.damageDirty, true);
+  let disposed = 0;
+  tex.addEventListener('dispose', () => disposed++);
+  view.reset();
+  view.dispose();
+  assert.equal(disposed, 1);
+  assert.equal(ctx.U.uCityOn.value, 0);
+  assert.equal(ctx.SH._forceImmediate, true);
+  assert.equal(uniforms.uDamageAtlas.value, null);
+  assert.equal(uniforms.uDamageOn.value, false);
+  assert.equal(ctx.resources.getSummary().scopeCount, 0);
+  assert.equal(view.stats().bytes, 0);
+  view.damage({ fid: 2, cutY: 4.5, state: 2, seed: 17 });
+  view.render();
+  assert.equal(owner(1), null);
+  assert.deepEqual(owner(2), [4.5, 2, 17]);
+  view.dispose();
+});
+
+test('spatial fringe covers projecting detail without filling a courtyard or overwriting FT owners', () => {
+  const { view, owner, spatial } = fixture();
+  const ring = r => [[-r, -r], [r, -r], [r, r], [-r, r]];
+  const entity = { rings: [ring(44), ring(16)], z0: -44, z1: 44 };
+  view.damage({ fid: 17, state: 1, cutY: 4, entity, seed: 0 });
+  view.damage({ fid: 1234, state: 3, cutY: 21.25, entity, seed: 17 });
+  view.damage({ fid: 4567, state: 1, cutY: 8, entity, seed: 29 });
+  view.render();
+  assert.deepEqual(owner(1234), [21.25, 3, 17]);
+  assert.deepEqual(owner(4567), [8, 1, 29]);
+  assert.deepEqual(spatial(-45, 18), [21.25, 3, 17]);
+  assert.deepEqual(spatial(33, -43), [21.25, 3, 17]);
+  assert.equal(spatial(0, 0), null);
+  assert.equal(spatial(80, 3), null);
+  view.impact({ x: 0, z: 0, radius: 5, crater: 19, seed: 141 });
+  view.render();
+  assert.deepEqual(spatial(0, 0), [-7.5, 4, 141]);
+  assert.deepEqual(spatial(20, 0), [-7.5, 4, 141]);
+  assert.deepEqual(spatial(34, 0), [21.25, 3, 17]);
+  assert.deepEqual(owner(1234), [21.25, 3, 17]);
+  view.dispose();
+});
+
+function decode(attr, i) {
+  return attr.getX(i) + (attr.itemSize > 1 ? attr.getY(i) * 256 : 0)
+    + (attr.itemSize > 2 ? attr.getZ(i) * 65536 : 0) - 1;
+}
+
+test('LMK owner bytes preserve indexed seams and survive spatial splitting', () => {
+  const parts = [-1, 0, 65535, 87531].map((fid, i) => {
+    const g = new THREE.PlaneGeometry(12, 5).translate(16 + i * 64, 0, 0).toNonIndexed();
+    g.userData.fid = fid;
+    return g;
+  });
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.Float32BufferAttribute(parts.flatMap(g => [...g.attributes.position.array]), 3));
+  stampDamageOwners(merged, parts);
+  const split = splitGeometryByGrid(merged, 64);
+  assert.equal(split.length, 4);
+  for (let i = 0; i < 4; i++) {
+    const g = split[i];
+    indexStaticTriangles(g);
+    assert.equal(g.attributes.position.count, 4);
+    assert.equal(g.index.count, 6);
+    for (let j = 0; j < 4; j++) assert.equal(decode(g.attributes.aDamageId, j), parts[i].userData.fid);
+  }
+});
+
+test('real LMK macro and micro flush release CPU owners after upload', async t => {
+  globalThis.window = {};
+  t.after(() => { delete globalThis.window; });
+  const ctx = { REC: { b: [] }, GPU: { tier: 3 }, PICK: [], LATTICE: [], scene: new THREE.Scene(), patch: m => m, sanitizeGeometry() {} };
+  await initLandmarkToolkit(ctx);
+  const m = new THREE.MeshStandardMaterial();
+  for (const id of [41, 500]) {
+    const x = id === 41 ? 50 : 100;
+    ctx.LMK.put(m, new THREE.BoxGeometry(8, 24, 8).translate(x, 12, 20), id);
+    ctx.LMK.put(m, new THREE.BoxGeometry(1, 1, 1).translate(x, 27, 20), id);
+  }
+  ctx.LMK.flush();
+  assert.ok(ctx.LMK_DETAIL.length);
+  assert.ok(ctx.PICK.length);
+  for (const mesh of ctx.scene.children) {
+    const { position, aDamageId } = mesh.geometry.attributes;
+    assert.equal(aDamageId.count, position.count);
+    for (let i = 0; i < position.count; i++) assert.equal(decode(aDamageId, i), position.getX(i) < 75 ? 41 : 500);
+    aDamageId.onUploadCallback();
+    assert.equal(aDamageId.array, null);
+  }
+});

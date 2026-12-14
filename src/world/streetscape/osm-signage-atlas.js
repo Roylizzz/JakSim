@@ -93,7 +93,10 @@ function makeCanvas(w, h) {
 }
 
 function buildNameplateAtlas(uniqueLabels) {
-  const COLS = 8, ROWS = 32, CW = 256, CH = 64;
+  // Three optional rows for curated streets appended after the generic
+  // set. Do not evict existing labels or grow the 2048² texture budget.
+  const COLS = 8, ROWS = Math.max(32,Math.ceil(uniqueLabels.length/COLS));
+  const CW = 256, CH = Math.floor(2048/ROWS);
   const canvas = makeCanvas(COLS * CW, ROWS * CH);
   if (!canvas) return { tex: null, cols: COLS, rows: ROWS };
   const g = canvas.getContext('2d');
@@ -341,7 +344,7 @@ function flushCellAtlasMeshes(cellMap, mat, unitName, minZ, scene, MODS, CELL_S 
     mesh.layers.set(1);
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
-    mesh.userData = { minZ, c: [(cell.ax + 0.5) * CELL_S, (cell.az + 0.5) * CELL_S], cell: CELL_S, unit: unitName, cast: false, castZ: 99 };
+    mesh.userData = { minZ:cell.postMinZ || minZ, c: [(cell.ax + 0.5) * CELL_S, (cell.az + 0.5) * CELL_S], cell: CELL_S, unit: unitName, cast: false, castZ: 99 };
     scene.add(mesh);
     MODS.push(mesh);
     meshCount++;
@@ -358,11 +361,11 @@ export function buildOsmSignageMeshes({ nameplates, rppjSigns, rambuSigns, scene
   if (!scene || !MODS) return stats;
   const wrapSignMat = (m) => (typeof patch === 'function' ? patch(m, 'fenceBar', null, { tier: 'prop' }) : m);
 
-  const getCell = (map, x, z) => {
+  const getCell = (map, x, z, postMinZ=0) => {
     const ax = Math.floor(x / cellSize), az = Math.floor(z / cellSize);
-    const k = `${ax},${az}`;
+    const k = `${ax},${az},${postMinZ}`;
     let c = map.get(k);
-    if (!c) { c = { ax, az, pos: [], nrm: [], uv: [], idx: [] }; map.set(k, c); }
+    if (!c) { c = { ax, az, postMinZ, pos: [], nrm: [], uv: [], idx: [] }; map.set(k, c); }
     return c;
   };
 
@@ -377,7 +380,7 @@ export function buildOsmSignageMeshes({ nameplates, rppjSigns, rambuSigns, scene
       if (!lbl) continue;
       let slot = labelMap.get(lbl);
       if (slot === undefined) {
-        if (uniqueLabels.length >= 256) continue;
+        if (uniqueLabels.length >= (it.authored ? 280 : 256)) continue;
         slot = uniqueLabels.length;
         uniqueLabels.push(lbl);
         labelMap.set(lbl, slot);
@@ -394,7 +397,7 @@ export function buildOsmSignageMeshes({ nameplates, rppjSigns, rambuSigns, scene
         const u0 = (col + 0.015) / cols, u1 = (col + 0.985) / cols;
         // Canvas row 0 is at top -> V=1
         const v1 = 1 - (row + 0.02) / rows, v0 = 1 - (row + 0.98) / rows;
-        const cell = getCell(cells, it.x, it.z);
+        const cell = getCell(cells, it.x, it.z, it.postMinZ);
         // Panel center is offset +0.58 m along local +X of pole (matching structural nameplate frame!)
         const ca = Math.cos(it.ang), sa = Math.sin(it.ang);
         const px = it.x + ca * 0.62, pz = it.z - sa * 0.62;

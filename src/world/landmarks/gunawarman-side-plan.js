@@ -1,0 +1,31 @@
+// Taman Gunawarman is two green strips, NOT one wide retail frontage.
+// See docs/research/gunawarman-side.md. Addresses given by operators; footprint
+// heights and upper returns are estimates unless stated. No new POIs on aliases.
+export const GUNAWARMAN_SIDE_CURATION = {
+  w528351628: { n:'The Ice Bath Club - Gunawarman', t:'commercial', h:8.35, st:2, own:true, note:'Jl. Daksa III No.14. Lokasi dan fasilitas dari operator; akses, profil luar, dan tinggi merupakan perkiraan.' },
+  w528351499: { n:'% Arabica Jakarta Roastery', t:'cafe', h:9.45, st:1, own:true, note:'Taman Gunawarman Timur. Roastery kayu beratap pelana, logo % dan taman depan berdasarkan foto ciguë / % Arabica. Ukuran perkiraan.' },
+  w124075568: { n:'CHIEF Barbershop Erlangga', t:'hairdresser', h:7.55, st:2, own:true, note:'Jl. Erlangga IV No.1. Dua lantai menurut OSM, kisi kaca gelap sesuai foto CHIEF. Tampak luar diperkirakan.' },
+  w528351610: { n:'Gunawarman 15', t:'building', h:8, st:2, own:true, note:'Nama sesuai pin lokasi. Fungsi dan penghuni belum dikonfirmasi. Bentuk perkiraan.' },
+  w538876309: { n:'Sudut Erlangga IV', t:'building', h:5.5, st:1, own:true, note:'Eks Soulfood. Pin Suara berada di selatan, bukan di sini. Penyewa aktif belum dipastikan.' },
+  w528351594: { n:'Sudut Erlangga III', t:'building', h:5.5, st:1, own:true, note:'Bangunan sudut di sisi taman. Nama lama Blink Beauty tidak dijadikan papan karena alamat lain di Daksa IV.' },
+  w528351500: { n:'Sudut Daksa II', t:'building', h:8, st:2, own:true, note:'Bangunan bersayap pada simpang taman. Pagar dan detail halaman merupakan perkiraan.' },
+  w528351584: { n:'Bangunan Jl. Erlangga III', t:'building', h:8, st:2, own:true },
+  w528351583: { n:'SUARA Restaurant', t:'restaurant', h:5.5, st:1, own:true, note:'Alamat publik No.23 dan 28 berbeda. Titik peta Chope di akses sisi barat, bukan tapak Soulfood lama. Fasade dan akses rekonstruksi.' },
+  w528351567: { n:'Bangunan Jl. Erlangga I', t:'building', h:8, st:2, own:true },
+  w528351625: { n:'Bangunan Jl. Daksa III', t:'building', h:8, st:2, own:true },
+  w528351612: { n:'Bangunan Jl. Daksa II', t:'building', h:8, st:2, own:true },
+  w528351498: { n:'Bangunan Jl. Daksa I', t:'building', h:5.5, st:1, own:true },
+  w528351497: { n:'Bangunan Jl. Daksa I', t:'building', h:8, st:2, own:true },
+  w538876307: { n:'Bangunan Jl. Erlangga IV', t:'building', h:5.5, st:1, own:true },
+  w538876305: { n:'Bangunan Jl. Erlangga IV', t:'building', h:5.5, st:1, own:true },
+  w528351595: { n:'Bangunan Jl. Erlangga III', t:'building', h:5.5, st:1, own:true },
+  w528351597: { n:'Bangunan Jl. Erlangga III', t:'building', h:5.5, st:1, own:true },
+  w528351582: { n:'Bangunan Jl. Erlangga II', t:'building', h:8, st:2, own:true },
+  w528351566: { n:'Bangunan Jl. Erlangga I', t:'building', h:5.5, st:1, own:true },
+  w528351548: { n:'Straw & Brew', t:'cafe', h:8, st:2, own:true, note:'Kertanegara 37. Pin lokasi dari pengelola di bangunan timur; kanopi kain, taman, tulisan dan teras sesuai foto. Lantai atas mengikuti perkiraan peta.' },
+  w528351547: { n:'Bangunan Jl. Kertanegara', t:'building', h:5.5, st:1, own:true, note:'Tetangga sebelah barat. Bukan lokasi pin pengelola Straw & Brew. Fungsi belum dikonfirmasi.' },
+  w528332401: { n:'Waras Ciragil', t:'restaurant', h:5.5, st:1, own:true, note:'Ciragil I No.23, berseberangan dengan Dapoer Ciragil. Nama sesuai cabang Waras dan pin EatOut; bentuk fasad perkiraan.' },
+  w393320621: { n:'Dapoer Ciragil', t:'restaurant', h:8, st:2, own:true, note:'Ciragil I No.21. Akses pejalan kaki diperkirakan dari sisi Cikatomas I. Teras makan kayu mengacu foto; orientasi dan ukuran perkiraan.' },
+  w393320622: { n:'Chief Barbershop & Coffee - Ciragil', t:'cafe', h:5.5, st:1, own:true, note:'Ciragil I No.11. Bidang bata pucat, emblem bulat dan kaca gelap mengacu foto CHIEF. Ukuran perkiraan.' },
+  w498229925: { n:'COBE JKT (Coffeebeerian)', t:'bar', h:5.5, st:1, own:true, note:'Ciragil II No.26. Pin di depan tapak, dipadankan dengan data Overture. Identitas cabang didukung daftar tempat; papan dan bentuk luar perkiraan.' },
+};

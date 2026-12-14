@@ -13,3 +13,34 @@ The new work retains the existing ASHTA, Langham, 25hours and eastern street net
 ## Geometry checks
 
 Run `node --test tests/district8-west.test.mjs`. Registration uses inert canvas/image shims for unrelated logos, then the real landmark callbacks and Three.js raycasts. Checks cover finite vertices, foreign-footprint vertex samples, ground-level vertex clearance against the filleted road index, garage paths, native planting, pool ownership and walkable access across both pairs of decks. Counts are source geometry before city batching, not GPU timings. No claim of centimetre accuracy or of verified parking stall counts.
+
+## West section comparison (Senopati / SCBD)
+
+The user-supplied Google Maps satellite view shows the two offset residential
+crowns north and east of the Office 8 shaft. Compare roof shapes, **not**
+the screen positions of roof centroids against footprints: tall buildings
+lean in that imagery. The western service lane w1465488056 leads to Office
+8; w1034453798 loops between the terraced pool podium and the residential
+tower. Neither is the mall drive or Pacific Century Place.
+
+* [Architect's photo via CTBUH](https://images.skyscrapercenter.com/building/residence8_exterior_%28c%29airmasasri.jpg)
+  and the architectural account above distinguish the rising, open paired
+  screens of Residence from the longitudinal S of Office. Roof service
+  screens, heights of the dip and number of blades approximate.
+* [Operator](https://www.agungsedayu.com/en/cluster/residence-8),
+  [built pool](https://s-light.tiket.photos/t/01E25EBZS3W0FY9GTG6C42E1SE/t_htl-dskt/tix-hotel/images-web/2021/08/16/7c55890c-cbea-4c3c-bb7c-8393e2dd6d1b-1629046880947-10967efaa12b60a0b227883e6b8530cc.jpg),
+  [pool-level photo](https://coldwell-banker.sgp1.digitaloceanspaces.com/apartments/1080-10-1725343032.png).
+  The built photos guide the cut-in planters, covered daybeds, curved row
+  of chairs facing the water, timber and screen return over the shallow
+  end. The rendered marketing tents are not the built canopy. The precise
+  deck dimensions, seat counts, orientation relative to the office and
+  circulation between tower doors are fitted, not surveyed.
+* [Office 8 drop-off](https://res.cloudinary.com/jll-global-ods/image/upload/v1667929935/prd/Focus/Property/bw1yvllworupabcdc5cn.jpg)
+  with [developer view](https://www.agungsedayu.com/files/pik-agung-sedayu/clusters/dropoff-r8.jpg):
+  double-height glazing, dark piers, projecting metal soffit, clear end
+  band, tie rods. The assigned western frontage is inferred from the street
+  sightline. The lighter curved residential canopy follows the arc visible
+  below the pool in the overhead photograph. Its span, frame, lettering,
+  island and exact planting are approximations around the mapped bend.
+  The boot and deferred landscape passes reserve the podium, arrival
+  and central island only, without moving street seeds.

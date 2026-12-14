@@ -4,6 +4,7 @@ import { putExchangeDisplay } from './scbd-exchange-media.js';
 import { putPacificDisplay } from './scbd-pacific-media.js';
 import { putPacificTenants } from './scbd-pacific-tenants.js';
 import { buildGatotRefuge } from './scbd-gatot-refuge.js';
+import { buildProsperity } from './district8-prosperity.js';
 import { district8West } from './district8-west.js';
 import { scbdPlantingScope } from './scbd-planting-batch.js';
 import { mandiriLobby, mandiriHall, mandiriLink, mandiriScreen } from './scbd-mandiri.js';
@@ -23,7 +24,7 @@ import { PP_SKYLIGHT, PP_SOIL } from './scbd-pacific-roof.js';
 import { pacificPlaceKit, putPacificMedallion, ownPacificResidence } from './scbd-pacific-place.js';
 import { registerSitePack } from '../arch/site-context.js';
 import { buildPcpWestCanopy } from './scbd-pcp-arrival.js';
-import { buildPcpLeisureDeck, buildPcpArrivalName } from './scbd-pcp-terrace.js';
+import { buildPcpBase, buildPcpShaft } from './scbd-pcp-lot10.js';
 import { buildEnergyShaft, buildEnergyArrival, buildEnergyGate, buildSequis } from './scbd-lot11.js';
 import { buildSequisCenter } from './scbd-sequis-center.js';
 import { buildDiscoveryPodium, buildDiscoveryTower } from './scbd-discovery.js';
@@ -60,7 +61,7 @@ export const SCBD_SEMANGGI_CURATION = {
   w513330873:  { n: 'Treasury Tower (District 8 SCBD)', h: 279.5, st: 2, t: 'office', own: true, note: 'Pencakar langit ikonik 57 lantai (279,5 m) di District 8 SCBD berfasad kaca perak-biru, 2 sabuk mekanikal gelap & mahkota bertingkat 3 + helipad.' },
   w513330871:  { n: 'The Langham, Jakarta (District 8)', h: 215.6, st: 2, t: 'hotel', own: true, note: 'Hunian berloggia dan hotel di atasnya, kolam luar di L6, kolam dalam di L63, taman Artesian di L65. Tinggi puncak perkiraan.' },
   w513330872:  { n: 'Revenue Tower (District 8 SCBD)', h: 130, st: 2, t: 'office', own: true, note: 'Menara perkantoran Grade-A 30 lantai berkaca perak-zamrud bersudut chamfer di gerbang timur laut District 8 SCBD.' },
-  w498714774:  { n: 'Prosperity Tower (District 8)', h: 205, st: 2, t: 'office', own: true, note: 'Menara perkantoran 45 lantai berkaca gelap pewter-perunggu berpilaster vertikal di District 8 SCBD.' },
+  w498714774:  { n: 'Prosperity Tower (District 8)', h: 205, st: 2, t: 'office', own: true, note: 'Menara kantor 43 lantai di District 8, dengan dinding kaca berundak, sudut berlekuk dan akses pejalan kaki di sisi timur.' },
   w513330880:  { n: 'Infinity Apartment @ District 8', h: 205, st: 2, t: 'apartments', own: true, note: 'Menara residensial mewah 51 lantai di atas podium ASHTA District 8 berbingkai balkon putih vertikal.' },
   w513330878:  { n: 'Eternity Apartment @ District 8', h: 205, st: 2, t: 'apartments', own: true, note: 'Menara residensial kembar 51 lantai di sudut tenggara ASHTA District 8.' },
   w513330874:  { n: 'Residence 8 @ Senopati Tower A', h: 188, st: 2, t: 'apartments', own: true, note: 'Menara hunian premium Senopati bergaya East-Meets-West berbingkai travertine krem & kaca perunggu.' },
@@ -88,8 +89,8 @@ export const SCBD_SEMANGGI_CURATION = {
   w656621441:  { n: 'The Energy West Podium', h: 15, st: 2, t: 'commercial', own: true, note: 'Sayap barat kompleks The Energy dengan bidang atap bersegmen.' },
   w656621442:  { n: 'The Energy North Wing', h: 11.5, st: 2, t: 'commercial', own: true, note: 'Sayap utara dengan atap terang di samping The Energy.' },
   w122159930:  { n: 'Sequis Center SCBD', h: 42, st: 2, t: 'office', own: true, note: 'Bekas S. Widjojo Center dengan peneduh GRC sarang lebah dan pelataran di sisi Sudirman.' },
-  w498714773:  { n: 'Pacific Century Place (FWD / Citibank Tower) SCBD', h: 211, st: 2, t: 'office', own: true, note: 'Menara LEED Platinum 40 lantai (211 m) karya Takenaka + PDW berkisi surya horizontal perak, cutout huruf Citi & FWD, serta dinding monumen travertine PACIFIC CENTURY PLACE.' },
-  w1244589742: { n: 'Pacific Century Place Executive Podium', h: 24, st: 2, t: 'office', own: true, note: 'Podium kantilever gelap beralur horizontal Pacific Century Place Lot 10 dengan huruf cutout FWD.' },
+  w498714773:  { n: 'Pacific Century Place (FWD / Citibank Tower) SCBD', h: 209.25, st: 2, t: 'office', own: true, note: 'Menara LEED Platinum (209,25 m) karya Takenaka + PDW berkisi surya horizontal perak, cutout huruf Citi & FWD, serta dinding monumen travertine PACIFIC CENTURY PLACE.' },
+  w1244589742: { n: 'Pacific Century Place Executive Podium', h: 31.5, st: 2, t: 'office', own: true, note: 'Podium kantilever gelap beralur horizontal Pacific Century Place Lot 10 dengan huruf cutout FWD.' },
   w943484447:  { n: 'Pacific Century Place West Louvered Canopy', h: 10.5, st: 2, t: 'roof', own: true, note: 'Kanopi drop-off kisi baja putih kantilever di pelataran barat Pacific Century Place.' },
   w1244589744: { n: 'Discovery SCBD Jakarta (ex-Alila SCBD)', h: 120, st: 2, t: 'hotel', own: true, note: 'Hotel dengan fasad kaca berlapis bilah aluminium dan peneduh horizontal, menghadap Pacific Place.' },
   w513514528:  { n: 'Discovery SCBD Podium, Catwalk Pool & Le Burger', h: 15.5, st: 2, t: 'hotel', own: true, note: 'Akses utama di timur, restoran di selatan, kolam renang dan kolam air panas mengapit dek kayu di sayap barat.' },
@@ -890,30 +891,21 @@ export async function initScbdSemanggi(ctx) {
   });
 
   addDet('w498714774', ({ fid, cx, cz, ring }) => {
-    /* PROSPERITY TOWER (205 m): dark smoky pewter-bronze curtain wall + vertical piers + mid mechanical notch + Art-Deco golden crown */
-    const rf = rectFrameOf(ring), H = 205;
-    // The NE plinth tip sat 0.25 m in w915043419. Recess this foot only;
-    // retain the original way and facade axis above the street.
+    // Preserve the NE setback at w915043419, but take the entrance axis
+    // from the mapped wall, not its clipped plinth or the service corner.
     const podium = ring.map(([x,z]) => Math.abs(x+2237)<.4 && Math.abs(z-4898.5)<.4 ? [x-1,z] : [x,z]);
-    recessedShell(podium, PLINTH_EMBED_Y, 20.0, matScbdDark, matPewterGlass, fid, {
-      recess: 0.60, baseH: 2.0, topBand: 2.2, floorH: 5.2, finSpacing: 5.8, finMat: w1Bronze,
+    recessedShell(podium, PLINTH_EMBED_Y, 20, matScbdDark, matPewterGlass, fid, {
+      recess:.76, baseH:.72, topBand:1.75, floorH:8.35, finSpacing:5.8, finMat:matScbdDark,
     });
-    LMK.put(matPewterGlass, ext([scaleR(ring, 0.92)], 20.0, 122.0), fid);
-    LMK.put(matScbdDark,    ext([scaleR(ring, 0.885)], 122.0, 129.0), fid);
-    LMK.put(matPewterGlass, ext([scaleR(ring, 0.92)], 129.0, H - 11.0), fid);
-    addVerticalFins(rf, rf.L * 0.91, rf.W * 0.91, 20.0, H - 10.0, 7, 6, w1Bronze, fid, 0.52, 0.85);
-    for (let y = 28.0; y <= H - 12.0; y += 16.0) LMK.put(matScbdSilver, ext([scaleR(ring, 0.932)], y, y + 0.55), fid);
-    addDistrict8ArtDecoCrown(ring, cx, cz, H - 11.0, w1Bronze, fid, { crownH: 11.5, oSc: 0.935 });
-    const ePr = putRing3DText(ring, cx, cz, 1, 0, 6.8, 'PROSPERITY TOWER', 1.65, 0.26, mat3DGold, fid, {
-      outOff: 4.8, embed: 0.14, track: 0.14, carrierMat: matScbdDark,
+    const entry = putRing3DText(ring, cx, cz, 1, 0, 6.5, 'PROSPERITY TOWER', .88, .09, mat3DWhite, fid, {
+      outOff:10.7, embed:.08, track:.14,
     });
-    if (ePr) {
-      west.officeDoor(fid,ePr,5.2);
-      const fPc = createEdgeFrame(ePr.ef.ox, ePr.ef.oz, ePr.tx, ePr.tz, ePr.nx, ePr.nz, 0, ePr.ef.edgeLen);
-      const cW = Math.min(20.0, ePr.ef.edgeLen * 0.50);
-      LMK.put(matScbdDark, fPc.toWorldGeo(new THREE.BoxGeometry(cW, 0.90, 5.0), 0, 6.8, 2.4), fid);
-      LMK.put(w1Bronze,    fPc.toWorldGeo(new THREE.BoxGeometry(cW + 0.2, 0.18, 5.15), 0, 7.30, 2.4), fid);
-    }
+    if (!entry) return;
+    west.officeDoor(fid, entry, 5.2);
+    buildProsperity(ctx, fid, entry, SCBD_SEMANGGI_CURATION.w498714774.h, {
+      glass:matIceGlass, smoke:matPewterGlass, steel:matScbdSilver, metal:matScbdDark,
+      dark:matBlackGranite, roof:matRoofMech, stone:matAndesite, light:matScbdRimWarm,
+    });
   });
 
   /* INFINITY & ETERNITY APARTMENT @ DISTRICT 8 (205 m each + real carved 1.2 m spine notch!) */
@@ -1443,86 +1435,24 @@ export async function initScbdSemanggi(ctx) {
     buildSequis(southwayBeds.ctx, b, lot11, putFrame3DText, fSeqGt);
   });
 
-  /* PACIFIC CENTURY PLACE (w498714773 + Dark Horizontal-Ribbed Podium w1244589742 + Louvered Canopy w943484447) */
-  addDet('w1244589742', ({ fid, cx, cz, ring }) => {
-    /* REBUILT: recessed >= 0.58 m podium glazing + crisp white cantilevered ribs + leisure club and garden terrace at level 7 + TRUE 3D "FWD" + 3D street monument! */
-    const H = 22.0;
-    recessedShell(ring, PLINTH_EMBED_Y, H, matScbdDark, matIceGlass, fid, {
-      recess: 0.62, baseH: 0.9, topBand: 1.8, floorH: 5.5, spandrels: false,
-    });
-    for (let y = 6.2; y <= H - 0.8; y += 2.6) {
-      LMK.put(matScbdWhite, ext([outsetRing(ring, 0.34)], y, y + 0.48), fid);
-    }
-    LMK.put(matScbdDark, hollowParapet(ring, H - 0.6, H + 1.05, 0.0, 1.25), fid);
-    buildPcpLeisureDeck(southwayBeds.ctx,{fid,ring},{
-      deck:matScbdCream, coping:matScbdWhite, liner:matScbdRimCool, water:w1Pool,
-      metal:matScbdSilver, soil:matGreenTer, timber:matRoofMech,
-    },H+.35);
-    /* Crisp TRUE 3D white "FWD" directly on dark ribbed podium (verified scbd.com aerial!) */
-    for (const [dx, dz] of [[1, 0], [0, 1]]) {
-      putRing3DText(outsetRing(ring, 0.36), cx, cz, dx, dz, 13.8, 'FWD', 3.0, 0.38, mat3DWhite, fid, { carrierMat: matScbdDark });
-    }
-    buildPcpArrivalName(southwayBeds.ctx,fid,{stone:matScbdCream,soil:matGreenTer,metal:matScbdSilver},
-      (f,v,y)=>putFrame3DText(f,0,v,y,+1,'PACIFIC CENTURY PLACE',.64,.13,mat3DWhite,fid,{track:.10}));
-  });
-
-  addDet('w943484447', site => buildPcpWestCanopy(southwayBeds.ctx, site));
+  // Lot 10 has one street-level owner. Keep channels and planting with the
+  // atlas host even when South is replayed separately from the core scene.
+  const pcpMaterials={
+    // The street lobby has real mullions and doors. A town-wide parallax
+    // room grid repeats little warm offices where the glazing is continuous.
+    lobbyGlass:new THREE.MeshStandardMaterial({
+      color:0x345059, roughness:.23, metalness:.33, envMapIntensity:1.25, ...w1PO,
+    }),
+    glass:archGlassPBR(new THREE.MeshStandardMaterial({color:0x356361, roughness:.095, metalness:.22, ...w1PO}),
+      'pcpLot10',{floorH:4.5,bayW:1.8,envBoost:1.93,nightLit:1.12}),
+    dark:matScbdDark, silver:matScbdSilver, stone:matScbdCream, metal:matRoofMech, white:mat3DWhite,
+    red:mat3DRed, orange:matD8GoldCrown, light:matScbdRimWarm, deck:matScbdCream,
+    coping:matScbdWhite, liner:matScbdRimCool, water:w1Pool, soil:matGreenTer, timber:matRoofMech,
+  };
+  addDet('w1244589742',site=>buildPcpBase(southwayBeds.ctx,site,pcpMaterials,putFrame3DText));
+  addDet('w943484447',site=>buildPcpWestCanopy(southwayBeds.ctx,site));
+  addDet('w498714773',site=>buildPcpShaft(southwayBeds.ctx,site,pcpMaterials));
   southwayBeds.flush();
-
-  addDet('w498714773', ({ fid, cx, cz, ring }) => {
-    /* PACIFIC CENTURY PLACE 211 m (Takenaka + PDW — verified step_106_shot_1_ec.png & step_50_shot_5.png!):
-       - Continuous horizontal silver solar louvers and transparent corners
-       - TRUE 3D extruded luminous white "citi" + sculpted 3D glowing RED curved arc at top-right parapet!
-       - TRUE 3D extruded luminous white "FWD" on upper-left shaft! */
-    const H = 211.0;
-    LMK.put(matScbdDark, ext([scaleR(ring, 0.98)], -0.15, 22.0), fid);
-    LMK.put(matIceGlass, ext([scaleR(ring, 0.94)], 22.0, H - 5.0), fid);
-    for (let y = 24.5; y <= H - 4.0; y += 3.2) {
-      LMK.put(matScbdSilver, hollowRim(ring, y, y + 0.24, 0.975, 0.935), fid);
-    }
-    /* 1:1 Google Satellite Verified PCP Open White-Silver Louvered Roof Grid + 6 Cooling Tower Cells + BMU Track (replaces bare black cube!) */
-    const rfPcp = rectFrameOf(ring);
-    LMK.put(matScbdSilver, hollowRim(ring, H - 5.2, H + 1.2, 0.955, 0.865), fid);
-    LMK.put(matRoofMech,   ext([scaleR(ring, 0.87)], H - 4.8, H - 3.6), fid);
-    LMK.put(matScbdRimCool, hollowRim(ring, H + 0.85, H + 1.25, 0.96, 0.935), fid);
-    const pL = rfPcp.L * 0.78, pW = rfPcp.W * 0.78;
-    for (let u = -pL * 0.45; u <= pL * 0.45 + 0.1; u += 3.6) {
-      LMK.put(matScbdSilver, box(rfPcp, u, 0, H + 0.45, 0.32, 0.55, pW), fid);
-    }
-    for (let v = -pW * 0.44; v <= pW * 0.44 + 0.1; v += 4.2) {
-      LMK.put(matScbdSilver, box(rfPcp, 0, v, H + 0.45, pL, 0.45, 0.30), fid);
-    }
-    for (let k = -2; k <= 2; k++) {
-      const [fx, fz] = rfPcp.P(k * (pL * 0.16), -pW * 0.18);
-      LMK.put(matScbdDark,   cyl(fx, fz, H - 3.5, 2.2, 1.85, 1.75, 10), fid);
-      LMK.put(matScbdSilver, cyl(fx, fz, H - 1.3, 0.45, 1.95, 1.65, 10), fid);
-    }
-    d8RoofProps.putRoofMaintenanceWalkway(cx, cz, rfPcp.a, H - 3.4, pL + 1.8, pW + 1.8, { withBmuArm: true, fid });
-    /* TRUE 3D "citi" + sculpted 3D glowing RED umbrella arc at top-right crown on all 4 faces! */
-    const cRing = scaleR(ring, 0.960);
-    for (const [dx, dz] of [[1, 0], [0, -1], [-1, 0], [0, 1]]) {
-      const mC = putRing3DText(cRing, cx, cz, dx, dz, 199.2, 'citi', 5.2, 0.65, mat3DWhite, fid, {
-        uFrac: 0.22, track: 0.10, carrierMat: matScbdDark,
-      });
-      if (mC) {
-        /* Sculpted 3D red Citi umbrella arc hovering cleanly above the 't' and second 'i'! */
-        const fArc = createEdgeFrame(mC.wx, mC.wz, mC.tx, mC.tz, mC.nx, mC.nz, 204.2, 10.0);
-        const sArc = new THREE.Shape();
-        sArc.absarc(0, -2.4, 4.4, Math.PI * 0.24, Math.PI * 0.76, false);
-        sArc.absarc(0, -2.4, 3.45, Math.PI * 0.76, Math.PI * 0.24, true);
-        sArc.closePath();
-        const gArc = new THREE.ExtrudeGeometry(sArc, { depth: 0.72, bevelEnabled: false, curveSegments: 14 });
-        gArc.translate(mC.wOut * 0.14, 0, -0.14);
-        LMK.put(mat3DRed, fArc.toWorldGeo(gArc, 0, 0, 0), fid);
-      }
-    }
-    /* Large TRUE 3D white "FWD" at upper-left shaft on East & West faces! */
-    for (const [dx, dz] of [[1, 0], [-1, 0]]) {
-      putRing3DText(cRing, cx, cz, dx, dz, 160.0, 'FWD', 6.4, 0.72, mat3DWhite, fid, {
-        uFrac: -0.18, track: 0.12, carrierMat: matScbdDark,
-      });
-    }
-  });
 
   /* Discovery SCBD: separate east hotel lobby, south Le Burger and west pool deck. */
   const discoveryMaterials = {

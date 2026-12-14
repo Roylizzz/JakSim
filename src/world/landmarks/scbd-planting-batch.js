@@ -1,3 +1,5 @@
+import {isPcpDeck} from '../vegetation/pcp-deck-guard.js';
+
 // One synchronous landmark pass owns a whole planted corridor, not each pot.
 // Keep the intake's 256-row limit, validation, spatial bins and replay keys.
 export function submitScbdPlanting(ctx, key, rows) {
@@ -15,7 +17,11 @@ export function submitScbdPlanting(ctx, key, rows) {
 export function scbdPlantingScope(ctx, key) {
   const rows=[];
   const local=Object.create(ctx);
-  local.streetStreamer={enqueueShrubs(_site, plants) { rows.push(...plants); }};
+  local.streetStreamer={enqueueShrubs(site, plants) {
+    // Preserve the two height-checked Lot 10 bed identities across batching.
+    if (isPcpDeck(site) && ctx.streetStreamer?.enqueueShrubs) return ctx.streetStreamer.enqueueShrubs(site,plants);
+    rows.push(...plants);
+  }};
   return {
     ctx:local,
     flush() {

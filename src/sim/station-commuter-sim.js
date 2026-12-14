@@ -90,7 +90,7 @@ export function initStationCommuterSim(ctx) {
         if (Number.isFinite(T._headX) && Number.isFinite(T._headZ)) {
           _trainPosById.set(T.id, { x: T._headX, y: T._headY ?? 1.35, z: T._headZ, mode: T.kind || 'krl' });
         }
-        if (T.doorOpen > 0.35 && T.doorSpots && T.doorSpots.length > 0) {
+        if (T.doorOpen > 0.35 && T.doorSpots && T.doorSpots.length > 0 && !T._braking) {
           openCnt++;
           const sp0 = T.doorSpots[0];
           let bestSt = null, bestD = 120;
@@ -129,7 +129,7 @@ export function initStationCommuterSim(ctx) {
    * Strictly continuous 3D elevation along stairs/escalators and door-interlock safe!
    */
   function stepRailPed(p, dt, R, rr, findNearestWalkSeg, projectOnSeg) {
-    const st = p.st;
+    let st = p.st;
     if (
       st !== 'rail_stair_in' && st !== 'rail_wait' && st !== 'rail_board' &&
       st !== 'riding_rail' && st !== 'rail_alight' && st !== 'rail_stair_out'
@@ -141,6 +141,11 @@ export function initStationCommuterSim(ctx) {
       return null;
     }
 
+    const hazard = ctx.disasterMobility;
+    if (hazard && st !== 'riding_rail' && st !== 'rail_stair_out' && hazard.danger(p.x, p.z)) {
+      p.st = st = 'rail_stair_out';
+      p.stT = 18;
+    }
     if (st === 'rail_stair_in') {
       p.stT -= dt;
       /* Two-phase approach: walk to ground entrance gate (rSt.x, rSt.z) at ground elevation FIRST,
@@ -228,7 +233,7 @@ export function initStationCommuterSim(ctx) {
       let dest = null;
       if (open && open.station.id !== p.railOriginId) {
         dest = open;
-      } else if (p.stT <= -24.0) {
+      } else if (p.stT <= -24.0 && !(hazard && ctx.TRAINS[p.railTrainId]?._braking)) {
         /* Safe fallback only on the same transit mode if boarded train left the map slab */
         for (const info of _openByStation.values()) {
           if (info.station.id !== p.railOriginId && info.station.mode === rSt.mode) { dest = info; break; }
@@ -271,6 +276,9 @@ export function initStationCommuterSim(ctx) {
     }
 
     if (st === 'rail_stair_out') {
+      if (hazard && !hazard.clearPath(p.x, p.z, rSt.x, rSt.z, 0.4)) {
+        return { handled: true, mv: 0, actM: 4, visible: true };
+      }
       p.stT -= dt;
       const dx = rSt.x - p.x, dz = rSt.z - p.z, dist = Math.hypot(dx, dz);
       const span = Math.max(2.0, Math.hypot(rSt.platX - rSt.x, rSt.platZ - rSt.z));
@@ -281,6 +289,9 @@ export function initStationCommuterSim(ctx) {
         const sw = findNearestWalkSeg ? findNearestWalkSeg(p.x, p.z, p.seg, 90) : p.seg;
         if (sw && projectOnSeg) {
           const pr = projectOnSeg(sw, p.x, p.z);
+          if (hazard && !hazard.clearPath(p.x, p.z, pr.x, pr.z, 0.4)) {
+            return { handled: true, mv: 0, actM: 4, visible: true };
+          }
           p.seg = sw; p.s = pr.s;
           p.x = pr.x; p.z = pr.z; p.y = sw.y ?? rSt.yGround;
         }

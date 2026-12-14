@@ -16,16 +16,56 @@ const chains=[
   ['McDonald\'s',/\b(?:mcdonald(?:'s|s)?|mcd|mccafe)\b/i],
   ['KFC',/\b(?:kfc|kentucky fried chicken)\b/i],['Starbucks',/\bstarbucks\b/i],
   ['Indomaret',/\bindomaret\b/i],['Alfamart',/\balfamart\b/i],['Alfamidi',/\balfamidi\b/i],
+  ['FamilyMart',/\bfamily ?mart\b/i],['Lawson',/\blawson\b/i],['Circle K',/\bcircle ?k\b/i],
   ['Kopi Kenangan',/\bkopi kenangan\b/i],['Fore Coffee',/\bfore coffee\b/i],
   ['Janji Jiwa',/\bjanji jiwa\b/i],['Tomoro Coffee',/\btomoro coffee\b/i],
 ];
-const chainOf=name=>chains.find(([,re])=>re.test(name))?.[0];
+export const chainOf=name=>chains.find(([,re])=>re.test(name))?.[0];
+const minimarkets=new Set(['Indomaret','Alfamart','Alfamidi','FamilyMart','Lawson','Circle K']);
 const food=/restaurant|coffee_shop|cafe|fast_food|food_court|bakery|convenience|tea_shop|ice_cream/;
 const excluded=/^(atm|parking|parking_entrance|real_estate_service|event_or_party_service|professional_service)$/;
 const hidden=r=>r.siteRole==='held' || r.siteRole==='roof-child';
+// A row or complex name ("Ruko Agus Salim") names the shell, not the tenant inside it.
+const complexName=/^(ruko|rukan|kompleks?|komplek|blok|gedung komersial|pertokoan|shopping arcade|garden shopping arcade)\b/i;
+// Places are geocoded to the shopfront, often a few metres onto the forecourt or walk.
+export const SNAP_M=6;
+const DEDUPE_M=40;
+const segDist=(x,z,ax,az,bx,bz)=>{
+  const dx=bx-ax, dz=bz-az, L=dx*dx+dz*dz, t=L?Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/L)):0;
+  const px=ax+dx*t, pz=az+dz*t;
+  return [Math.hypot(x-px,z-pz),px,pz];
+};
+function nearestOnRing(x,z,ring) {
+  let best=[Infinity,0,0];
+  for (let i=0;i<ring.length;i++) {
+    const a=ring[i], b=ring[(i+1)%ring.length], d=segDist(x,z,a[0],a[1],b[0],b[1]);
+    if (d[0]<best[0]) best=d;
+  }
+  return best;
+}
 // A local place name can be useful below the confidence needed to display a corporate logo.
 const chainEvidence=row=>row.chain && (row.source!=='overture' ||
   (row.confidence>=.8 && (!row.status || row.status==='open')));
+
+// A point on the walk belongs to the wall it stands in front of, never to a
+// lot across the carriageway, and never when two walls are about as close.
+export function chainSnapper(index,hosts) {
+  return row=>{
+    const {x,z}=row, near=new Map();
+    for (const o of index.query({x0:x-SNAP_M,x1:x+SNAP_M,z0:z-SNAP_M,z1:z+SNAP_M})) {
+      if (!o.b || hidden(o.r) || !hosts.get(o.id) || near.has(o.id)) continue;
+      near.set(o.id,[...nearestOnRing(x,z,(o.r.siteClip || o.poly)[0]),o.b]);
+    }
+    const ranked=[...near.values()].filter(c=>c[0]<=SNAP_M).sort((a,b)=>a[0]-b[0]);
+    if (!ranked.length) return [{...row,match:'outside'},null];
+    const [d,px,pz,b]=ranked[0];
+    if (ranked[1] && ranked[1][0]-d<1.5) return [{...row,match:'ambiguous'},null];
+    const L=Math.hypot(x-px,z-pz);
+    if (L>.05 && index.roads.findGroundRoadAtFootprint((x+px)/2,(z+pz)/2,(x-px)/L,(z-pz)/L,L/2,0)!=null)
+      return [{...row,match:'across-road'},null];
+    return [{...row,match:'snapped',snapM:Math.round(d*10)/10},b];
+  };
+}
 
 export function streetOf(b,roads) {
   return assessStreetEdge(b.ring,{...b,frontConfidence:b.frontConf/255,frontClearM:b.frontCm/100,
@@ -82,8 +122,7 @@ export function compileRetail(raw,parsed,index,pip) {
     if (!byHost.has(host)) byHost.set(host,[]);
     byHost.get(host).push(record);
   }
-  // No nearest-wall transfer across a street. Ambiguous and off-footprint
-  // points stay in the inventory without licensing an exterior logo.
+  // Ambiguous and unhosted points stay in the inventory without licensing an exterior logo.
   function point(row) {
     const {x,z}=row;
     const hits=index.query({x0:x-.001,x1:x+.001,z0:z-.001,z1:z+.001}).filter(o=>{
@@ -91,8 +130,12 @@ export function compileRetail(raw,parsed,index,pip) {
       const poly=o.r.siteClip || o.poly;
       return pip(x,z,poly[0]) && !poly.slice(1).some(h=>pip(x,z,h));
     });
-    add({...row,match:hits.length>1?'ambiguous':hits.length?'inside':'outside'},hits.length===1?hits[0].b:null);
+    if (hits.length) return add({...row,match:hits.length>1?'ambiguous':'inside'},hits.length===1?hits[0].b:null);
+    if (excluded.test(row.category) || !chainOf(row.brand || row.name)) return add({...row,match:'outside'},null);
+    pending.push(snap(row));
   }
+  const pending=[];
+  const snap=chainSnapper(index,hosts);
   for (const branch of dir.branches) {
     const host=hosts.get(branch.host);
     const x=(branch.lon-lon0)*kx,z=-(branch.lat-lat0)*kz;
@@ -110,12 +153,46 @@ export function compileRetail(raw,parsed,index,pip) {
   for (const p of points) point({source:'osm',id:p.id,x:p.qx*q,z:p.qz*q,name:p.n || p.br,brand:p.br,category:p.cat});
   for (const [id,x,z,name,brand,category,confidence,status] of ov.places)
     point({source:'overture',id,x,z,name,brand,category,confidence,status});
+  // OSM and Overture often geocode one store twice, a few metres apart and sometimes on the
+  // neighbouring footprint. The copy never founds a second outlet: OSM wins over Overture,
+  // a point inside a footprint wins over a snapped one.
+  // Rank: a footprint named for the chain, then OSM inside, then Overture inside, then snapped.
+  const rank=r=>r.source==='footprint' || r.source==='curated' ? 3 : r.match==='inside' ? (r.source==='osm' ? 2 : 1) : 0;
+  const inside=records.filter(r=>r.match==='inside' && r.chain);
+  for (const b of parsed) {
+    const named=b.r.n || b.curId?.n || PLACE_PINS[b.r.id]?.[0], chain=named && chainOf(named);
+    if (!chain || hidden(b.r)) continue;
+    const n=b.ring.length;
+    inside.push({chain,source:'footprint',host:b.r.id,id:b.r.id,x:b.ring.reduce((s,p)=>s+p[0],0)/n,z:b.ring.reduce((s,p)=>s+p[1],0)/n});
+  }
+  const twinOf=(row,host)=>inside.find(r=>r.chain===row.chain && r.host!==host && r!==row &&
+    rank(r)>rank(row) && Math.hypot(r.x-row.x,r.z-row.z)<DEDUPE_M);
+  for (const [row,host] of pending) {
+    const twin=host && twinOf({...row,chain:chainOf(row.brand || row.name)},host.r.id);
+    if (twin) add({...row,match:'duplicate',of:twin.id},null);
+    else add(row,host);
+  }
+  for (const [host,rows] of byHost) for (let i=rows.length-1;i>=0;i--) {
+    const row=rows[i];
+    if (row.match!=='inside' || !row.chain || row.source!=='overture') continue;
+    const twin=twinOf(row,host.r.id);
+    if (twin) { rows.splice(i,1); row.match='duplicate'; row.of=twin.id; row.host=null; }
+  }
   for (const b of parsed) {
     const r=b.r;
     if (hidden(r)) continue;
     const direct=r.n || b.curId?.n || PLACE_PINS[r.id]?.[0];
     if (direct && (chainOf(direct) || lots.has(r.id) || food.test(r.t)))
       add({source:r.n?'footprint':'curated',name:direct,category:r.t,id:r.id},b);
+    // The host's own place name is evidence when it is a chain and confident
+    // enough to license a logo; below that it only names the shop.
+    const placeChain=chainOf(b.placeNameRaw || '');
+    if (placeChain && b.placeConf>=.8 && !(byHost.get(b) || []).some(row=>row.chain===placeChain)) {
+      const x=b.ring.reduce((s,p)=>s+p[0],0)/b.ring.length, z=b.ring.reduce((s,p)=>s+p[1],0)/b.ring.length;
+      const twin=twinOf({chain:placeChain,source:'place',match:'place',x,z},r.id);
+      add({source:'place',name:b.placeNameRaw,category:'place',id:r.id,confidence:b.placeConf,x,z,
+        ...(twin?{match:'duplicate',of:twin.id}:{})},twin?null:b);
+    }
     const rows=byHost.get(b) || [];
     const candidates=rows.filter(chainEvidence);
     const names=[...new Set(candidates.map(row=>row.chain))];
@@ -132,8 +209,12 @@ export function compileRetail(raw,parsed,index,pip) {
     const lot=lots.get(r.id);
     const local=!primary && lot && rows.find(row=>(row.source!=='overture' || row.confidence>=NAMED_PLACE_MIN_CONF) && /warteg|padang/i.test(row.name) &&
       row.name?.toLowerCase()===lot.n.toLowerCase());
-    const multi=names.length>1 || rows.some(row=>!row.chain && food.test(row.category) && row.name);
-    const conflictingName=b.placeNameRaw && b.placeConf>=NAMED_PLACE_MIN_CONF && !mapped && !local &&
+    // A minimarket takes the ground floor of a low ruko or shophouse; other names on the
+    // same footprint are usually upstairs or a neighbour's mis-geocode (INFERRED from street practice).
+    const groundShop=minimarkets.has(primary?.chain) && b.effH<=12 && b.A<=1200 && !b.mall && !r.siteRole;
+    const multi=names.length>1 || (!groundShop && rows.some(row=>!row.chain && food.test(row.category) && row.name));
+    const conflictingName=!groundShop && b.placeNameRaw && b.placeConf>=NAMED_PLACE_MIN_CONF && !mapped && !local &&
+      !complexName.test(b.placeNameRaw) &&
       chainOf(b.placeNameRaw)!==primary?.chain;
     const interior=conflictingName || b.mall || r.hp || b.effH>18 || b.A>2200 || r.mh>0 || r.siteRole ||
       /^(train_station|hotel|office|apartments|house|residential|transportation|roof)$/.test(r.t) ||

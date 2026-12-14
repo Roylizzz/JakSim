@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GBK_SOFTBALL_FIELDS } from './gbk-softball-field-plan.js';
+import { emitGbkSoftballField } from './gbk-softball-fields.js';
 import { DPR_SW_GROUNDS, inPoly, rectFrameOf } from './dpr-precinct-plan.js';
 import { put3DText, put3DTextOnRing, put3DCorkScrewMark } from './text-3d.js';
 import { PLINTH_EMBED_Y, tubeBetween } from '../arch/tectonic-kernel.js';
@@ -2455,56 +2457,14 @@ export function initJakselIconicVenues(ctx) {
         putFloodMast(-2976, 4118, 26, -2.5);
       }
     }
-    for (const bid of ['w403720898', 'w403720899', 'w403720909']) {
-      const rB = findRec(bid); if (!rB || !rB.r) continue;
-      const rg = orient([pts2(rB.r[0])])[0], ob = obbOf(rg), f = frame(ob.cx, ob.cz, ob.a);
-      // Polygon-conforming warning track + manicured inset outfield strictly ABOVE base ground (`0.16..0.24`, ZERO z-fighting!)
-      const outR = safeInset(rg, 2.2);
-      LMK.put(matClayField, ext([rg], 0.16, 0.215), -1);
-      if (outR && outR.length >= 4) LMK.put(matPitchGrnB, ext([outR], 0.215, 0.255), -1);
-      const R = Math.min(ob.L, ob.W) * 0.36;
-      const infR = R * 0.48;
-      // Home plate vertex anchored cleanly near the corner of the diamond facing the outfield
-      const [hx, hz] = f.P(-R * 0.62, 0);
-      const [ix, iz] = f.P(-R * 0.14, 0);
-      const gInf = new THREE.CylinderGeometry(infR, infR, 0.05, 24);
-      gInf.translate(ix, 0.275, iz);
-      LMK.put(matClayField, gInf, -1);
-      const gDia = new THREE.BoxGeometry(infR * 1.06, 0.04, infR * 1.06);
-      gDia.rotateY(f.ry + Math.PI * 0.25);
-      gDia.translate(ix, 0.305, iz);
-      LMK.put(matPitchGrnA, gDia, -1);
-      LMK.put(matClayField,  cyl(ix, iz, 0.315, 0.14, 2.4, 1.9, 12), -1);
-      // 4 crisp white bases + true 90-degree converging foul lines meeting at Home Plate!
-      const [b1x, b1z] = f.P(-R * 0.14, -infR * 0.72);
-      const [b2x, b2z] = f.P(-R * 0.14 + infR * 0.72, 0);
-      const [b3x, b3z] = f.P(-R * 0.14,  infR * 0.72);
-      for (const [bx, bz] of [[hx, hz], [b1x, b1z], [b2x, b2z], [b3x, b3z]]) {
-        LMK.put(matWhiteClean, box(frame(bx, bz, ob.a), 0, 0, 0.325, 1.15, 0.05, 1.15), -1);
-      }
-      for (const [fYaw] of [[ob.a - Math.PI * 0.25], [ob.a + Math.PI * 0.25]]) {
-        const fL = frame(hx, hz, fYaw);
-        LMK.put(matWhiteClean, box(fL, R * 0.72, 0, 0.318, R * 1.44, 0.03, 0.26), -1);
-      }
-      // Sculpted dark-steel home-plate backstop cage + twin covered team dugouts + outfield fence posts!
-      const fBack = frame(hx, hz, ob.a);
-      for (const dvB of [-6.0, -3.0, 0, 3.0, 6.0]) {
-        const [px, pz] = fBack.P(-4.2 + Math.abs(dvB) * 0.22, dvB);
-        LMK.put(matArtCharc, cyl(px, pz, 0.14, 5.2, 0.08, 0.07, 6), -1);
-      }
-      LMK.put(matArtCharc, box(fBack, -3.2, 0, 5.25, 0.16, 0.16, 12.2), -1);
-      for (const sd of [-1, 1]) {
-        const fDug = frame(...fBack.P(4.5, sd * 14.5), ob.a + sd * 0.65);
-        LMK.put(matWhiteClean, box(fDug, 0, 0, 0.16, 9.5, 2.5, 2.8), -1);
-        LMK.put(matJccDome,    box(fDug, 0, 0, 2.66, 10.2, 0.26, 3.4), -1);
-      }
-      for (const e of edges(rg, 12.0)) {
-        const nPost = Math.max(3, Math.floor(e.l / 7.5));
-        for (let k = 0; k <= nPost; k++) {
-          LMK.put(matArtCharc, cyl(...e.fr.P((k / nPost) * e.l, 0), 0.15, 2.4, 0.06, 0.05, 5), -1);
-        }
-        LMK.put(matArtCharc, box(e.fr, e.l * 0.5, 0, 2.45, e.l, 0.08, 0.08), -1);
-      }
+    // Three pitches, one field finish; the existing plain matte LMK batch
+    // keeps vertex-tinted grass and clay in one material (no texture/patch).
+    const turf = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.89,metalness:0});
+    for (const [bid,site] of Object.entries(GBK_SOFTBALL_FIELDS)) {
+      const pitch=findRec(bid);
+      if(pitch?.r)emitGbkSoftballField(ctx,site,orient([pts2(pitch.r[0])])[0],{
+        turf,mesh:matGolfPerimNet,steel:matArtCharc,chalk:matWhiteClean,
+      });
     }
 
     /* D) TOKO KOPI TUKU - GBK SENAYAN is now built at its verified GBK City Park / Pintu 5 location in `gbk-precinct-detail.js` (removed misplaced box on Plaza Tenggara lawn!). */

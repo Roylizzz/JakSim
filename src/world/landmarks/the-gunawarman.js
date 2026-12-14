@@ -12,6 +12,8 @@
      INFERRED  Rear block storeys, courtyard paving, rooftop plant layout, street tree species (mahoni).
      UNKNOWN   Basement club entrance, side and rear elevations beyond the satellite outline. */
 import * as THREE from 'three';
+import { registerParcelExclusion } from '../arch/parcel-ledger.js';
+import { submitScbdPlanting } from './scbd-planting-batch.js';
 import { put3DText } from './text-3d.js';
 import { PLINTH_EMBED_Y, tubeBetween } from '../arch/tectonic-kernel.js';
 
@@ -147,13 +149,16 @@ export function buildTheGunawarman(ctx, LMK, LK, M, fid) {
   /* ---------------- Entrance: steps, landing, hung steel-and-glass canopy with name ---------------- */
   const street = mainFaces[0].f, sF = street.F, eu = S.entryU, cwid = S.canopyW, proj = S.canopyProj;
   LMK.put(M.stone, box(sF, eu, 0.875, PLINTH_EMBED_Y, cwid + 1.2, S.yGF - PLINTH_EMBED_Y, 1.45), fid);
-  for (let i = 1; i <= 5; i++) {
-    const top = S.yGF - i * 0.175;
-    LMK.put(M.stone, box(sF, eu, 1.6 + (i - 0.5) * 0.32, PLINTH_EMBED_Y, cwid + 1.2, top - PLINTH_EMBED_Y, 0.32), fid);
+  // Four equal rises from the verge. The previous steps descended to
+  // y=.175, beneath the surface of the Gunawarman drop-off.
+  const grade = .56, planting = [];
+  for (let i = 1; i <= 4; i++) {
+    const top = S.yGF - i * (S.yGF-grade)/4;
+    LMK.put(M.stone, box(sF, eu, 1.6 + (i - .5) * .4, PLINTH_EMBED_Y, cwid + 1.2, top - PLINTH_EMBED_Y, .4), fid);
   }
   for (const sd of [-1, 1]) {
     const hu = eu + sd * (cwid * 0.5 + 0.45);
-    const a = sF.P3(hu, 0.3, S.yGF + 0.9), b = sF.P3(hu, 3.2, 0.175 + 0.9);
+    const a = sF.P3(hu, 0.3, S.yGF + 0.9), b = sF.P3(hu, 3.2, grade + .9);
     LMK.put(M.steel, tubeBetween(a, b, 0.03, 6), fid);
     for (const t of [0, 0.5, 1]) {
       const p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -187,8 +192,53 @@ export function buildTheGunawarman(ctx, LMK, LK, M, fid) {
     const du = m.u0 + 3.6 + k * 4.4;
     if (Math.abs(du - eu) < cwid * 0.5 + 1.2) continue;
     const [px, pz] = sF.P(du, 0.55);
-    LMK.put(M.steel, cyl(px, pz, PLINTH_EMBED_Y, 0.85, 0.30, 0.38, 10), fid);
-    LMK.put(M.leaf, new THREE.SphereGeometry(0.5, 8, 6).translate(px, 1.15, pz), fid);
+    LMK.put(M.steel, cyl(px, pz, PLINTH_EMBED_Y, 1.27, .29, .38, 10), fid);
+    LMK.put(M.soil, cyl(px, pz, 1.11, .07, .34, .34, 10), fid);
+    planting.push([px,1.18,pz,S.ang,.72,.94,.72,.16,.31,.11,'shrub']);
+  }
+
+  // Independent of the hotel shell: only connect to a loaded public road.
+  // Its exact parallel tangent puts the inner edge of the 2.10 m public
+  // path 8.663 m from the west wall. No speculative roundabout or parking.
+  const carrier = ctx.ROADS?.find(rd=>rd.r?.id==='w652042270');
+  if (carrier) {
+    const edge = 8.663, width = 6.6;
+    const piece = (mat,u,v,y,w,h,d,role) =>
+      LMK.put(mat,box(sF,u,v,y,w,h,d),fid,{owner:'w124080185',role});
+    const pave = (u,v0,v1,w) =>
+      piece(M.stoneDark,u,(v0+v1)/2,PLINTH_EMBED_Y,w,grade-PLINTH_EMBED_Y,v1-v0,'forecourt');
+    // Narrow gallery along the façade. The broad apron occurs ONLY in front
+    // of the covered door, and narrows to the opening in gunawarman-verges.
+    for (const side of [-1,1]) {
+      const a = eu+side*4.4, b = side*18.3;
+      pave((a+b)/2,.15,2.48,Math.abs(a-b));
+      piece(M.stone,(a+b)/2,2.37,grade-.03,Math.abs(a-b),.08,.18,'edging');
+      piece(M.paving,eu+side*2.89,5.93,grade-.04,.23,.095,5.45,'inlay');
+    }
+    pave(eu,3.2,edge,width);
+    piece(M.steel,eu,edge-.52,grade-.025,width-.21,.078,.19,'drain');
+    piece(M.paving,eu,proj-.1,yC+.3,cwid,.085,.2,'canopy-trim');
+    // Kerbside waiting point beside the stairs, outside the 6.6 m throat.
+    pave(eu+4.54,2.48,4.84,1.54);
+    piece(M.wood,eu+4.56,3.81,grade,.67,1.07,.58,'valet');
+    piece(M.metal,eu+4.56,3.81,grade+1.07,.77,.08,.65,'counter');
+    piece(M.gold,eu+4.56,4.11,grade+.72,.37,.15,.035,'plate');
+    registerParcelExclusion(ctx,...sF.P(eu,edge/2),4.4,edge/2,sF.a,'gunawarman-hotel-entry');
+
+    // Satellite: a dark paved side court ending at a lower grey roof,
+    // between the hotel and the next plot. Keep the service aisle open.
+    const side = (mat,u,v,y,w,h,d,role) =>
+      LMK.put(mat,box(fr,u,v,y,w,h,d),fid,{owner:'w124080185',role});
+    side(M.stoneDark,20.85,-10,PLINTH_EMBED_Y,4.7,grade-PLINTH_EMBED_Y,25,'service');
+    side(M.stoneDark,17.5,-15,PLINTH_EMBED_Y,2,grade-PLINTH_EMBED_Y,15,'service');
+    side(M.stoneDark,20.85,5.52,PLINTH_EMBED_Y,4.7,grade-PLINTH_EMBED_Y,6.04,'passage');
+    side(M.stoneDark,18.4,8.8,PLINTH_EMBED_Y,.2,grade-PLINTH_EMBED_Y,2.3,'passage');
+    side(M.stone,23.12,-7,PLINTH_EMBED_Y,.19,1.16,31,'kerb');
+    side(M.steel,22.42,-8,grade-.04,.14,.095,29,'drain');
+    side(M.stone,19.94,-26.14,PLINTH_EMBED_Y,6.54,3.75,7.22,'annex');
+    side(M.wood,19.94,-22.48,grade,3.9,2.45,.16,'annex-door');
+    side(M.roof,19.94,-26.04,3.58,6.81,.29,7.73,'low-roof');
+    for(let j=0;j<6;j++) side(M.metal,17.25+j*1.07,-26.04,3.85,.083,.092,7.69,'standing-seam');
   }
 
   /* ---------------- Rear block (3 storeys, U around a paved light court) ---------------- */
@@ -220,12 +270,21 @@ export function buildTheGunawarman(ctx, LMK, LK, M, fid) {
   LMK.put(M.metal, box(frame(hx, hz, S.ang), 2.2, 0, yWT + 0.42, 1.8, 1.2, 1.2), fid);
 
   const cu0 = w.u0 + w.armW, cu1 = w.u1 - w.armW, cv0 = w.v0 + w.backD, cv1 = m.v0;
-  LMK.put(M.paving, box(fr, (cu0 + cu1) * 0.5, (cv0 + cv1) * 0.5, PLINTH_EMBED_Y, cu1 - cu0, S.yGF - 0.3 - PLINTH_EMBED_Y, cv1 - cv0), fid);
-  for (const sd of [-1, 1]) {
-    const pu = (cu0 + cu1) * 0.5 + sd * ((cu1 - cu0) * 0.5 - 1.1);
-    LMK.put(M.stone, box(fr, pu, (cv0 + cv1) * 0.5, S.yGF - 0.3, 1.2, 0.55, cv1 - cv0 - 2.4), fid);
-    LMK.put(M.leaf, box(fr, pu, (cv0 + cv1) * 0.5, S.yGF + 0.25, 0.95, 0.45, cv1 - cv0 - 2.7), fid);
+  const court = S.yGF - .3, mid = (cv0 + cv1) * .5;
+  LMK.put(M.stoneDark, box(fr,0,mid,PLINTH_EMBED_Y,cu1-cu0,court-PLINTH_EMBED_Y,cv1-cv0), fid);
+  LMK.put(M.stone, box(fr,0,mid,court-.06,10,.12,10.5), fid);
+  for (const sd of [-1,1]) {
+    LMK.put(M.steel,box(fr,sd*5.34,mid,court-.02,.12,.07,cv1-cv0-.6),fid);
+    const pu = sd*7.05, pc = sd<0 ? -15.11 : -17.32, length = sd<0 ? 2.02 : 8.34;
+    LMK.put(M.stone,box(fr,pu,pc,court,1.31,.47,length),fid);
+    LMK.put(M.soil,box(fr,pu,pc,court+.45,1.11,.09,length-.22),fid);
+    const count = Math.floor(length/.84);
+    for (let j=0;j<count;j++) {
+      const [x,z] = fr.P(pu,pc+length*((j+.5)/count-.5));
+      planting.push([x,court+.54,z,S.ang,.81,.79,.8,.18,.36,.15,'shrubPucuk']);
+    }
   }
+  submitScbdPlanting(ctx,'gunawarman-hotel-court',planting);
 }
 
 /* Street trees and night light pools sit outside the lot; the lot itself is held free of yard trees. */

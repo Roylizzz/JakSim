@@ -1,0 +1,153 @@
+import * as THREE from 'three';
+import { CELL, FID_PAGES, WIDTH, damageUniforms } from './damage-gpu.js';
+
+const PAGE = 16 * CELL;
+const roundY = y => Math.max(0, Math.min(65535, Math.round((y + 128) * 64)));
+const ascending = (a, b) => a - b;
+
+export function createDamageView(ctx, sim) {
+  const u = damageUniforms(ctx);
+  const x0 = (ctx.SX0 ?? -8192) - PAGE, z0 = (ctx.SZ0 ?? -8192) - PAGE;
+  const nx = Math.ceil(((ctx.SX1 ?? 8192) - x0) / PAGE) + 1;
+  const nz = Math.ceil(((ctx.SZ1 ?? 8192) - z0) / PAGE) + 1;
+  u.uDamageGrid.value.set(x0, z0, nx, nz);
+  const first = Math.ceil((FID_PAGES + nx * nz) / 256);
+  const maxRows = ctx.renderer?.capabilities?.maxTextureSize ?? 4096;
+  const dirty = new Set();
+  let next = first, data, scope, rows = 0, skipped = 0;
+  let full = false, recast = false;
+
+  function grow() {
+    rows = Math.min(maxRows, Math.max(2 * rows, Math.ceil((first + 128) * 256 / WIDTH)));
+    const enlarged = new Uint8Array(rows * WIDTH * 4);
+    if (data) enlarged.set(data);
+    data = enlarged;
+    scope?.dispose();
+    scope = ctx.resources.createScope('disaster-damage');
+    const tex = new THREE.DataTexture(data, WIDTH, rows);
+    tex.name = 'Disaster structural damage';
+    u.uDamageAtlas.value = scope.trackTexture(tex);
+    full = true;
+  }
+
+  function write(key, cell, cut, state, seed) {
+    if (!data) grow();
+    const p = key * 4;
+    let page = data[p] | data[p + 1] << 8 | data[p + 2] << 16;
+    if (!page) {
+      if (next * 256 >= rows * WIDTH) {
+        if (rows === maxRows) { skipped++; return; }
+        grow();
+      }
+      page = next++;
+      data[p] = page;
+      data[p + 1] = page >> 8;
+      data[p + 2] = page >> 16;
+      dirty.add(Math.floor(key / WIDTH));
+    }
+    const i = (page * 256 + cell) * 4;
+    // Adjacent pads and overlapping impacts must not repair a cut. Owned
+    // geometry bypasses the spatial approximation and follows its ledger.
+    if (key >= FID_PAGES && data[i + 2]) {
+      const old = data[i] | data[i + 1] << 8;
+      const previous = data[i + 2];
+      if (previous > 1 && state === 1) return;
+      if ((previous > 1 || state === 1) && (old < cut || (old === cut && previous >= state))) return;
+    }
+    data[i] = cut;
+    data[i + 1] = cut >> 8;
+    data[i + 2] = state;
+    data[i + 3] = seed;
+    dirty.add(Math.floor(i / (WIDTH * 4)));
+    if (state > 1) recast = true;
+  }
+
+  // Scan-convert only the affected rings, using even/odd spans for courtyards.
+  // The one-cell fringe catches projecting trim and untagged facade kit pieces.
+  function span(z, a, b, cut, state, seed) {
+    if (z < 0 || z >= nz * 16) return;
+    const end = Math.min(nx * 16 - 1, Math.floor((b - x0) / CELL));
+    const row = FID_PAGES + (z >> 4) * nx;
+    for (let x = Math.max(0, Math.floor((a - x0) / CELL)); x <= end; x++) {
+      write(row + (x >> 4), (z & 15) * 16 + (x & 15), cut, state, seed);
+    }
+  }
+
+  function damage(record) {
+    const { fid, entity, state, cutY, seed } = record;
+    if (!(state > 0) || !Number.isFinite(cutY)) return;
+    const cut = roundY(cutY);
+    if (Number.isInteger(fid) && fid >= 0 && fid < FID_PAGES * 256) {
+      write(fid >> 8, fid & 255, cut, state, seed);
+    }
+    if (!entity?.rings?.length) return;
+    const hits = [];
+    const end = Math.min(nz * 16 - 1, Math.floor((entity.z1 - z0) / CELL));
+    for (let row = Math.max(0, Math.floor((entity.z0 - z0) / CELL)); row <= end; row++) {
+      const z = Math.max(entity.z0 + 0.001, Math.min(entity.z1 - 0.001, z0 + (row + 0.5) * CELL));
+      hits.length = 0;
+      for (const ring of entity.rings) {
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const a = ring[j], b = ring[i];
+          if ((a[1] > z) !== (b[1] > z)) hits.push(a[0] + (z - a[1]) * (b[0] - a[0]) / (b[1] - a[1]));
+        }
+      }
+      hits.sort(ascending);
+      for (let i = 1; i < hits.length; i += 2) {
+        for (let r = row - 1; r <= row + 1; r++) span(r, hits[i - 1] - CELL, hits[i] + CELL, cut, state, seed);
+      }
+    }
+  }
+
+  function impact(e) {
+    const radius = Math.max(e.radius ?? 0, e.crater * 1.18);
+    if (!(radius > 0) || !Number.isFinite(radius + e.x + e.z)) return;
+    const cut = roundY(ctx.getGroundY(e.x, e.z));
+    const end = Math.min(nz * 16 - 1, Math.floor((e.z + radius - z0) / CELL));
+    for (let row = Math.max(0, Math.floor((e.z - radius - z0) / CELL)); row <= end; row++) {
+      const dz = z0 + (row + 0.5) * CELL - e.z;
+      const dx = Math.sqrt(Math.max(0, radius * radius - dz * dz));
+      span(row, e.x - dx, e.x + dx, cut, 4, e.seed);
+    }
+    recast = true;
+  }
+
+  function invalidate(immediate) {
+    if (!ctx.SH) return;
+    ctx.SH.localCutDirty = true;
+    ctx.SH.damageDirty = true;
+    if (immediate) {
+      ctx.SH.needStatic = true;
+      ctx.SH._forceImmediate = true;
+      if (ctx.U?.uCityOn) ctx.U.uCityOn.value = 0;
+    }
+  }
+
+  function render() {
+    if (!dirty.size) return;
+    const tex = u.uDamageAtlas.value;
+    // Three r180 accepts component ranges only within a single RGBA row.
+    // A resize needs the directory and all older pages in the new allocation.
+    if (!full) for (const row of dirty) tex.addUpdateRange(row * WIDTH * 4, WIDTH * 4);
+    tex.needsUpdate = true;
+    u.uDamageOn.value = true;
+    dirty.clear();
+    if (recast) invalidate(false);
+    full = recast = false;
+  }
+
+  function reset() {
+    if (data) invalidate(true);
+    u.uDamageOn.value = false;
+    u.uDamageAtlas.value = null;
+    scope?.dispose();
+    scope = data = null;
+    dirty.clear();
+    next = first;
+    rows = skipped = 0;
+    full = recast = false;
+  }
+
+  const stats = () => ({ pages: next - first, bytes: data?.byteLength ?? 0, skipped });
+  return { damage, impact, render, reset, dispose: reset, stats };
+}

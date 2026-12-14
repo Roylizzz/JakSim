@@ -20,7 +20,7 @@ class FakeWorker {
   terminate() {}
 }
 
-async function makeStore(budgetBytes) {
+async function makeStore(budgetBytes, packHighWater) {
   FakeWorker.all = [];
   globalThis.Worker = FakeWorker;
   const { createGeometryColdStore } = await import('../src/world/geometry-cold-store.js');
@@ -28,7 +28,7 @@ async function makeStore(budgetBytes) {
   const cam = new THREE.PerspectiveCamera(50, 1, 1, 5000);
   cam.position.set(0, 400, 0); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
   const ctx = { scene, state: { cam }, CAM: { cur: { x: 0, z: 0, zoom: 1 } }, U: {}, CFG: {} };
-  const store = createGeometryColdStore(ctx, { gpuBudgetBytes: budgetBytes });
+  const store = createGeometryColdStore(ctx, { gpuBudgetBytes: budgetBytes, packHighWater });
   assert.ok(store, 'cold store unavailable in this Node (needs CompressionStream)');
   return { store, scene, worker: FakeWorker.last };
 }
@@ -41,6 +41,22 @@ const meshAt = (x, z) => {
   return m;
 };
 const upload = m => { for (const a of [m.geometry.index, ...Object.values(m.geometry.attributes)]) if (a) a.onUploadCallback?.(); };
+
+test('batch pressure drains without waiting for held, never-uploaded meshes', async t => {
+  const { store, scene, worker } = await makeStore(1e8, 1);
+  t.after(() => store.dispose());
+  const fresh = meshAt(0, 0), held = meshAt(5, 5);
+  scene.add(fresh, held);
+  store.scan();
+  assert.ok(store.hasPackPressure());
+  upload(fresh);
+  store.update(1);
+  worker.flush();
+  store.update(2);
+  assert.ok(!store.hasPackPressure());
+  assert.equal(store.getStats().packs, 1);
+  assert.ok(held.geometry.attributes.position.array);
+});
 
 test('an uploaded mesh still gets packed after a frame where a warm blocked packing', async () => {
   const { store, scene, worker } = await makeStore(1);

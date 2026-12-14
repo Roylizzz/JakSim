@@ -1,0 +1,360 @@
+import {
+  Color, DynamicDrawUsage, InstancedMesh, Matrix4, MeshDepthMaterial, MeshStandardMaterial, Quaternion,
+  RGBADepthPacking, Vector3,
+} from 'three';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+import { rng } from './random.js';
+
+const UP = new Vector3(0, 1, 0);
+const turnAxisX = new Vector3(1, 0, 0), turnAxisZ = new Vector3(0, 0, 1);
+const GRAVITY = 9.81;
+const DYNAMIC = 0x10003, SUPPORT = 0x20001;
+const TILE = 32, CELLS = 8;
+let engine;
+
+async function loadPhysics() {
+  try {
+    const { default: R } = await import('@dimforge/rapier3d-compat');
+    await R.init();
+    return R;
+  } catch (error) {
+    engine = null;
+    throw error;
+  }
+}
+
+// Cut each corner independently, preserving the original face planes and dimensions.
+function fracture(seed, bite) {
+  const points = [], random = rng(seed);
+  for (let corner = 0; corner < 8; corner++) {
+    const v = new Vector3(corner & 1 ? .5 : -.5, corner & 2 ? .5 : -.5, corner & 4 ? .5 : -.5);
+    for (let axis = 0; axis < 3; axis++) {
+      points.push(v.clone().setComponent(axis, v.getComponent(axis) * (1 - bite * (.12 + .8 * random()))));
+    }
+  }
+  return new ConvexGeometry(points);
+}
+
+function createBatches(ctx, scope, capacity) {
+  const color = new Color(), matrix = new Matrix4(), pos = new Vector3(), rot = new Quaternion();
+  const batches = [];
+  // Moving pieces inside the bowl must not inherit the static city's crater cut.
+  const depth = scope.trackMaterial(new MeshDepthMaterial({ depthPacking: RGBADepthPacking }));
+  function batch(seed, bite, roughness, metalness) {
+    const mesh = new InstancedMesh(scope.trackGeometry(fracture(seed, bite)),
+      scope.trackMaterial(new MeshStandardMaterial({ roughness, metalness })), capacity);
+    mesh.name = `disaster-debris-${seed}`;
+    mesh.customDepthMaterial = depth;
+    mesh.userData.dyn = true;
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.count = 0;
+    mesh.visible = mesh.frustumCulled = false;
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    mesh.setColorAt(0, color);
+    ctx.scene.add(mesh);
+    ctx.shadowRegistry?.trackDynamic(mesh, scope);
+    scope.trackCleanup(() => {
+      mesh.removeFromParent();
+      mesh.dispose();
+    });
+    const b = { mesh, first: capacity, tinted: false, range: { start: 0, count: 0 } };
+    batches.push(b);
+    return b;
+  }
+  const rubble = [batch(41, .65, .92, 0), batch(73, 1, .96, 0)];
+  const steel = batch(54, .35, .52, .64), glass = batch(83, .85, .24, .08);
+
+  function attach(p) {
+    const b = /metal|steel/i.test(p.material) ? steel : /glass/i.test(p.material) ? glass : rubble[p.seed & 1];
+    p.batch = b;
+    p.index = b.mesh.count++;
+    b.mesh.setColorAt(p.index, color.setHex(p.color));
+    b.tinted = true;
+    write(p, 1);
+  }
+  function write(p, alpha) {
+    pos.lerpVectors(p.prev, p.pos, alpha);
+    rot.slerpQuaternions(p.prevRot, p.rot, alpha);
+    p.batch.mesh.setMatrixAt(p.index, matrix.compose(pos, rot, p.scale));
+    p.batch.first = Math.min(p.batch.first, p.index);
+  }
+  function moveY(slot, y) {
+    slot.batch.mesh.getMatrixAt(slot.index, matrix);
+    matrix.elements[13] = y;
+    slot.batch.mesh.setMatrixAt(slot.index, matrix);
+    slot.batch.first = Math.min(slot.batch.first, slot.index);
+  }
+  function flush() {
+    for (const b of batches) {
+      if (b.first === capacity) continue;
+      b.mesh.visible = true;
+      // Reuse one upload range. If no frame was submitted, retain the preceding dirty span.
+      const attr = b.mesh.instanceMatrix;
+      b.range.start = attr.updateRanges.length ? Math.min(b.range.start, b.first * 16) : b.first * 16;
+      b.range.count = b.mesh.count * 16 - b.range.start;
+      if (!attr.updateRanges.length) attr.updateRanges.push(b.range);
+      attr.needsUpdate = true;
+      if (b.tinted) b.mesh.instanceColor.needsUpdate = true;
+      b.first = capacity;
+      b.tinted = false;
+    }
+  }
+  function clear() {
+    for (const b of batches) {
+      b.mesh.count = 0;
+      b.mesh.instanceMatrix.clearUpdateRanges();
+      b.first = capacity;
+      b.mesh.visible = b.tinted = false;
+    }
+  }
+  return { attach, write, moveY, flush, clear };
+}
+
+// Only keep tiles under live rigid bodies. Rapier heightfields are column-major (z varies first).
+function terrainTiles(ctx, R, world) {
+  const tiles = new Map(), heights = new Float32Array((CELLS + 1) ** 2);
+  function cover(p) {
+    const pad = p.radius + 3;
+    const { x, z } = p.pos;
+    for (let i = Math.floor((x - pad) / TILE); i <= Math.floor((x + pad) / TILE); i++) {
+      for (let j = Math.floor((z - pad) / TILE); j <= Math.floor((z + pad) / TILE); j++) {
+        const key = i * 65536 + j;
+        let tile = tiles.get(key);
+        if (!tile) {
+          let k = 0;
+          for (let a = 0; a <= CELLS; a++) {
+            for (let b = 0; b <= CELLS; b++) {
+              heights[k++] = ctx.getGroundY((i + a / CELLS) * TILE, (j + b / CELLS) * TILE);
+            }
+          }
+          const desc = R.ColliderDesc.heightfield(CELLS, CELLS, heights, { x: TILE, y: 1, z: TILE },
+            R.HeightFieldFlags.FIX_INTERNAL_EDGES)
+            .setTranslation((i + .5) * TILE, 0, (j + .5) * TILE)
+            .setFriction(.86).setCollisionGroups(SUPPORT);
+          tile = { collider: world.createCollider(desc), live: true };
+          tiles.set(key, tile);
+        }
+        tile.live = true;
+      }
+    }
+  }
+  function prune(all = false) {
+    for (const [key, tile] of tiles) {
+      if (all || !tile.live) {
+        world.removeCollider(tile.collider, true);
+        tiles.delete(key);
+      }
+      tile.live = false;
+    }
+  }
+  return { cover, prune, tiles };
+}
+
+function nearImpact(impacts, x, z) {
+  if (!impacts.length) return true;
+  for (let i = impacts.length - 1; i >= 0; i--) {
+    const e = impacts[i];
+    if ((e.x - x) ** 2 + (e.z - z) ** 2 <= Math.min(e.reach, 160) ** 2) return true;
+  }
+  return false;
+}
+
+// Vertical projection of the three rotated half axes, including during the last half-turn.
+function halfHeight({ rot: { x, y, z, w }, scale }) {
+  return Math.abs(x * y + w * z) * scale.x + Math.abs(.5 - x * x - z * z) * scale.y
+    + Math.abs(y * z - w * x) * scale.z;
+}
+
+function ballistic(p, dt, ground, turn) {
+  const { pos, speed, spin, rot } = p;
+  pos.addScaledVector(speed, dt);
+  pos.y -= .5 * GRAVITY * dt * dt;
+  speed.y -= GRAVITY * dt;
+  if (!p.sliding) {
+    rot.multiply(turn.setFromAxisAngle(spin, p.omega * dt));
+  }
+  const floor = ground(pos.x, pos.z);
+  if (pos.y > floor + p.radius) return false;
+  const support = floor + halfHeight(p);
+  if (pos.y > support) return false;
+  pos.y = support;
+  speed.y = -Math.min(0, speed.y) * p.restitution;
+  const v = Math.hypot(speed.x, speed.z);
+  const drag = v ? Math.max(0, 1 - p.friction * GRAVITY * dt / v) : 0;
+  speed.x *= drag;
+  speed.z *= drag;
+  if (speed.y > .55) return false;
+  p.sliding = true;
+  speed.y = 0;
+  rot.rotateTowards(p.rest, dt * 10);
+  pos.y = floor + halfHeight(p);
+  return drag === 0 && rot.angleTo(p.rest) < .001;
+}
+
+export async function createDebris(ctx, sim) {
+  const R = await (engine ??= loadPhysics());
+  const scope = ctx.resources.createScope('disaster-debris');
+  const lite = ctx.CFG?.mobileLite;
+  const rigidLimit = lite ? 12 : 32, activeLimit = lite ? 128 : 384, capacity = lite ? 1024 : 3072;
+  const active = [], supports = [], slots = [], settled = sim.ledger.debris;
+  const draw = createBatches(ctx, scope, capacity);
+  const turn = new Quaternion(), bounds = new Matrix4();
+  let world, terrain, rigid = 0, dropped = 0, slept = 0, demoted = 0;
+
+  function createWorld() {
+    world = new R.World({ x: 0, y: -GRAVITY, z: 0 });
+    terrain = terrainTiles(ctx, R, world);
+  }
+  createWorld();
+
+  function spawn(src) {
+    if (scope.disposed) return false;
+    const { x, y, z, sx, sy, sz, vx, vy, vz, color, material, seed, angle = 0, entityId } = src;
+    if (active.length >= activeLimit || active.length + settled.length >= capacity ||
+        ![x, y, z, sx, sy, sz, vx, vy, vz, color, seed, angle].every(Number.isFinite) ||
+        Math.min(sx, sy, sz) <= 0 || Math.max(sx, sy, sz) > 100 ||
+        Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) > 1e5 ||
+        Math.max(Math.abs(vx), Math.abs(vy), Math.abs(vz)) > 500) {
+      dropped++;
+      return false;
+    }
+    const random = rng(seed);
+    const pos = new Vector3(x, Math.max(y, ctx.getGroundY(x, z) + sy * .5), z);
+    const rot = new Quaternion().setFromAxisAngle(UP, angle);
+    const thickness = Math.min(sx, sy, sz), rest = rot.clone();
+    if (sy > thickness) {
+      // Glazing is emitted upright; after sliding its thin axis faces up.
+      rest.multiply(sx < sz ? turn.setFromAxisAngle(turnAxisZ, Math.PI / 2)
+        : turn.setFromAxisAngle(turnAxisX, Math.PI / 2));
+    }
+    const spin = new Vector3(random() - .5, random() - .5, random() - .5).normalize();
+    const metal = /metal|steel/i.test(material);
+    const p = {
+      pos, prev: pos.clone(), rot, prevRot: rot.clone(), rest,
+      speed: new Vector3(vx, vy, vz), spin, omega: .8 + random() * 3,
+      scale: new Vector3(sx, sy, sz), radius: Math.hypot(sx, sy, sz) * .5,
+      color, material, seed, entityId, born: sim.time, sliding: false,
+      friction: metal ? .48 : .8, restitution: metal ? .23 : .12, body: null,
+    };
+    if (rigid < rigidLimit && sx * sy * sz >= .22 && thickness >= .12 &&
+        p.radius < 12 && nearImpact(sim.ledger.impacts, x, z)) {
+      const desc = R.RigidBodyDesc.dynamic().setTranslation(x, pos.y, z).setRotation(rot)
+        .setLinvel(vx, vy, vz).setAngvel(spin.clone().multiplyScalar(p.omega))
+        .setLinearDamping(.09).setAngularDamping(.38).setCanSleep(true).setCcdEnabled(true);
+      p.body = world.createRigidBody(desc);
+      world.createCollider(R.ColliderDesc.cuboid(sx * .5, sy * .5, sz * .5)
+        .setDensity(metal ? 7800 : /wood|timber/i.test(material) ? 640 : 2350)
+        .setFriction(p.friction).setRestitution(p.restitution)
+        .setCollisionGroups(DYNAMIC), p.body);
+      rigid++;
+    }
+    draw.attach(p);
+    active.push(p);
+    return true;
+  }
+
+  function settle(p) {
+    const { x, y, z } = p.pos;
+    const m = bounds.compose(p.pos, p.rot, p.scale).elements;
+    // Obstruction tests use world-space extents, not the local dimensions of a tumbling slab.
+    const sx = Math.abs(m[0]) + Math.abs(m[4]) + Math.abs(m[8]);
+    const sy = Math.abs(m[1]) + Math.abs(m[5]) + Math.abs(m[9]);
+    const sz = Math.abs(m[2]) + Math.abs(m[6]) + Math.abs(m[10]);
+    settled.push({ x, y, z, sx, sy, sz, seed: p.seed, entityId: p.entityId, material: p.material,
+      color: p.color, time: sim.time });
+    const slot = { batch: p.batch, index: p.index, ground: ctx.getGroundY(x, z), body: p.body };
+    slots.push(slot);
+    draw.write(p, 1);
+    if (!p.body) return;
+    rigid--;
+    p.body.setBodyType(R.RigidBodyType.Fixed, false);
+    p.body.collider(0).setCollisionGroups(SUPPORT);
+    supports.push(slot);
+    if (supports.length > rigidLimit * 3) {
+      const old = supports.shift();
+      world.removeRigidBody(old.body);
+      old.body = null;
+    }
+  }
+
+  function impact(e) {
+    if (scope.disposed) return;
+    terrain.prune(true);
+    for (let i = 0; i < settled.length; i++) {
+      const obstacle = settled[i], slot = slots[i];
+      const { x, z } = obstacle;
+      if ((x - e.x) ** 2 + (z - e.z) ** 2 > e.reach ** 2) continue;
+      const ground = ctx.getGroundY(x, z);
+      if (ground === slot.ground) continue;
+      obstacle.y += ground - slot.ground;
+      slot.ground = ground;
+      draw.moveY(slot, obstacle.y);
+      slot.body?.setTranslation(obstacle, true);
+    }
+  }
+
+  function step(dt) {
+    if (!active.length || !(dt > 0)) return;
+    if (rigid) {
+      for (const p of active) if (p.body) terrain.cover(p);
+      terrain.prune();
+      world.timestep = dt;
+      world.step();
+    }
+    for (let i = active.length - 1; i >= 0; i--) {
+      const p = active[i];
+      p.prev.copy(p.pos);
+      p.prevRot.copy(p.rot);
+      if (p.body) {
+        p.body.translation(p.pos);
+        p.body.rotation(p.rot);
+        if (!p.body.isSleeping()) {
+          const floor = ctx.getGroundY(p.pos.x, p.pos.z);
+          if (p.pos.y < floor - p.radius) {
+            p.pos.y = floor + p.radius;
+            p.body.setTranslation(p.pos, true);
+          }
+          // A long slide or unstable stack must not monopolise a solver slot.
+          if (sim.time - p.born > 15) {
+            p.body.linvel(p.speed);
+            world.removeRigidBody(p.body);
+            p.body = null;
+            rigid--;
+            demoted++;
+          }
+          continue;
+        }
+        slept++;
+      } else if (!ballistic(p, dt, ctx.getGroundY, turn)) continue;
+      settle(p);
+      active[i] = active[active.length - 1];
+      active.pop();
+    }
+    if (!rigid && terrain.tiles.size) terrain.prune(true);
+  }
+
+  function render(alpha) {
+    for (const p of active) draw.write(p, alpha);
+    draw.flush();
+  }
+  function clear() {
+    active.length = supports.length = slots.length = settled.length = 0;
+    rigid = dropped = slept = demoted = 0;
+    draw.clear();
+    world.free();
+    terrain.tiles.clear();
+  }
+  scope.trackCleanup(clear);
+  function reset() {
+    if (scope.disposed) return;
+    clear();
+    createWorld();
+  }
+  function stats() {
+    return {
+      active: active.length, rigid, analytic: active.length - rigid, settled: settled.length,
+      slept, dropped, demoted, supports: supports.length, tiles: terrain.tiles.size, rigidLimit, activeLimit, capacity,
+    };
+  }
+  return { spawn, step, render, impact, reset, dispose: scope.dispose, stats };
+}

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { initShadowsWindAQ } from '../src/loop/shadows-wind-aq.js';
+import { createResourceRegistry } from '../src/core/resource-registry.js';
 
 function fixture(t) {
   for (const [name, value] of Object.entries({localStorage:{},window:{},location:{search:''},addEventListener:()=>{}})) {
@@ -41,6 +42,39 @@ test('deferred visibility refreshes during continuous pan without repeated caste
   assert.equal(c.DYN.sig,0);
   assert.equal(deferredReads,0);
   c.CAM.vel.x=0; c.shadowFrame(); assert.equal(c.SH.refreshed,false);
+});
+
+test('localized shader cuts refresh shadows without polling static visibility or retaining detached debris', t => {
+  const c = fixture(t);
+  c.CAM.vel.x = 0;
+  c.state.frame = 1;
+  const building = new T.Mesh(), soil = new T.Mesh(), debris = new T.Mesh();
+  building.castShadow = true;
+  soil.userData.dyn = soil.userData.noShadowCaster = true;
+  debris.castShadow = debris.userData.dyn = true;
+  c.scene.add(building, soil);
+  c.shadowFrame();
+  c.shadowFrameEnd();
+  assert.ok(!c.DYN.cast.includes(soil));
+  const scope = createResourceRegistry().createScope('debris');
+  c.scene.add(debris);
+  c.shadowRegistry.trackDynamic(debris, scope);
+  assert.ok(c.DYN.dynCast.includes(debris));
+  let reads = 0;
+  Object.defineProperty(building, 'visible', { get() { reads++; return true; } });
+  c.SH.localCutDirty = true;
+  c.SH._lastShadowRenderMs = performance.now();
+  c.shadowFrame();
+  assert.equal(c.SH.refreshed, false);
+  c.SH._lastShadowRenderMs -= 100;
+  c.shadowFrame();
+  c.shadowFrameEnd();
+  assert.equal(c.SH.refreshed, true);
+  assert.equal(reads, 0);
+  c.shadowRegistry.markDirty();
+  c.shadowRegistry.ensureSynced();
+  scope.dispose();
+  assert.ok(!c.DYN.cast.includes(debris) && !c.DYN.dynCast.includes(debris));
 });
 
 test('dynamic texel phase is world-locked through static map recenters', t => {

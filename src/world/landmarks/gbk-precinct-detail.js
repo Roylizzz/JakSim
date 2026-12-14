@@ -5,6 +5,10 @@ import {
   safeRoofBox,
 } from '../arch/tectonic-kernel.js';
 import { put3DText } from './text-3d.js';
+import { GBK_SOUTH_PLAZA, isLegacyGbkStatueFountain } from './gbk-south-plaza-plan.js';
+import { addGbkSouthWalks } from './gbk-south-walks.js';
+import { addGbkPromenade, gbkPlazaPlanting } from './gbk-south-promenade.js';
+import { addGbkSouthPlaza } from './gbk-south-plaza.js';
 import {
   GBK_BRAND_MONOLITHS,
   GBK_GATES,
@@ -188,6 +192,9 @@ export function initGbkPrecinctDetail(ctx) {
   const matGbkRed     = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xd1262c, roughness: 0.36, metalness: 0.16 }), 'gbkRed',  { scale: 0.34, wetK: 0.16 });
   const matPaxelPurp  = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x4b2f7a, roughness: 0.40, metalness: 0.18 }), 'gbkPxl',  { scale: 0.36, wetK: 0.16 });
   const matSafetyYel  = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xe3b62b, roughness: 0.44, metalness: 0.12 }), 'gbkYel',  { scale: 0.36, wetK: 0.18 });
+  const matCourtStone = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x857f7c, roughness: 0.85 }), 'gbkSouthStone', { scale: 0.5, wetK: 0.21 });
+  const matPatina     = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x534942, roughness: 0.43, metalness: 0.49 }), 'gbkSouthPatina', { scale: 0.36, wetK: 0.15 });
+  const matPlazaBrick = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x956e60, roughness: 0.87 }), 'gbkSouthClay', { scale: 0.52, wetK: 0.20 });
   const matBronze     = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x7a593d, roughness: 0.36, metalness: 0.56 }), 'gbkBrz',  { scale: 0.36, wetK: 0.16 });
   const matPolyCarb   = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xd7dfe6, roughness: 0.26, metalness: 0.18 }), 'gbkPol',  { scale: 0.32, wetK: 0.14 });
   const matCourtBlue  = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x1d5b96, roughness: 0.72, metalness: 0.02 }), 'gbkCtB',  { scale: 0.42, wetK: 0.24 });
@@ -1340,9 +1347,9 @@ export function initGbkPrecinctDetail(ctx) {
     }
   }
 
-  // D7) 4 ADDITIONAL GBK SURFACE PARKING LOTS (Baseball West w754512458, Istora South w403720884, Hutan Kota West w403720885, Akuatik East w403720836) + BATTING CENTER (w403720888) + SOUTH HELIPAD (w496025715)
+  // D7) Baseball West & Akuatik East only (the native parking pass owns both south lots) + BATTING CENTER (w403720888) + SOUTH HELIPAD (w496025715)
   {
-    for (const lotId of ['w754512458', 'w403720884', 'w403720885', 'w403720836']) {
+    for (const lotId of ['w754512458', 'w403720836']) {
       const rec = findArea(lotId);
       if (!rec || !rec.r) continue;
       const rg = orient([pts2(rec.r[0])])[0];
@@ -1372,18 +1379,6 @@ export function initGbkPrecinctDetail(ctx) {
             DET.put(cMat, box(fr, du + k * 3.0, dv + 4.1, 0.14, 1.80, 1.38, 4.15), fidEnv);
             DET.put(matDarkGlass, box(fr, du + k * 3.0, dv + 4.1, 0.95, 1.54, 0.46, 2.10), fidEnv);
           }
-        }
-      }
-      // Entry ticket booth & striped boom barrier for Parkir Istora South (`w403720884`)
-      if (lotId === 'w403720884') {
-        const [gxP, gzP] = fr.P(-L * 0.42, 0);
-        if (safePoint(gxP, gzP, 4.0) && !hitsPublicRoad(gxP, gzP, 2.2)) {
-          const fgP = frame(gxP, gzP, fr.a);
-          LMK.put(matGraniteLt, box(fgP, 0, -2.6, PLINTH_EMBED_Y, 4.2, 0.24 - PLINTH_EMBED_Y, 2.8), fidEnv);
-          LMK.put(matCharcoal,  box(fgP, 0, -2.6, 0.24, 3.0, 2.55, 2.1), fidEnv);
-          LMK.put(matDarkGlass, box(fgP, 0, -2.6, 1.02, 3.12, 1.05, 1.55), fidEnv);
-          LMK.put(matPureWhite, box(fgP, 0, -2.6, 2.78, 3.8, 0.22, 2.7), fidEnv);
-          DET.put(matGbkRed,    box(fgP, 0,  0.4, 0.92, 0.12, 0.12, 4.2), fidEnv);
         }
       }
     }
@@ -1478,6 +1473,13 @@ export function initGbkPrecinctDetail(ctx) {
   };
 
   for (const g of GBK_GATES) {
+    if (g.num === 5) {
+      addGbkSouthWalks({ctx,findArea,pointInPoly,paint:matOffWhite,trim:matTerraStone,
+        frame, emit:(mat,geo)=>LMK.put(mat,geo,fidEnv), box,cyl,ext,orient,
+        walk:matGraniteLt,edge:matGraniteDk,steel:matCharcoal,putBench,putParkLamp,
+        putSafeTree,putShrub,putGbkBladePylon,hitsPublicRoad,fid:fidEnv});
+      continue;
+    }
     if (!safePoint(g.cx, g.cz, 5.0)) continue;
     const fg = frame(g.cx, g.cz, g.yaw);
     if (g.kind === 'monument_canopy') {
@@ -1662,62 +1664,64 @@ export function initGbkPrecinctDetail(ctx) {
       }
     }
 
-    // 3) Plaza Selatan Amphitheater & Trembesi Reflecting Pond (`w403720919`, -2473.0, 4243.8, D = 51 m — VERIFIED GBK City Park feature!)
+    const plazaPlants=gbkPlazaPlanting(ctx);
+    // 3) Plaza Selatan: dry ceremonial paving and the bronze Bung Karno
+    // monument. The former pool and transverse wooden deck never belonged here.
     {
-      const cxA = -2473.0, czA = 4243.8;
-      if (safePoint(cxA, czA, 26.0)) {
-        LMK.put(matGraniteLt, cyl(cxA, czA, PLINTH_EMBED_Y, 0.22 - PLINTH_EMBED_Y, 26.5, 26.5, 40), fidEnv);
-        LMK.put(matGraniteDk, cyl(cxA, czA, 0.20, 0.36, 22.8, 22.8, 40), fidEnv);
-        LMK.put(matGraniteLt, cyl(cxA, czA, 0.22, 0.18, 19.6, 19.6, 40), fidEnv);
-        // Tranquil Trembesi Reflecting Pond + Elevated Wooden Boardwalk Viewing Pier!
-        LMK.put(matWater,     cyl(cxA, czA, 0.34, 0.10, 16.5, 16.5, 36), fidEnv);
-        DET.put(matWarmLed,   new THREE.TorusGeometry(16.8, 0.08, 6, 36).rotateX(Math.PI * 0.5).translate(cxA, 0.44, czA), fidEnv);
-        // Timber boardwalk deck crossing the northern crescent of the reflecting pond
-        const fPier = frame(cxA, czA - 6.5, 0.22);
-        LMK.put(matTeak,     box(fPier, 0, 0, 0.48, 34.0, 0.16, 4.2), fidEnv);
-        LMK.put(matCharcoal, box(fPier, 0, -2.02, 0.62, 34.0, 0.10, 0.10), fidEnv);
-        LMK.put(matCharcoal, box(fPier, 0,  2.02, 0.62, 34.0, 0.10, 0.10), fidEnv);
-        for (let s = -15; s <= 15; s += 5) {
-          const [bx, bz] = fPier.P(s, 0);
-          LMK.put(matCharcoal, cyl(bx, bz, 0.15, 0.40, 0.12, 0.12, 6), fidEnv);
-          putBench(fPier, s, -1.35, 0.64, 2.4, false, fidEnv);
-        }
-        for (let k = 0; k < 8; k++) {
-          const a = (k / 8) * Math.PI * 2;
-          putParkLamp(cxA + Math.cos(a) * 24.8, czA + Math.sin(a) * 24.8, 5.0, fidEnv);
-        }
+      const { x, z, statueHeight } = GBK_SOUTH_PLAZA;
+      if (safePoint(x, z, 26)) {
+        const fidMonument = addFeat('m', {
+          id: 'gbk_plaza_selatan_bung_karno',
+          n: 'Patung Bung Karno · Plaza Selatan GBK', t: 'monument', h: statueHeight,
+          note: 'Patung perunggu karya Edhi Sunarso, setinggi 4,4 m tanpa alas. Geometri interpretatif dari foto PPKGBK, bukan hasil pemindaian.',
+        }, [x, z], 12);
+        addGbkSouthPlaza({
+          place:(mat,geo,fid)=>LMK.put(mat,geo,fid), fid:fidMonument,
+          materials:{ gray:matCourtStone, rim:matGraniteLt, clay:matPlazaBrick, basalt:matCharcoal,
+            bronze:matPatina, soil:matHedge, joint:matGraniteDk, gold:matWarmTan, slate:matDarkSlate },
+          putShrub:plazaPlants.put, baseY:PLINTH_EMBED_Y,
+        });
       }
     }
 
     // 4) Chaikin-Smoothed Continuous Curved Granite Park Footpaths across ALL Taman Kota GBK OSM Footways!
     const parkFootIds = new Set([
       'w1054148526', 'w1054148527', 'w1054148529', 'w1054148531',
-      'w1054159839', 'w1054159840', 'w1054159841', 'w403720975',
+      'w1054159839', 'w1054159840', 'w1054159841', ...Object.keys(GBK_SOUTH_PLAZA.approaches),
     ]);
     const footSamplesForClearance = [];
     if (REC && Array.isArray(REC.r)) {
       for (let i = 0; i < REC.r.length; i++) {
         const r = REC.r[i];
         if (!r || !r.p || !parkFootIds.has(r.id)) continue;
+        const width = GBK_SOUTH_PLAZA.approaches[r.id] ?? 1.65;
         const sm = smoothAndResamplePolyline(pts2(r.p), 2.4);
         if (sm.length < 2) continue;
         for (let k = 0; k < sm.length; k++) footSamplesForClearance.push([sm[k].x, sm[k].z]);
+        if (GBK_SOUTH_PLAZA.approaches[r.id]) {
+          addGbkPromenade({id:r.id,samples:sm,frame,box,cyl,baseY:PLINTH_EMBED_Y,
+            emit:(mat,geo)=>DET.put(mat,geo,fidEnv),safePoint,hitsPublicRoad,putSafeTree,putPlant:plazaPlants.put,
+            materials:{pale:matGraniteLt,stone:matCourtStone,basalt:matCharcoal,steel:matSteelSilv,lens:matWarmLed}});
+          continue;
+        }
         // Filter samples strictly outside SUGBK sibling ellipse & vehicular roads
         let run = [];
         const flushRun = () => {
           if (run.length < 2) { run = []; return; }
-          const gPath = buildCurvedStripGeo(run, -1.65, 1.65, 0.04, 0.17);
+          const gPath = buildCurvedStripGeo(run, -width, width, 0.04, 0.17);
           if (gPath) LMK.put(matGraniteLt, gPath, fidEnv);
-          const gCurbL = buildCurvedStripGeo(run, -1.85, -1.65, 0.04, 0.21);
-          const gCurbR = buildCurvedStripGeo(run,  1.65,  1.85, 0.04, 0.21);
+          const gCurbL = buildCurvedStripGeo(run, -width - 0.2, -width, 0.04, 0.21);
+          const gCurbR = buildCurvedStripGeo(run, width, width + 0.2, 0.04, 0.21);
           if (gCurbL) LMK.put(matGraniteDk, gCurbL, fidEnv);
           if (gCurbR) LMK.put(matGraniteDk, gCurbR, fidEnv);
           for (let k = 2; k < run.length - 1; k += 8) {
             const p = run[k];
             const ang = Math.atan2(p.tz, p.tx);
-            putParkLamp(p.x + p.nx * 2.55, p.z + p.nz * 2.55, 4.5, fidEnv);
+            const propSetback = width + .90;
+            const lx = p.x + p.nx * propSetback, lz = p.z + p.nz * propSetback;
+            if (!hitsPublicRoad(lx,lz,.45) && !isLegacyGbkStatueFountain(lx,lz)) putParkLamp(lx,lz,4.5,fidEnv);
             if (k % 16 === 2) {
-              const bx = p.x - p.nx * 2.55, bz = p.z - p.nz * 2.55;
+              const bx = p.x - p.nx * propSetback, bz = p.z - p.nz * propSetback;
               if (safePoint(bx, bz, 4.0) && !hitsPublicRoad(bx, bz, 1.8)) {
                 putBench(frame(bx, bz, ang), 0, 0, 0.14, 2.2, false, fidEnv);
               }
@@ -1727,18 +1731,20 @@ export function initGbkPrecinctDetail(ctx) {
         };
         for (let k = 0; k < sm.length; k++) {
           const p = sm[k];
-          if (safePoint(p.x, p.z, 5.0) && !hitsPublicRoad(p.x, p.z, 1.5)) run.push(p);
+          if (safePoint(p.x, p.z, 5.0) && !hitsPublicRoad(p.x, p.z, Math.max(1.5, width - .15))) run.push(p);
           else flushRun();
         }
         flushRun();
       }
     }
 
+    plazaPlants.flush();
+
     const nearParkFeature = (x, z) => {
       // Keep the 3 circular plazas & Toko Kopi Tuku clear of interior trees
       if (Math.hypot(x + 2630.5, z - 4304.5) < 19.5) return true;
       if (Math.hypot(x + 2674.8, z - 4176.5) < 18.5) return true;
-      if (Math.hypot(x + 2473.0, z - 4243.8) < 28.5) return true;
+      if (Math.hypot(x - GBK_SOUTH_PLAZA.x, z - GBK_SOUTH_PLAZA.z) < GBK_SOUTH_PLAZA.radius+2.0) return true;
       if (Math.hypot(x + 2765.0, z - 4215.0) < 12.0) return true;
       // Preserve two sunlit open picnic meadow clearings inside Taman Kota GBK so it reads like a real manicured park!
       if (Math.hypot(x + 2610.0, z - 4230.0) < 18.0) return true;
@@ -1786,19 +1792,8 @@ export function initGbkPrecinctDetail(ctx) {
         if (tkIdx % 2 === 0) putShrub(tx - 1.7, tz - 1.5, 0.82, 0.14);
       }
     }
-    // Lush green lawn carpet + flowering hedge ribbons filling the bare strip north of Softball (`w403720887`, -2580, 4355)!
-    if (safePoint(-2580, 4355, 16.0)) {
-      const fBelt = frame(-2582.0, 4356.0, 0.65);
-      LMK.put(matTurfA, box(fBelt, 0, 0, 0.04, 72.0, 0.07, 24.0), fidEnv);
-      for (const du of [-24, -8, 8, 24]) {
-        const [bx, bz] = fBelt.P(du, 0);
-        if (!hitsPublicRoad(bx, bz, 3.5)) {
-          LMK.put(matGraniteLt, cyl(bx, bz, 0.08, 0.32, 2.2, 2.2, 14), fidEnv);
-          LMK.put(matHedge,     cyl(bx, bz, 0.36, 0.42, 1.8, 1.5, 14), fidEnv);
-          putParkLamp(bx + 2.6, bz + 1.4, 4.6, fidEnv);
-        }
-      }
-    }
+    // w403720887 already owns its exact tapered forest polygon in ground.js.
+    // A rotated rectangular overlay here crossed the public access road.
   }
 
   /* J) TAMAN MASJID AL-BINA & GBK SW PROMENADE: CONTINUOUS CURVED WALKWAY, CENTRAL PERGOLA COURT,

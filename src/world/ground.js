@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { installCraterShader } from '../disaster/crater-shader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { idxPortal } from './streetscape/scbd-gateways.js';
 import { createGroundLattice } from './ground-lattice.js';
 import { CEL_GROUND_PARK_GLSL, CEL_GROUND_SURFACE_GLSL, CEL_WATER_GLSL } from '../shaders/cel-shaders.js';
-import { createTerrainEngine, RELIEF_FADE_M } from './terrain-engine.js';
+import { createTerrainEngine, RELIEF_FADE_M, HABITAT_LOT6_DATUM } from './terrain-engine.js';
 import { attachCpuDropOnUpload, quantizeMobileGeometry } from './tile-stream-manager.js';
 
 export async function initGround(ctx) {
@@ -135,6 +136,7 @@ const terrain = (() => {
     addBBox(x0 - 20, z0 - 20, x1 + 20, z1 + 20);
   }
   const FLAT_BOXES = [
+    HABITAT_LOT6_DATUM, // Habitat Park boardwalk, viewing apron and pond (Lot 6)
     [-510, -1355, 405, -360], // Full Taman Monas (central plaza, cross-axes, Plaza Selatan, South Pool, IRTI, Galeri MRT, Taman Rusa)
     [-875, -1435, -635, -1175], // Petojo Selatan superblock (Grha PPI, Masjid Al Mubaarok, Aroem Resto, Kampung Kecil & w1434974438/439 parking lots)
     [-500, -1795, -50, -1375], // Istana & MA
@@ -781,7 +783,20 @@ function groundMat(kind, extra = {}) {
       /* Rumput/hutan & kolong underpass tidak membentuk cermin genangan hujan! */
       float _puddleSheet = clamp(max(_pCore, _rainWet * puddle * mix(0.88, 0.56, 1.0 - isRoadF)), 0.0, 1.0) * (1.0 - isOrg * 0.88) * (1.0 - uCel) * _openAirG;
       c *= mix(1.0, mix(0.52, 0.70, isOrg), clamp(wet * 0.88 + _puddleSheet * 0.20, 0.0, 0.94));
-      ${CEL_GROUND_SURFACE_GLSL}`);
+      ${CEL_GROUND_SURFACE_GLSL}
+      #ifdef JAKSIM_CRATER_CUT
+        if (craterEdge < 1.63) {
+          float dust = vnoise(vWPos.xz * 0.72);
+          float halo = 1.0 - smoothstep(1.06, 1.40 + 0.21*dust, craterEdge);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.062,0.033,0.019) * (0.55+dust), halo*0.80);
+          if (isRoadF > 0.0 || uGndKind == 3.0 || uGndKind == 5.0) {
+            float split = atan(craterDelta.y, craterDelta.x) * 18.0 + 1.7*dust;
+            float fault = abs(sin(split)) * length(craterDelta);
+            float crack = 1.0 - smoothstep(0.035, 0.10 + fwidth(fault), fault);
+            diffuseColor.rgb *= 1.0 - 0.94 * halo * crack;
+          }
+        }
+      #endif`);
     sh.fragmentShader = rep(sh.fragmentShader, '#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       /* Kontras taktil fisik per permukaan: aspal kering kasar (0.78), aspal basah (0.24..0.32), genangan beriak saat hujan aktif (0.13..0.20) & tenang pasca-hujan (0.075..0.11), rumput basah tetap matte lembap (0.56..0.68)! */
       float _wetTargetR = mix(mix(0.32, 0.22, isRoadF), 0.62, isOrg);
@@ -1095,6 +1110,8 @@ const slabDepth = 26;
   const cv = document.createElement('canvas'); cv.width = cv.height = 128; const cx = cv.getContext('2d');
   const gr = cx.createRadialGradient(64, 64, 20, 64, 64, 64); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); cx.fillStyle = gr; cx.fillRect(0, 0, 128, 128);
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(SW * 1.5, SD * 1.35).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, fog: false }));
+  // A raksasa bowl extends below both the slab and its translucent table shadow.
+  sh.material.onBeforeCompile = shader => installCraterShader(ctx, shader);
   sh.position.set((SX0 + SX1) / 2, -slabDepth - 6, (SZ0 + SZ1) / 2); scene.add(sh);
   REFL_HIDE.push(sh);
 }
@@ -1104,6 +1121,7 @@ loaderSet('Area hijau dan air…', 0.18); await tick0();
 const AREA_KIND = { pk: [1, 0.12], gd: [1, 0.12], gr: [1, 0.11], rg: [1, 0.12], fo: [9, 0.13], sc: [9, 0.13], pi: [7, 0.13], pa: [8, 0.1], pv: [3, 0.1], pf: [3, 0.9] };
 const AREA_LBL = { pk: 'Taman', gd: 'Taman', gr: 'Rumput', rg: 'Ruang rekreasi', fo: 'Hutan kota', sc: 'Semak', pi: 'Lapangan olahraga', pa: 'Parkir', pv: 'Area pejalan kaki', pf: 'Peron', wa: 'Badan air' };
 const GREEN = [], NON_GREEN = [], WATERP = [];
+ctx.waterSurfaces = [];
 /* batas resmi Kompleks Istana Kepresidenan Jakarta (Jl. Medan Merdeka Utara – Jl. Veteran III – Jl. Veteran – sisi Setneg barat) + daftar pelataran keras */
 const ISTANA_BOUND = [[-466.5, -1382.5], [-208.5, -1381.0], [-238.5, -1786.5], [-496.5, -1765.0]];
 const ISTANA_PLAZAS = [
@@ -1377,6 +1395,7 @@ const waterMat = patch(_waterRawMat, 'water4', sh => {
       ? (terrain.mode === 'flat' ? 0.18 : 0.06)
       : terrain.getWaterY(a.wType, a.layer, false);
     (B.wa ||= new Buckets()).add(gndChunkKey(...a.rings[0][0]), flatPoly(a.rings, wy, id, a.wType, 0));
+    ctx.waterSurfaces.push({ rings: a.rings, x0: a.x0, z0: a.z0, x1: a.x1, z1: a.z1, y: wy });
     if (a.r.id === 'w1155592733') a.rings.idSkip = 1;
     if (a.r.id === 'w692558957') a.rings.customCoping = 1;
     WATERP.push(a.rings); NON_GREEN.push(a.rings);

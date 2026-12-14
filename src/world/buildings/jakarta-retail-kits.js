@@ -58,10 +58,10 @@ export const BRAND_COLS = REALWORLD_ATLAS_COLS;
 export const BRAND_ROWS = REALWORLD_ATLAS_ROWS;
 
 export const JKT_BRANDS = [
-  { id: 0,  re: /indomaret(?!.*point)/i, kit: 'indomaret_std', c1: [0.06, 0.34, 0.72], c2: [0.95, 0.78, 0.10], c3: [0.85, 0.14, 0.14] },
-  { id: 1,  re: /indomaret.*point|point coffee/i, kit: 'indomaret_pt', c1: [0.06, 0.34, 0.72], c2: [0.95, 0.78, 0.10], c3: [0.10, 0.54, 0.28] },
-  { id: 2,  re: /alfamart/i,             kit: 'alfamart',      c1: [0.85, 0.12, 0.14], c2: [0.96, 0.80, 0.10], c3: [0.06, 0.32, 0.70] },
-  { id: 3,  re: /alfamidi/i,             kit: 'alfamart',      c1: [0.78, 0.10, 0.14], c2: [0.95, 0.95, 0.94], c3: [0.95, 0.76, 0.12] },
+  { id: 0,  re: /indomaret(?!.*point)/i, kit: 'indomaret_std', mini: 'indomaret', c1: [0.06, 0.34, 0.72], c2: [0.95, 0.78, 0.10], c3: [0.85, 0.14, 0.14] },
+  { id: 1,  re: /indomaret.*point|point coffee/i, kit: 'indomaret_pt', mini: 'indomaret', c1: [0.06, 0.34, 0.72], c2: [0.95, 0.78, 0.10], c3: [0.10, 0.54, 0.28] },
+  { id: 2,  re: /alfamart/i,             kit: 'alfamart', mini: 'alfamart',      c1: [0.85, 0.12, 0.14], c2: [0.96, 0.80, 0.10], c3: [0.06, 0.32, 0.70] },
+  { id: 3,  re: /alfamidi/i,             kit: 'alfamart', mini: 'alfamart',      c1: [0.78, 0.10, 0.14], c2: [0.95, 0.95, 0.94], c3: [0.95, 0.76, 0.12] },
   { id: 4,  re: /\bkopi kenangan\b/i,    kit: 'kopi_kenangan', c1: [0.43, 0.30, 0.25], c2: [0.91, 0.88, 0.81], c3: [0.86, 0.18, 0.20] },
   { id: 5,  re: /janji jiwa|jiwa toast/i,kit: 'janji_jiwa',    c1: [0.13, 0.14, 0.16], c2: [0.92, 0.92, 0.90], c3: [0.48, 0.34, 0.22] },
   { id: 6,  re: /\bfore\b|fore coffee/i, kit: 'fore_coffee',   c1: [0.95, 0.95, 0.92], c2: [0.10, 0.42, 0.25], c3: [0.42, 0.26, 0.16] },
@@ -69,8 +69,8 @@ export const JKT_BRANDS = [
   { id: 8,  re: /\b(mcdonalds?|mcd|mccafe)\b/i, kit: 'mcdonalds', c1: [0.98, 0.78, 0.12], c2: [0.84, 0.14, 0.14], c3: [0.14, 0.20, 0.18] },
   { id: 9,  re: /\bkfc\b|kentucky fried chicken/i, kit: 'kfc', c1: [0.80, 0.08, 0.14], c2: [0.94, 0.94, 0.92], c3: [0.22, 0.23, 0.26] },
   { id: 10, re: /mixue/i,                kit: 'mixue',         c1: [0.88, 0.12, 0.14], c2: [0.96, 0.96, 0.96], c3: [0.96, 0.76, 0.76] },
-  { id: 11, re: /lawson/i,               kit: 'modern_mini',   c1: [0.07, 0.30, 0.68], c2: [0.95, 0.96, 0.98], c3: [0.84, 0.18, 0.24] },
-  { id: 12, re: /familymart|family mart/i,kit:'modern_mini',   c1: [0.08, 0.56, 0.30], c2: [0.96, 0.96, 0.96], c3: [0.08, 0.48, 0.80] },
+  { id: 11, re: /lawson/i,               kit: 'modern_mini', mini: 'konbini',   c1: [0.07, 0.30, 0.68], c2: [0.95, 0.96, 0.98], c3: [0.84, 0.18, 0.24] },
+  { id: 12, re: /familymart|family mart/i,kit:'modern_mini', mini: 'konbini',   c1: [0.08, 0.56, 0.30], c2: [0.96, 0.96, 0.96], c3: [0.08, 0.48, 0.80] },
   { id: 13, re: /warteg|bahari/i,        kit: 'warteg_bahari', c1: [0.22, 0.78, 0.12], c2: [0.92, 0.84, 0.26], c3: [0.84, 0.14, 0.14] },
   { id: 14, re: /padang|sederhana|pagi sore|warung|bakmi(?!\s*gm)/i, kit: 'sabang_padang', c1: [0.76, 0.12, 0.14], c2: [0.94, 0.78, 0.18], c3: [0.46, 0.30, 0.20] },
   { id: 15, re: /apotek.*k-?24|\bk-?24\b/i, kit: 'apotek_k24', c1: [0.10, 0.56, 0.26], c2: [0.96, 0.96, 0.94], c3: [0.96, 0.80, 0.12] },

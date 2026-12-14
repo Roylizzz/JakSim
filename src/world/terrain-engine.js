@@ -33,6 +33,15 @@ export const TERRAIN_CONSTANTS = Object.freeze({
 });
 
 export const RELIEF_FADE_M = 22;
+// Authored Habitat Park hardscape ends inside the Lot 6 service ring. A
+// level datum keeps the recessed viewing apron and pond above macro relief.
+export const HABITAT_LOT6_DATUM = Object.freeze([-2027, 4683, -1892, 4739]);
+// The vegetation mask and authored paving use the identical polygon.
+export const HABITAT_PAVED_RING = Object.freeze([[-2017,4702],[-1991.4,4702],[-1991.4,4684],[-1984.6,4684],[-1984.6,4702],
+      [-1961.25,4702],[-1961.25,4700.4],[-1956.75,4700.4],[-1956.75,4702],
+      [-1935.2,4702],[-1935.2,4685.5],[-1928.8,4685.5],[-1928.8,4702],[-1903,4702],[-1903,4711],
+      [-1928.8,4711],[-1928.8,4713],[-1932,4713],[-1932,4733],[-1988,4733],[-1988,4731],
+      [-1991.4,4731],[-1991.4,4711],[-2017,4711]].map(p => Object.freeze(p)));
 
 const s01 = (e0, e1, v) => {
   const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0)));
@@ -154,7 +163,7 @@ export function createTerrainEngine(opts = {}) {
   }
 
   /** Exact open-river segment carve (`[-RIVER_CARVE_MAX_M .. 0]`) so diagonal canals never poke terrain through water. */
-  function getExactRiverCarve(x, z) {
+  function getExactRiverCarve(x, z, waterOnly = false) {
     if (!riverGrid) return 0;
     const gx = Math.floor(x / riverCell), gz = Math.floor(z / riverCell);
     const arr = riverGrid.get(gx + ',' + gz);
@@ -167,6 +176,10 @@ export function createTerrainEngine(opts = {}) {
       let t = ((x - ax) * dx + (z - az) * dz) / l2;
       if (t < 0) t = 0; else if (t > 1) t = 1;
       const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
+      if (waterOnly) {
+        if (d <= hw) return -TERRAIN_CONSTANTS.RIVER_CARVE_MAX_M;
+        continue;
+      }
       const innerR = hw + 0.90;
       if (d <= innerR) return -TERRAIN_CONSTANTS.RIVER_CARVE_MAX_M;
       const outerR = hw + 3.60;
@@ -241,8 +254,7 @@ export function createTerrainEngine(opts = {}) {
     return env * fade * mound;
   }
 
-  /** Authoritative ground surface elevation at `(x, z)` in Three.js world meters. */
-  function getGroundY(x, z) {
+  function getBaseY(x, z) {
     if (mode === 'flat') return 0;
     const carve = getHydroCarve(x, z);
     // Keep carved river channels strictly recessed even near roads so water flows cleanly under bridges!
@@ -254,6 +266,12 @@ export function createTerrainEngine(opts = {}) {
     }
     const macro = mode === 'dem' ? (getDemASL(x, z) - monasASL) * demScale : 0;
     return macro + getParkRelief(x, z);
+  }
+
+  // Existing consumers capture this function before the disaster module loads.
+  let deformation = null;
+  function getGroundY(x, z) {
+    return deformation?.heightAt(x, z) ?? getBaseY(x, z);
   }
 
   /** Authoritative water elevation by biome type (`0=river/canal, 1=waduk/lake, 2=park pond, 3=architectural fountain`). */
@@ -283,28 +301,28 @@ export function createTerrainEngine(opts = {}) {
    * Intersect a world-space ray with the terrain heightfield (falls back to `y = 0` plane if flat).
    * Used by `camera-picking-hud.js` so panning/zooming stays pixel-accurate over carved canals & DEM slopes.
    */
-  function raycastHeight(ox, oy, oz, dx, dy, dz, out = null) {
+  function baseRayTime(ox, oy, oz, dx, dy, dz) {
     if (Math.abs(dy) < 1e-6) return null;
     const tPlane = -oy / dy;
     if (tPlane <= 0) return null;
-    let tx = ox + dx * tPlane;
-    let tz = oz + dz * tPlane;
-    if (mode === 'flat') {
-      return out ? (out.set(tx, 0, tz), out) : [tx, 0, tz];
-    }
+    if (mode === 'flat') return tPlane;
     // 4-step fixed-point refinement around planar hit (exact convergence on gentle slopes & carved canals)
     let t = tPlane;
     for (let k = 0; k < 4; k++) {
-      tx = ox + dx * t;
-      tz = oz + dz * t;
-      const gy = getGroundY(tx, tz);
+      const gy = getBaseY(ox + dx * t, oz + dz * t);
       const yRay = oy + dy * t;
       const err = yRay - gy;
       if (Math.abs(err) < 0.02) break;
       t -= err / dy;
     }
-    tx = ox + dx * t;
-    tz = oz + dz * t;
+    return t;
+  }
+
+  function raycastHeight(ox, oy, oz, dx, dy, dz, out = null) {
+    let t = baseRayTime(ox, oy, oz, dx, dy, dz);
+    if (deformation) t = deformation.rayTime(ox, oy, oz, dx, dy, dz, t);
+    if (t == null) return null;
+    const tx = ox + dx * t, tz = oz + dz * t;
     const ty = getGroundY(tx, tz);
     return out ? (out.set(tx, ty, tz), out) : [tx, ty, tz];
   }
@@ -321,6 +339,9 @@ export function createTerrainEngine(opts = {}) {
     getHydroCarve,
     hasRiverInBox,
     getParkRelief,
+    getBaseY,
+    inRiver: (x, z) => getExactRiverCarve(x, z, true) < 0,
+    setDeformation(field) { deformation = field; },
     getGroundY,
     getWaterY,
     getNormal,

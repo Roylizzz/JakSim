@@ -3,6 +3,7 @@ import { indexStaticTriangles } from '../index-static-triangles.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attachCpuDropOnUpload, quantizeMobileGeometry } from '../tile-stream-manager.js';
+import { stampDamageOwners } from '../../disaster/damage-gpu.js';
 import { createTectonicGrammar } from './tectonic-grammar.js';
 import {
   offR as kernelOffR,
@@ -433,7 +434,7 @@ if (!ctx._surfaceOwnership) ctx._surfaceOwnership = ctx._geoAudit.surfaceIndex;
 const LMK_DETAIL = [];
 const LMK = { bins: new Map(), lat: [],
   put(mat, g, fid, auditMeta) {
-    if (mat?.userData?._signMeta && ctx.signAtlas?.tryEnqueueLMK?.(mat, g)) return;
+    if (mat?.userData?._signMeta && ctx.signAtlas?.tryEnqueueLMK?.(mat, g, undefined, fid)) return;
     if (mat?.userData?._ensureStandaloneTex) mat.userData._ensureStandaloneTex();
     g = g.index ? g.toNonIndexed() : g;
     const _pArr = g.attributes?.position?.array;
@@ -921,6 +922,7 @@ const LMK = { bins: new Map(), lat: [],
       for (const part of macroCells.values()) {
         if (allowYield) yield;
         const g = mergeGeometries(part); if (!g) continue;
+        stampDamageOwners(g, part);
         ctx.sanitizeGeometry(g);
         quantizeMobileGeometry(g, { dropMeta: true });
         g.computeBoundingSphere();
@@ -937,6 +939,7 @@ const LMK = { bins: new Map(), lat: [],
           if (dropOnly) { for (const sg of part) sg.dispose(); part.length = 0; continue; }
           if (allowYield) yield;
           const g = mergeGeometries(part); if (!g) continue;
+          stampDamageOwners(g, part);
           ctx.sanitizeGeometry(g);
           quantizeMobileGeometry(g, { dropMeta: true });
           g.computeBoundingSphere();
@@ -972,6 +975,7 @@ const LMK = { bins: new Map(), lat: [],
       for (const [, part] of landmarkDrawGroups(bSet.macro, dense)) {
         if (allowYield) yield;
         const g = mergeGeometries(part); if (!g) continue;
+        stampDamageOwners(g, part);
         ctx.sanitizeGeometry(g);
         quantizeMobileGeometry(g, { dropMeta: true });
         g.computeBoundingSphere();
@@ -990,6 +994,7 @@ const LMK = { bins: new Map(), lat: [],
           if (dropOnly) { for (const sg of part) sg.dispose(); part.length = 0; continue; }
           if (allowYield) yield;
           const g = mergeGeometries(part); if (!g) continue;
+          stampDamageOwners(g, part);
           ctx.sanitizeGeometry(g);
           quantizeMobileGeometry(g, { dropMeta: true });
           g.computeBoundingSphere();
@@ -1026,6 +1031,7 @@ const LMK = { bins: new Map(), lat: [],
     for (const [k, part] of bChan3dCells) {
       if (allowYield) yield;
       const g = mergeGeometries(part); if (!g) continue;
+      stampDamageOwners(g, part);
       ctx.sanitizeGeometry(g);
       quantizeMobileGeometry(g, { dropMeta: true });
       g.computeBoundingSphere();

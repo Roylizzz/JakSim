@@ -432,7 +432,9 @@ function tickBody(rafNow) {
       CAM.vel.proj = dp;
     } else { CAM.projLin = CAM.goal.proj; CAM.cur.proj = CAM.goal.proj; CAM.vel.proj = 0; } }
   applyCamera();
+  ctx.disaster.advanceFrame(dt);
   ctx.state.cam.updateMatrixWorld();
+  ctx.disaster.ui.render();
   const stormLive = ENV.wxMode === 3 || (ENV.stormT || 0) > 0.05 || (U.uFlash.value || 0) > 0.005 || (cloudU.uFlash2.value || 0) > 0.005;
   const skyDirty = !_lastSkyL || stormLive || ctx.state.PLAY || Math.abs(ENV.hour - _lastSkyH) > 1e-5 || Math.abs((ENV.rainT || 0) - _lastSkyR) > 0.004 || (t - _lastSkyT) >= 0.10 || (ctx.state.frame % 6 === 0);
   const skyDt = _lastSkyL ? Math.min(0.25, Math.max(dt, t - _lastSkyT)) : dt;
@@ -1554,6 +1556,8 @@ try {
   window.__dio = { AIR_JETS, AIR_HELIS, jetGeo, jetLightGeo, CLOUDS, cloudU, cloudOvlPass, boltMesh, flashBeam, RAIN_CELLS, setWxMode: ctx.setWxMode, triggerStrike: ctx.triggerStrike, volPass, cloudVeilMesh, cloudVeilU, smaa, ribMesh, stepWind, WF, windBase, GAMBIR: ctx.state.GAMBIR, get TRAINS() { return ctx.TRAINS; }, get placeStreamer() { return ctx.placeStreamer; }, get buildField() { return ctx.buildField; }, get coldStore() { return ctx.coldStore; }, get worldStreamer() { return ctx.worldStreamer; }, get loaderPipeline() { return ctx.loaderPipeline; }, get SIGNALS() { return ctx.SIGNALS; }, get junctionController() { return ctx.junctionController; }, get apillRegistry() { return ctx.apillRegistry; }, get sigState() { return ctx.sigState; }, MODS, STOPS, WIND, dustMat, moteMat, dust, motes, gustAt, windAt, THREE, sun, fillL, rimL, hemi, taa, SH, bloom, GRADE, CEL, CELESTIAL, animeWorld, celWorldGeo, worldBArch, REAL_BLDG, OVERVIEW_SKYLINE, CEL_PASS, ANIME, setCel, toggleCel, CFG, CAM, ENV, FT, TREE_STATS, TGROUPS, AQ, GPU, applyQ, updateTreeLOD, toggleGray, MODB, groundAt, scene, composer, renderer, U, WORLD_ANCHORS: ctx.WORLD_ANCHORS, resources: ctx.resources, get VEH() { return ctx.VEH; }, get PEDS() { return ctx.PEDS; }, get EDGES() { return ctx.EDGES; }, getResourceInventory: ctx.getResourceInventory, get cam() { return ctx.state.cam; }, hov: () => ctx.state.hoverF, hovChanges: () => ctx.state.hovChanges, pin: re => { const fi = FT.findIndex(F => re.test(F.rec.n || '')); if (fi >= 0) { ctx.state.pinnedF = fi; ctx.state.tipF = -2; showTip(fi); } return fi; }, unpin,
     setRealTime: v => { ENV.realtime = !!v; if (v) { ctx.state.PLAY = false; $('#play')?.setAttribute('aria-pressed', 'false'); ENV.hour = getWibHour(); timeEl.value = ENV.hour; } },
     go: (lon, lat, z) => { const [x, zz] = toXZ(lon, lat); Object.assign(CAM.goal, { x, z: zz, zoom: z }); Object.assign(CAM.cur, { x, z: zz, zoom: z, yaw: CAM.goal.yaw }); for (const k in CAM.vel) CAM.vel[k] = 0; }, setProj, src: v => { ctx.state.SRC_GOAL = v; } };
+
+  window.__dio.disaster = ctx.disaster;
 
   // Resumable foreground GPU staging state (pauses cleanly between compile batches if user switches tab mid-compile!)
   let _compileObjs = null;

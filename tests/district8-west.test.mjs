@@ -11,6 +11,8 @@ import { filletGroundRoad } from '../src/world/roads.js';
 import { initScbdSemanggi } from '../src/world/landmarks/scbd-semanggi.js';
 import { connectTwinDeck } from '../src/world/landmarks/district8-west.js';
 
+import { scbdPlantingMask } from '../src/world/vegetation/scbd-planting-mask.js';
+
 const treasury='w513330873', prosperity='w498714774', revenue='w513330872';
 const office='w513330876', a='w513330874', b='w513330875', twin='w513330880', other='w513330878';
 for (const suffix of ['','-canonical']) test('Senopati garage, paired podium bridges and private pool '+(suffix||'default'),async t=>{
@@ -86,6 +88,22 @@ for (const suffix of ['','-canonical']) test('Senopati garage, paired podium bri
   for(const u of [49.24,54.33]) for(const du of [-1.32,0,1.32]) for(let v=-8;v<=1;v+=.5) {
     assert.equal(down(west,u+du,v,4.2,4.1),undefined,'garage mouth');
   }
+  const mask=scbdPlantingMask({REC:{a:[]}});
+  for(const [u,v] of [[51.8,-85.3],[59.5,-95.6],[63.4,-77.6],[66.1,-70.3],[35.7,-82],[32,-88.1]]) {
+    assert.ok(mask.owns(...west.P(u,v)),'no ground scatter in custom podium or island');
+  }
+  for(const [u,v] of [[17,-112],[-6,-96],[95,7]]) assert.ok(!mask.owns(...west.P(u,v)),'keep public verges');
+  const height=(u,v,ref,from)=>assert.ok(Math.abs(down(west,u,v,from,7)-ref)<.012,'surface at '+[u,v]);
+  // Compare the actual surfaced geometry, not source strings or host IDs.
+  height(65,-87,16.835,18);
+  height(58.15,-89,16.835,18);
+  height(58.15,-86.24,16.97,18);
+  height(57.69,-95.56,19.343,20);
+  height(57.69,-98.87,19.343,20);
+  height(33,-86.4,.19,6);
+  height(33,-100,7.43,12);
+  height(-4.67,-33.3,8.45,11);
+  for(const [u,v] of [[33,-100],[-4.67,-33.3]]) assert.equal(down(west,u,v,4.3,4.28),undefined,'drive access');
   const walk=(frame,u,v,y)=>assert.ok(Math.abs(down(frame,u,v,y+1.6,1.8)-y)<.016,'walk blocked at '+[u,v]);
   for(const du of [-1,0,1]){
     for(let v=-105.5;v<=-71.4;v+=.5) walk(west,52.4+du,v,16.45);

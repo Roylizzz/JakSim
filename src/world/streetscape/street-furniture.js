@@ -1,9 +1,13 @@
 import { isThamrinPromenade } from './thamrin-verge.js';
 import { pacificArrivalReserve } from './pacific-frontage-plan.js';
 import { clashesWithPacificArrival } from './pacific-clearance.js';
+import { gunawarmanCuts, gunawarmanSection } from './gunawarman-verges.js';
+import { gunawarmanFurniture } from './gunawarman-furniture.js';
+import { senopatiCuts } from './senopati-verges.js';
 import { openLoopKerb } from './scbd-loop.js';
 import { westwayRefuge } from '../vegetation/scbd-westway-refuge.js';
 import { blocksParkApproach } from '../landmarks/scbd-promenade-plan.js';
+import { gbkSouthNoStalls, gbkSouthKerbCuts, isGbkSouthLot } from './gbk-south-access.js';
 import { SCBD_COURTS } from '../landmarks/scbd-court-ids.js';
 import { EQUITY_WAY, crossingPlates, hasParkWalk } from './scbd-park-crossings.js';
 import { openCidengKerb } from './cideng-network.js';
@@ -27,6 +31,7 @@ import {
 } from './road-prop-solver.js';
 import { emitResidentialAmenities } from './residential-amenities.js';
 import { buildUnifiedApillSystem } from './apill-system.js';
+import { installPropMotion } from '../../disaster/prop-motion.js';
 
 function _buildStaticBandMesh(unitList, mat, streetDepthMat, CELL_S, C, uIdxArr, qBuf, count, nV, nI, bm, cx, cz) {
   const pos = new Float32Array(nV * 3);
@@ -106,6 +111,7 @@ export function createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, 
     let mesh = null;
     if (entry.kind === 'static') {
       mesh = _buildStaticBandMesh(unitList, mat, streetDepthMat, CELL_S, C, entry.uIdxArr, entry.qBuf, entry.cnt, entry.nV, entry.nI, entry.bm, entry.cx, entry.cz);
+      ctx.disaster?.props?.bind(entry, mesh.geometry);
       mesh.userData.noCold = true;
     } else {
       const cfg = entry.cfg, cnt = entry.cnt, qBuf = entry.qBuf;
@@ -165,7 +171,7 @@ export function createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, 
   };
   const lateShrubs = createLateShrubIntake({
     cells: lazyCells, cfgs: SHRUB_CFG, cellSize: CELL_S,
-    allow: (row,cfg) => {
+    allow: (row,cfg,pcpRoof) => {
       const [x,,z,,sx,,sz] = row;
       if (!cfg.geo) return false;
       if (!cfg.geo.boundingBox) cfg.geo.computeBoundingBox();
@@ -177,12 +183,31 @@ export function createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, 
       const roadPad=Math.max(0.18, Math.hypot(rx,rz));
       const roads=getRoadCorridorIntel(ctx);
       return !!roads && !roads.isOnGroundCarriageway(x,z,roadPad)
-        && !ctx.inBld?.(x,z,Math.max(0.18, rx, rz))
+        && (pcpRoof || !ctx.inBld?.(x,z,Math.max(0.18, rx, rz)))
         && !ctx.isInOpenWater?.(x,z,roadPad);
     },
   });
   return {
     root: streetStreamRoot,
+    visitFurniture(x, z, radius, visit) {
+      const reach = radius + CELL_S * .5;
+      for (const entry of lazyCells) {
+        if (entry.kind !== 'static' || Math.abs(x - entry.cx) > reach || Math.abs(z - entry.cz) > reach) continue;
+        let offset = 0;
+        for (let i = 0; i < entry.cnt; i++) {
+          const unit = unitList[entry.uIdxArr[i]], q = entry.qBuf;
+          const d2 = (q[i * 10] - x) ** 2 + (q[i * 10 + 2] - z) ** 2;
+          if (d2 < radius * radius) visit(entry, unit, i, offset, Math.sqrt(d2));
+          offset += unit.vCnt;
+        }
+      }
+    },
+    releaseFurniture: unmountLazyCell,
+    reserveMotion(entry, enabled) {
+      const delta = entry.nV * 16 * (enabled ? 1 : -1);
+      entry.estBytes += delta;
+      if (entry.mesh) residentBytes += delta;
+    },
     enqueueShrubs: lateShrubs.enqueue,
     setVisible(vis) {
       streamVisible = !!vis;
@@ -489,6 +514,7 @@ if (typeof window !== 'undefined') window.__apillAudit = () => apillSystem.getAu
 
 /* ---------- kerb + EKSPOR TROTOAR BERSIH ASPAL & GEDUNG (WORLD_ANCHORS.sidewalks) ---------- */
 loaderSet('Kerb & halte…', 0.74); await tick0();
+const gunawarmanWays = [], senopatiShops = [];
 { const kerbChunks = new Map(), ST = 4.2;
   const swOut = ctx.WORLD_ANCHORS ? ctx.WORLD_ANCHORS.sidewalks : null;
   const SW_ROADS = new Set(['primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street', 'primary_link', 'secondary_link', 'tertiary_link']);
@@ -497,6 +523,8 @@ loaderSet('Kerb & halte…', 0.74); await tick0();
     if ((ri & 127) === 0) await maybeYield();
     const rd = ROADS[ri], r = rd.r, cls = (ROADCLS[r.c] || [0, 0])[1];
     const frontage = ctx.sudirmanFrontage;
+    if (gunawarmanSection(r)) gunawarmanWays.push(rd);
+    else if (r.id==='w650428282') senopatiShops.push(rd);
     const wantKerb = !ctx.CFG?.mobileLite && DRIVE.has(r.c) && !r.y && !r.underpass && cls >= 2;
     const wantSw = swOut && (SW_ROADS.has(r.c) || r._precinctSw) && !r.y && !r.underpass && !/^motorway/.test(r.c || '') && rd.pl.L >= 10;
     if (!wantKerb && !wantSw) continue;
@@ -573,8 +601,10 @@ loaderSet('Kerb & halte…', 0.74); await tick0();
         // Reuse interval clipping: the mall sides are -normal, opposite to Cideng.
         const mall = openCidengKerb(kerbPts, ctx.pacificRoadEdges?.cuts.get(r.id), -sd);
         const opened = openCidengKerb(mall, frontage?.cuts.get(r.id), sd);
-        const clear = openCidengKerb(opened, ctx.thamrinFrontage?.cuts.get(r.id)?.get(sd), sd);
-        for (const q of openCidengKerb(clear, ctx.cidengCuts?.get(r.id), sd)) { if (q) run.push(q); else flush(); } flush();
+        const tt = openCidengKerb(opened, ctx.thamrinFrontage?.cuts.get(r.id)?.get(sd), sd);
+        const clear = openCidengKerb(tt, senopatiCuts(rd,sd) ?? gunawarmanCuts(rd,sd), sd);
+        const south = openCidengKerb(clear, gbkSouthKerbCuts(rd), sd);
+        for (const q of openCidengKerb(south, ctx.cidengCuts?.get(r.id), sd)) { if (q) run.push(q); else flush(); } flush();
       }
       if (wantSw) {
         let srun = [];
@@ -1398,7 +1428,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     if (!arr) return false;
     for (let i = 0; i < arr.length; i++) {
       const p = arr[i];
-      if (authoredOnly && !SCBD_COURTS[p.r.id]) continue;
+      if (authoredOnly && !SCBD_COURTS[p.r.id] && !isGbkSouthLot(p.r.id)) continue;
       if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1 && inRing(x, z, p.rg)) return true;
     }
     return false;
@@ -1435,6 +1465,17 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       arr.push(rec);
     }
   };
+  // Reserve the actual signed mouth, not the opposite pavement. A prop
+  // emitted from an adjoining way must also respect these approaches.
+  for (const rd of gunawarmanWays.concat(senopatiShops)) for (const side of [-1,1]) {
+    const hz = gunawarmanSection(rd.r)==='lane' ? .69 : 1.3;
+    for (const [a,b] of senopatiCuts(rd,side,true) ?? gunawarmanCuts(rd,side,true) ?? []) {
+      const [x,z,tx,tz] = rd.pl.at((a+b)/2), d=side*(rd.r.w/2+hz);
+      const cx=x+tz*d, cz=z-tx*d, hx=(b-a)/2+.1;
+      const rx=hx*Math.abs(tx)+hz*Math.abs(tz), rz=hx*Math.abs(tz)+hz*Math.abs(tx);
+      _indexSterile(cx-rx,cx+rx,cz-rz,cz+rz,cx,cz,hx,hz,tx,-tz,true);
+    }
+  }
   for (const rc of (ctx.CUSTOM_STERILE_RECTS || [])) {
     if (Array.isArray(rc) && rc.length >= 4) {
       _indexSterile(rc[0], rc[1], rc[2], rc[3]);
@@ -1524,6 +1565,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     return bestCk;
   };
   const _osmNameplates = [];
+  let priorityLamps=0;
   const _osmRppjSigns = [];
   const _osmRambuSigns = [];
   const _plateGrid = new Map();
@@ -1570,7 +1612,10 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       }
       continue;
     }
-    if (!DRIVE.has(r.c)) continue;
+    // The Gunawarman verge builder owns its drainage, kerbside planting
+    // and collector lighting. Scatter here used to reoccupy the tactile
+    // strip and every signed driveway downstream of the kerb pass.
+    if (!DRIVE.has(r.c) || gunawarmanSection(r)) continue;
     for (let s = 6; s < L - 6; s += 15) for (const sd of [-1, 1]) { const [x, z, tx, tz] = pl.at(s), a = Math.atan2(-tz, tx), o = w / 2 - 0.35; if (roadNear(x + tz * sd * (o + 1.5), z - tx * sd * (o + 1.5), rd.ri ?? -2, 0.2)) continue;
       if (ctx.sudirmanFrontage?.cuts.get(r.id)?.some(([a,b])=>s>a-.45 && s<b+.45)) continue;
       if (ctx.pacificRoadEdges?.cuts.get(r.id)?.some(([a,b,both]) => both && s > a - .45 && s < b + .45)) continue;
@@ -1878,7 +1923,10 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       if ((pi & 15) === 0) await maybeYield();
       // South owns these bays. Still keep their polygons in the spatial index.
       if (SCBD_COURTS[PA_AREAS[pi].r.id]) continue;
-      const { rg, x0, x1, z0, z1 } = PA_AREAS[pi];
+      const { r: lot, rg, x0, x1, z0, z1 } = PA_AREAS[pi];
+      // GBK's lazy landmark owns coherent pavement, paint and native vehicle
+      // anchors. Never decimate its bays as a random city-wide roadside row.
+      if (isGbkSouthLot(lot.id)) continue;
       const wA = x1 - x0, dA = z1 - z0;
       if (wA < 10 || dA < 10) continue;
       const cxP = (x0 + x1) * 0.5, czP = (z0 + z1) * 0.5;
@@ -1953,7 +2001,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     for (let ri = 0; ri < ROADS.length; ri++) {
       if ((ri & 127) === 0) await maybeYield();
       const rd = ROADS[ri], r = rd.r;
-      if (r.y || r.c !== 'service' || (r.w || 4) > 4.2 || rd.pl.L < 14 || rd.pl.L > 95) continue;
+      if (r.y || r.c !== 'service' || (r.w || 4) > 4.2 || rd.pl.L < 14 || rd.pl.L > 95 || gbkSouthNoStalls(r.id)) continue;
       const pMid = rd.pl.at(rd.pl.L * 0.5);
       if (isPaSterile(pMid[0], pMid[1]) || inParkingArea(pMid[0], pMid[1])) continue;
       if (!isModernCivicCorridor(pMid[0], pMid[1])) continue;
@@ -2021,7 +2069,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     for (let ri = 0; ri < ROADS.length; ri++) {
       if ((ri & 127) === 0) await maybeYield();
       const rd = ROADS[ri], r = rd.r;
-      if (r.y || !PARK_ROAD.test(r.c || '')) continue;
+      if (r.y || !PARK_ROAD.test(r.c || '') || gunawarmanSection(r)) continue;
       const pl = rd.pl, L = pl.L, w = r.w || 5;
       if (L < 22) continue;
       const nm = r.n || '', nearGI = /Teluk Betung|Saleh Ishak|Kebon Kacang|Mashabi|Imam Bonjol|Sutan Syahrir/i.test(nm) || (pl.p[0][0] > -980 && pl.p[0][0] < -470 && pl.p[0][1] > 1140 && pl.p[0][1] < 1480);
@@ -2120,7 +2168,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     for (let ri = 0; ri < ROADS.length; ri++) {
       if ((ri & 127) === 0) await maybeYield();
       const rd = ROADS[ri], r = rd.r;
-      if (r.y || !/^(tertiary|residential|living_street|unclassified|service)$/.test(r.c || '')) continue;
+      if (r.y || !/^(tertiary|residential|living_street|unclassified|service)$/.test(r.c || '') || gunawarmanSection(r)) continue;
       const pl = rd.pl, L = pl.L, w = r.w || 3.5;
       if (L < 18) continue;
       const pMid = pl.at(L * 0.5), znR = ctx.state.ZONEAT(pMid[0], pMid[1]);
@@ -2463,6 +2511,19 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       nearExistingGate: (x, z, lim = 36) => nearG(gapGrid, x, z, lim),
     };
     if (roadIntel) {
+      const local = mLiteStr ? {plates:[],lamps:[]} : gunawarmanFurniture(gunawarmanWays, roadIntel, {
+        ...solverChecks, nearPlate, crossing:(x,z)=>_nearSigXw(x,z,3.2)
+      });
+      // Persist only chainages: the South verge mesh streams in later.
+      const posts = ctx.gunawarmanPosts = new Map();
+      for (const {id,side,s} of [...local.plates,...local.lamps]) {
+        if (!posts.has(id)) posts.set(id,[]);
+        posts.get(id).push([side,s]);
+      }
+      for(const plate of local.plates) {
+        add('nameplate',plate.x,plate.y,plate.z,plate.ang,1,1,1,[1,1,1]);
+        _osmNameplates.push({...plate, authored:true, postMinZ: GPU.tier ? 3.3 : 4.1});
+      }
       const resTopo = classifyResidentialEntryRoads(ROADS, {
         zoneAt: (x, z) => ctx.state.ZONEAT(x, z),
         isFormalDistrictAt,
@@ -2472,6 +2533,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       for (let ei = 0; ei < resTopo.entries.length; ei++) {
         if ((ei & 63) === 0) await maybeYield();
         const ent = resTopo.entries[ei];
+        if (gunawarmanSection(ent.road.raw.r)) continue;
         const solved = solveRoadGatePlacement(ent.road, ent.atEnd, roadIntel, solverChecks, {
           minSpacing: ent.kind === 'one_gate_cluster' ? 42 : 36,
           wantBooth: true,
@@ -2498,6 +2560,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       // Cul-de-sac planter islands ONLY in wide dead-end turnaround bulbs (w >= 5.5m, building/road clear)
       for (let di = 0; di < resTopo.deadEndBulbs.length; di++) {
         const bulb = resTopo.deadEndBulbs[di];
+        if (gunawarmanSection(bulb.road.raw.r)) continue;
         const isl = solveCuldesacIslandPlacement(bulb.x, bulb.z, bulb.road, roadIntel, solverChecks);
         if (!isl) continue;
         add('culdesacIsland', isl.x, 0.02, isl.z, 0, 1, 1, 1, [1, 1, 1]);
@@ -2509,6 +2572,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       const mirrorGrid = new Map();
       for (let ti = 0; ti < resTopo.tJunctions.length; ti++) {
         const tj = resTopo.tJunctions[ti];
+        if (gunawarmanSection(tj.stemRoad.raw.r)) continue;
         if (nearG(mirrorGrid, tj.x, tj.z, 34)) continue;
         const sMir = tj.stemAtEnd ? Math.max(2.0, tj.stemRoad.L - 3.6) : Math.min(tj.stemRoad.L - 2.0, 3.6);
         const solvedM = solveCurbPropPlacement(tj.stemRoad, sMir, 1, 0.55, 0.25, 0.25, roadIntel, solverChecks)
@@ -2524,11 +2588,18 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
 
       // Residential cluster / komplek warm-white pole lamps every 26m along residential streets
       const lampGrid = new Map();
+      priorityLamps=local.lamps.length;
+      for (const {x,y,z,ang} of local.lamps) {
+        add('clusterLamp', x,y,z,ang,1,1,1,[0.24, 0.26, 0.30]);
+        PKL_BULBS.push([x+Math.sin(ang)*.58,y+4,z+Math.cos(ang)*.58]);
+        putG(lampGrid,x,z);
+        nClusterLamps++;
+      }
       for (let riL = 0; riL < ROADS.length; riL++) {
         if ((riL & 127) === 0) await maybeYield();
         const rd = ROADS[riL];
         const r = rd.r;
-        if (r.y || r.underpass || (r.c !== 'residential' && r.c !== 'living_street')) continue;
+        if (r.y || r.underpass || (r.c !== 'residential' && r.c !== 'living_street') || gunawarmanSection(r)) continue;
         if ((r.w || 4) < 2.4 || (r.w || 4) > 8.8 || rd.pl.L < 22) continue;
         const stepL = 26;
         let sideFlip = (idNum(r.id) & 1) ? 1 : -1;
@@ -2549,6 +2620,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     }
     let _ndCnt = 0;
     for (const nd of NODE.values()) { if ((++_ndCnt & 127) === 0) await maybeYield(); if (nd.ro.length < 3) continue; const zn = ctx.state.ZONEAT(nd.x, nd.z), q = h1(nd.x * 0.37 + nd.z * 0.11);
+      if (nd.ro.some(leg=>gunawarmanSection(leg.rd.r))) continue;
       const hasArterial = nd.ro.some(R0 => /^(motorway|trunk|primary|busway)/.test(R0.rd.r.c || ''));
       if (!hasArterial && (zn === 'kampung' || zn === 'mixed') && !inParkingArea(nd.x, nd.z) && !isFormalDistrictAt(nd.x, nd.z) && !civicNear(nd.x, nd.z, 26) && q < 0.38) {
         const A0 = nd.ro[0], A1 = nd.ro[1], bis = [A0.tx + A1.tx, A0.tz + A1.tz], bl = Math.hypot(...bis) || 1, w = Math.max(A0.rd.r.w, A1.rd.r.w) / 2 + 2.8;
@@ -2633,6 +2705,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
   _sfMark('pklAndUtil');
   /* Supports BOTH instanced units (car/moto/shrub via aStrMinZ) AND static merged 840m tile meshes (via aStrAnchor = [ax, ay, az, minZ]) -> collapses 6,249 draws to ~180! */
   const streetFadeV = sh => {
+    installPropMotion(ctx, sh);
     sh.vertexShader = rep(sh.vertexShader, '#include <common>', '#include <common>\n#ifdef USE_INSTANCING\nattribute float aStrMinZ;\n#else\nattribute vec4 aStrAnchor;\n#endif');
     sh.vertexShader = rep(sh.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>
       float _srf = 1.0;
@@ -2767,7 +2840,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       const idx = g.index ? g.index.array : null;
       const bMin = PIER_STATIC.has(u) ? 0 : MACRO_STATIC.has(u) ? 1.75 : MID_STATIC.has(u) ? 2.25 : 2.85;
       const mZ = PIER_STATIC.has(u) ? 0 : Math.max(((LOD[u] && LOD[u][0]) || 0), bMin * 1.14) * (GPU.tier ? 1 : 1.25);
-      const ud = { p, n, c, idx, vCnt: g.attributes.position.count, iCnt: idx ? idx.length : g.attributes.position.count, mZ };
+      const ud = { kind: u, p, n, c, idx, vCnt: g.attributes.position.count, iCnt: idx ? idx.length : g.attributes.position.count, mZ };
       unitData[u] = ud;
       unitIdxMap.set(u, unitList.length);
       unitList.push(ud);
@@ -2800,7 +2873,9 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     if (!I[u].length) continue;
     const capVal = CAP[u] ?? 1e9;
     if (capVal <= 0) continue;
-    const keep = Math.min(1, capVal / I[u].length);
+    // Never thin out an authored lamp base while leaving its light above.
+    const fixed = u==='clusterLamp' ? priorityLamps : 0;
+    const keep = Math.min(1, (capVal-fixed) / Math.max(1,I[u].length-fixed));
     const curCut = curShrubCnt[u] !== undefined ? I[u].length - curShrubCnt[u] : 1e9;
     const isPklUnit = u === 'pklTent' || u === 'warung' || u === 'cart';
     const isParked = PARKED_UNITS.has(u);
@@ -2817,7 +2892,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       const q = list[n];
       if (n < curCut && clashesWithPacificArrival(u, q)) continue;
       if (clearRefuge && q[1]<1 && tactileRefuge.blocksFurniture(q[0],q[2])) continue;
-      if (n < curCut && keep < 1 && h1(n * 0.618 + 0.13) > keep) continue;
+      if (n >= fixed && n < curCut && keep < 1 && h1(n * 0.618 + 0.13) > keep) continue;
       if (isParked && parkKeep < 1 && h1(n * 0.7548 + 0.31) > parkKeep) continue;
       const roadMaxY = (isPklUnit || u === 'ojolHub' || u === 'tent') ? 99 : 1.6;
       const railDropPad = (isPklUnit || u === 'ojolHub' || u === 'tent' || u === 'poskam') ? 12.5 : ((u === 'pole' || u === 'planter' || u === 'bench' || u === 'sign' || u === 'dirsign' || isParked) ? 6.8 : (RPAD[u] !== undefined ? 4.8 : 0));
@@ -2938,6 +3013,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     ctx, scene, streetStreamRoot, lazyCells, unitList, mat, streetDepthMat, SHRUB_CFG, CELL_S: LAZY_CELL_S, maxResidentBytes,
   });
   ctx.streetStreamer = streetStreamer;
+  ctx.disaster?.props?.onStreetReady();
   window.__streetStreamer = streetStreamer;
   ctx.resources?.createScope?.('street-stream')?.trackCleanup?.(() => streetStreamer.dispose());
 
