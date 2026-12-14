@@ -3,6 +3,7 @@ import { CEL_LIGHTING_GLSL } from '../shaders/cel-shaders.js';
 import { parseSimpleEmissiveSnippet } from '../core/shader-dedup.js';
 import { installCraterShader } from '../disaster/crater-shader.js';
 import { installDamageShader } from '../disaster/damage-gpu.js';
+import { useFirstVertexConvention } from './provoking-vertex.js';
 
 export function initRenderer(ctx) {
   const {
@@ -20,6 +21,7 @@ const renderer = new THREE.WebGLRenderer({
 /* Disable synchronous getProgramInfoLog / getShaderInfoLog pipeline stalls on first use (4.2s drag stall measured);
    re-enable explicitly via ?debugShader or ?prof when authoring GLSL. */
 renderer.debug.checkShaderErrors = /[?&](debugShader|prof)\b/.test(location.search);
+ctx.state.firstVertexConvention = useFirstVertexConvention(renderer.getContext());
 const REV_Z = !!renderer.capabilities.reversedDepthBuffer;
 if (REV_Z) {
   /* Three.js r180 WebGLState.setPolygonOffset passes raw factor/units without flipping sign for Reverse-Z (gl.GEQUAL):
@@ -113,6 +115,7 @@ canvas.addEventListener('webglcontextlost', e => {
   showGlRecoveryBanner();
 }, false);
 canvas.addEventListener('webglcontextrestored', () => {
+  ctx.state.firstVertexConvention = useFirstVertexConvention(renderer.getContext());
   ctx.state.contextLost = false;
   ctx.loaderPipeline?.setContextLost?.(false);
   let alreadyTried = false;
