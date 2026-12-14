@@ -89,7 +89,7 @@ function batch(root, name, base, mat, limit) {
     instances.updateRanges.push(range);
     instances.needsUpdate = true;
   }
-  return { data, submit };
+  return { data, submit, mesh };
 }
 
 function write(data, i, x, y, z, r, vx, vy, vz, w, kind, intensity, t, seed) {
@@ -118,6 +118,9 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
   const rings = batch(root, 'shock-front', new THREE.PlaneGeometry(2, 2, 1, 4), translucent, frontCount * SEGMENTS);
   const sprites = batch(root, 'ejecta-plumes', new THREE.PlaneGeometry(2, 2), translucent, capacity);
   const plasma = batch(root, 'meteor-plasma', sheath(), translucent, MAX_BODIES * 2);
+  // Smoke and dust draw after every other translucent layer in the city
+  // (glass pools, halos use renderOrder <= 5), never under them.
+  sprites.mesh.renderOrder = rings.mesh.renderOrder = plasma.mesh.renderOrder = 50;
   scope.trackObject(root);
 
   // Bucket sort alpha volumes without mutating the simulation's emitter order.

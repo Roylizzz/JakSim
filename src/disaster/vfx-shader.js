@@ -6,6 +6,8 @@ varying vec3 vPos;
 varying vec3 vNormal;
 varying vec2 vUv;
 varying float vFacing;
+varying vec3 vCentre;
+varying float vRad;
 float field(vec3 p) { return textureLod(volume, p / 32.0, 0.0).r; }
 `;
 
@@ -30,6 +32,8 @@ void main() {
   int kind = int(effect.x);
   vec3 centre = origin.xyz;
   float r = origin.w;
+  vCentre = centre;
+  vRad = r;
   vec4 eye = viewMatrix * vec4(centre, 1.0);
   if (kind == 6 || kind == 7 || kind == 13) {
     vec3 dir = normalize(motion.xyz + vec3(0.0, -0.0001, 0.0));
@@ -83,7 +87,15 @@ void main() {
     eye.xyz += rise * r * 0.7;
     eye.xy += r * (vec2(axis.y, -axis.x) * position.x + axis * position.y * (0.85 + length(rise.xy) * 0.74));
   } else {
-    eye.xy += position.xy * r * (0.74 + 2.5 * sqrt(effect.z));
+    vRad = r * (0.74 + 2.5 * sqrt(effect.z));
+    eye.xy += position.xy * vRad;
+    // The quad sits on the volume's near face, not its centre: a pole or
+    // cable standing inside the cloud is hidden by the smoke in front of it
+    // instead of slicing the billboard plane.
+    // Perspective: slide along the view ray so the projected size stays put.
+    float z1 = min(eye.z + vRad * 0.82, -0.5);
+    if (projectionMatrix[2][3] < -0.5) eye.xyz *= z1 / min(eye.z, -0.5);
+    else eye.z = z1;
   }
   gl_Position = projectionMatrix * eye;
 }
@@ -140,6 +152,10 @@ vec4 cloud(vec2 uv, float chord, int kind) {
   float t = vFx.z;
   vec3 centre = vec3(23.1, 16.4, 9.3) * vFx.w;
   centre.y -= vFacing * 0.66;
+  // Trails and plumes sample one world-anchored field, so overlapping puffs
+  // add into a single seamless turbulent column instead of separate blobs.
+  bool shared = kind == 11 || kind == 0 || kind == 12;
+  float freq = (1.76 + t) / max(vRad, 0.5);
   mat3 basis = transpose(mat3(viewMatrix));
   vec3 local = basis * vec3(uv, 0.0);
   vec3 ray = basis[2] * chord;
@@ -147,7 +163,7 @@ vec4 cloud(vec2 uv, float chord, int kind) {
   float stride = 2.0 / float(chordSteps);
   for (int i = 0; i < chordSteps; i++) {
     vec3 p = local + ray * (1.0 - (float(i) + 0.5) * stride);
-    vec3 q = centre + p * (1.76 + t);
+    vec3 q = shared ? (vCentre + p * vRad) * freq + vec3(0.0, -clock * 0.21, clock * 0.07) : centre + p * (1.76 + t);
     float f = 0.7 * field(q) + 0.3 * field(q * 2.83 + vFacing * 0.19);
     float density = 2.0 * stride * smoothstep(0.21, 0.74, f + 0.29 - dot(p,p) * 0.65);
     float cover = field(q + sunDir * 0.78) * max(0.0, 0.84 - dot(p, sunDir));

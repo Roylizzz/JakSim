@@ -280,27 +280,37 @@ export function createEffects(ctx, sim) {
     const dx = p.x - p.px, dy = p.y - p.py, dz = p.z - p.pz;
     const length = Math.hypot(dx, dy, dz), r = p.radius;
     const phase = (p.seed & 255) + tick * 2.39996;
-    if (p.secondary && (tick + p.seed) % (lite ? 12 : 6)) return;
     const spacing = (lite ? 1.36 : 1.02) * r;
-    if (!p.secondary) {
+    if (p.secondary) {
+      // Fragments also lay their smoke by distance, each puff wider than the
+      // gap, so a small strike leaves an unbroken ribbon rather than beads.
+      const gap = Math.max(1.2 * r, lite ? 10 : 7);
+      p.wake = (p.wake ?? 0);
+      while (p.wake < length) {
+        const f = p.wake / length, a = phase + 2.1*f, c = Math.cos(a), s = Math.sin(a);
+        emit(WAKE, p.px + dx*f, p.py + dy*f, p.pz + dz*f, c*r*.64, 1 + s*r*.58, s*r*.64,
+          Math.max(r*(1.25 + .17*c), gap*.95), WAKE_SECONDARY_LIFE + 3*s, .44 + .4*p.heat);
+        p.wake += gap;
+      }
+      p.wake -= length;
+    } else {
       // Carry remaining metres across ticks even as ablation changes radius.
       while (wakeDistance < length) {
         const f = wakeDistance / length, a = phase + 1.7*f;
         const c = Math.cos(a), s = Math.sin(a);
         reserveClouds(1);
         emit(WAKE, p.px + dx*f, p.py + dy*f, p.pz + dz*f,
-          c*r*.38, 1 + s*r*.32, s*r*.38, r*(1.12 + .12*c),
+          c*r*.38, 1 + s*r*.32, s*r*.38, r*(1.5 + .12*c),
           WAKE_LIFE + 8*s, .48 + .43*p.heat);
         wakeDistance += spacing;
       }
       wakeDistance -= length;
     }
+    if (p.secondary && (tick + p.seed) % (lite ? 12 : 6)) return;
     const n = p.secondary ? 1 : Math.min(5, Math.max(1, Math.ceil(length / (r * 1.4))));
     for (let i = 0; i < n; i++) {
       const t = i / n, a = phase + 1.7 * i, c = Math.cos(a), s = Math.sin(a);
       const x = p.px + dx * t, y = p.py + dy * t, z = p.pz + dz * t;
-      if (p.secondary) emit(WAKE, x, y, z, c * r * 0.64, 1 + s * r * 0.58, s * r * 0.64,
-        r * (1.12 + 0.17 * c), WAKE_SECONDARY_LIFE + 3 * s, 0.48 + 0.43 * p.heat);
       emit(SPARK, x + c * r, y + s * r, z + s * r, p.vx * 0.45 + 13 * c,
         p.vy * 0.45 + 12 * s, p.vz * 0.45 + 13 * s, 0.095 * r, 0.45 + 0.23 * c, p.heat);
     }
