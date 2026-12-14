@@ -1,5 +1,5 @@
 import { parkVerge, planParkVerge } from './scbd-lot8-planting.js';
-import { clearance, inPoly } from './grogol-campus-plan.js';
+import { clearance, polyIndex } from './grogol-campus-plan.js';
 
 /* Per-building signs belong to the verified commercial builders, not
    the landscape pass. SOL and other monument anchors remain inferred. */
@@ -20,7 +20,8 @@ export function planGarden(roads, blds, lots = [], byId = () => null, K = cleara
   const beds = [], trees = [], parterres = [], monuments = [], cells = new Map();
   const spaced = (x, z, d) => { const i = Math.floor(x / 10), j = Math.floor(z / 10); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const t of cells.get(`${i + a},${j + b}`) || []) if (Math.hypot(t[0] - x, t[1] - z) < d) return false; return true; };
   const mark = (x, z) => { const k = `${Math.floor(x / 10)},${Math.floor(z / 10)}`; (cells.get(k) || cells.set(k, []).get(k)).push([x, z]); };
-  const free = (x, z) => x > ZONE.x[0] && x < ZONE.x[1] && z > ZONE.z[0] && z < ZONE.z[1] && !kept(x, z, 1) && !lots.some(W => inPoly(W, x, z));
+  const inLot = polyIndex(lots);
+  const free = (x, z) => x > ZONE.x[0] && x < ZONE.x[1] && z > ZONE.z[0] && z < ZONE.z[1] && !kept(x, z, 1) && !inLot(x, z);
   for (const [id, logo] of MONUMENTS) {
     const W = byId(id); if (!W) continue;
     let best = null;

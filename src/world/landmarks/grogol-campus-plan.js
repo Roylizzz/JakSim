@@ -23,6 +23,30 @@ export const DRESSED = [[-4250, -4221, -1786, -1724], [-4220, -4156, -1838, -177
 const GROGOL = { x: [-4330, -3190], z: [-1978, -1545] }, ZONE = GROGOL;
 
 export const inPoly = (W, x, z) => { let c = false; for (let i = 0, j = W.length - 1; i < W.length; j = i++) { const [xi, zi] = W[i], [xj, zj] = W[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+/* Same answer as polys.some(W => inPoly(W, x, z)) without testing every polygon. inPoly can only be true inside a
+   polygon's closed bounding box (outside it no edge straddles z, or x is past every crossing, or the crossings pair up),
+   so only polygons whose box covers the query cell are tested. Polygons with a non-finite box are always tested.
+   strict: also require the point to lie strictly inside the box, matching callers that pre-filter with an open box. */
+export function polyIndex(polys, C = 32, strict = false) {
+  const grid = new Map(), always = [], key = (i, j) => i * 1048576 + j;
+  for (const W of polys) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const p of W) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < z0) z0 = p[1]; if (p[1] > z1) z1 = p[1]; }
+    // A NaN vertex makes Math.min/Math.max boxes NaN, which an open-box caller never enters.
+    const hasNaN = W.some(p => p[0] !== p[0] || p[1] !== p[1]), e = [x0, x1, z0, z1, W, hasNaN];
+    if (hasNaN || !(Number.isFinite(x0) && Number.isFinite(x1) && Number.isFinite(z0) && Number.isFinite(z1))) { always.push(e); continue; }
+    for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) { const k = key(i, j); (grid.get(k) || grid.set(k, []).get(k)).push(e); }
+  }
+  return (x, z) => {
+    const box = strict ? (e => x > e[0] && x < e[1] && z > e[2] && z < e[3]) : (e => x >= e[0] && x <= e[1] && z >= e[2] && z <= e[3]);
+    for (const e of always) if ((!strict || (!e[5] && box(e))) && inPoly(e[4], x, z)) return true;
+    // A NaN query cannot be cell-keyed (and an open box rejects it anyway); scan so the answer still matches.
+    if (!(x === x && z === z)) return !strict && polys.some(W => inPoly(W, x, z));
+    const cell = grid.get(key(Math.floor(x / C), Math.floor(z / C)));
+    if (cell) for (const e of cell) if (box(e) && inPoly(e[4], x, z)) return true;
+    return false;
+  };
+}
 const inRect = (R, x, z, m = 0) => x > R[0] - m && x < R[1] + m && z > R[2] - m && z < R[3] + m;
 const hash = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
 const segD = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz); };
@@ -38,9 +62,9 @@ export function clearance(roads, blds, ZONE = GROGOL) {
   for (const r of roads) for (let i = 1; i < r.l.length; i++) add(r.l[i - 1], r.l[i], r.w / 2, false);
   const near = blds.filter(l => l.some(p => p[0] > ZONE.x[0] - 60 && p[0] < ZONE.x[1] + 60 && p[1] > ZONE.z[0] - 60 && p[1] < ZONE.z[1] + 60));
   for (const l of near) l.forEach((a, i) => add(a, l[(i + 1) % l.length], 0, true));
-  const boxes = near.map(l => [Math.min(...l.map(p => p[0])), Math.max(...l.map(p => p[0])), Math.min(...l.map(p => p[1])), Math.max(...l.map(p => p[1])), l]);
+  const inBld = polyIndex(near, 32, true);
   const gap = (x, z, isB) => { let d = R; for (const [a, b, w, t] of grid.get(key(Math.floor(x / C), Math.floor(z / C))) || []) if (t === isB) d = Math.min(d, segD(x, z, a, b) - w); return d; };
-  return { road: (x, z) => gap(x, z, false), bld: (x, z) => boxes.some(q => inRect(q, x, z) && inPoly(q[4], x, z)) ? -1 : gap(x, z, true) };
+  return { road: (x, z) => gap(x, z, false), bld: (x, z) => inBld(x, z) ? -1 : gap(x, z, true) };
 }
 
 /* roads: {w, c, n, l}; blds: outer rings */
