@@ -16,7 +16,7 @@ self.onmessage = async (ev) => {
       decompMs,
     };
     if (kind === 'jkbk') {
-      const decoded = decodeJKBK(rawBuf);
+      const decoded = decodeJKBK(rawBuf, ev.data.sharedBacking === true);
       const { transfer, entries } = decoded;
       self.postMessage({ reqId, ok: true, kind, data: entries, meta }, transfer);
     } else {

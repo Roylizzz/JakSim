@@ -111,12 +111,6 @@ function _unpackRings(arr) {
   return out;
 }
 
-function _replayLazyOps(ops, GB, kParapetGb, kHipGb) {
-  const gb = new GB();
-  replayRange(ops, gb, kParapetGb, kHipGb, 0, ops.length);
-  return gb._cnt > 0 ? gb.build() : null;
-}
-
 function replayRange(ops, gb, kParapetGb, kHipGb, start, end) {
   for (let i = start; i < end; i++) {
     const op = ops[i];
@@ -140,10 +134,10 @@ function replayRange(ops, gb, kParapetGb, kHipGb, start, end) {
   kParapetGb.gb = null; kHipGb.gb = null;
 }
 
-// Desktop only. Keep the builder private across yields; never expose partial
-// geometry to picking, shadows or cold storage. The final build remains atomic.
-export function createBuildingReplay(ops, GB, parapet, hip, attach, release) {
-  let cursor = 0, gb;
+// Keep the builder private across yields; never expose partial
+// geometry to picking, shadows or cold storage. Only publication remains atomic.
+export function createBuildingReplay(ops, GB, parapet, hip, attach, release, retainOps = false) {
+  let cursor = 0, gb, finalizer;
   return (deadline = Infinity) => {
     let yielded = false;
     try {
@@ -157,12 +151,22 @@ export function createBuildingReplay(ops, GB, parapet, hip, attach, release) {
           return false;
         }
       }
-      attach(gb._cnt > 0 ? gb.build() : null);
+      if (gb._cnt > 0) {
+        finalizer ??= gb.buildSteps();
+        for (;;) {
+          const step = finalizer.next();
+          if (step.done) { attach(step.value); break; }
+          if (deadline !== Infinity && performance.now() >= deadline) {
+            yielded = true;
+            return false;
+          }
+        }
+      } else attach(null);
       return true;
     } finally {
       if (!yielded) {
-        parapet.gb = hip.gb = gb = null;
-        ops.length = 0;
+        parapet.gb = hip.gb = gb = finalizer = null;
+        if (!retainOps) ops.length = 0;
         release();
       }
     }
@@ -329,14 +333,17 @@ class SkyGB {
   }
 }
 
-function _createMobileBldgStreamer({ ctx, chunks, baseLoadR, maxLoadR, maxResident, bm, scene, REAL_BLDG, GB, kParapetGb, kHipGb, cx0, cz0, totalOps }) {
-  const replayOps = (ops) => _replayLazyOps(ops, GB, kParapetGb, kHipGb);
-  let mountedCount = 0, evictedCount = 0;
-  const mountChunk = (ch, curFrame) => {
-    if (ch.mesh) return false;
-    const g = replayOps(ch.ops);
-    if (!g) { ch.ops = []; return false; }
-    attachCpuDropOnUpload(g, false);
+export function createMobileBldgStreamer({ ctx, chunks, baseLoadR, maxLoadR, maxResident, bm, scene, REAL_BLDG, GB, kParapetGb, kHipGb, cx0, cz0, totalOps, cellSize, originX, originZ }) {
+  const rows = new Map(), mounted = new Set();
+  for (const ch of chunks) {
+    const x = Math.floor((ch.tx-originX)/cellSize), z = Math.floor((ch.tz-originZ)/cellSize);
+    let row = rows.get(z);
+    if (!row) rows.set(z, row = new Map());
+    row.set(x, ch);
+  }
+  let evictedCount = 0, pending = null, advance = null, frame = 0, disposed = false;
+  const publish = (ch, g) => {
+    if (!g) { ch.ops.length = 0; return; }
     const m = new THREE.Mesh(g, bm);
     m.castShadow = m.receiveShadow = true;
     m.visible = (ctx.CEL?.cur || 0) <= 0.35 && !ctx.state._inLod2Overview;
@@ -345,8 +352,8 @@ function _createMobileBldgStreamer({ ctx, chunks, baseLoadR, maxLoadR, maxReside
     scene.add(m);
     REAL_BLDG.push(m);
     ch.mesh = m;
-    ch.lastFrame = curFrame;
-    mountedCount++;
+    ch.lastFrame = frame;
+    mounted.add(ch);
     ctx.state._staticVisDirty = true;
     ctx.state._rescanShadows = true;
     if (ctx.SH) ctx.SH.needStatic = true;
@@ -360,7 +367,7 @@ function _createMobileBldgStreamer({ ctx, chunks, baseLoadR, maxLoadR, maxReside
     if (idx >= 0) { REAL_BLDG[idx] = REAL_BLDG[REAL_BLDG.length - 1]; REAL_BLDG.pop(); }
     m.geometry?.dispose?.();
     ch.mesh = null;
-    mountedCount--;
+    mounted.delete(ch);
     evictedCount++;
     ctx.state._staticVisDirty = true;
     ctx.state._rescanShadows = true;
@@ -372,52 +379,71 @@ function _createMobileBldgStreamer({ ctx, chunks, baseLoadR, maxLoadR, maxReside
     if (d2 <= baseLoadR * baseLoadR) initCands.push([d2, ch]);
   }
   initCands.sort((a, b) => a[0] - b[0]);
-  for (let i = 0; i < Math.min(initCands.length, maxResident); i++) mountChunk(initCands[i][1], 0);
-  const bldgScope = ctx.resources?.createScope?.('mobile-bldg-stream');
-  bldgScope?.trackCleanup?.(() => {
-    for (let i = 0; i < chunks.length; i++) if (chunks[i].mesh) unmountChunk(chunks[i]);
+  function begin(ch) {
+    pending = ch;
+    advance = createBuildingReplay(ch.ops, GB, kParapetGb, kHipGb,
+      g => publish(ch, g), () => { pending = advance = null; }, true);
+  }
+  for (let i = 0; i < Math.min(initCands.length, maxResident); i++) {
+    begin(initCands[i][1]);
+    advance(Infinity);
+  }
+  ctx.resources?.createScope?.('mobile-bldg-stream')?.trackCleanup?.(() => {
+    disposed = true;
+    pending = advance = null;
+    for (const ch of mounted) unmountChunk(ch);
+    rows.clear();
   });
-  const _evictScratch = [];
+  const victims = [];
   return {
     update(camX, camZ, camZoom, curFrame) {
+      if (disposed || !Number.isFinite(camX) || !Number.isFinite(camZ)) return 0;
+      const deadline = performance.now() + 3.2;
+      frame = curFrame;
       const vh = (ctx.CFG?.frustumH || 900) / Math.max(0.18, camZoom || 1.5);
-      const loadR = Math.min(maxLoadR, Math.max(baseLoadR, vh * 1.35 + 480));
-      const loadR2 = loadR * loadR;
-      const keepR2 = (loadR + 500) * (loadR + 500);
-      const t0 = performance.now();
-      let built = 0;
-      for (let pass = 0; pass < 2; pass++) {
-        let bestCh = null, bestD2 = loadR2;
-        for (let i = 0; i < chunks.length; i++) {
-          const ch = chunks[i];
-          const d2 = (ch.tx - camX) ** 2 + (ch.tz - camZ) ** 2;
-          if (ch.mesh) {
-            if (pass === 0 && d2 <= keepR2) ch.lastFrame = curFrame;
-          } else if (d2 < bestD2 && ch.ops.length) {
-            bestD2 = d2; bestCh = ch;
-          }
-        }
-        if (!bestCh) break;
-        if (mountChunk(bestCh, curFrame)) built++;
-        if (performance.now() - t0 >= 3.2) break;
+      const r = Math.min(maxLoadR, Math.max(baseLoadR, vh * 1.35 + 480));
+      const keep2 = (r + 500) ** 2;
+      if (pending && (pending.tx-camX)**2 + (pending.tz-camZ)**2 >= r*r) pending = advance = null;
+      // Evict only outside the original hysteresis ring. Never discard an
+      // in-view shell to meet the smaller opportunistic cache target.
+      victims.length = 0;
+      for (const ch of mounted) {
+        ch.distance2 = (ch.tx-camX)**2 + (ch.tz-camZ)**2;
+        if (ch.distance2 <= keep2) ch.lastFrame = frame;
+        else victims.push(ch);
       }
-      if (mountedCount > maxResident && (curFrame & 15) === 0) {
-        _evictScratch.length = 0;
-        for (let i = 0; i < chunks.length; i++) {
-          const ch = chunks[i];
-          if (!ch.mesh) continue;
-          const d2 = (ch.tx - camX) ** 2 + (ch.tz - camZ) ** 2;
-          if (d2 <= keepR2) continue;
-          _evictScratch.push(ch);
+      if (mounted.size >= maxResident && victims.length) {
+        victims.sort((a,b) => b.lastFrame-a.lastFrame || a.distance2-b.distance2);
+        while (mounted.size > maxResident && victims.length) unmountChunk(victims.pop());
+      }
+      const x0 = Math.floor((camX-r-originX)/cellSize), x1 = Math.floor((camX+r-originX)/cellSize);
+      const z0 = Math.floor((camZ-r-originZ)/cellSize), z1 = Math.floor((camZ+r-originZ)/cellSize);
+      if (!Number.isSafeInteger(x0) || !Number.isSafeInteger(x1) || !Number.isSafeInteger(z0) || !Number.isSafeInteger(z1)) return 0;
+      let built = 0;
+      for (let pass = 0; pass < 2 && performance.now() < deadline; pass++) {
+        if (!pending) {
+          let best = null, best2 = r*r;
+          for (let z=z0; z<=z1; z++) {
+            const row = rows.get(z);
+            if (!row) continue;
+            for (let x=x0; x<=x1; x++) {
+              const ch = row.get(x);
+              if (!ch || ch.mesh || !ch.ops.length) continue;
+              const d2 = (ch.tx-camX)**2 + (ch.tz-camZ)**2;
+              if (d2 < best2) { best = ch; best2 = d2; }
+            }
+          }
+          if (!best) break;
+          begin(best);
         }
-        _evictScratch.sort((a, b) => (a.lastFrame - b.lastFrame) || (((b.tx - camX) ** 2 + (b.tz - camZ) ** 2) - ((a.tx - camX) ** 2 + (a.tz - camZ) ** 2)));
-        const toDrop = Math.min(_evictScratch.length, mountedCount - maxResident);
-        for (let i = 0; i < toDrop; i++) unmountChunk(_evictScratch[i]);
-        _evictScratch.length = 0;
+        const ch = pending;
+        if (mounted.size >= maxResident && victims.length) unmountChunk(victims.pop());
+        if (!advance(deadline)) break;
+        if (ch.mesh) built++;
       }
       return built;
     },
-    getStats() { return { total: chunks.length, mounted: mountedCount, evicted: evictedCount, ops: totalOps }; },
+    getStats() { return { total: chunks.length, mounted: mounted.size, evicted: evictedCount, ops: totalOps, pending: !!pending }; },
   };
 }
 
@@ -3044,7 +3070,8 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
         totalOps += lazy.ops.length;
       }
       Bk.clear();
-      ctx.mobileBldgStreamer = _createMobileBldgStreamer({
+      ctx.mobileBldgStreamer = createMobileBldgStreamer({
+        cellSize: CH, originX: SX0, originZ: SZ0,
         ctx, chunks, baseLoadR, maxLoadR, maxResident, bm, scene, REAL_BLDG, GB,
         kParapetGb: _kParapetGb, kHipGb: _kHipGb, cx0, cz0, totalOps,
       });

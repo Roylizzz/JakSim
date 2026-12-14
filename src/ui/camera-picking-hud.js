@@ -22,6 +22,26 @@ import { FIDELITY_TIER_NAME } from '../world/buildings/evidence-codes.js';
 import { getTenantRecord } from '../world/buildings/tenant-registry.js';
 import { lookupRealWorldLogoForSlot } from '../world/arch/realworld-registry.js';
 
+export function intersectPickMesh(ray, m, hits) {
+  const g = m.geometry;
+  const attrs = g?.attributes;
+  if (!attrs?.position?.array || !attrs?.aMeta?.array || (g.index && !g.index.array)) return;
+  /* Guard Three.js r180 checkGeometryIntersection against CPU-dropped normal/uv/uv1 arrays (null[idx] crash!) */
+  const dropN = attrs.normal && !attrs.normal.array ? attrs.normal : null;
+  const dropU = attrs.uv && !attrs.uv.array ? attrs.uv : null;
+  const dropU1 = attrs.uv1 && !attrs.uv1.array ? attrs.uv1 : null;
+  if (dropN) attrs.normal = undefined;
+  if (dropU) attrs.uv = undefined;
+  if (dropU1) attrs.uv1 = undefined;
+  try {
+    ray.intersectObject(m, false, hits);
+  } finally {
+    if (dropN) attrs.normal = dropN;
+    if (dropU) attrs.uv = dropU;
+    if (dropU1) attrs.uv1 = dropU1;
+  }
+}
+
 const RES_REASON_LABEL = ['', 'heuristik distrik', 'RDTR', 'RDTR + ukuran', 'ukuran mengoreksi RDTR', 'gang mengoreksi RDTR'];
 const TENANT_PROV_LABEL = ['', 'terverifikasi', 'data nama tempat', 'simulasi'];
 const _tipTenant = {};
@@ -396,23 +416,7 @@ function pickAll(sx, sy) {
   if (_pickCands.length > 1) _pickCands.sort(_cmpPickCand);
   for (let i = 0; i < _pickCands.length; i++) {
     const m = _pickCands[i].m;
-    const g = m.geometry;
-    const attrs = g?.attributes;
-    if (!attrs?.position?.array || !attrs?.aMeta?.array || (g.index && !g.index.array)) continue;
-    /* Guard Three.js r180 checkGeometryIntersection against CPU-dropped normal/uv/uv1 arrays (null[idx] crash!) */
-    const dropN = attrs.normal && !attrs.normal.array ? attrs.normal : null;
-    const dropU = attrs.uv && !attrs.uv.array ? attrs.uv : null;
-    const dropU1 = attrs.uv1 && !attrs.uv1.array ? attrs.uv1 : null;
-    if (dropN) attrs.normal = undefined;
-    if (dropU) attrs.uv = undefined;
-    if (dropU1) attrs.uv1 = undefined;
-    try {
-      ray.intersectObject(m, false, _pickHits);
-    } finally {
-      if (dropN) attrs.normal = dropN;
-      if (dropU) attrs.uv = dropU;
-      if (dropU1) attrs.uv1 = dropU1;
-    }
+    intersectPickMesh(ray, m, _pickHits);
   }
   if (_pickHits.length > 1) _pickHits.sort(_cmpPickHit);
   const out = [];

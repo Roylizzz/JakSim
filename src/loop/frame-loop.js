@@ -1191,7 +1191,7 @@ function tickBody(rafNow) {
   if (!ctx.state.__warming && ctx.streetStreamer) {
     ctx.streetStreamer.update(CAM.cur.x, CAM.cur.z, ppmNow, ctx.state.frame, ctx.state.cam);
   }
-  if (!ctx.state.__warming && ctx.tileStream?.pendingCount) {
+  if (!ctx.state.__warming && ctx.tileStream?.pendingCount && !ctx.coldStore?.hasPackPressure?.()) {
     const _pumpBudget = AQ.cpuLvl >= 2 ? 0.8 : AQ.cpuLvl >= 1 ? 1.4 : 2.0;
     const _pumped = ctx.tileStream.pump(CAM.cur.x, CAM.cur.z, _pumpBudget);
     if (_pumped > 0) ctx.shadowRegistry?.syncNewRealBldg?.();

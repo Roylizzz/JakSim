@@ -1,0 +1,4135 @@
+{
+  "modules": 499,
+  "sourceLines": 204175,
+  "nodes": 2664825,
+  "branches": 62694,
+  "functions": 12404,
+  "duplicateLines": 952,
+  "edges": 1744,
+  "static": 357,
+  "lazyOnly": 140,
+  "outside": [
+    "src/data/place-pins.js",
+    "src/world/arch/spatial-contract.js"
+  ],
+  "graph": {
+    "src/atmosphere/aviation.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js"
+      ],
+      "lazy": []
+    },
+    "src/atmosphere/celestial-orrery.js": {
+      "eager": [
+        "src/atmosphere/solar-heat.js"
+      ],
+      "lazy": []
+    },
+    "src/atmosphere/clouds-aviation-precip.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/atmosphere/aviation.js"
+      ],
+      "lazy": []
+    },
+    "src/atmosphere/sky-weather.js": {
+      "eager": [
+        "three",
+        "src/atmosphere/celestial-orrery.js",
+        "src/atmosphere/solar-heat.js"
+      ],
+      "lazy": []
+    },
+    "src/atmosphere/solar-heat.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/audio/acoustic-gis.js": {
+      "eager": [
+        "src/audio/event-director.js",
+        "src/audio/source-rules.js"
+      ],
+      "lazy": []
+    },
+    "src/audio/acoustic-propagation.js": {
+      "eager": [
+        "src/audio/event-director.js"
+      ],
+      "lazy": []
+    },
+    "src/audio/ambience-layers.js": {
+      "eager": [
+        "src/audio/noise.worklet.js?url&no-inline",
+        "src/audio/event-director.js"
+      ],
+      "lazy": []
+    },
+    "src/audio/audio-engine.js": {
+      "eager": [
+        "src/audio/event-director.js",
+        "src/audio/spatial-frustum.js",
+        "src/audio/acoustic-gis.js",
+        "src/audio/acoustic-propagation.js",
+        "src/audio/ambience-layers.js",
+        "src/audio/spatial-entities.js",
+        "src/audio/foley-synth.js",
+        "src/audio/sample-bank.js",
+        "src/audio/source-rules.js"
+      ],
+      "lazy": []
+    },
+    "src/audio/event-director.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/audio/foley-synth.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/audio/noise.worklet.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/audio/sample-bank.js": {
+      "eager": [
+        "src/audio/event-director.js"
+      ],
+      "lazy": []
+    },
+    "src/audio/source-rules.js": {
+      "eager": [
+        "src/audio/event-director.js"
+      ],
+      "lazy": []
+    },
+    "src/audio/spatial-entities.js": {
+      "eager": [
+        "src/audio/event-director.js",
+        "src/audio/acoustic-propagation.js",
+        "src/audio/source-rules.js"
+      ],
+      "lazy": []
+    },
+    "src/audio/spatial-frustum.js": {
+      "eager": [
+        "three",
+        "src/audio/event-director.js"
+      ],
+      "lazy": []
+    },
+    "src/core/analytical-picker.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/core/asset-cache.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/core/background-loader.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/core/bench-harness.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/core/boot-guard.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/core/cache.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/core/camera-motion.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/core/capabilities.js": {
+      "eager": [
+        "src/core/dpr.js"
+      ],
+      "lazy": []
+    },
+    "src/core/city-build-field.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/core/compiled-loader.js": {
+      "eager": [
+        "src/core/jkbk-format.js",
+        "src/core/asset-cache.js"
+      ],
+      "lazy": [
+        "src/workers/tile-decode.worker.js"
+      ]
+    },
+    "src/core/dom.js": {
+      "eager": [
+        "src/core/capabilities.js"
+      ],
+      "lazy": []
+    },
+    "src/core/dpr.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/core/geo-codec.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/core/jkbk-format.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/core/math.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/core/resource-registry.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/core/shader-dedup.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/core/world-streamer.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/data/osm-loader.js": {
+      "eager": [
+        "three",
+        "martinez-polygon-clipping",
+        "src/world/landmarks/monas-park-plan.js",
+        "src/core/asset-cache.js"
+      ],
+      "lazy": [
+        "src/workers/osm.worker.js"
+      ]
+    },
+    "src/data/place-pins.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/data/street-lots.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/data/surf-loader.js": {
+      "eager": [
+        "three",
+        "src/core/cache.js",
+        "src/workers/surf-core.js"
+      ],
+      "lazy": [
+        "src/workers/surf.worker.js"
+      ]
+    },
+    "src/disaster/acoustics.js": {
+      "eager": [
+        "src/audio/acoustic-propagation.js",
+        "src/audio/event-director.js",
+        "src/audio/source-rules.js",
+        "src/disaster/random.js"
+      ],
+      "lazy": []
+    },
+    "src/disaster/contact.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/disaster/crater-shader.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/disaster/damage-gpu.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/disaster/damage-view.js": {
+      "eager": [
+        "three",
+        "src/disaster/damage-gpu.js"
+      ],
+      "lazy": []
+    },
+    "src/disaster/debris.js": {
+      "eager": [
+        "three",
+        "three/addons/geometries/ConvexGeometry.js",
+        "src/disaster/random.js"
+      ],
+      "lazy": [
+        "@dimforge/rapier3d-compat"
+      ]
+    },
+    "src/disaster/effects.js": {
+      "eager": [
+        "three",
+        "src/disaster/random.js",
+        "src/disaster/vfx-view.js"
+      ],
+      "lazy": []
+    },
+    "src/disaster/fracture-geometry.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/material-roles.js",
+        "src/disaster/random.js"
+      ],
+      "lazy": []
+    },
+    "src/disaster/fracture-support.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/disaster/contact.js",
+        "src/disaster/random.js"
+      ],
+      "lazy": []
+    },
+    "src/disaster/fracture-view.js": {
+      "eager": [
+        "three",
+        "src/disaster/fracture-geometry.js",
+        "src/disaster/crater-shader.js"
+      ],
+      "lazy": []
+    },
+    "src/disaster/meteor.js": {
+      "eager": [
+        "src/disaster/random.js"
+      ],
+      "lazy": []
+    },
+    "src/disaster/mobility.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/disaster/optics.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/disaster/prop-motion.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/disaster/props.js": {
+      "eager": [
+        "three",
+        "src/disaster/random.js"
+      ],
+      "lazy": []
+    },
+    "src/disaster/random.js": {
+      "eager": [
+        "src/core/math.js"
+      ],
+      "lazy": []
+    },
+    "src/disaster/runtime.js": {
+      "eager": [
+        "src/disaster/simulation.js",
+        "src/disaster/ui.js"
+      ],
+      "lazy": [
+        "src/disaster/systems.js"
+      ]
+    },
+    "src/disaster/simulation.js": {
+      "eager": [
+        "src/disaster/contact.js",
+        "src/disaster/meteor.js",
+        "src/disaster/random.js",
+        "src/disaster/crater-shader.js"
+      ],
+      "lazy": []
+    },
+    "src/disaster/structures.js": {
+      "eager": [
+        "src/disaster/fracture-support.js",
+        "src/disaster/fracture-view.js",
+        "src/disaster/random.js"
+      ],
+      "lazy": []
+    },
+    "src/disaster/systems.js": {
+      "eager": [
+        "src/disaster/terrain.js",
+        "src/disaster/debris.js",
+        "src/disaster/structures.js",
+        "src/disaster/damage-view.js",
+        "src/disaster/vegetation.js",
+        "src/disaster/mobility.js",
+        "src/disaster/effects.js",
+        "src/disaster/acoustics.js",
+        "src/disaster/optics.js",
+        "src/disaster/props.js"
+      ],
+      "lazy": []
+    },
+    "src/disaster/terrain.js": {
+      "eager": [
+        "three",
+        "src/disaster/crater-shader.js",
+        "src/disaster/random.js"
+      ],
+      "lazy": []
+    },
+    "src/disaster/ui.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/disaster/vegetation.js": {
+      "eager": [
+        "src/world/vegetation/tree-clearance.js",
+        "src/world/vegetation/tree-wind.js",
+        "src/disaster/random.js",
+        "src/disaster/meteor.js"
+      ],
+      "lazy": []
+    },
+    "src/disaster/vfx-shader.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/disaster/vfx-view.js": {
+      "eager": [
+        "three",
+        "src/disaster/random.js",
+        "src/disaster/meteor.js",
+        "src/disaster/vfx-shader.js"
+      ],
+      "lazy": []
+    },
+    "src/engine/noise3d.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/engine/renderer.js": {
+      "eager": [
+        "three",
+        "src/shaders/cel-shaders.js",
+        "src/core/shader-dedup.js",
+        "src/disaster/crater-shader.js",
+        "src/disaster/damage-gpu.js"
+      ],
+      "lazy": []
+    },
+    "src/loop/caster-visibility.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/loop/frame-cadence.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/loop/frame-loop.js": {
+      "eager": [
+        "src/core/camera-motion.js",
+        "three",
+        "src/loop/frame-cadence.js",
+        "src/loop/frame-visibility.js"
+      ],
+      "lazy": [
+        "src/ui/arch-debug-tools.js",
+        "src/core/bench-harness.js"
+      ]
+    },
+    "src/loop/frame-visibility.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/loop/shadows-wind-aq.js": {
+      "eager": [
+        "three",
+        "src/core/dpr.js",
+        "src/loop/caster-visibility.js"
+      ],
+      "lazy": []
+    },
+    "src/main.js": {
+      "eager": [
+        "three",
+        "src/styles/main.css",
+        "src/world/landmarks/district-hydrator.js",
+        "src/core/world-streamer.js",
+        "src/core/background-loader.js",
+        "src/core/dom.js",
+        "src/core/boot-guard.js",
+        "src/data/osm-loader.js",
+        "src/core/math.js",
+        "src/engine/renderer.js",
+        "src/world/buildings/building-mat.js",
+        "src/world/buildings/facade-modules.js",
+        "src/world/buildings/parcel-loader.js",
+        "src/world/ground.js",
+        "src/world/roads.js",
+        "src/world/buildings/osm-buildings.js",
+        "src/world/landmarks/toolkit.js",
+        "src/world/landmarks/istana-ma.js",
+        "src/world/landmarks/katedral-istiqlal-hi.js",
+        "src/world/landmarks/banteng-wave1.js",
+        "src/world/landmarks/shared-palette.js",
+        "src/world/landmarks/monas-hi-plazas.js",
+        "src/world/vegetation/trees-wind-bakes.js",
+        "src/sim/traffic.js",
+        "src/world/streetscape/street-furniture.js",
+        "src/data/surf-loader.js",
+        "src/world/streetscape/transit-decor.js",
+        "src/sim/trains-peds-life.js",
+        "src/atmosphere/clouds-aviation-precip.js",
+        "src/atmosphere/sky-weather.js",
+        "src/post/pipeline.js",
+        "src/ui/camera-picking-hud.js",
+        "src/loop/shadows-wind-aq.js",
+        "src/audio/audio-engine.js",
+        "src/loop/frame-loop.js",
+        "src/disaster/runtime.js",
+        "src/core/compiled-loader.js",
+        "src/core/resource-registry.js",
+        "src/world/tile-stream-manager.js",
+        "src/world/geometry-cold-store.js",
+        "src/world/spatial-split.js"
+      ],
+      "lazy": [
+        "src/world/landmarks/stage1-west.js",
+        "src/world/landmarks/stage1-south.js",
+        "src/world/landmarks/stage1-central.js"
+      ]
+    },
+    "src/post/cloud-view-mask.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/post/pipeline.js": {
+      "eager": [
+        "three",
+        "three/addons/postprocessing/EffectComposer.js",
+        "three/addons/postprocessing/GTAOPass.js",
+        "three/addons/postprocessing/SMAAPass.js",
+        "three/addons/postprocessing/ShaderPass.js",
+        "three/addons/postprocessing/Pass.js",
+        "src/post/cloud-view-mask.js",
+        "src/engine/noise3d.js",
+        "src/atmosphere/solar-heat.js"
+      ],
+      "lazy": [
+        "src/world-b/index.js"
+      ]
+    },
+    "src/shaders/cel-shaders.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/sim/car-bodies.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js"
+      ],
+      "lazy": []
+    },
+    "src/sim/citywide-world-intelligence.js": {
+      "eager": [
+        "src/sim/unified-agent-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/sim/container-livery.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js"
+      ],
+      "lazy": []
+    },
+    "src/sim/fleet-livery.js": {
+      "eager": [
+        "three",
+        "src/sim/car-bodies.js",
+        "three/addons/utils/BufferGeometryUtils.js"
+      ],
+      "lazy": []
+    },
+    "src/sim/junction-control.js": {
+      "eager": [
+        "src/sim/unified-agent-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/sim/parked-cars.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/sim/rail-crossings.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/sim/station-commuter-sim.js": {
+      "eager": [
+        "src/sim/unified-agent-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/sim/traffic-models-extra.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js"
+      ],
+      "lazy": []
+    },
+    "src/sim/traffic-models.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/sim/car-bodies.js",
+        "src/sim/traffic-models-extra.js"
+      ],
+      "lazy": []
+    },
+    "src/sim/traffic.js": {
+      "eager": [
+        "src/world/landmarks/dpr-precinct-plan.js",
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/shaders/cel-shaders.js",
+        "src/world/index-static-triangles.js",
+        "src/sim/traffic-models.js",
+        "src/sim/transjakarta-livery.js",
+        "src/sim/container-livery.js",
+        "src/sim/parked-cars.js",
+        "src/sim/fleet-livery.js",
+        "src/world/tile-stream-manager.js",
+        "src/sim/unified-agent-kernel.js",
+        "src/sim/junction-control.js"
+      ],
+      "lazy": []
+    },
+    "src/sim/train-models.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js"
+      ],
+      "lazy": []
+    },
+    "src/sim/trains-peds-life.js": {
+      "eager": [
+        "src/world/rail-pairs.js",
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/sim/transjakarta-npc-events.js",
+        "src/sim/rail-crossings.js",
+        "src/sim/station-commuter-sim.js",
+        "src/sim/train-models.js",
+        "src/world/tile-stream-manager.js",
+        "src/world/arch/rail-station-frame.js",
+        "src/sim/unified-agent-kernel.js",
+        "src/sim/citywide-world-intelligence.js"
+      ],
+      "lazy": []
+    },
+    "src/sim/transjakarta-livery.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js"
+      ],
+      "lazy": []
+    },
+    "src/sim/transjakarta-npc-events.js": {
+      "eager": [
+        "src/sim/unified-agent-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/sim/unified-agent-kernel.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/ui/arch-debug-tools.js": {
+      "eager": [
+        "three",
+        "src/world/arch/geo-audit.js"
+      ],
+      "lazy": []
+    },
+    "src/ui/camera-picking-hud.js": {
+      "eager": [
+        "src/core/camera-motion.js",
+        "three",
+        "three/addons/lines/LineSegments2.js",
+        "three/addons/lines/LineSegmentsGeometry.js",
+        "three/addons/lines/LineMaterial.js",
+        "motion",
+        "src/ui/hud-panels.js",
+        "src/core/analytical-picker.js",
+        "src/world/buildings/civic-taxonomy.js",
+        "src/world/buildings/regional-grammars/jakarta-districts.js",
+        "src/world/buildings/rdtr-zoning.js",
+        "src/world/buildings/evidence-codes.js",
+        "src/world/buildings/tenant-registry.js",
+        "src/world/arch/realworld-registry.js"
+      ],
+      "lazy": []
+    },
+    "src/ui/hud-panels.js": {
+      "eager": [
+        "src/ui/liquid-reveal.js"
+      ],
+      "lazy": []
+    },
+    "src/ui/liquid-reveal.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/workers/geo-codec.worker.js": {
+      "eager": [
+        "src/core/geo-codec.js"
+      ],
+      "lazy": []
+    },
+    "src/workers/geo-pack.worker.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/workers/osm.worker.js": {
+      "eager": [
+        "src/core/asset-cache.js"
+      ],
+      "lazy": []
+    },
+    "src/workers/surf-core.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/workers/surf.worker.js": {
+      "eager": [
+        "src/workers/surf-core.js"
+      ],
+      "lazy": []
+    },
+    "src/workers/tile-decode.worker.js": {
+      "eager": [
+        "src/core/jkbk-format.js",
+        "src/core/asset-cache.js"
+      ],
+      "lazy": []
+    },
+    "src/world-b/anime-world.js": {
+      "eager": [
+        "three",
+        "three/addons/postprocessing/ShaderPass.js"
+      ],
+      "lazy": []
+    },
+    "src/world-b/cel-world-geo.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world-b/world-b-toon.js"
+      ],
+      "lazy": []
+    },
+    "src/world-b/index.js": {
+      "eager": [
+        "src/world-b/anime-world.js",
+        "src/world-b/cel-world-geo.js",
+        "src/world-b/world-b-arch.js"
+      ],
+      "lazy": []
+    },
+    "src/world-b/world-b-arch.js": {
+      "eager": [
+        "three",
+        "src/world-b/world-b-toon.js"
+      ],
+      "lazy": []
+    },
+    "src/world-b/world-b-toon.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/arch/component-builders.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/material-roles.js"
+      ],
+      "lazy": []
+    },
+    "src/world/arch/corridor-ownership.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/arch/face-dedup.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/arch/geo-audit.js": {
+      "eager": [
+        "three",
+        "src/world/arch/parcel-ledger.js"
+      ],
+      "lazy": []
+    },
+    "src/world/arch/material-roles.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/arch/minimarket-logo-geo.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/arch/material-roles.js"
+      ],
+      "lazy": []
+    },
+    "src/world/arch/network-interconnect.js": {
+      "eager": [
+        "src/world/buildings/civic-taxonomy.js"
+      ],
+      "lazy": []
+    },
+    "src/world/arch/parcel-apron.js": {
+      "eager": [
+        "src/world/buildings/civic-taxonomy.js"
+      ],
+      "lazy": []
+    },
+    "src/world/arch/parcel-ledger.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/arch/petojo-road-clearance.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/arch/pitch-frame.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/arch/rail-station-frame.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/arch/realworld-registry.js": {
+      "eager": [
+        "src/world/buildings/civic-taxonomy.js"
+      ],
+      "lazy": []
+    },
+    "src/world/arch/site-context.js": {
+      "eager": [
+        "src/world/buildings/civic-taxonomy.js",
+        "src/world/buildings/regional-grammars/jakarta-districts.js",
+        "src/world/buildings/parcel-composer.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/arch/parcel-apron.js",
+        "src/world/arch/realworld-registry.js",
+        "src/world/arch/network-interconnect.js"
+      ],
+      "lazy": []
+    },
+    "src/world/arch/spatial-contract.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/arch/tectonic-kernel.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/arch/material-roles.js"
+      ],
+      "lazy": []
+    },
+    "src/world/buildings/arch-primitives.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/sim/car-bodies.js",
+        "src/world/arch/material-roles.js"
+      ],
+      "lazy": []
+    },
+    "src/world/buildings/arjuna-sites.js": {
+      "eager": [
+        "src/world/arch/parcel-ledger.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/road-corridor-intel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/buildings/building-mat.js": {
+      "eager": [
+        "three",
+        "src/shaders/cel-shaders.js"
+      ],
+      "lazy": []
+    },
+    "src/world/buildings/civic-taxonomy.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/buildings/commercial-kits.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/material-roles.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/arch/component-builders.js",
+        "src/world/buildings/parcel-composer.js"
+      ],
+      "lazy": []
+    },
+    "src/world/buildings/evidence-codes.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/buildings/facade-modules.js": {
+      "eager": [
+        "src/world/buildings/flat-cap-triangles.js",
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/buildings/arch-primitives.js",
+        "src/world/buildings/jakarta-retail-kits.js",
+        "src/world/buildings/parcel-loader.js",
+        "src/world/buildings/site-frontage.js",
+        "src/world/buildings/site-cohorts.json",
+        "src/world/buildings/site-cohorts-canonical.json",
+        "src/world/buildings/site-surface-mat.js",
+        "src/world/buildings/place-streamer.js",
+        "src/world/buildings/place-emitter.js",
+        "src/world/buildings/civic-taxonomy.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/tile-stream-manager.js",
+        "src/disaster/crater-shader.js",
+        "src/disaster/damage-gpu.js"
+      ],
+      "lazy": []
+    },
+    "src/world/buildings/flat-cap-triangles.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/buildings/jakarta-apartment-kits.js": {
+      "eager": [
+        "src/world/buildings/parcel-composer.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/material-roles.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/arch/component-builders.js"
+      ],
+      "lazy": []
+    },
+    "src/world/buildings/jakarta-civic-kits.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/realworld-registry.js",
+        "src/world/arch/material-roles.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/arch/component-builders.js",
+        "src/world/buildings/parcel-composer.js",
+        "src/world/buildings/civic-taxonomy.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/buildings/jakarta-retail-kits.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/component-builders.js",
+        "src/world/buildings/regional-grammars/kyai-tapa-grammar.js",
+        "src/world/buildings/regional-grammars/sudirman-gatsu-grammar.js",
+        "src/world/buildings/regional-grammars/jakarta-districts.js",
+        "src/world/arch/realworld-registry.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/arch/material-roles.js",
+        "src/world/buildings/evidence-codes.js"
+      ],
+      "lazy": []
+    },
+    "src/world/buildings/massing-variants.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/buildings/osm-buildings.js": {
+      "eager": [
+        "src/world/landmarks/ashta-podium-plan.js",
+        "src/world/arch/petojo-road-clearance.js",
+        "src/data/street-lots.js",
+        "src/world/buildings/massing-variants.js",
+        "src/world/buildings/flat-cap-triangles.js",
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/tile-stream-manager.js",
+        "src/world/landmarks/monas-park-bi.js?curation-only",
+        "src/world/landmarks/monas-merdeka-corridors.js?curation-only",
+        "src/world/landmarks/karet-hotels.js?curation-only",
+        "src/world/landmarks/dukuh-atas-kota-bni-plan.js?curation-only",
+        "src/world/landmarks/kota-bni-plan.js?curation-only",
+        "src/world/landmarks/grand-sahid.js?curation-only",
+        "src/world/landmarks/monas-ring-outer-blocks.js?curation-only",
+        "src/world/landmarks/cideng-neighbourhood.js?curation-only",
+        "src/world/landmarks/petojo-school-cluster.js?curation-only",
+        "src/world/landmarks/pasar-baru-district.js?curation-only",
+        "src/world/landmarks/enclek-frontages.js?curation-only",
+        "src/world/landmarks/tanah-abang-commerce.js?curation-only",
+        "src/world/landmarks/gambir-civic-frontage.js?curation-only",
+        "src/world/landmarks/prasasti-district.js?curation-only",
+        "src/world/landmarks/prasasti-kampung.js?curation-only",
+        "src/world/landmarks/thamrin-nine-hi.js?curation-only",
+        "src/world/landmarks/thamrin-corridor.js?curation-only",
+        "src/world/landmarks/thamrin-precinct-detail.js?curation-only",
+        "src/world/landmarks/thamrin-cfd-showcase.js?curation-only",
+        "src/world/landmarks/kebon-sirih-hotels.js?curation-only",
+        "src/world/landmarks/senayan-gbk-dpr.js?curation-only",
+        "src/world/landmarks/senayan-city-zone.js?curation-only",
+        "src/world/landmarks/senayan-precinct-detail.js?curation-only",
+        "src/world/landmarks/gbk-softball-stands.js?curation-only",
+        "src/world/landmarks/senayan-outer-ring.js?curation-only",
+        "src/world/landmarks/gbk-precinct-detail.js?curation-only",
+        "src/world/landmarks/senayan-sudirman-detail.js?curation-only",
+        "src/world/landmarks/dpr-senayan-palmerah-blocks.js?curation-only",
+        "src/world/landmarks/scbd-semanggi.js?curation-only",
+        "src/world/landmarks/gunawarman-south-plan.js?curation-only",
+        "src/world/landmarks/gunawarman-side-plan.js?curation-only",
+        "src/world/landmarks/gunawarman-corners-plan.js?curation-only",
+        "src/world/landmarks/senopati-south-plan.js?curation-only",
+        "src/world/landmarks/balitung-ground-plan.js?curation-only",
+        "src/world/landmarks/balitung-identity-plan.js?curation-only",
+        "src/world/landmarks/balitung-return-plan.js?curation-only",
+        "src/world/landmarks/balitung-park-plan.js",
+        "src/world/landmarks/scbd-outer-district-plan.js?curation-only",
+        "src/world/landmarks/blokm-csw-mbloc.js?curation-only",
+        "src/world/landmarks/sudirman-kuningan-gatsu.js?curation-only",
+        "src/world/landmarks/mega-kuningan-plan.js?curation-only",
+        "src/world/landmarks/suryopranoto-plan.js?curation-only",
+        "src/world/landmarks/harmoni-block-plan.js?curation-only",
+        "src/world/landmarks/sudirman-mid-corridor-plan.js?curation-only",
+        "src/world/landmarks/sudirman-benhil-precinct-plan.js?curation-only",
+        "src/world/landmarks/semanggi-quadrant.js?curation-only",
+        "src/world/landmarks/pejambon-rspad-kkp.js?curation-only",
+        "src/world/landmarks/juanda-corridor-plan.js?curation-only",
+        "src/world/landmarks/jatibaru-plan.js?curation-only",
+        "src/world/landmarks/sabang-plan.js",
+        "src/world/landmarks/mabesad-plan.js?curation-only",
+        "src/world/landmarks/banteng-plan.js?curation-only",
+        "src/world/landmarks/rasuna-epicentrum-plan.js?curation-only",
+        "src/world/landmarks/satrio-malls-plan.js?curation-only",
+        "src/world/landmarks/jakarta-notable-malls.js?curation-only",
+        "src/world/streetscape/jaksel-env-details.js?curation-only",
+        "src/world/buildings/regional-grammars/kyai-tapa-grammar.js",
+        "src/world/buildings/regional-grammars/sudirman-gatsu-grammar.js",
+        "src/world/buildings/regional-grammars/kemanggisan-tanjung-duren-grammar.js",
+        "src/world/buildings/regional-grammars/jakarta-districts.js",
+        "src/world/buildings/civic-taxonomy.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/buildings/arjuna-sites.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/buildings/parcel-composer.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/arch/parcel-apron.js",
+        "src/world/buildings/civic-taxonomy.js",
+        "src/world/arch/component-builders.js"
+      ],
+      "lazy": []
+    },
+    "src/world/buildings/parcel-loader.js": {
+      "eager": [
+        "src/world/buildings/civic-taxonomy.js",
+        "src/world/buildings/evidence-codes.js"
+      ],
+      "lazy": []
+    },
+    "src/world/buildings/place-emitter.js": {
+      "eager": [
+        "src/world/buildings/jakarta-retail-kits.js",
+        "src/world/arch/realworld-registry.js",
+        "src/world/buildings/site-frontage.js",
+        "src/world/buildings/tenant-registry.js",
+        "src/world/buildings/jakarta-apartment-kits.js",
+        "src/world/buildings/parcel-composer.js",
+        "src/world/buildings/commercial-kits.js",
+        "src/world/buildings/jakarta-civic-kits.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/arch/material-roles.js",
+        "src/world/buildings/regional-grammars/kyai-tapa-grammar.js",
+        "src/world/buildings/regional-grammars/sudirman-gatsu-grammar.js",
+        "src/world/buildings/regional-grammars/jakarta-districts.js",
+        "src/world/buildings/civic-taxonomy.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/arch/component-builders.js"
+      ],
+      "lazy": []
+    },
+    "src/world/buildings/place-streamer.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/arch/material-roles.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/core/world-streamer.js",
+        "src/world/arch/minimarket-logo-geo.js"
+      ],
+      "lazy": [
+        "src/workers/geo-pack.worker.js"
+      ]
+    },
+    "src/world/buildings/rdtr-zoning.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/buildings/regional-grammars/jakarta-districts.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/buildings/regional-grammars/kemanggisan-tanjung-duren-grammar.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/buildings/regional-grammars/kyai-tapa-grammar.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/buildings/regional-grammars/sudirman-gatsu-grammar.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/buildings/site-frontage.js": {
+      "eager": [
+        "src/world/arch/component-builders.js",
+        "src/world/arch/site-context.js",
+        "src/world/arch/parcel-apron.js",
+        "src/world/buildings/civic-taxonomy.js",
+        "src/world/buildings/parcel-composer.js"
+      ],
+      "lazy": []
+    },
+    "src/world/buildings/site-surface-mat.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/buildings/tenant-registry.js": {
+      "eager": [
+        "src/world/buildings/evidence-codes.js"
+      ],
+      "lazy": []
+    },
+    "src/world/geometry-cold-store.js": {
+      "eager": [
+        "three",
+        "src/core/geo-codec.js",
+        "src/core/city-build-field.js",
+        "src/core/world-streamer.js"
+      ],
+      "lazy": [
+        "src/workers/geo-codec.worker.js"
+      ]
+    },
+    "src/world/ground-lattice.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/ground.js": {
+      "eager": [
+        "three",
+        "src/disaster/crater-shader.js",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/streetscape/scbd-gateways.js",
+        "src/world/ground-lattice.js",
+        "src/shaders/cel-shaders.js",
+        "src/world/terrain-engine.js",
+        "src/world/tile-stream-manager.js"
+      ],
+      "lazy": []
+    },
+    "src/world/index-static-triangles.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/ashta-district8.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/ashta-podium-plan.js",
+        "src/world/landmarks/ashta-terraces.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/ashta-podium-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/ashta-terraces.js": {
+      "eager": [
+        "src/world/landmarks/ashta-podium-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/balitung-green.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/streetscape/residential-amenities.js",
+        "src/world/landmarks/scbd-planting-batch.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/balitung-ground-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/balitung-ground.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/landmarks/balitung-ground-plan.js",
+        "src/world/streetscape/balitung-verges.js",
+        "src/world/landmarks/scbd-planting-batch.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/balitung-identity-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/balitung-identity.js": {
+      "eager": [
+        "src/world/landmarks/balitung-identity-plan.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/gunawarman-context-detail.js",
+        "src/world/landmarks/scbd-planting-batch.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/balitung-park-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/balitung-park.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/parcel-ledger.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/balitung-return-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/balitung-return.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/scbd-planting-batch.js",
+        "src/world/streetscape/balitung-verges.js",
+        "src/world/landmarks/balitung-return-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/banteng-buildings.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/banteng-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/banteng-plan.js": {
+      "eager": [
+        "src/world/landmarks/grogol-campus-plan.js",
+        "src/world/landmarks/rasuna-epicentrum-plan.js",
+        "src/world/landmarks/satrio-malls-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/banteng-precinct.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/grogol-campus.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/street-lots.js",
+        "src/world/landmarks/tectonic-grammar.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/banteng-buildings.js",
+        "src/world/landmarks/banteng-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/banteng-wave1.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/blokm-civic-compounds.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/official-logos.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/blokm-csw-mbloc.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/official-logos.js",
+        "src/world/arch/rail-station-frame.js",
+        "src/world/landmarks/blokm-civic-compounds.js",
+        "src/world/landmarks/blokm-mbloc-square-detail.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/blokm-mbloc-square-detail.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/official-logos.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/bumn-court-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/central-park.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/ground-grammar.js",
+        "src/world/landmarks/tectonic-grammar.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/landmarks/sparman-central-park-corridor.js",
+        "src/world/landmarks/tanjung-duren-canal-corridor.js",
+        "src/world/landmarks/tanjung-duren-selatan-precinct.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/cideng-02.js": {
+      "eager": [
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/petojo-planting.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/cideng-access.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/petojo-planting.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/cideng-frontages.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/cideng-neighbourhood.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js",
+        "src/sim/parked-cars.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/cideng-siantar.js": {
+      "eager": [
+        "src/world/road-corridor-intel.js",
+        "src/world/vegetation/cideng-siantar-plan.js",
+        "src/world/landmarks/grogol-campus-plan.js",
+        "src/world/landmarks/petojo-planting.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/civic-kit.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "three",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/club-olympus-deck.js": {
+      "eager": [
+        "src/world/landmarks/club-olympus-plan.js",
+        "src/world/landmarks/tectonic-grammar.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/club-olympus-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/dinkes-campus.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/dinkes-site-plan.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/official-logos.js",
+        "src/sim/parked-cars.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/dinkes-site-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/district-hydrator.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/district8-east.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/landmarks/scbd-planting-batch.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/district8-prosperity.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/district8-west.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/dpr-precinct-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/dpr-senayan-palmerah-blocks.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/dpr-taman-energi.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/dukuh-atas-kota-bni-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/dukuh-atas-kota-bni.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/tectonic-grammar.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/vegetation/tree-clearance.js",
+        "src/world/landmarks/dukuh-atas-kota-bni-plan.js",
+        "src/world/landmarks/kota-bni-plan.js",
+        "src/world/landmarks/kota-bni-detail.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/enclek-civic-edge.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/civic-kit.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/enclek-frontages.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/civic-kit.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/enclek-mural.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/enclek-verge.js": {
+      "eager": [
+        "src/world/landmarks/petojo-planting.js",
+        "src/world/landmarks/paspampres-site-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/fx-senayan-gate.js": {
+      "eager": [
+        "three",
+        "src/world/road-corridor-intel.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gambir-civic-frontage.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/sim/parked-cars.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gambir-streets.js": {
+      "eager": [
+        "src/world/landmarks/civic-kit.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/streetscape/gambir-crossovers.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gatot-yamaha.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/scbd-planting-batch.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gbk-precinct-detail.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/gbk-south-plaza-plan.js",
+        "src/world/landmarks/gbk-south-walks.js",
+        "src/world/landmarks/gbk-south-promenade.js",
+        "src/world/landmarks/gbk-south-plaza.js",
+        "src/world/landmarks/gbk-precinct-plan.js",
+        "src/world/landmarks/gbk-road-corridor-engine.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gbk-precinct-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/gbk-road-corridor-engine.js": {
+      "eager": [
+        "src/world/streetscape/gbk-south-access.js",
+        "src/world/streetscape/istora-arrival-plan.js",
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/gbk-precinct-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gbk-softball-field-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/gbk-softball-fields.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/gbk-softball-field-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gbk-softball-stands.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/gbk-softball-field-plan.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gbk-south-plaza-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/gbk-south-plaza.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/gbk-south-plaza-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gbk-south-promenade.js": {
+      "eager": [
+        "src/world/landmarks/gbk-precinct-plan.js",
+        "src/world/landmarks/gbk-road-corridor-engine.js",
+        "src/world/landmarks/gbk-south-plaza-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gbk-south-walks.js": {
+      "eager": [
+        "src/world/streetscape/gbk-south-access.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/landmarks/gbk-south-plaza-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gbk-venues-detail.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/gbk-precinct-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/grand-sahid-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/grand-sahid.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/tectonic-grammar.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/landmarks/grand-sahid-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/grogol-campus-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/grogol-campus.js": {
+      "eager": [
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/grogol-campus-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/grogol-trisakti-untar.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/ground-grammar.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/ground-grammar.js": {
+      "eager": [
+        "three",
+        "src/world/road-corridor-intel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gunawarman-35.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gunawarman-context-detail.js": {
+      "eager": [
+        "src/world/road-corridor-intel.js",
+        "src/world/landmarks/gunawarman-context-plan.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/scbd-planting-batch.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gunawarman-context-plan.js": {
+      "eager": [
+        "src/world/arch/parcel-ledger.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gunawarman-corners-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/gunawarman-corners.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/gunawarman-context-detail.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/scbd-planting-batch.js",
+        "src/world/landmarks/gunawarman-corners-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gunawarman-north-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/gunawarman-north.js": {
+      "eager": [
+        "src/world/landmarks/gunawarman-north-plan.js",
+        "src/world/landmarks/gunawarman-context-detail.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gunawarman-side-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/gunawarman-side.js": {
+      "eager": [
+        "src/world/landmarks/gunawarman-context-detail.js",
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/gunawarman-side-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/gunawarman-south-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/gunawarman-south.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/landmarks/gunawarman-context-detail.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/scbd-planting-batch.js",
+        "src/world/landmarks/gunawarman-south-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/harmoni-aprons.js": {
+      "eager": [
+        "src/world/landmarks/civic-kit.js",
+        "src/sim/parked-cars.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/harmoni-block-plan.js": {
+      "eager": [
+        "src/world/landmarks/grogol-campus-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/harmoni-block.js": {
+      "eager": [
+        "src/world/landmarks/grogol-campus-plan.js",
+        "three",
+        "src/world/landmarks/harmoni-block-plan.js",
+        "src/world/landmarks/shop-row.js",
+        "src/world/landmarks/jakarta-urban-props.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/harmoni-plaza-campus.js": {
+      "eager": [
+        "src/world/landmarks/civic-kit.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/harmoni-plaza-streets.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/heritage-north-west.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/hotel-indonesia-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/hotel-indonesia.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/tectonic-grammar.js",
+        "src/world/landmarks/hotel-indonesia-plan.js",
+        "src/world/arch/parcel-ledger.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/hotel-sites-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/hotel-sites.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/tectonic-grammar.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/landmarks/hotel-sites-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/istana-ma.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/jakarta-notable-malls.js": {
+      "eager": [
+        "src/world/landmarks/satrio-malls-plan.js",
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/ground-grammar.js",
+        "src/world/landmarks/tectonic-grammar.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/jakarta-urban-props.js": {
+      "eager": [
+        "src/world/landmarks/text-3d.js",
+        "src/world/streetscape/rppj-gantry.js",
+        "three",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/jaksel-iconic-venues.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/gbk-softball-field-plan.js",
+        "src/world/landmarks/gbk-softball-fields.js",
+        "src/world/landmarks/dpr-precinct-plan.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/jalan-sunda.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/sim/parked-cars.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/jatibaru-plan.js": {
+      "eager": [
+        "src/world/landmarks/grogol-campus-plan.js",
+        "src/world/landmarks/satrio-malls-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/jatibaru.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/grogol-campus.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/banteng-precinct.js",
+        "src/world/landmarks/shop-row.js",
+        "src/world/landmarks/street-lots.js",
+        "src/world/landmarks/jatibaru-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/juanda-corridor-plan.js": {
+      "eager": [
+        "src/world/landmarks/grogol-campus-plan.js",
+        "src/world/landmarks/pecenongan-halte-plan.js",
+        "src/world/landmarks/satrio-malls-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/juanda-corridor.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/banteng-precinct.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/pecenongan-halte.js",
+        "src/world/landmarks/roof-gear.js",
+        "src/world/landmarks/shop-row.js",
+        "src/world/landmarks/street-lots.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/juanda-corridor-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/juanda-halte-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/juanda-halte.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/juanda-halte-plan.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/juanda-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/juanda-station.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/grogol-campus-plan.js",
+        "src/world/landmarks/grogol-campus.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/street-lots.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/juanda-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/kali-bridge-rail-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/karet-hotels-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/karet-hotels.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/tectonic-grammar.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/landmarks/karet-hotels-plan.js",
+        "src/world/landmarks/hotel-sites-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/katedral-istiqlal-hi.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/ground-grammar.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/landmarks/club-olympus-deck.js",
+        "src/world/landmarks/plaza-ne-roof.js",
+        "src/world/landmarks/plaza-indonesia-mark.js",
+        "src/world/landmarks/tectonic-grammar.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/kebon-sirih-hotels.js": {
+      "eager": [
+        "src/world/landmarks/jalan-sunda.js",
+        "three",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/midrise-kit.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/kolong-tol-gates.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/komdigi-site-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/kota-bni-detail.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/kota-bni-mark.js",
+        "src/world/landmarks/kota-bni-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/kota-bni-mark.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/kota-bni-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/kyai-tapa-civic.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/grogol-campus.js",
+        "src/world/landmarks/grogol-campus-plan.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/kyai-tapa-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/kyai-tapa-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/langham-court.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/langham-tower.js",
+        "src/world/landmarks/scbd-planting-batch.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/langham-tower.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/scbd-planting-batch.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/mabesad-plan.js": {
+      "eager": [
+        "src/world/landmarks/grogol-campus-plan.js",
+        "src/world/landmarks/satrio-malls-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/mabesad-veteran.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/banteng-precinct.js",
+        "src/world/landmarks/roof-gear.js",
+        "src/world/landmarks/street-lots.js",
+        "src/world/landmarks/shop-row.js",
+        "src/world/landmarks/mabesad-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/majapahit-island-park.js": {
+      "eager": [
+        "three",
+        "src/world/road-corridor-intel.js",
+        "src/world/landmarks/ground-grammar.js",
+        "src/world/vegetation/majapahit-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/mega-kuningan-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/mega-kuningan.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/satrio-malls-plan.js",
+        "src/world/landmarks/mega-kuningan-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/merdeka-selatan-civic.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/merdeka-selatan-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/merdeka-selatan-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/midrise-kit.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/street-lots.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/minimarket-kit.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/minimarket-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/minimarket-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/mk-complex.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/komdigi-site-plan.js",
+        "src/world/landmarks/rri-complex.js",
+        "src/world/landmarks/mk-site-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/mk-site-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/monas-hi-plazas.js": {
+      "eager": [
+        "src/world/landmarks/satrio-malls-plan.js",
+        "src/world/landmarks/rasuna-epicentrum-plan.js",
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/tile-stream-manager.js",
+        "src/core/world-streamer.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/monas-merdeka-corridors.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/monas-park-plan.js",
+        "src/world/landmarks/komdigi-site-plan.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/rri-site-plan.js",
+        "src/world/landmarks/mk-site-plan.js",
+        "src/world/landmarks/mk-complex.js",
+        "src/world/landmarks/rri-complex.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/monas-park-bi.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/monas-park-plan.js",
+        "src/world/landmarks/official-logos.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/monas-park-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/monas-ring-outer-blocks.js": {
+      "eager": [
+        "src/world/landmarks/prasasti-surroundings.js",
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/monas-park-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/monas-south-ring.js": {
+      "eager": [
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/midrise-kit.js",
+        "three",
+        "src/world/landmarks/bumn-court-plan.js",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/mk-complex.js",
+        "src/world/landmarks/ground-grammar.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/official-logos.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/pasar-baru-district.js": {
+      "eager": [
+        "three",
+        "src/world/arch/site-context.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/juanda-halte.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/paspampres-campus.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/paspampres-site-plan.js",
+        "src/world/landmarks/enclek-verge.js",
+        "src/world/landmarks/enclek-mural.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/official-logos.js",
+        "src/sim/parked-cars.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/paspampres-north-strip.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/pura-site-plan.js",
+        "src/sim/parked-cars.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/paspampres-site-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/patung-pemuda.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/street-lots.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/pecenongan-halte-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/pecenongan-halte.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/pecenongan-halte-plan.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/pejambon-rspad-kkp.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/petojo-melintang-block.js": {
+      "eager": [
+        "src/world/landmarks/petojo-planting.js",
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/sim/parked-cars.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/petojo-planting.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/vegetation/tree-clearance.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/petojo-school-cluster.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/jakarta-urban-props.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/petojo-streets.js": {
+      "eager": [
+        "src/world/landmarks/petojo-planting.js",
+        "src/world/vegetation/tree-clearance.js",
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/arch/network-interconnect.js",
+        "src/world/landmarks/dinkes-site-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/plaza-indonesia-mark.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/plaza-indonesia-surroundings.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/ground-grammar.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/plaza-ne-roof-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/plaza-ne-roof.js": {
+      "eager": [
+        "src/world/landmarks/plaza-ne-roof-plan.js",
+        "src/world/landmarks/tectonic-grammar.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/plaza-senayan-detail.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/plaza-senayan-mark.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/plaza-senayan-mark.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/podomoro-city.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/ground-grammar.js",
+        "src/world/landmarks/tectonic-grammar.js",
+        "src/world/landmarks/sparman-tomang-zone.js",
+        "src/world/landmarks/tol-merak-arjuna-corridor.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/prasasti-civic-polish.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/prasasti-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/prasasti-context.js": {
+      "eager": [
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/prasasti-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/prasasti-district.js": {
+      "eager": [
+        "src/world/landmarks/prasasti-civic-polish.js",
+        "src/sim/parked-cars.js",
+        "three",
+        "src/world/landmarks/walikota-campus.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/prasasti-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/prasasti-kampung.js": {
+      "eager": [
+        "src/world/landmarks/civic-kit.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/prasasti-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/prasasti-streets.js": {
+      "eager": [
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/prasasti-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/prasasti-surroundings.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/pura-site-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/pura-wira-satya-bhuana.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/pura-site-plan.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/rasuna-buildings.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/rasuna-epicentrum-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/rasuna-epicentrum-plan.js": {
+      "eager": [
+        "src/world/landmarks/grogol-campus-plan.js",
+        "src/world/landmarks/satrio-malls-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/rasuna-epicentrum.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/grogol-campus.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/street-lots.js",
+        "src/world/landmarks/tectonic-grammar.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/rasuna-epicentrum-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/roof-gear.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/roxy-grogol.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/rri-complex.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/komdigi-site-plan.js",
+        "src/world/landmarks/rri-site-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/rri-site-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/sabang-plan.js": {
+      "eager": [
+        "src/world/landmarks/grogol-campus-plan.js",
+        "src/world/landmarks/satrio-malls-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/sabang.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/grogol-campus.js",
+        "src/world/landmarks/midrise-kit.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/shop-row.js",
+        "src/world/landmarks/street-lots.js",
+        "src/world/landmarks/sabang-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/sarinah-anjungan.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/sarinah-script-shape.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/sarinah-script-shape.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/satrio-malls-plan.js": {
+      "eager": [
+        "src/world/landmarks/grogol-campus-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/satrio-malls.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/street-lots.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/satrio-malls-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-artha-arrival.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-beer-garden.js": {
+      "eager": [
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/scbd-planting-batch.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-black-owl.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/scbd-planting-batch.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-civic-courts.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/scbd-planting-batch.js",
+        "src/world/landmarks/tectonic-grammar.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-court-ids.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-courts.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/landmarks/scbd-court-ids.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-discovery.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-district-env.js": {
+      "eager": [
+        "src/world/landmarks/scbd-tulodong-courts.js",
+        "src/world/terrain-engine.js",
+        "src/world/landmarks/scbd-habitat-edge.js",
+        "src/world/landmarks/scbd-tulodong-x.js",
+        "src/world/landmarks/scbd-suites.js",
+        "src/world/landmarks/scbd-promenade.js",
+        "src/world/landmarks/scbd-planting-batch.js",
+        "src/world/landmarks/scbd-residential.js",
+        "src/world/landmarks/scbd-east-frontages.js",
+        "src/world/landmarks/scbd-parc18-frontage.js",
+        "src/world/landmarks/scbd-park-shells.js",
+        "src/world/landmarks/scbd-market-fairgrounds.js",
+        "three",
+        "src/world/landmarks/scbd-beer-garden.js",
+        "src/world/landmarks/scbd-kori-conservatory.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/scbd-kav59.js",
+        "src/world/landmarks/scbd-grandlucky.js",
+        "src/world/landmarks/scbd-radjiman.js",
+        "src/world/landmarks/scbd-black-owl.js",
+        "src/world/landmarks/ashta-district8.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-east-frontages.js": {
+      "eager": [
+        "three",
+        "src/world/ground-lattice.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-exchange-media.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-fairgrounds-arrival.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/landmarks/scbd-planting-batch.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-garden-plan.js": {
+      "eager": [
+        "src/world/landmarks/scbd-lot8-planting.js",
+        "src/world/landmarks/grogol-campus-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-garden.js": {
+      "eager": [
+        "src/world/vegetation/scbd-westway-refuge.js",
+        "src/world/streetscape/senopati-verges.js",
+        "src/world/vegetation/scbd-planting-mask.js",
+        "src/world/landmarks/scbd-public-verges.js",
+        "src/world/landmarks/scbd-mapped-gardens.js",
+        "src/world/landmarks/grogol-campus-plan.js",
+        "src/world/landmarks/scbd-lot8-planting.js",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/street-lots.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/scbd-garden-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-gatot-refuge.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-grandlucky.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-habitat-edge.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/vegetation/tree-clearance.js",
+        "src/world/landmarks/scbd-planting-batch.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-idx.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-kav59.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/landmarks/scbd-planting-batch.js",
+        "src/world/vegetation/tree-clearance.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-kori-conservatory.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/scbd-planting-batch.js",
+        "src/world/landmarks/scbd-beer-garden.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-loop-public.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-lot11.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-lot23-edge.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-lot8-planting.js": {
+      "eager": [
+        "src/world/road-corridor-intel.js",
+        "src/world/landmarks/grogol-campus-plan.js",
+        "src/world/vegetation/tree-clearance.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-mandiri.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/scbd-planting-batch.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-mapped-gardens.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/vegetation/tree-clearance.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-market-fairgrounds.js": {
+      "eager": [
+        "src/world/landmarks/scbd-fairgrounds-arrival.js",
+        "src/world/landmarks/scbd-planting-batch.js",
+        "src/world/ground-lattice.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-media.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-north-gate.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-outer-district-plan.js": {
+      "eager": [
+        "src/world/landmarks/gunawarman-north-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-outer-district.js": {
+      "eager": [
+        "src/world/landmarks/scbd-civic-courts.js",
+        "src/world/landmarks/scbd-tulodong-courts.js",
+        "src/world/landmarks/scbd-tulodong-x.js",
+        "src/world/landmarks/district8-east.js",
+        "src/world/landmarks/district8-west.js",
+        "src/world/landmarks/senopati-braud.js",
+        "src/world/landmarks/gunawarman-south.js",
+        "src/world/landmarks/gunawarman-side.js",
+        "src/world/landmarks/gunawarman-corners.js",
+        "src/world/landmarks/scbd-planting-batch.js",
+        "src/world/landmarks/balitung-ground.js",
+        "src/world/landmarks/balitung-park.js",
+        "src/world/landmarks/balitung-identity.js",
+        "src/world/landmarks/balitung-green.js",
+        "src/world/landmarks/balitung-return.js",
+        "src/world/landmarks/gunawarman-north.js",
+        "src/world/landmarks/senopati-north-shops.js",
+        "src/world/landmarks/scbd-tulodong-edge.js",
+        "src/world/landmarks/langham-court.js",
+        "three",
+        "src/world/landmarks/senopati-street.js",
+        "src/world/landmarks/ground-grammar.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/tectonic-grammar.js",
+        "src/world/landmarks/the-gunawarman.js",
+        "src/world/landmarks/senopati-south.js",
+        "src/world/landmarks/gunawarman-35.js",
+        "src/world/landmarks/scbd-outer-district-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-pacific-frontage.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/vegetation/tree-clearance.js",
+        "src/world/streetscape/pacific-frontage-plan.js",
+        "src/world/streetscape/pacific-road-edges.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-pacific-media.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-pacific-place.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/scbd-pcp-arrival.js",
+        "src/world/landmarks/scbd-pacific-roof.js",
+        "src/world/landmarks/pacific-place.site.json"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-pacific-roof.js": {
+      "eager": [
+        "martinez-polygon-clipping",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/pacific-place.site.json"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-pacific-tenants.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-parc18-frontage.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-park-shells.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-park-streets.js": {
+      "eager": [
+        "src/world/streetscape/scbd-park-crossings.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-pcp-arrival.js": {
+      "eager": [
+        "src/world/landmarks/civic-kit.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-pcp-lot10.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/scbd-pcp-terrace.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-pcp-terrace.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-planting-batch.js": {
+      "eager": [
+        "src/world/vegetation/pcp-deck-guard.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-promenade-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-promenade.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/scbd-promenade-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-public-verges.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/vegetation/tree-clearance.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-radjiman.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/vegetation/tree-clearance.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/scbd-planting-batch.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-residential.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-semanggi.js": {
+      "eager": [
+        "src/world/landmarks/scbd-pacific-frontage.js",
+        "src/world/landmarks/scbd-idx.js",
+        "src/world/landmarks/scbd-exchange-media.js",
+        "src/world/landmarks/scbd-pacific-media.js",
+        "src/world/landmarks/scbd-pacific-tenants.js",
+        "src/world/landmarks/scbd-gatot-refuge.js",
+        "src/world/landmarks/district8-prosperity.js",
+        "src/world/landmarks/district8-west.js",
+        "src/world/landmarks/scbd-planting-batch.js",
+        "src/world/landmarks/scbd-mandiri.js",
+        "src/world/landmarks/scbd-artha-arrival.js",
+        "src/world/landmarks/langham-tower.js",
+        "src/world/landmarks/scbd-outer-district-plan.js",
+        "src/world/landmarks/langham-court.js",
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/scbd-district-env.js",
+        "src/world/landmarks/scbd-pacific-roof.js",
+        "src/world/landmarks/scbd-pacific-place.js",
+        "src/world/arch/site-context.js",
+        "src/world/landmarks/scbd-pcp-arrival.js",
+        "src/world/landmarks/scbd-pcp-lot10.js",
+        "src/world/landmarks/scbd-lot11.js",
+        "src/world/landmarks/scbd-sequis-center.js",
+        "src/world/landmarks/scbd-discovery.js",
+        "src/world/landmarks/scbd-underpass.js",
+        "src/world/landmarks/scbd-sudirman-arrival.js",
+        "src/world/landmarks/scbd-north-gate.js",
+        "src/world/landmarks/scbd-site-kit.js",
+        "src/world/landmarks/jakarta-urban-props.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-sequis-center.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/vegetation/tree-clearance.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-site-kit.js": {
+      "eager": [
+        "src/world/landmarks/scbd-media.js",
+        "src/world/landmarks/scbd-lot23-edge.js",
+        "src/world/landmarks/scbd-promenade-plan.js",
+        "src/world/landmarks/scbd-pacific-roof.js",
+        "src/world/landmarks/scbd-pacific-place.js",
+        "src/world/landmarks/scbd-court-ids.js",
+        "src/world/landmarks/scbd-planting-batch.js",
+        "src/world/landmarks/scbd-courts.js",
+        "src/world/streetscape/pacific-frontage-plan.js",
+        "src/world/vegetation/scbd-planting-mask.js",
+        "src/world/landmarks/scbd-lot8-planting.js",
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/scbd-loop-public.js",
+        "src/world/landmarks/scbd-park-streets.js",
+        "src/world/landmarks/jakarta-urban-props.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-sudirman-arrival.js": {
+      "eager": [
+        "src/world/vegetation/tree-clearance.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-suites.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-tulodong-courts.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/scbd-planting-batch.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-tulodong-edge.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-tulodong-x.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/scbd-planting-batch.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/scbd-underpass.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/semanggi-quadrant.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/official-logos.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/landmarks/gatot-yamaha.js",
+        "src/world/landmarks/scbd-mandiri.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/tectonic-grammar.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/senayan-asia-afrika-corridor.js": {
+      "eager": [
+        "three",
+        "src/world/road-corridor-intel.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/senayan-city-zone-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/senayan-city-zone-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/senayan-city-zone.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/senayan-city-zone-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/senayan-gbk-dpr.js": {
+      "eager": [
+        "src/world/landmarks/fx-senayan-gate.js",
+        "src/sim/parked-cars.js",
+        "src/world/landmarks/patung-pemuda.js",
+        "three",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/plaza-senayan-mark.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/rail-station-frame.js",
+        "src/world/landmarks/sugbk-plan.js",
+        "src/world/landmarks/senayan-asia-afrika-corridor.js",
+        "src/world/landmarks/senayan-sudirman-detail.js",
+        "src/world/landmarks/dpr-taman-energi.js",
+        "src/world/landmarks/dpr-precinct-plan.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/ground-grammar.js",
+        "src/world/landmarks/senayan-city-zone-plan.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/landmarks/plaza-senayan-detail.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/senayan-outer-ring.js": {
+      "eager": [
+        "src/world/landmarks/gbk-softball-stands.js",
+        "src/sim/parked-cars.js",
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/senayan-precinct-detail.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/senayan-precinct-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/senayan-precinct-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/senayan-sudirman-detail.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/senayan-woodland-plan.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/senayan-woodland-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/senopati-braud.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/scbd-planting-batch.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/senopati-north-shops.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/senopati-south-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/senopati-south.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/senopati-south-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/senopati-street.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/scbd-planting-batch.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/streetscape/balitung-verges.js",
+        "src/world/streetscape/gunawarman-verges.js",
+        "src/world/streetscape/senopati-verges.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/shared-palette.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/sign-atlas-batcher.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/shop-row.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/grogol-campus.js",
+        "src/world/landmarks/street-lots.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/siantar-verge.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/sign-atlas-batcher.js": {
+      "eager": [
+        "three",
+        "three/examples/jsm/utils/BufferGeometryUtils.js",
+        "src/world/tile-stream-manager.js",
+        "src/disaster/damage-gpu.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/skye-rooftop-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/skye-rooftop.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/skye-rooftop-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/sparman-central-park-corridor.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/ground-grammar.js",
+        "src/world/road-corridor-intel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/sparman-tomang-zone.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/ground-grammar.js",
+        "src/world/road-corridor-intel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/spbu-pertamina-sim.js": {
+      "eager": [
+        "src/world/landmarks/street-lots.js",
+        "three",
+        "src/world/landmarks/official-logos.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/stage1-central.js": {
+      "eager": [
+        "src/world/landmarks/monas-park-bi.js",
+        "src/world/landmarks/monas-merdeka-corridors.js",
+        "src/world/landmarks/monas-ring-outer-blocks.js",
+        "src/world/landmarks/majapahit-island-park.js",
+        "src/world/landmarks/monas-south-ring.js",
+        "src/world/landmarks/pejambon-rspad-kkp.js",
+        "src/world/landmarks/thamrin-nine-hi.js",
+        "src/world/landmarks/thamrin-corridor.js",
+        "src/world/landmarks/thamrin-precinct-detail.js",
+        "src/world/landmarks/thamrin-cfd-showcase.js",
+        "src/world/landmarks/kebon-sirih-hotels.js",
+        "src/world/landmarks/karet-hotels.js",
+        "src/world/landmarks/grand-sahid.js",
+        "src/world/landmarks/plaza-indonesia-surroundings.js",
+        "src/world/landmarks/dukuh-atas-kota-bni.js",
+        "src/world/streetscape/mrt-portals.js",
+        "src/world/landmarks/hotel-sites.js",
+        "src/world/landmarks/heritage-north-west.js",
+        "src/world/landmarks/pasar-baru-district.js",
+        "src/world/landmarks/merdeka-selatan-civic.js",
+        "src/world/landmarks/prasasti-district.js",
+        "src/world/landmarks/enclek-frontages.js",
+        "src/world/landmarks/prasasti-kampung.js",
+        "src/world/landmarks/prasasti-context.js",
+        "src/world/landmarks/tanah-abang-commerce.js",
+        "src/world/landmarks/gambir-civic-frontage.js",
+        "src/world/landmarks/gambir-streets.js",
+        "src/world/landmarks/suryopranoto-yards.js",
+        "src/world/landmarks/prasasti-streets.js",
+        "src/world/landmarks/walikota-light-roof.js",
+        "src/world/landmarks/enclek-civic-edge.js",
+        "src/world/landmarks/juanda-corridor.js",
+        "src/world/landmarks/mabesad-veteran.js",
+        "src/world/landmarks/juanda-station.js",
+        "src/world/landmarks/banteng-precinct.js",
+        "src/world/landmarks/sabang.js",
+        "src/world/landmarks/street-lots.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/stage1-south.js": {
+      "eager": [
+        "src/world/landmarks/senayan-gbk-dpr.js",
+        "src/world/landmarks/gbk-venues-detail.js",
+        "src/world/landmarks/senayan-city-zone.js",
+        "src/world/landmarks/senayan-precinct-detail.js",
+        "src/world/landmarks/senayan-outer-ring.js",
+        "src/world/landmarks/gbk-precinct-detail.js",
+        "src/world/landmarks/gbk-road-corridor-engine.js",
+        "src/world/landmarks/dpr-senayan-palmerah-blocks.js",
+        "src/world/landmarks/scbd-semanggi.js",
+        "src/world/landmarks/scbd-outer-district.js",
+        "src/world/landmarks/scbd-garden.js",
+        "src/world/landmarks/blokm-csw-mbloc.js",
+        "src/world/landmarks/sudirman-kuningan-gatsu.js",
+        "src/world/landmarks/sudirman-mid-corridor.js",
+        "src/world/landmarks/sudirman-benhil-precinct.js",
+        "src/world/landmarks/semanggi-quadrant.js",
+        "src/world/landmarks/jakarta-notable-malls.js",
+        "src/world/landmarks/satrio-malls.js",
+        "src/world/landmarks/rasuna-buildings.js",
+        "src/world/landmarks/rasuna-epicentrum.js",
+        "src/world/landmarks/jaksel-iconic-venues.js",
+        "src/world/streetscape/jaksel-env-details.js",
+        "src/world/landmarks/hotel-sites.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/stage1-west.js": {
+      "eager": [
+        "src/world/landmarks/tomang-cideng.js",
+        "src/world/landmarks/harmoni-plaza-streets.js",
+        "src/world/landmarks/harmoni-aprons.js",
+        "src/world/landmarks/suryopranoto-yards.js",
+        "src/world/landmarks/suryopranoto-south.js",
+        "src/world/landmarks/podomoro-city.js",
+        "src/world/landmarks/central-park.js",
+        "src/world/landmarks/taman-anggrek-trisakti.js",
+        "src/world/landmarks/tomang-raya-corridor.js",
+        "src/world/landmarks/tomang-mid-corridor.js",
+        "src/world/landmarks/tomang-bridge-corridor.js",
+        "src/world/landmarks/grogol-trisakti-untar.js",
+        "src/world/landmarks/grogol-campus.js",
+        "src/world/landmarks/kyai-tapa-civic.js",
+        "src/world/landmarks/jatibaru.js",
+        "src/world/landmarks/tanah-abang-slipi.js",
+        "src/world/landmarks/roxy-grogol.js",
+        "src/world/landmarks/cideng-neighbourhood.js",
+        "src/world/landmarks/petojo-school-cluster.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/street-lots.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/data/street-lots.js",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/grogol-campus.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/minimarket-kit.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/sudirman-benhil-precinct-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/sudirman-benhil-precinct.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/vegetation/tree-clearance.js",
+        "src/world/landmarks/tectonic-grammar.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/sudirman-benhil-precinct-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/sudirman-kuningan-gatsu.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/vegetation/tree-clearance.js",
+        "src/world/landmarks/tectonic-grammar.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/mega-kuningan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/sudirman-mid-corridor-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/sudirman-mid-corridor.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/tectonic-grammar.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/vegetation/tree-clearance.js",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/ground-grammar.js",
+        "src/world/landmarks/sudirman-mid-corridor-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/sugbk-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/suryopranoto-corridor.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/suryopranoto-plan.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/suryopranoto-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/suryopranoto-south.js": {
+      "eager": [
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/suryopranoto-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/suryopranoto-yards.js": {
+      "eager": [
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/arch/parcel-ledger.js",
+        "src/sim/parked-cars.js",
+        "src/world/vegetation/tree-clearance.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/taman-anggrek-sw-roof.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/component-builders.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/taman-anggrek-trisakti.js": {
+      "eager": [
+        "src/world/arch/pitch-frame.js",
+        "three",
+        "src/world/landmarks/kolong-tol-gates.js",
+        "src/world/landmarks/jaksel-iconic-venues.js",
+        "src/world/landmarks/spbu-pertamina-sim.js",
+        "src/world/landmarks/tanah-abang-hub-waterfront.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/taman-anggrek-sw-roof.js",
+        "src/world/arch/component-builders.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/tanah-abang-commerce.js": {
+      "eager": [
+        "src/world/landmarks/civic-kit.js",
+        "src/world/arch/minimarket-logo-geo.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/tanah-abang-core.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/tanah-abang-district.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/jakarta-urban-props.js",
+        "src/world/landmarks/tanah-abang-surroundings.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/tanah-abang-hub-waterfront.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "three",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/tanah-abang-slipi.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "three",
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/roof-gear.js",
+        "src/world/landmarks/street-lots.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/tanah-abang-core.js",
+        "src/world/landmarks/tanah-abang-district.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/tanah-abang-surroundings.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/jakarta-urban-props.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/tanjung-duren-canal-corridor.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/ground-grammar.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/landmarks/tectonic-grammar.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/tanjung-duren-selatan-precinct.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/ground-grammar.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/tectonic-grammar.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/text-3d.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/thamrin-cfd-showcase.js": {
+      "eager": [
+        "src/world/landmarks/sarinah-anjungan.js",
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/skye-rooftop.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/tectonic-grammar.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/thamrin-corridor.js": {
+      "eager": [
+        "src/world/landmarks/sarinah-anjungan.js",
+        "src/world/streetscape/thamrin-verge.js",
+        "three",
+        "src/world/landmarks/thamrin-plaza-bii.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/wahid-hasyim.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/thamrin-jaya.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/thamrin-jaya.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/thamrin-nine-hi.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/hotel-indonesia.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/thamrin-plaza-bii.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/thamrin-precinct-detail.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "three",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/wahid-hasyim.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/thamrin-precinct-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/landmarks/the-gunawarman.js": {
+      "eager": [
+        "three",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/landmarks/scbd-planting-batch.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/tol-merak-arjuna-corridor.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/ground-grammar.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/tomang-bridge-corridor.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/ground-grammar.js",
+        "src/world/landmarks/tectonic-grammar.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/tomang-cideng.js": {
+      "eager": [
+        "src/world/landmarks/cideng-02.js",
+        "src/world/landmarks/cideng-siantar.js",
+        "src/world/landmarks/cideng-access.js",
+        "src/world/landmarks/cideng-frontages.js",
+        "src/world/landmarks/harmoni-plaza-campus.js",
+        "src/world/landmarks/siantar-verge.js",
+        "src/world/landmarks/petojo-melintang-block.js",
+        "src/sim/parked-cars.js",
+        "three",
+        "src/world/landmarks/suryopranoto-corridor.js",
+        "src/world/landmarks/kali-bridge-rail-plan.js",
+        "src/world/landmarks/harmoni-block.js",
+        "src/world/landmarks/dinkes-campus.js",
+        "src/world/landmarks/paspampres-campus.js",
+        "src/world/landmarks/pura-wira-satya-bhuana.js",
+        "src/world/landmarks/paspampres-north-strip.js",
+        "src/world/landmarks/petojo-streets.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/tomang-mid-corridor.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/ground-grammar.js",
+        "src/world/landmarks/tectonic-grammar.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/tomang-raya-corridor.js": {
+      "eager": [
+        "src/sim/parked-cars.js",
+        "three",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/ground-grammar.js",
+        "src/world/landmarks/tectonic-grammar.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/toolkit.js": {
+      "eager": [
+        "src/world/spatial-split.js",
+        "src/world/index-static-triangles.js",
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/tile-stream-manager.js",
+        "src/disaster/damage-gpu.js",
+        "src/world/landmarks/tectonic-grammar.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/arch/geo-audit.js",
+        "src/world/arch/face-dedup.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/wahid-hasyim.js": {
+      "eager": [
+        "three",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/landmarks/skyline-signs.json"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/walikota-campus.js": {
+      "eager": [
+        "src/world/landmarks/civic-kit.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/landmarks/prasasti-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/landmarks/walikota-light-roof.js": {
+      "eager": [
+        "src/world/landmarks/civic-kit.js",
+        "src/world/arch/tectonic-kernel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/rail-pairs.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/road-corridor-intel.js": {
+      "eager": [
+        "src/world/buildings/civic-taxonomy.js"
+      ],
+      "lazy": []
+    },
+    "src/world/roads.js": {
+      "eager": [
+        "src/world/landmarks/gbk-south-plaza-plan.js",
+        "src/world/streetscape/scbd-gateways.js",
+        "src/world/streetscape/sudirman-frontage.js",
+        "src/world/streetscape/pacific-clearance.js",
+        "src/world/streetscape/pacific-road-edges.js",
+        "src/world/streetscape/gunawarman-verges.js",
+        "src/world/streetscape/senopati-verges.js",
+        "src/world/streetscape/scbd-loop.js",
+        "three",
+        "src/world/streetscape/scbd-eastway.js",
+        "src/world/streetscape/scbd-park-crossings.js",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/tile-stream-manager.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/arch/rail-station-frame.js",
+        "src/world/streetscape/thamrin-frontage.js",
+        "src/world/streetscape/cideng-network.js",
+        "src/world/streetscape/sarinah-jpo.js",
+        "src/world/rail-pairs.js",
+        "src/world/arch/corridor-ownership.js"
+      ],
+      "lazy": []
+    },
+    "src/world/spatial-split.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/streetscape/apill-system.js": {
+      "eager": [
+        "three",
+        "src/world/spatial-split.js",
+        "src/world/index-static-triangles.js",
+        "three/examples/jsm/utils/BufferGeometryUtils.js"
+      ],
+      "lazy": []
+    },
+    "src/world/streetscape/balitung-verges.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/cideng-network.js": {
+      "eager": [
+        "src/world/streetscape/cideng-surfaces.js"
+      ],
+      "lazy": []
+    },
+    "src/world/streetscape/cideng-surfaces.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/gambir-crossovers.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/gbk-south-access.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/gunawarman-furniture.js": {
+      "eager": [
+        "src/world/streetscape/balitung-verges.js",
+        "src/world/streetscape/gunawarman-verges.js",
+        "src/world/streetscape/road-prop-solver.js"
+      ],
+      "lazy": []
+    },
+    "src/world/streetscape/gunawarman-verges.js": {
+      "eager": [
+        "src/world/streetscape/balitung-verges.js"
+      ],
+      "lazy": []
+    },
+    "src/world/streetscape/istora-arrival-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/istora-arrival.js": {
+      "eager": [
+        "three",
+        "src/world/landmarks/text-3d.js"
+      ],
+      "lazy": []
+    },
+    "src/world/streetscape/jaksel-env-details.js": {
+      "eager": [
+        "src/world/streetscape/istora-arrival-plan.js",
+        "src/world/streetscape/istora-arrival.js",
+        "src/world/streetscape/mrt-portals-plan.js",
+        "three",
+        "src/world/landmarks/official-logos.js",
+        "src/world/landmarks/text-3d.js",
+        "src/world/streetscape/sudirman-promenade.js",
+        "src/world/arch/rail-station-frame.js"
+      ],
+      "lazy": []
+    },
+    "src/world/streetscape/mrt-portals-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/mrt-portals.js": {
+      "eager": [
+        "three",
+        "src/world/arch/parcel-ledger.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/streetscape/mrt-portals-plan.js",
+        "src/world/streetscape/istora-arrival.js"
+      ],
+      "lazy": []
+    },
+    "src/world/streetscape/osm-signage-atlas.js": {
+      "eager": [
+        "three",
+        "src/world/buildings/civic-taxonomy.js"
+      ],
+      "lazy": []
+    },
+    "src/world/streetscape/pacific-clearance.js": {
+      "eager": [
+        "src/world/arch/tectonic-kernel.js",
+        "src/world/streetscape/pacific-frontage-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/streetscape/pacific-frontage-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/pacific-network.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/pacific-road-edges.js": {
+      "eager": [
+        "src/world/streetscape/pacific-frontage-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/streetscape/pkl-rows.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/residential-amenities.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/road-prop-solver.js": {
+      "eager": [
+        "src/world/road-corridor-intel.js",
+        "src/world/buildings/civic-taxonomy.js"
+      ],
+      "lazy": []
+    },
+    "src/world/streetscape/rppj-gantry.js": {
+      "eager": [
+        "src/world/streetscape/osm-signage-atlas.js"
+      ],
+      "lazy": []
+    },
+    "src/world/streetscape/sarinah-jpo.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/scbd-eastway.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/scbd-gateways.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/scbd-loop.js": {
+      "eager": [
+        "src/world/streetscape/pacific-network.js"
+      ],
+      "lazy": []
+    },
+    "src/world/streetscape/scbd-park-crossings.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/senopati-verges.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/street-furniture.js": {
+      "eager": [
+        "src/world/streetscape/thamrin-verge.js",
+        "src/world/streetscape/pacific-frontage-plan.js",
+        "src/world/streetscape/pacific-clearance.js",
+        "src/world/streetscape/gunawarman-verges.js",
+        "src/world/streetscape/gunawarman-furniture.js",
+        "src/world/streetscape/senopati-verges.js",
+        "src/world/streetscape/scbd-loop.js",
+        "src/world/vegetation/scbd-westway-refuge.js",
+        "src/world/landmarks/scbd-promenade-plan.js",
+        "src/world/streetscape/gbk-south-access.js",
+        "src/world/landmarks/scbd-court-ids.js",
+        "src/world/streetscape/scbd-park-crossings.js",
+        "src/world/streetscape/cideng-network.js",
+        "src/world/streetscape/gambir-crossovers.js",
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/streetscape/transjakarta-haltes.js",
+        "src/world/tile-stream-manager.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/vegetation/late-shrub-intake.js",
+        "src/world/streetscape/osm-signage-atlas.js",
+        "src/world/buildings/civic-taxonomy.js",
+        "src/world/arch/parcel-apron.js",
+        "src/world/buildings/regional-grammars/jakarta-districts.js",
+        "src/world/streetscape/pkl-rows.js",
+        "src/world/streetscape/road-prop-solver.js",
+        "src/world/streetscape/residential-amenities.js",
+        "src/world/streetscape/apill-system.js",
+        "src/disaster/prop-motion.js"
+      ],
+      "lazy": []
+    },
+    "src/world/streetscape/sudirman-frontage.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/sudirman-promenade.js": {
+      "eager": [
+        "src/world/vegetation/tree-clearance.js"
+      ],
+      "lazy": []
+    },
+    "src/world/streetscape/thamrin-frontage.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/thamrin-verge.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/streetscape/transit-decor.js": {
+      "eager": [
+        "three",
+        "src/world/spatial-split.js",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/tile-stream-manager.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/landmarks/monas-park-plan.js",
+        "src/world/arch/rail-station-frame.js"
+      ],
+      "lazy": []
+    },
+    "src/world/streetscape/transjakarta-haltes.js": {
+      "eager": [
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/world/landmarks/pecenongan-halte-plan.js",
+        "src/world/landmarks/juanda-halte-plan.js",
+        "src/world/tile-stream-manager.js"
+      ],
+      "lazy": []
+    },
+    "src/world/terrain-engine.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/tile-stream-manager.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/vegetation/barrier-kerb-plan.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/vegetation/cideng-siantar-plan.js": {
+      "eager": [
+        "src/world/vegetation/tree-clearance.js"
+      ],
+      "lazy": []
+    },
+    "src/world/vegetation/gbk-playing-surface-mask.js": {
+      "eager": [
+        "src/world/landmarks/gbk-softball-field-plan.js"
+      ],
+      "lazy": []
+    },
+    "src/world/vegetation/late-shrub-intake.js": {
+      "eager": [
+        "src/world/vegetation/pcp-deck-guard.js"
+      ],
+      "lazy": []
+    },
+    "src/world/vegetation/majapahit-plan.js": {
+      "eager": [
+        "src/world/road-corridor-intel.js",
+        "src/world/vegetation/tree-clearance.js"
+      ],
+      "lazy": []
+    },
+    "src/world/vegetation/pcp-deck-guard.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/vegetation/rect-index.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/vegetation/scbd-planting-mask.js": {
+      "eager": [
+        "src/world/streetscape/pacific-frontage-plan.js",
+        "src/world/streetscape/istora-arrival-plan.js",
+        "src/world/road-corridor-intel.js"
+      ],
+      "lazy": []
+    },
+    "src/world/vegetation/scbd-westway-refuge.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/vegetation/tree-clearance.js": {
+      "eager": [],
+      "lazy": []
+    },
+    "src/world/vegetation/tree-wind.js": {
+      "eager": [
+        "three"
+      ],
+      "lazy": []
+    },
+    "src/world/vegetation/trees-wind-bakes.js": {
+      "eager": [
+        "src/world/terrain-engine.js",
+        "src/world/vegetation/tree-wind.js",
+        "src/world/vegetation/cideng-siantar-plan.js",
+        "src/world/vegetation/scbd-planting-mask.js",
+        "src/world/vegetation/barrier-kerb-plan.js",
+        "src/world/landmarks/dpr-precinct-plan.js",
+        "three",
+        "three/addons/utils/BufferGeometryUtils.js",
+        "src/shaders/cel-shaders.js",
+        "src/world/vegetation/tree-clearance.js",
+        "src/world/vegetation/scbd-westway-refuge.js",
+        "src/world/road-corridor-intel.js",
+        "src/world/vegetation/majapahit-plan.js",
+        "src/world/arch/parcel-apron.js",
+        "src/world/buildings/civic-taxonomy.js",
+        "src/world/buildings/regional-grammars/jakarta-districts.js",
+        "src/world/landmarks/karet-hotels-plan.js",
+        "src/world/landmarks/dukuh-atas-kota-bni-plan.js",
+        "src/world/landmarks/kota-bni-plan.js",
+        "src/world/landmarks/banteng-plan.js",
+        "src/world/landmarks/juanda-plan.js",
+        "src/world/landmarks/hotel-indonesia-plan.js",
+        "src/world/landmarks/senayan-city-zone-plan.js",
+        "src/world/landmarks/senayan-precinct-plan.js",
+        "src/world/landmarks/gbk-south-plaza-plan.js",
+        "src/world/vegetation/gbk-playing-surface-mask.js",
+        "src/world/streetscape/gbk-south-access.js",
+        "src/world/landmarks/gbk-south-walks.js",
+        "src/world/landmarks/gbk-precinct-plan.js",
+        "src/world/landmarks/thamrin-precinct-plan.js",
+        "src/world/landmarks/scbd-outer-district-plan.js",
+        "src/world/landmarks/monas-park-plan.js",
+        "src/world/tile-stream-manager.js",
+        "src/world/landmarks/paspampres-site-plan.js",
+        "src/world/vegetation/rect-index.js"
+      ],
+      "lazy": []
+    }
+  }
+}

@@ -8,6 +8,16 @@ import { cloudViewMask } from './cloud-view-mask.js';
 import { bakeCloudNoise3D } from '../engine/noise3d.js';
 import { SOLAR_HEAT_GLSL } from '../atmosphere/solar-heat.js';
 
+export function configureAoTargets(gtao) {
+  for (const rt of [gtao.gtaoRenderTarget, gtao.pdRenderTarget]) {
+    // Both fullscreen materials sample sceneDepthTex and disable depth tests/writes.
+    rt.depthBuffer = false;
+    rt.texture.format = THREE.RedFormat;
+    rt.texture.type = THREE.UnsignedByteType;
+    rt.texture.minFilter = rt.texture.magFilter = THREE.LinearFilter;
+  }
+}
+
 export function initPostPipeline(ctx) {
   const {
     ATLAS_N, CDBG, CELESTIAL, CELL, CFG, CLOUDS, CLOUD_OVL_U, GLSL_COMMON, GPU, GREEN, JET_SPEC, LAMPS, MOBILE, MODB, PEDS, REV_Z, SX0, SX1, SZ0, SZ1, TMAT, TRAINS, TREES, U, VEH, aoCam, boltMesh, cloudMesh, cloudU, cloudVeilMesh, cloudVeilU, contrailMesh, flashBeam, grassU, hj, inView, leafAtlas, patch, rain, renderer, scene, trainAt
@@ -2743,11 +2753,7 @@ if (gtao) {
       ss(4, 4);
     }
   };
-  for (const rt of [gtao.gtaoRenderTarget, gtao.pdRenderTarget]) {
-    rt.texture.format = THREE.RedFormat;
-    rt.texture.type = THREE.UnsignedByteType;
-    rt.texture.minFilter = rt.texture.magFilter = THREE.LinearFilter;
-  }
+  configureAoTargets(gtao);
   if (sscsPass?.uniforms?.tGtao) sscsPass.uniforms.tGtao.value = gtao.pdRenderTarget.texture;
   gtao.setSize(innerWidth * CFG.dpr, innerHeight * CFG.dpr);
 }

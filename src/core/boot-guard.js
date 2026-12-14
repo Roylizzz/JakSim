@@ -69,7 +69,18 @@ export function createBootLog(storage, entry) {
   save();
   const cur = log[idx];
   return {
-    step(name, ms) { cur.step = name; cur.ms = Math.round(ms); save(); },
+    step(name, ms, heapBytes) {
+      cur.step = name;
+      cur.ms = Math.round(ms);
+      if (Number.isFinite(heapBytes) && heapBytes > 0) {
+        cur.heapMiB = Math.round(heapBytes / 1048576);
+        if (cur.heapMiB > (cur.maxHeapMiB || 0)) {
+          cur.maxHeapMiB = cur.heapMiB;
+          cur.maxHeapStep = name;
+        }
+      }
+      save();
+    },
     event(name, ms) { if (cur.ev.length < 12) cur.ev.push(`${name}@${Math.round(ms / 1000)}s`); save(); },
   };
 }

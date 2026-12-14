@@ -39,21 +39,21 @@ export function initFacadeModules(ctx) {
   /* Guard tambahan pada sanitizeGeometry agar atribut aInfo & aFloor bebas NaN tanpa mengubah src/core/math.js */
   if (typeof ctx.sanitizeGeometry === 'function' && !ctx.sanitizeGeometry._aInfoGuarded) {
     const _origSanitize = ctx.sanitizeGeometry;
-    const _wrappedSanitize = g => {
-      const out = _origSanitize(g);
+    const _wrappedSanitize = (g, first = 0, end = Infinity) => {
+      const out = _origSanitize(g, first, end);
       if (g && g.attributes) {
         const aInfo = g.attributes.aInfo;
         if (aInfo && aInfo.array) {
           let fixed = false;
           const arr = aInfo.array;
-          for (let i = 0; i < arr.length; i++) { if (!Number.isFinite(arr[i])) { arr[i] = 0; fixed = true; } }
+          for (let i = first * 4, stop = Math.min(end * 4, arr.length); i < stop; i++) { if (!Number.isFinite(arr[i])) { arr[i] = 0; fixed = true; } }
           if (fixed) aInfo.needsUpdate = true;
         }
         const aFloor = g.attributes.aFloor;
         if (aFloor && aFloor.array) {
           let fixed = false;
           const arr = aFloor.array;
-          for (let i = 0; i < arr.length; i++) { if (!Number.isFinite(arr[i]) || arr[i] <= 0) { arr[i] = 3.5; fixed = true; } }
+          for (let i = first, stop = Math.min(end, arr.length); i < stop; i++) { if (!Number.isFinite(arr[i]) || arr[i] <= 0) { arr[i] = 3.5; fixed = true; } }
           if (fixed) aFloor.needsUpdate = true;
         }
       }
@@ -806,6 +806,10 @@ function chunkInstanced(im, cell = 840, parent = scene) {
 }
 /* Zero-GC growable TypedArray geometry builder (replaces 7 boxed JS arrays -> cuts peak osmBuildings heap by >1.5 GB!) */
 const _gbV1 = new THREE.Vector3(), _gbV2 = new THREE.Vector3(), _gbN = new THREE.Vector3();
+const GB_ATTRIBUTES = [
+  ['p','position',3], ['n','normal',3], ['uv','aUvW',2], ['t','aTan',3],
+  ['i','aInfo',4], ['f','aFloor',1], ['m','aMeta',4],
+];
 class GB {
   constructor(initCap = 1024) {
     // Always pack unit normals & tangents into normalized Int8Array (-75% normal/tangent VRAM & RAM on Desktop + Mobile!)
@@ -929,24 +933,53 @@ class GB {
       this.tri([A0, B0, B1], info, fl); this.tri([A0, B1, A1], info, fl); }
     this.cap([inner], yr, info, fl); return true; }
   build(dropNonPickCpu = true) {
-    const n = this._cnt;
-    const g = new THREE.BufferGeometry();
-    // Exact-size slice guarantees byteLength === buffer.byteLength so GeometryColdStore adopts every chunk cleanly
-    const trim = (arr, stride) => (n === this._cap ? arr : arr.slice(0, n * stride));
-    const pA = new THREE.BufferAttribute(trim(this.p, 3), 3);
-    const nA = new THREE.BufferAttribute(trim(this.n, 3), 3, this._mPack);
-    const uA = new THREE.BufferAttribute(trim(this.uv, 2), 2);
-    const tA = new THREE.BufferAttribute(trim(this.t, 3), 3, this._mPack);
-    const iA = new THREE.BufferAttribute(trim(this.i, 4), 4);
-    const fA = new THREE.BufferAttribute(trim(this.f, 1), 1);
-    const mA = new THREE.BufferAttribute(trim(this.m, 4), 4);
-    g.setAttribute('position', pA); g.setAttribute('normal', nA);
-    g.setAttribute('aUvW', uA); g.setAttribute('aTan', tA);
-    g.setAttribute('aInfo', iA); g.setAttribute('aFloor', fA);
-    g.setAttribute('aMeta', mA);
-    // Release builder scratch buffers immediately
-    this.p = this.n = this.uv = this.t = this.i = this.f = this.m = null;
-    ctx.sanitizeGeometry(g); g.computeBoundingSphere();
+    return this.buildSteps(Infinity, dropNonPickCpu).next().value;
+  }
+  // Exact-size arrays for cold storage. Each yield bounds copy/sanitize/bounds
+  // work, but allocating a typed array and GB._grow are still indivisible.
+  *buildSteps(batch = 8192, dropNonPickCpu = true) {
+    if (batch !== Infinity && !(Number.isSafeInteger(batch) && batch > 0)) throw RangeError("Invalid build batch");
+    const n = this._cnt, g = new THREE.BufferGeometry();
+    for (const [key, name, stride] of GB_ATTRIBUTES) {
+      const src = this[key];
+      let arr = src;
+      if (n !== this._cap) {
+        if (batch >= n) arr = src.slice(0, n * stride);
+        else {
+          arr = new src.constructor(n * stride);
+          for (let i = 0; i < arr.length; i += batch * stride) {
+            arr.set(src.subarray(i, Math.min(arr.length, i + batch * stride)), i);
+            yield;
+          }
+        }
+      }
+      g.setAttribute(name, new THREE.BufferAttribute(arr, stride, this._mPack && (key === 'n' || key === 't')));
+      this[key] = null;
+    }
+    if (n <= batch) {
+      ctx.sanitizeGeometry(g);
+      g.computeBoundingSphere();
+    } else {
+      // Match THREE.BufferGeometry.computeBoundingSphere exactly for GB's
+      // non-morphed xyz array. Reuse the box when installing upload hooks.
+      const box = g.boundingBox = new THREE.Box3(), v = new THREE.Vector3();
+      const p = g.attributes.position.array;
+      for (let i = 0; i < n; i += batch) {
+        const end = Math.min(i + batch, n);
+        ctx.sanitizeGeometry(g, i, end);
+        for (let j = 3 * i; j < 3 * end; j += 3) box.expandByPoint(v.fromArray(p, j));
+        yield;
+      }
+      const sphere = g.boundingSphere = new THREE.Sphere();
+      box.getCenter(sphere.center);
+      let r2 = 0;
+      for (let i = 0; i < n; i += batch) {
+        const end = 3 * Math.min(i + batch, n);
+        for (let j = 3 * i; j < end; j += 3) r2 = Math.max(r2, sphere.center.distanceToSquared(v.fromArray(p, j)));
+        yield;
+      }
+      sphere.radius = Math.sqrt(r2);
+    }
     if (dropNonPickCpu) attachCpuDropOnUpload(g, false);
     return g;
   }

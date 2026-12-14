@@ -101,8 +101,9 @@ export function quantizeMobileGeometry(geometry, opts = {}) {
 
 /**
  * Spatial Tile Streaming & Frame-Budgeted Upload Residency Manager.
- * Guarantees O(k_visible) GPU/RAM residency via priority scheduling + LRU eviction,
- * and caps main-thread GPU buffer uploads to `budgetMs` per frame so pan/zoom never stutters.
+ * Cooperative dispatch. A running callback cannot be preempted. The opt-in
+ * residency API accounts only declared leases, not desktop replay meshes
+ * (whose GPU buffers are managed by the geometry cold store).
  */
 export function createTileStreamManager(ctx, opts = {}) {
   const mLite = !!ctx.CFG?.mobileLite;
@@ -112,13 +113,19 @@ export function createTileStreamManager(ctx, opts = {}) {
   const uploadQueue = []; // { id, cx, cz, radius, fn, done }
   let partial = null; // One resumable builder at a time, even after a camera reversal.
   const resident = new Map(); // id -> { scopeName, cx, cz, radius, lastFrame, bytes, meshes }
-  const inFlight = new Set();
+  const maxBytes = opts.maxResidentBytes ?? Number.MAX_SAFE_INTEGER;
+  if (![maxResident, maxBytes].every(v => Number.isSafeInteger(v) && v >= 0)) throw RangeError('Invalid tile budget');
+  let residentBytes = 0;
+  let cameraX, cameraZ, evicting = false;
+
   const stats = {
     enqueued: 0,
     completed: 0,
     evicted: 0,
-    residentTiles: 0,
-    residentMB: 0,
+    rejected: 0,
+    failed: 0,
+    overruns: 0,
+    maxOverrunMs: 0,
     lastPumpMs: 0,
   };
 
@@ -127,49 +134,43 @@ export function createTileStreamManager(ctx, opts = {}) {
     stats.enqueued++;
   }
 
+  // Call before attaching. False leaves ownership with the caller, which
+  // must retain its fallback and release the refused resources.
   function registerResidentTile(id, scopeName, cx, cz, radius, meshes, bytes = 0) {
-    resident.set(id, {
-      scopeName,
-      cx,
-      cz,
-      radius,
-      lastFrame: ctx.state?.frame || 0,
-      bytes,
-      meshes,
-    });
-    stats.residentTiles = resident.size;
-    stats.residentMB = +((stats.residentMB * 1048576 + bytes) / 1048576).toFixed(2);
-  }
-
-  function evictIfOverBudget(camX, camZ, curFrame) {
-    if (resident.size <= maxResident) return 0;
-    let evicted = 0;
-    const candidates = [];
-    for (const [id, entry] of resident) {
-      const d2 = (entry.cx - camX) ** 2 + (entry.cz - camZ) ** 2;
-      // Never evict tiles close to the active viewport
-      if (d2 < (entry.radius + keepPadM) ** 2) continue;
-      candidates.push({ id, entry, score: (curFrame - entry.lastFrame) * 1e6 + d2 });
+    if (evicting || resident.has(id) || !Number.isSafeInteger(bytes) || bytes < 0 || bytes > maxBytes || !maxResident) {
+      stats.rejected++;
+      return false;
     }
-    candidates.sort((a, b) => b.score - a.score);
-    const toDrop = Math.min(candidates.length, resident.size - maxResident);
-    for (let i = 0; i < toDrop; i++) {
-      const { id, entry } = candidates[i];
-      for (let m = 0; m < entry.meshes.length; m++) {
-        ctx.scene?.remove?.(entry.meshes[m]);
+    const frame = ctx.state?.frame || 0;
+    if (resident.size >= maxResident || bytes > maxBytes - residentBytes) {
+      const candidates = [];
+      let available = maxBytes - residentBytes;
+      for (const [key, entry] of resident) {
+        const d2 = (entry.cx - cameraX) ** 2 + (entry.cz - cameraZ) ** 2;
+        if (!(d2 >= (entry.radius + keepPadM) ** 2)) continue; // unknown camera stays protected
+        candidates.push({ key, entry, score: (frame - entry.lastFrame) * 1e6 + d2 });
+        available += entry.bytes;
       }
-      ctx.resources?.disposeScope?.(entry.scopeName);
-      resident.delete(id);
-      stats.evicted++;
-      evicted++;
+      if (!candidates.length || available < bytes) {
+        stats.rejected++;
+        return false;
+      }
+      candidates.sort((a, b) => b.score - a.score);
+      for (const {key, entry} of candidates) {
+        evicting = true;
+        try {
+          for (const mesh of entry.meshes) ctx.scene?.remove?.(mesh);
+          ctx.resources?.disposeScope?.(entry.scopeName);
+        } finally { evicting = false; }
+        resident.delete(key);
+        residentBytes -= entry.bytes;
+        stats.evicted++;
+        if (resident.size < maxResident && bytes <= maxBytes - residentBytes) break;
+      }
     }
-    if (evicted > 0) {
-      let totalB = 0;
-      for (const e of resident.values()) totalB += e.bytes;
-      stats.residentTiles = resident.size;
-      stats.residentMB = +(totalB / 1048576).toFixed(2);
-    }
-    return evicted;
+    resident.set(id, {scopeName, cx, cz, radius, lastFrame: frame, bytes, meshes});
+    residentBytes += bytes;
+    return true;
   }
 
   /**
@@ -179,13 +180,12 @@ export function createTileStreamManager(ctx, opts = {}) {
     const t0 = performance.now();
     const curFrame = ctx.state?.frame || 0;
 
-    // Touch nearby resident tiles for LRU
+    cameraX = camX; cameraZ = camZ;
     if (resident.size > 0) {
       for (const entry of resident.values()) {
         const d2 = (entry.cx - camX) ** 2 + (entry.cz - camZ) ** 2;
         if (d2 <= (entry.radius + 1100) ** 2) entry.lastFrame = curFrame;
       }
-      if ((curFrame & 31) === 0) evictIfOverBudget(camX, camZ, curFrame);
     }
 
     if (!partial && uploadQueue.length === 0) {
@@ -198,7 +198,7 @@ export function createTileStreamManager(ctx, opts = {}) {
     const refX = kin?.leadActive ? (camX * 0.45 + kin.leadX * 0.55) : camX;
     const refZ = kin?.leadActive ? (camZ * 0.45 + kin.leadZ * 0.55) : camZ;
     function takeNearest() {
-      // Pick highest-priority pending task toward active camera + velocity lookahead (O(Q) where Q <= 220, < 0.01ms)
+      // Pick highest-priority pending task toward active camera + velocity lookahead (O(Q))
       let bestIdx = 0;
       let bestScore = Infinity;
       for (let i = 0; i < uploadQueue.length; i++) {
@@ -220,6 +220,10 @@ export function createTileStreamManager(ctx, opts = {}) {
     const deadline = t0 + budgetMs;
     while (partial || uploadQueue.length) {
       const task = partial || takeNearest();
+      if (!(budgetMs > 0) || performance.now() >= deadline) {
+        partial = task; // reserve priority without invoking the callback
+        break;
+      }
       partial = null;
       try {
         // Explicit false = yielded, not mounted. No completion or shadow rescan yet.
@@ -229,6 +233,8 @@ export function createTileStreamManager(ctx, opts = {}) {
         }
       } catch (e) {
         console.warn(`[TileStream:${task.id}] build failed:`, e);
+        stats.failed++;
+        continue;
       }
       stats.completed++;
       ran++;
@@ -236,7 +242,12 @@ export function createTileStreamManager(ctx, opts = {}) {
       if (performance.now() - t0 >= budgetMs) break;
     }
 
-    stats.lastPumpMs = +(performance.now() - t0).toFixed(2);
+    const elapsed = performance.now() - t0;
+    stats.lastPumpMs = +elapsed.toFixed(2);
+    if (elapsed > budgetMs) {
+      stats.overruns++;
+      stats.maxOverrunMs = Math.max(stats.maxOverrunMs, elapsed - budgetMs);
+    }
     return ran;
   }
 
@@ -244,7 +255,16 @@ export function createTileStreamManager(ctx, opts = {}) {
     while (partial || uploadQueue.length) {
       const task = partial || uploadQueue.pop();
       partial = null;
-      try { task.fn(Infinity); } catch (e) { console.warn(`[TileStream:${task.id}] flush error:`, e); }
+      try {
+        if (task.fn(Infinity) === false) {
+          partial = task;
+          return false;
+        }
+      } catch (e) {
+        console.warn(`[TileStream:${task.id}] flush error:`, e);
+        stats.failed++;
+        continue;
+      }
       stats.completed++;
     }
   }
@@ -253,7 +273,11 @@ export function createTileStreamManager(ctx, opts = {}) {
     return {
       ...stats,
       queued: uploadQueue.length + Number(!!partial),
-      inFlight: inFlight.size,
+      inFlight: Number(!!partial),
+      residentTiles: resident.size,
+      residentBytes,
+      maxResidentBytes: maxBytes,
+      residentMB: +(residentBytes / 1048576).toFixed(2),
       maxResident,
     };
   }

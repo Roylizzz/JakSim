@@ -1,3 +1,4 @@
+import { measureTargets } from '../post/target-inventory.js';
 import * as THREE from 'three';
 import { resolveDpr } from '../core/dpr.js';
 import { createCasterVisibility } from './caster-visibility.js';
@@ -1164,67 +1165,11 @@ const pm = k => {
   if (d > st.max) st.max = d;
 };
 function getRtSummary() {
-  let rtCount = 0, totalRtMB = 0;
-  const add = (rt) => {
-    if (!rt || !rt.width || !rt.height) return;
-    const isHalf = rt.texture?.type === THREE.HalfFloatType;
-    const isFloat = rt.texture?.type === THREE.FloatType;
-    const bpp = isFloat ? 16 : isHalf ? 8 : 4;
-    const samp = Math.max(1, rt.samples || 1);
-    const depthBpp = (rt.depthBuffer || rt.depthTexture) ? 4 : 0;
-    totalRtMB += (rt.width * rt.height * (bpp * samp + depthBpp * samp)) / 1048576;
-    rtCount++;
-  };
-  add(composer?.renderTarget1); add(composer?.renderTarget2); add(ctx.renderPass?.rt);
-  add(ctx.depthCopy?.rt); add(ctx.weatherLutPass?.rt);
-  add(gtao?.gtaoRenderTarget); add(gtao?.pdRenderTarget);
-  add(volPass?.rt); add(volPass?.rtF); add(volPass?.rtM); add(volPass?.hV?.[0]); add(volPass?.hV?.[1]);
-  add(ctx.taa?.hist?.[0]); add(ctx.taa?.hist?.[1]);
-  add(ctx.smaa?.edgesRT); add(ctx.smaa?.weightsRT);
-  add(cloudOvlPass?.rtCloud); add(cloudOvlPass?.rtCirrus);
-  if (ctx.bloom?.mips) for (let i = 0; i < ctx.bloom.mips.length; i++) add(ctx.bloom.mips[i]);
-  add(ctx.BOKEH_PASS?.rt);
-  add(CITYSH.rt); add(DYN.rt); add(sun?.shadow?.map); add(SH.B?.shadow?.map);
-  return { rtCount, totalRtMB: +totalRtMB.toFixed(2) };
+  return measureTargets(ctx, CITYSH, DYN, SH);
 }
 function getResourceInventory() {
   const rts = [];
-  let totalRtMB = 0;
-  const addRt = (name, rt) => {
-    if (!rt || !rt.width || !rt.height || (rt.width <= 4 && rt.height <= 4)) return;
-    const isHalf = rt.texture?.type === THREE.HalfFloatType;
-    const isFloat = rt.texture?.type === THREE.FloatType;
-    const bpp = isFloat ? 16 : isHalf ? 8 : 4;
-    const samp = Math.max(1, rt.samples || 1);
-    const depthBpp = (rt.depthBuffer || rt.depthTexture) ? 4 : 0;
-    const mb = (rt.width * rt.height * (bpp * samp + depthBpp * samp)) / (1024 * 1024);
-    totalRtMB += mb;
-    rts.push({ name, w: rt.width, h: rt.height, samp, bpp, mb: +mb.toFixed(2) });
-  };
-  addRt('composer.rt1', composer?.renderTarget1);
-  addRt('composer.rt2', composer?.renderTarget2);
-  addRt('sceneRT', ctx.renderPass?.rt);
-  addRt('depthCopy', ctx.depthCopy?.rt);
-  addRt('weatherLUT', ctx.weatherLutPass?.rt);
-  addRt('gtao.rt', gtao?.gtaoRenderTarget);
-  addRt('gtao.pdRt', gtao?.pdRenderTarget);
-  addRt('vol.rt', volPass?.rt);
-  addRt('vol.rtF', volPass?.rtF);
-  addRt('vol.rtM', volPass?.rtM);
-  addRt('vol.hV0', volPass?.hV?.[0]);
-  addRt('vol.hV1', volPass?.hV?.[1]);
-  addRt('taa.h0', ctx.taa?.hist?.[0]);
-  addRt('taa.h1', ctx.taa?.hist?.[1]);
-  addRt('smaa.edges', ctx.smaa?.edgesRT);
-  addRt('smaa.weights', ctx.smaa?.weightsRT);
-  addRt('cloudOvl.rt', cloudOvlPass?.rtCloud);
-  addRt('cloudOvl.cir', cloudOvlPass?.rtCirrus);
-  if (ctx.bloom?.mips) ctx.bloom.mips.forEach((r, i) => addRt(`bloom.mip${i}`, r));
-  addRt('bokeh.rt', ctx.BOKEH_PASS?.rt);
-  addRt('CITYSH', CITYSH.rt);
-  addRt('DYN', DYN.rt);
-  addRt('sun.shadow', sun?.shadow?.map);
-  addRt('SH.B', SH.B?.shadow?.map);
+  const summary = measureTargets(ctx, CITYSH, DYN, SH, rts);
   const mem = performance.memory ? {
     usedJSHeapMB: +(performance.memory.usedJSHeapSize / 1048576).toFixed(1),
     totalJSHeapMB: +(performance.memory.totalJSHeapSize / 1048576).toFixed(1),
@@ -1273,8 +1218,7 @@ function getResourceInventory() {
     },
     memory: { ...renderer.info.memory, programs: renderer.info.programs?.length || 0 },
     heap: mem,
-    rtCount: rts.length,
-    totalRtMB: +totalRtMB.toFixed(2),
+    ...summary,
     rts,
     registry: ctx.resources?.getSummary?.() || null,
     tileStream: ctx.tileStream?.getStats?.() || null,

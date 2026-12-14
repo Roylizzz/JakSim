@@ -41,12 +41,12 @@ export function initMath(ctx) {
   });
 
   // Sanitize any NaN/Inf positions in a BufferGeometry before computeBoundingSphere()
-  function sanitizeGeometry(g) {
+  function sanitizeGeometry(g, first = 0, end = Infinity) {
     const pos = g?.attributes?.position;
     if (!pos) return g;
     const arr = pos.array;
     let fixed = false;
-    for (let i = 0; i < arr.length; i++) {
+    for (let i = first * 3, stop = Math.min(end * 3, arr.length); i < stop; i++) {
       if (!Number.isFinite(arr[i])) { arr[i] = 0; fixed = true; }
     }
     if (fixed) pos.needsUpdate = true;
@@ -54,7 +54,7 @@ export function initMath(ctx) {
     if (norm) {
       const na = norm.array;
       let nf = false;
-      for (let i = 0; i < na.length; i += 3) {
+      for (let i = first * 3, stop = Math.min(end * 3, na.length); i < stop; i += 3) {
         if (!Number.isFinite(na[i]) || !Number.isFinite(na[i + 1]) || !Number.isFinite(na[i + 2])) {
           na[i] = 0; na[i + 1] = 1; na[i + 2] = 0; nf = true;
         }

@@ -29,6 +29,7 @@ export function createTileDecodePool(size = 2, opts = {}) {
   const inFlight = new Map();
   const onMetric = typeof opts.onMetric === 'function' ? opts.onMetric : null;
   let nextId = 1;
+  const tails = new Map(); // async worker handlers otherwise overlap gzip inflations
   let rr = 0;
   let disposed = false;
 
@@ -40,7 +41,7 @@ export function createTileDecodePool(size = 2, opts = {}) {
         w.onmessage = (ev) => {
           const { reqId, ok, data, meta, error } = ev.data || {};
           const entry = pending.get(reqId);
-          if (!entry) return;
+          if (!entry || entry.worker !== w) return;
           pending.delete(reqId);
           if (ok) {
             if (onMetric && meta) {
@@ -66,29 +67,30 @@ export function createTileDecodePool(size = 2, opts = {}) {
     }
   }
 
-  function decode(url, kind, versionTag = '', namespace = '') {
+  function decode(url, kind, versionTag = '', namespace = '', sharedBacking = false) {
     if (disposed) return Promise.reject(new Error('TileDecodePool disposed'));
     const absUrl = new URL(url, typeof location !== 'undefined' ? location.href : 'http://localhost/').href;
-    const dedupKey = `${kind}|${absUrl}|${namespace}|${versionTag}`;
+    const dedupKey = `${sharedBacking}|${kind}|${absUrl}|${namespace}|${versionTag}`;
     const existing = inFlight.get(dedupKey);
     if (existing) return existing;
 
-    let p;
-    if (workers.length > 0) {
-      const w = workers[rr++ % workers.length];
+    const w = workers.length ? workers[rr++ % workers.length] : null;
+    const run = () => {
+      if (disposed) throw new Error('TileDecodePool disposed');
+      if (!w) return fetchGunzipArrayBuffer(absUrl, versionTag, onMetric, namespace)
+        .then(buf => kind === 'jkbk' ? decodeJKBK(buf, sharedBacking).entries : buf);
       const reqId = nextId++;
-      p = new Promise((resolve, reject) => {
+      return new Promise((resolve, reject) => {
         pending.set(reqId, { resolve, reject, worker: w, url: absUrl });
-        w.postMessage({ reqId, url: absUrl, kind, versionTag, namespace });
+        try { w.postMessage({ reqId, url: absUrl, kind, versionTag, namespace, sharedBacking }); }
+        catch (err) { pending.delete(reqId); reject(err); }
       });
-    } else {
-      p = fetchGunzipArrayBuffer(absUrl, versionTag, onMetric, namespace).then(buf => {
-        if (kind === 'jkbk') return decodeJKBK(buf).entries;
-        return buf;
-      });
-    }
+    };
+    const p = (tails.get(w) || Promise.resolve()).then(run, run);
+    tails.set(w, p);
     inFlight.set(dedupKey, p);
     p.finally(() => {
+      if (tails.get(w) === p) tails.delete(w);
       if (inFlight.get(dedupKey) === p) inFlight.delete(dedupKey);
     }).catch(() => {});
     return p;
@@ -96,6 +98,7 @@ export function createTileDecodePool(size = 2, opts = {}) {
 
   function dispose() {
     disposed = true;
+    tails.clear();
     inFlight.clear();
     for (const entry of pending.values()) entry.reject(new Error('TileDecodePool disposed'));
     pending.clear();
@@ -208,25 +211,43 @@ export async function loadPrebakedAssets(baseUrl = './', pool = null, opts = {})
     const manifest = await manRes.json();
     if (!manifest || (manifest.version !== 1 && manifest.version !== 2)) return null;
 
-    const versionTag = String(manifest.osmTimestamp || manifest.generatedAt || manifest.version || 'v2');
+    const versionTag = String(manifest.sha256 || manifest.osmTimestamp || manifest.generatedAt || manifest.version || 'v2');
     pruneAssetCache(versionTag, 'prebaked').catch(() => {});
     const onMetric = typeof opts.onMetric === 'function' ? opts.onMetric : null;
     const decodeRaw = (url) => pool ? pool.decode(url, 'raw', versionTag, 'prebaked') : fetchGunzipArrayBuffer(url, versionTag, onMetric, 'prebaked');
-    const decodeJkbk = (url) => pool ? pool.decode(url, 'jkbk', versionTag, 'prebaked') : fetchGunzipArrayBuffer(url, versionTag, onMetric, 'prebaked').then(b => decodeJKBK(b).entries);
+    const decodeJkbk = (url, share) => pool
+      ? pool.decode(url, 'jkbk', versionTag, 'prebaked', share)
+      : fetchGunzipArrayBuffer(url, versionTag, onMetric, 'prebaked').then(b => decodeJKBK(b, share).entries);
 
     const hasCityBakes = manifest.version >= 2 && !!manifest.cityBakes;
+    // Older deployments and missing derivatives retain the full pack + exact CPU fallback.
+    const loadMaps = async name => {
+      const mobile = mobileLite && manifest.mobileBakes?.[name]?.[ds];
+      if (mobile && /^[a-f0-9]{64}$/.test(mobile.hash) &&
+          mobile.file === name + suffix + '-ds' + ds + '-' + mobile.hash + '.bin.gz') {
+        try { return await decodeJkbk(`${base}compiled/${mobile.file}`, name === 'surf-height'); } catch { /* deployment in progress */ }
+      }
+      const maps = await decodeJkbk(`${base}compiled/${name}${suffix}.bin.gz`, name === 'surf-height');
+      if (mobileLite && maps) {
+        for (const [key, entry] of Object.entries(maps)) {
+          if (mobileShader && (key === 'greenBlur' || key === 'smog')) continue;
+          maps[key] = downsampleBakeEntry(entry, ds, entry.format);
+        }
+      }
+      return maps;
+    };
     let pbrBuf, windBuf, coreBakes;
     if (mobileLite) {
       // Sequential decode on mobile prevents concurrent gzip decompression buffers from spiking unified RAM!
       pbrBuf = await decodeRaw(`${base}compiled/pbr-bakes.bin.gz`);
       windBuf = await decodeRaw(`${base}compiled/wind-8dir${suffix}.bin.gz`);
-      coreBakes = hasCityBakes ? await decodeJkbk(`${base}compiled/core-bakes${suffix}.bin.gz`) : null;
+      coreBakes = hasCityBakes ? await loadMaps('core-bakes') : null;
     } else {
       const tasks = [
         decodeRaw(`${base}compiled/pbr-bakes.bin.gz`),
         decodeRaw(`${base}compiled/wind-8dir${suffix}.bin.gz`),
       ];
-      if (hasCityBakes) tasks.push(decodeJkbk(`${base}compiled/core-bakes${suffix}.bin.gz`));
+      if (hasCityBakes) tasks.push(loadMaps('core-bakes'));
       [pbrBuf, windBuf, coreBakes] = await Promise.all(tasks);
     }
 
@@ -235,12 +256,6 @@ export async function loadPrebakedAssets(baseUrl = './', pool = null, opts = {})
         delete coreBakes.greenBlur;
         delete coreBakes.smog;
       }
-      if (coreBakes.ao) coreBakes.ao = downsampleBakeEntry(coreBakes.ao, ds, 'r8');
-      if (coreBakes.lu) coreBakes.lu = downsampleBakeEntry(coreBakes.lu, ds, 'rgba8');
-      if (coreBakes.envSdf) coreBakes.envSdf = downsampleBakeEntry(coreBakes.envSdf, ds, 'rgba8');
-      if (coreBakes.terrainDem) coreBakes.terrainDem = downsampleBakeEntry(coreBakes.terrainDem, ds, 'rgba8');
-      if (coreBakes.greenBlur) coreBakes.greenBlur = downsampleBakeEntry(coreBakes.greenBlur, ds, 'r8');
-      if (coreBakes.smog) coreBakes.smog = downsampleBakeEntry(coreBakes.smog, ds, 'r8');
     }
 
     // On mobile, defer surf-height.bin.gz (48.6 MB uncompressed) until initSurfaceMaps so it never overlaps boot heap!
@@ -248,16 +263,7 @@ export async function loadPrebakedAssets(baseUrl = './', pool = null, opts = {})
     const loadSurfHeight = () => {
       if (!hasCityBakes) return Promise.resolve(null);
       if (!_surfPromise) {
-        _surfPromise = decodeJkbk(`${base}compiled/surf-height${suffix}.bin.gz`).then(maps => {
-          if (!maps) return null;
-          if (mobileLite && ds > 1) {
-            const out = {};
-            if (maps.surf) out.surf = downsampleBakeEntry(maps.surf, ds, 'rgba8');
-            if (maps.height) out.height = downsampleBakeEntry(maps.height, ds, 'rgba16f');
-            return out;
-          }
-          return maps;
-        }).catch(() => null);
+        _surfPromise = loadMaps('surf-height').catch(() => null);
       }
       return _surfPromise;
     };

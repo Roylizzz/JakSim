@@ -20,7 +20,7 @@
     "prebuild": "node scripts/compile-world.mjs --if-stale && node scripts/compile-sites.mjs --check",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 8098",
-    "pretest": "node scripts/compile-world.mjs --if-stale",
+    "pretest": "node scripts/compile-world.mjs --if-stale && node scripts/compile-world.mjs --canonical --if-stale",
     "test": "node --test tests/*.test.mjs",
     "audit:perf": "node scripts/audit-invariants.mjs --strict",
     "audit:geo": "node scripts/audit-world-geometry.mjs",

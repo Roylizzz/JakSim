@@ -1,0 +1,17 @@
+﹣ damage cuts match colour/depth pixels and fit WebGL2 sampler floor (0.65775ms) # SKIP
+﹣ WebGL2: the same hole cuts large ground, asphalt, pavement, water and depth triangles; local soil closes every pixel (0.360459ms) # SKIP
+﹣ tree wind WebGL2: generated trunk and leaf silhouettes fall in colour and depth, then restore without CPU matrices (0.383833ms) # SKIP
+﹣ site-fidelity ratchet: compiled parcels keep agreeing with raw OSM geometry (0.137167ms) # scripts/audit-site-fidelity.mjs not present in workspace
+﹣ one LSB background change cannot toggle full window AA (0.118667ms) # SKIP
+ℹ tests 1200
+ℹ pass 1195
+ℹ fail 0
+ℹ skipped 5
+ℹ duration_ms 36041.851875
+Summary: 0 violation(s), 1 note(s).
+Summary: PASS (0 integrity gate failures).
+Circular chunk: city-world -> arch-kernel -> city-world. Please adjust the manual chunk logic for these chunks.
+Circular chunk: city-world -> city-sim -> landmarks-core -> city-world. Please adjust the manual chunk logic for these chunks.
+Circular chunk: city-sim -> landmarks-core -> city-sim. Please adjust the manual chunk logic for these chunks.
+Circular chunk: city-world -> city-sim -> city-world. Please adjust the manual chunk logic for these chunks.
+✓ built in 4.80s

@@ -1,0 +1,732 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="651" font-family="monospace" font-size="11"><rect width="100%" height="100%" fill="#fafafa"/><text x="10" y="22" font-size="16">Cold store / before / Node CPU samples including setup and GC</text>
+<text x="10" y="45">0ms</text>
+<text x="240" y="45">123ms</text>
+<text x="470" y="45">245ms</text>
+<text x="700" y="45">368ms</text>
+<text x="930" y="45">490ms</text>
+<text x="1160" y="45">613ms</text>
+<rect x="10.00" y="56" width="1180.00" height="18" fill="hsl(19,75%,70%)"><title>(root) 612.9 ms</title></rect>
+<text x="12.00" y="69">(root)</text>
+<rect x="10.00" y="75" width="19.03" height="18" fill="hsl(38,75%,70%)"><title>(idle) 9.9 ms</title></rect>
+<rect x="29.03" y="75" width="29.64" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 15.4 ms</title></rect>
+<text x="31.03" y="88">(an</text>
+<rect x="58.67" y="75" width="14.54" height="18" fill="hsl(53,75%,70%)"><title>run 7.6 ms</title></rect>
+<rect x="73.20" y="75" width="4.82" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 2.5 ms</title></rect>
+<rect x="78.02" y="75" width="38.73" height="18" fill="hsl(53,75%,70%)"><title>run 20.1 ms</title></rect>
+<text x="80.02" y="88">run</text>
+<rect x="116.76" y="75" width="2.42" height="18" fill="hsl(34,75%,70%)"><title>expandByPoint 1.3 ms</title></rect>
+<rect x="119.17" y="75" width="4.83" height="18" fill="hsl(53,75%,70%)"><title>run 2.5 ms</title></rect>
+<rect x="124.01" y="75" width="2.41" height="18" fill="hsl(17,75%,70%)"><title>(program) 1.3 ms</title></rect>
+<rect x="126.42" y="75" width="14.62" height="18" fill="hsl(53,75%,70%)"><title>run 7.6 ms</title></rect>
+<rect x="141.04" y="75" width="2.59" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 1.3 ms</title></rect>
+<rect x="143.62" y="75" width="12.08" height="18" fill="hsl(53,75%,70%)"><title>run 6.3 ms</title></rect>
+<rect x="155.71" y="75" width="2.45" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 1.3 ms</title></rect>
+<rect x="158.15" y="75" width="7.23" height="18" fill="hsl(53,75%,70%)"><title>run 3.8 ms</title></rect>
+<rect x="165.39" y="75" width="2.46" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 1.3 ms</title></rect>
+<rect x="167.85" y="75" width="19.30" height="18" fill="hsl(53,75%,70%)"><title>run 10.0 ms</title></rect>
+<rect x="187.15" y="75" width="0.01" height="18" fill="hsl(17,75%,70%)"><title>(program) 0.0 ms</title></rect>
+<rect x="187.16" y="75" width="88.84" height="18" fill="hsl(53,75%,70%)"><title>run 46.1 ms</title></rect>
+<text x="189.16" y="88">run</text>
+<rect x="276.00" y="75" width="0.02" height="18" fill="hsl(17,75%,70%)"><title>(program) 0.0 ms</title></rect>
+<rect x="276.01" y="75" width="48.35" height="18" fill="hsl(53,75%,70%)"><title>run 25.1 ms</title></rect>
+<text x="278.01" y="88">run</text>
+<rect x="324.36" y="75" width="4.87" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 2.5 ms</title></rect>
+<rect x="329.24" y="75" width="21.73" height="18" fill="hsl(53,75%,70%)"><title>run 11.3 ms</title></rect>
+<rect x="350.97" y="75" width="2.43" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 1.3 ms</title></rect>
+<rect x="353.40" y="75" width="16.92" height="18" fill="hsl(53,75%,70%)"><title>run 8.8 ms</title></rect>
+<rect x="370.32" y="75" width="4.92" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 2.6 ms</title></rect>
+<rect x="375.24" y="75" width="16.92" height="18" fill="hsl(53,75%,70%)"><title>run 8.8 ms</title></rect>
+<rect x="392.16" y="75" width="2.44" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 1.3 ms</title></rect>
+<rect x="394.60" y="75" width="16.94" height="18" fill="hsl(53,75%,70%)"><title>run 8.8 ms</title></rect>
+<rect x="411.55" y="75" width="4.90" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 2.5 ms</title></rect>
+<rect x="416.45" y="75" width="14.50" height="18" fill="hsl(53,75%,70%)"><title>run 7.5 ms</title></rect>
+<rect x="430.95" y="75" width="4.65" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 2.4 ms</title></rect>
+<rect x="435.60" y="75" width="14.51" height="18" fill="hsl(53,75%,70%)"><title>run 7.5 ms</title></rect>
+<rect x="450.11" y="75" width="14.43" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 7.5 ms</title></rect>
+<rect x="464.54" y="75" width="24.30" height="18" fill="hsl(53,75%,70%)"><title>run 12.6 ms</title></rect>
+<rect x="488.84" y="75" width="4.85" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 2.5 ms</title></rect>
+<rect x="493.69" y="75" width="33.84" height="18" fill="hsl(53,75%,70%)"><title>run 17.6 ms</title></rect>
+<text x="495.69" y="88">run</text>
+<rect x="527.53" y="75" width="2.45" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 1.3 ms</title></rect>
+<rect x="529.98" y="75" width="2.43" height="18" fill="hsl(53,75%,70%)"><title>run 1.3 ms</title></rect>
+<rect x="532.41" y="75" width="2.42" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 1.3 ms</title></rect>
+<rect x="534.83" y="75" width="12.07" height="18" fill="hsl(53,75%,70%)"><title>run 6.3 ms</title></rect>
+<rect x="546.89" y="75" width="9.76" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 5.1 ms</title></rect>
+<rect x="556.65" y="75" width="26.63" height="18" fill="hsl(53,75%,70%)"><title>run 13.8 ms</title></rect>
+<rect x="583.28" y="75" width="4.86" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 2.5 ms</title></rect>
+<rect x="588.15" y="75" width="31.50" height="18" fill="hsl(53,75%,70%)"><title>run 16.4 ms</title></rect>
+<text x="590.15" y="88">run</text>
+<rect x="619.65" y="75" width="2.42" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 1.3 ms</title></rect>
+<rect x="622.06" y="75" width="43.46" height="18" fill="hsl(53,75%,70%)"><title>run 22.6 ms</title></rect>
+<text x="624.06" y="88">run</text>
+<rect x="665.53" y="75" width="2.41" height="18" fill="hsl(17,75%,70%)"><title>(program) 1.3 ms</title></rect>
+<rect x="667.94" y="75" width="55.67" height="18" fill="hsl(53,75%,70%)"><title>run 28.9 ms</title></rect>
+<text x="669.94" y="88">run</text>
+<rect x="723.61" y="75" width="2.44" height="18" fill="hsl(52,75%,70%)"><title>(garbage collector) 1.3 ms</title></rect>
+<rect x="726.05" y="75" width="43.19" height="18" fill="hsl(53,75%,70%)"><title>run 22.4 ms</title></rect>
+<text x="728.05" y="88">run</text>
+<rect x="769.23" y="75" width="2.42" height="18" fill="hsl(17,75%,70%)"><title>(program) 1.3 ms</title></rect>
+<rect x="771.65" y="75" width="418.35" height="18" fill="hsl(53,75%,70%)"><title>run 217.3 ms</title></rect>
+<text x="773.65" y="88">run</text>
+<rect x="29.03" y="94" width="29.64" height="18" fill="hsl(21,75%,70%)"><title>executeUserEntryPoint 15.4 ms</title></rect>
+<text x="31.03" y="107">exe</text>
+<rect x="58.67" y="94" width="14.54" height="18" fill="hsl(17,75%,70%)"><title>evaluate 7.6 ms</title></rect>
+<rect x="78.02" y="94" width="38.73" height="18" fill="hsl(17,75%,70%)"><title>evaluate 20.1 ms</title></rect>
+<text x="80.02" y="107">eval</text>
+<rect x="119.17" y="94" width="4.83" height="18" fill="hsl(17,75%,70%)"><title>evaluate 2.5 ms</title></rect>
+<rect x="126.42" y="94" width="14.62" height="18" fill="hsl(17,75%,70%)"><title>evaluate 7.6 ms</title></rect>
+<rect x="143.62" y="94" width="12.08" height="18" fill="hsl(17,75%,70%)"><title>evaluate 6.3 ms</title></rect>
+<rect x="158.15" y="94" width="7.23" height="18" fill="hsl(17,75%,70%)"><title>evaluate 3.8 ms</title></rect>
+<rect x="167.85" y="94" width="19.30" height="18" fill="hsl(17,75%,70%)"><title>evaluate 10.0 ms</title></rect>
+<rect x="187.16" y="94" width="88.84" height="18" fill="hsl(17,75%,70%)"><title>evaluate 46.1 ms</title></rect>
+<text x="189.16" y="107">evaluate</text>
+<rect x="276.01" y="94" width="48.35" height="18" fill="hsl(17,75%,70%)"><title>evaluate 25.1 ms</title></rect>
+<text x="278.01" y="107">evalua</text>
+<rect x="329.24" y="94" width="21.73" height="18" fill="hsl(17,75%,70%)"><title>evaluate 11.3 ms</title></rect>
+<rect x="353.40" y="94" width="16.92" height="18" fill="hsl(17,75%,70%)"><title>evaluate 8.8 ms</title></rect>
+<rect x="375.24" y="94" width="16.92" height="18" fill="hsl(17,75%,70%)"><title>evaluate 8.8 ms</title></rect>
+<rect x="394.60" y="94" width="16.94" height="18" fill="hsl(17,75%,70%)"><title>evaluate 8.8 ms</title></rect>
+<rect x="416.45" y="94" width="14.50" height="18" fill="hsl(17,75%,70%)"><title>evaluate 7.5 ms</title></rect>
+<rect x="435.60" y="94" width="14.51" height="18" fill="hsl(17,75%,70%)"><title>evaluate 7.5 ms</title></rect>
+<rect x="464.54" y="94" width="24.30" height="18" fill="hsl(17,75%,70%)"><title>evaluate 12.6 ms</title></rect>
+<rect x="493.69" y="94" width="33.84" height="18" fill="hsl(17,75%,70%)"><title>evaluate 17.6 ms</title></rect>
+<text x="495.69" y="107">eval</text>
+<rect x="529.98" y="94" width="2.43" height="18" fill="hsl(17,75%,70%)"><title>evaluate 1.3 ms</title></rect>
+<rect x="534.83" y="94" width="12.07" height="18" fill="hsl(17,75%,70%)"><title>evaluate 6.3 ms</title></rect>
+<rect x="556.65" y="94" width="26.63" height="18" fill="hsl(17,75%,70%)"><title>evaluate 13.8 ms</title></rect>
+<rect x="588.15" y="94" width="31.50" height="18" fill="hsl(17,75%,70%)"><title>evaluate 16.4 ms</title></rect>
+<text x="590.15" y="107">eva</text>
+<rect x="622.06" y="94" width="43.46" height="18" fill="hsl(17,75%,70%)"><title>evaluate 22.6 ms</title></rect>
+<text x="624.06" y="107">evalu</text>
+<rect x="667.94" y="94" width="55.67" height="18" fill="hsl(17,75%,70%)"><title>evaluate 28.9 ms</title></rect>
+<text x="669.94" y="107">evaluat</text>
+<rect x="726.05" y="94" width="43.19" height="18" fill="hsl(17,75%,70%)"><title>evaluate 22.4 ms</title></rect>
+<text x="728.05" y="107">evalu</text>
+<rect x="771.65" y="94" width="418.35" height="18" fill="hsl(17,75%,70%)"><title>evaluate 217.3 ms</title></rect>
+<text x="773.65" y="107">evaluate</text>
+<rect x="29.03" y="113" width="29.64" height="18" fill="hsl(40,75%,70%)"><title>runEntryPointWithESMLoader 15.4 ms</title></rect>
+<text x="31.03" y="126">run</text>
+<rect x="58.67" y="113" width="2.42" height="18" fill="hsl(36,75%,70%)"><title>(anonymous) 1.3 ms</title></rect>
+<rect x="61.08" y="113" width="2.46" height="18" fill="hsl(19,75%,70%)"><title>(anonymous) 1.3 ms</title></rect>
+<rect x="63.55" y="113" width="9.66" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 5.0 ms</title></rect>
+<rect x="78.02" y="113" width="38.73" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 20.1 ms</title></rect>
+<text x="80.02" y="126">(ano</text>
+<rect x="119.17" y="113" width="4.83" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 2.5 ms</title></rect>
+<rect x="126.42" y="113" width="14.62" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 7.6 ms</title></rect>
+<rect x="143.62" y="113" width="12.08" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 6.3 ms</title></rect>
+<rect x="158.15" y="113" width="7.23" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 3.8 ms</title></rect>
+<rect x="167.85" y="113" width="19.30" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 10.0 ms</title></rect>
+<rect x="187.16" y="113" width="88.84" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 46.1 ms</title></rect>
+<text x="189.16" y="126">(anonymous)</text>
+<rect x="276.01" y="113" width="48.35" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 25.1 ms</title></rect>
+<text x="278.01" y="126">(anony</text>
+<rect x="329.24" y="113" width="21.73" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 11.3 ms</title></rect>
+<rect x="353.40" y="113" width="16.92" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 8.8 ms</title></rect>
+<rect x="375.24" y="113" width="16.92" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 8.8 ms</title></rect>
+<rect x="394.60" y="113" width="16.94" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 8.8 ms</title></rect>
+<rect x="416.45" y="113" width="14.50" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 7.5 ms</title></rect>
+<rect x="435.60" y="113" width="14.51" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 7.5 ms</title></rect>
+<rect x="464.54" y="113" width="24.30" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 12.6 ms</title></rect>
+<rect x="493.69" y="113" width="33.84" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 17.6 ms</title></rect>
+<text x="495.69" y="126">(ano</text>
+<rect x="529.98" y="113" width="2.43" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 1.3 ms</title></rect>
+<rect x="534.83" y="113" width="12.07" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 6.3 ms</title></rect>
+<rect x="556.65" y="113" width="26.63" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 13.8 ms</title></rect>
+<rect x="588.15" y="113" width="31.50" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 16.4 ms</title></rect>
+<text x="590.15" y="126">(an</text>
+<rect x="622.06" y="113" width="43.46" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 22.6 ms</title></rect>
+<text x="624.06" y="126">(anon</text>
+<rect x="667.94" y="113" width="55.67" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 28.9 ms</title></rect>
+<text x="669.94" y="126">(anonym</text>
+<rect x="726.05" y="113" width="43.19" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 22.4 ms</title></rect>
+<text x="728.05" y="126">(anon</text>
+<rect x="771.65" y="113" width="418.35" height="18" fill="hsl(2,75%,70%)"><title>(anonymous) 217.3 ms</title></rect>
+<text x="773.65" y="126">(anonymous)</text>
+<rect x="29.03" y="132" width="29.64" height="18" fill="hsl(4,75%,70%)"><title>asyncRunEntryPointWithESMLoader 15.4 ms</title></rect>
+<text x="31.03" y="145">asy</text>
+<rect x="58.67" y="132" width="2.42" height="18" fill="hsl(0,75%,70%)"><title>_generateTables 1.3 ms</title></rect>
+<rect x="61.08" y="132" width="2.46" height="18" fill="hsl(38,75%,70%)"><title>mergeUniforms 1.3 ms</title></rect>
+<rect x="65.96" y="132" width="2.41" height="18" fill="hsl(21,75%,70%)"><title>createGeometryColdStore 1.3 ms</title></rect>
+<rect x="68.37" y="132" width="2.42" height="18" fill="hsl(12,75%,70%)"><title>attachCpuDropOnUpload 1.3 ms</title></rect>
+<rect x="70.79" y="132" width="2.41" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 1.3 ms</title></rect>
+<rect x="78.02" y="132" width="2.42" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.3 ms</title></rect>
+<rect x="80.44" y="132" width="7.25" height="18" fill="hsl(54,75%,70%)"><title>scan 3.8 ms</title></rect>
+<rect x="87.69" y="132" width="4.82" height="18" fill="hsl(20,75%,70%)"><title>tick 2.5 ms</title></rect>
+<rect x="94.96" y="132" width="16.96" height="18" fill="hsl(20,75%,70%)"><title>tick 8.8 ms</title></rect>
+<rect x="111.92" y="132" width="2.42" height="18" fill="hsl(51,75%,70%)"><title>consoleCall 1.3 ms</title></rect>
+<rect x="114.34" y="132" width="2.27" height="18" fill="hsl(15,75%,70%)"><title>add 1.2 ms</title></rect>
+<rect x="116.61" y="132" width="0.15" height="18" fill="hsl(12,75%,70%)"><title>attachCpuDropOnUpload 0.1 ms</title></rect>
+<rect x="119.17" y="132" width="2.42" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 1.3 ms</title></rect>
+<rect x="121.59" y="132" width="2.42" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.3 ms</title></rect>
+<rect x="126.42" y="132" width="2.40" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 1.2 ms</title></rect>
+<rect x="128.82" y="132" width="2.41" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.3 ms</title></rect>
+<rect x="131.24" y="132" width="4.83" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 2.5 ms</title></rect>
+<rect x="136.07" y="132" width="2.45" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.3 ms</title></rect>
+<rect x="138.52" y="132" width="2.52" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 1.3 ms</title></rect>
+<rect x="143.62" y="132" width="4.87" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 2.5 ms</title></rect>
+<rect x="148.49" y="132" width="2.38" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.2 ms</title></rect>
+<rect x="150.88" y="132" width="2.41" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 1.3 ms</title></rect>
+<rect x="153.29" y="132" width="2.42" height="18" fill="hsl(12,75%,70%)"><title>attachCpuDropOnUpload 1.3 ms</title></rect>
+<rect x="158.15" y="132" width="2.40" height="18" fill="hsl(12,75%,70%)"><title>attachCpuDropOnUpload 1.2 ms</title></rect>
+<rect x="160.56" y="132" width="2.41" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.3 ms</title></rect>
+<rect x="162.97" y="132" width="2.42" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 1.3 ms</title></rect>
+<rect x="167.85" y="132" width="14.47" height="18" fill="hsl(54,75%,70%)"><title>scan 7.5 ms</title></rect>
+<rect x="182.32" y="132" width="4.83" height="18" fill="hsl(20,75%,70%)"><title>tick 2.5 ms</title></rect>
+<rect x="187.16" y="132" width="88.84" height="18" fill="hsl(20,75%,70%)"><title>tick 46.1 ms</title></rect>
+<text x="189.16" y="145">tick</text>
+<rect x="276.01" y="132" width="48.35" height="18" fill="hsl(20,75%,70%)"><title>tick 25.1 ms</title></rect>
+<text x="278.01" y="145">tick</text>
+<rect x="329.24" y="132" width="14.49" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 7.5 ms</title></rect>
+<rect x="343.73" y="132" width="2.41" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.3 ms</title></rect>
+<rect x="346.14" y="132" width="2.41" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 1.3 ms</title></rect>
+<rect x="348.55" y="132" width="2.41" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.3 ms</title></rect>
+<rect x="353.40" y="132" width="2.43" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.3 ms</title></rect>
+<rect x="355.83" y="132" width="7.25" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 3.8 ms</title></rect>
+<rect x="363.09" y="132" width="2.41" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.3 ms</title></rect>
+<rect x="365.49" y="132" width="4.83" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 2.5 ms</title></rect>
+<rect x="375.24" y="132" width="4.82" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 2.5 ms</title></rect>
+<rect x="380.07" y="132" width="2.42" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.3 ms</title></rect>
+<rect x="382.48" y="132" width="2.41" height="18" fill="hsl(12,75%,70%)"><title>attachCpuDropOnUpload 1.3 ms</title></rect>
+<rect x="384.90" y="132" width="7.26" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 3.8 ms</title></rect>
+<rect x="394.60" y="132" width="2.44" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 1.3 ms</title></rect>
+<rect x="397.04" y="132" width="2.43" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.3 ms</title></rect>
+<rect x="399.47" y="132" width="9.66" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 5.0 ms</title></rect>
+<rect x="409.14" y="132" width="2.41" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.3 ms</title></rect>
+<rect x="417.15" y="132" width="6.55" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 3.4 ms</title></rect>
+<rect x="423.70" y="132" width="2.42" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.3 ms</title></rect>
+<rect x="426.11" y="132" width="4.83" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 2.5 ms</title></rect>
+<rect x="435.60" y="132" width="4.81" height="18" fill="hsl(16,75%,70%)"><title>Mesh 2.5 ms</title></rect>
+<rect x="440.41" y="132" width="7.24" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 3.8 ms</title></rect>
+<rect x="447.65" y="132" width="2.46" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.3 ms</title></rect>
+<rect x="464.54" y="132" width="9.65" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 5.0 ms</title></rect>
+<rect x="474.18" y="132" width="2.45" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.3 ms</title></rect>
+<rect x="476.63" y="132" width="2.46" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 1.3 ms</title></rect>
+<rect x="479.09" y="132" width="2.43" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.3 ms</title></rect>
+<rect x="481.52" y="132" width="7.32" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 3.8 ms</title></rect>
+<rect x="493.69" y="132" width="7.27" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 3.8 ms</title></rect>
+<rect x="500.96" y="132" width="2.41" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.2 ms</title></rect>
+<rect x="503.37" y="132" width="2.41" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 1.3 ms</title></rect>
+<rect x="505.78" y="132" width="2.42" height="18" fill="hsl(16,75%,70%)"><title>Mesh 1.3 ms</title></rect>
+<rect x="508.20" y="132" width="2.41" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 1.3 ms</title></rect>
+<rect x="510.61" y="132" width="2.42" height="18" fill="hsl(12,75%,70%)"><title>attachCpuDropOnUpload 1.3 ms</title></rect>
+<rect x="513.04" y="132" width="2.43" height="18" fill="hsl(50,75%,70%)"><title>BoxGeometry 1.3 ms</title></rect>
+<rect x="515.46" y="132" width="12.07" height="18" fill="hsl(54,75%,70%)"><title>scan 6.3 ms</title></rect>
+<rect x="529.98" y="132" width="2.43" height="18" fill="hsl(54,75%,70%)"><title>scan 1.3 ms</title></rect>
+<rect x="534.83" y="132" width="12.07" height="18" fill="hsl(54,75%,70%)"><title>scan 6.3 ms</title></rect>
+<rect x="556.65" y="132" width="4.84" height="18" fill="hsl(54,75%,70%)"><title>scan 2.5 ms</title></rect>
+<rect x="561.50" y="132" width="21.79" height="18" fill="hsl(20,75%,70%)"><title>tick 11.3 ms</title></rect>
+<rect x="588.15" y="132" width="31.50" height="18" fill="hsl(20,75%,70%)"><title>tick 16.4 ms</title></rect>
+<text x="590.15" y="145">tic</text>
+<rect x="622.06" y="132" width="43.46" height="18" fill="hsl(20,75%,70%)"><title>tick 22.6 ms</title></rect>
+<text x="624.06" y="145">tick</text>
+<rect x="667.94" y="132" width="55.67" height="18" fill="hsl(20,75%,70%)"><title>tick 28.9 ms</title></rect>
+<text x="669.94" y="145">tick</text>
+<rect x="726.05" y="132" width="43.19" height="18" fill="hsl(20,75%,70%)"><title>tick 22.4 ms</title></rect>
+<text x="728.05" y="145">tick</text>
+<rect x="771.65" y="132" width="418.35" height="18" fill="hsl(20,75%,70%)"><title>tick 217.3 ms</title></rect>
+<text x="773.65" y="145">tick</text>
+<rect x="29.03" y="151" width="29.64" height="18" fill="hsl(23,75%,70%)"><title>(anonymous) 15.4 ms</title></rect>
+<text x="31.03" y="164">(an</text>
+<rect x="65.96" y="151" width="2.41" height="18" fill="hsl(40,75%,70%)"><title>geoCodecSupported 1.3 ms</title></rect>
+<rect x="68.37" y="151" width="2.42" height="18" fill="hsl(31,75%,70%)"><title>computeBoundingSphere 1.3 ms</title></rect>
+<rect x="70.79" y="151" width="2.41" height="18" fill="hsl(14,75%,70%)"><title>setIndex 1.3 ms</title></rect>
+<rect x="78.02" y="151" width="2.42" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.3 ms</title></rect>
+<rect x="80.44" y="151" width="7.25" height="18" fill="hsl(18,75%,70%)"><title>adopt 3.8 ms</title></rect>
+<rect x="87.69" y="151" width="4.41" height="18" fill="hsl(39,75%,70%)"><title>update 2.3 ms</title></rect>
+<rect x="92.11" y="151" width="0.41" height="18" fill="hsl(30,75%,70%)"><title>(anonymous) 0.2 ms</title></rect>
+<rect x="94.96" y="151" width="4.83" height="18" fill="hsl(39,75%,70%)"><title>update 2.5 ms</title></rect>
+<rect x="99.79" y="151" width="2.42" height="18" fill="hsl(32,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="102.20" y="151" width="0.50" height="18" fill="hsl(39,75%,70%)"><title>update 0.3 ms</title></rect>
+<rect x="104.64" y="151" width="2.43" height="18" fill="hsl(32,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="107.07" y="151" width="4.84" height="18" fill="hsl(39,75%,70%)"><title>update 2.5 ms</title></rect>
+<rect x="116.61" y="151" width="0.15" height="18" fill="hsl(31,75%,70%)"><title>computeBoundingSphere 0.1 ms</title></rect>
+<rect x="119.17" y="151" width="2.42" height="18" fill="hsl(53,75%,70%)"><title>Float32BufferAttribute 1.3 ms</title></rect>
+<rect x="121.59" y="151" width="2.42" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.3 ms</title></rect>
+<rect x="126.42" y="151" width="2.40" height="18" fill="hsl(53,75%,70%)"><title>Float32BufferAttribute 1.2 ms</title></rect>
+<rect x="128.82" y="151" width="2.41" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.3 ms</title></rect>
+<rect x="131.24" y="151" width="2.42" height="18" fill="hsl(36,75%,70%)"><title>buildPlane 1.3 ms</title></rect>
+<rect x="133.66" y="151" width="2.41" height="18" fill="hsl(53,75%,70%)"><title>Float32BufferAttribute 1.3 ms</title></rect>
+<rect x="136.07" y="151" width="2.45" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.3 ms</title></rect>
+<rect x="138.52" y="151" width="2.52" height="18" fill="hsl(36,75%,70%)"><title>buildPlane 1.3 ms</title></rect>
+<rect x="143.62" y="151" width="2.43" height="18" fill="hsl(0,75%,70%)"><title>BufferGeometry 1.3 ms</title></rect>
+<rect x="146.05" y="151" width="2.44" height="18" fill="hsl(36,75%,70%)"><title>buildPlane 1.3 ms</title></rect>
+<rect x="148.49" y="151" width="2.38" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.2 ms</title></rect>
+<rect x="150.88" y="151" width="2.41" height="18" fill="hsl(53,75%,70%)"><title>Float32BufferAttribute 1.3 ms</title></rect>
+<rect x="153.29" y="151" width="2.42" height="18" fill="hsl(2,75%,70%)"><title>computeBoundingBox 1.3 ms</title></rect>
+<rect x="158.15" y="151" width="2.40" height="18" fill="hsl(2,75%,70%)"><title>computeBoundingBox 1.2 ms</title></rect>
+<rect x="160.56" y="151" width="2.41" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.3 ms</title></rect>
+<rect x="162.97" y="151" width="2.42" height="18" fill="hsl(0,75%,70%)"><title>BufferGeometry 1.3 ms</title></rect>
+<rect x="167.85" y="151" width="2.40" height="18" fill="hsl(6,75%,70%)"><title>visit 1.2 ms</title></rect>
+<rect x="170.25" y="151" width="7.24" height="18" fill="hsl(18,75%,70%)"><title>adopt 3.8 ms</title></rect>
+<rect x="178.39" y="151" width="1.52" height="18" fill="hsl(18,75%,70%)"><title>adopt 0.8 ms</title></rect>
+<rect x="182.32" y="151" width="2.42" height="18" fill="hsl(39,75%,70%)"><title>update 1.3 ms</title></rect>
+<rect x="184.73" y="151" width="0.46" height="18" fill="hsl(30,75%,70%)"><title>(anonymous) 0.2 ms</title></rect>
+<rect x="185.20" y="151" width="1.95" height="18" fill="hsl(39,75%,70%)"><title>update 1.0 ms</title></rect>
+<rect x="187.16" y="151" width="7.23" height="18" fill="hsl(39,75%,70%)"><title>update 3.8 ms</title></rect>
+<rect x="196.80" y="151" width="79.20" height="18" fill="hsl(39,75%,70%)"><title>update 41.1 ms</title></rect>
+<text x="198.80" y="164">update</text>
+<rect x="276.01" y="151" width="48.35" height="18" fill="hsl(39,75%,70%)"><title>update 25.1 ms</title></rect>
+<text x="278.01" y="164">update</text>
+<rect x="329.24" y="151" width="2.43" height="18" fill="hsl(14,75%,70%)"><title>setIndex 1.3 ms</title></rect>
+<rect x="331.67" y="151" width="2.40" height="18" fill="hsl(36,75%,70%)"><title>buildPlane 1.2 ms</title></rect>
+<rect x="334.07" y="151" width="2.41" height="18" fill="hsl(14,75%,70%)"><title>setIndex 1.3 ms</title></rect>
+<rect x="336.48" y="151" width="2.42" height="18" fill="hsl(14,75%,70%)"><title>setAttribute 1.3 ms</title></rect>
+<rect x="338.90" y="151" width="2.42" height="18" fill="hsl(14,75%,70%)"><title>setIndex 1.3 ms</title></rect>
+<rect x="341.31" y="151" width="2.41" height="18" fill="hsl(36,75%,70%)"><title>buildPlane 1.3 ms</title></rect>
+<rect x="343.73" y="151" width="2.41" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.3 ms</title></rect>
+<rect x="346.14" y="151" width="2.41" height="18" fill="hsl(14,75%,70%)"><title>setIndex 1.3 ms</title></rect>
+<rect x="348.55" y="151" width="2.41" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.3 ms</title></rect>
+<rect x="353.40" y="151" width="2.43" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.3 ms</title></rect>
+<rect x="355.83" y="151" width="2.41" height="18" fill="hsl(0,75%,70%)"><title>BufferGeometry 1.3 ms</title></rect>
+<rect x="360.66" y="151" width="2.42" height="18" fill="hsl(53,75%,70%)"><title>Float32BufferAttribute 1.3 ms</title></rect>
+<rect x="363.09" y="151" width="2.41" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.3 ms</title></rect>
+<rect x="365.49" y="151" width="2.42" height="18" fill="hsl(36,75%,70%)"><title>buildPlane 1.3 ms</title></rect>
+<rect x="367.91" y="151" width="2.41" height="18" fill="hsl(53,75%,70%)"><title>Float32BufferAttribute 1.3 ms</title></rect>
+<rect x="375.24" y="151" width="2.42" height="18" fill="hsl(36,75%,70%)"><title>buildPlane 1.3 ms</title></rect>
+<rect x="377.66" y="151" width="2.40" height="18" fill="hsl(0,75%,70%)"><title>BufferGeometry 1.2 ms</title></rect>
+<rect x="380.07" y="151" width="2.42" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.3 ms</title></rect>
+<rect x="382.48" y="151" width="2.41" height="18" fill="hsl(2,75%,70%)"><title>computeBoundingBox 1.3 ms</title></rect>
+<rect x="384.90" y="151" width="2.42" height="18" fill="hsl(36,75%,70%)"><title>buildPlane 1.3 ms</title></rect>
+<rect x="387.32" y="151" width="2.42" height="18" fill="hsl(14,75%,70%)"><title>setIndex 1.3 ms</title></rect>
+<rect x="389.73" y="151" width="2.43" height="18" fill="hsl(53,75%,70%)"><title>Float32BufferAttribute 1.3 ms</title></rect>
+<rect x="394.60" y="151" width="2.44" height="18" fill="hsl(14,75%,70%)"><title>setIndex 1.3 ms</title></rect>
+<rect x="397.04" y="151" width="2.43" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.3 ms</title></rect>
+<rect x="399.47" y="151" width="2.40" height="18" fill="hsl(36,75%,70%)"><title>buildPlane 1.2 ms</title></rect>
+<rect x="404.29" y="151" width="2.42" height="18" fill="hsl(0,75%,70%)"><title>BufferGeometry 1.3 ms</title></rect>
+<rect x="406.71" y="151" width="2.42" height="18" fill="hsl(14,75%,70%)"><title>setIndex 1.3 ms</title></rect>
+<rect x="409.14" y="151" width="2.41" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.3 ms</title></rect>
+<rect x="417.15" y="151" width="1.73" height="18" fill="hsl(36,75%,70%)"><title>buildPlane 0.9 ms</title></rect>
+<rect x="418.88" y="151" width="2.40" height="18" fill="hsl(14,75%,70%)"><title>setIndex 1.2 ms</title></rect>
+<rect x="421.28" y="151" width="2.41" height="18" fill="hsl(53,75%,70%)"><title>Float32BufferAttribute 1.3 ms</title></rect>
+<rect x="423.70" y="151" width="2.42" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.3 ms</title></rect>
+<rect x="426.11" y="151" width="2.42" height="18" fill="hsl(0,75%,70%)"><title>BufferGeometry 1.3 ms</title></rect>
+<rect x="428.53" y="151" width="2.41" height="18" fill="hsl(14,75%,70%)"><title>setIndex 1.3 ms</title></rect>
+<rect x="435.60" y="151" width="4.81" height="18" fill="hsl(35,75%,70%)"><title>Object3D 2.5 ms</title></rect>
+<rect x="440.41" y="151" width="2.41" height="18" fill="hsl(0,75%,70%)"><title>BufferGeometry 1.3 ms</title></rect>
+<rect x="442.82" y="151" width="4.83" height="18" fill="hsl(53,75%,70%)"><title>Float32BufferAttribute 2.5 ms</title></rect>
+<rect x="447.65" y="151" width="2.46" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.3 ms</title></rect>
+<rect x="464.54" y="151" width="2.41" height="18" fill="hsl(36,75%,70%)"><title>buildPlane 1.3 ms</title></rect>
+<rect x="466.95" y="151" width="2.41" height="18" fill="hsl(14,75%,70%)"><title>setAttribute 1.3 ms</title></rect>
+<rect x="469.36" y="151" width="4.82" height="18" fill="hsl(53,75%,70%)"><title>Float32BufferAttribute 2.5 ms</title></rect>
+<rect x="474.18" y="151" width="2.45" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.3 ms</title></rect>
+<rect x="476.63" y="151" width="2.46" height="18" fill="hsl(36,75%,70%)"><title>buildPlane 1.3 ms</title></rect>
+<rect x="479.09" y="151" width="2.43" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.3 ms</title></rect>
+<rect x="481.52" y="151" width="7.32" height="18" fill="hsl(36,75%,70%)"><title>buildPlane 3.8 ms</title></rect>
+<rect x="493.69" y="151" width="2.45" height="18" fill="hsl(53,75%,70%)"><title>Float32BufferAttribute 1.3 ms</title></rect>
+<rect x="496.14" y="151" width="2.40" height="18" fill="hsl(36,75%,70%)"><title>buildPlane 1.2 ms</title></rect>
+<rect x="498.55" y="151" width="2.42" height="18" fill="hsl(53,75%,70%)"><title>Float32BufferAttribute 1.3 ms</title></rect>
+<rect x="500.96" y="151" width="2.41" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.2 ms</title></rect>
+<rect x="505.78" y="151" width="2.42" height="18" fill="hsl(35,75%,70%)"><title>Object3D 1.3 ms</title></rect>
+<rect x="508.20" y="151" width="2.41" height="18" fill="hsl(36,75%,70%)"><title>buildPlane 1.3 ms</title></rect>
+<rect x="510.61" y="151" width="2.42" height="18" fill="hsl(31,75%,70%)"><title>computeBoundingSphere 1.3 ms</title></rect>
+<rect x="513.04" y="151" width="2.43" height="18" fill="hsl(0,75%,70%)"><title>BufferGeometry 1.3 ms</title></rect>
+<rect x="515.46" y="151" width="4.83" height="18" fill="hsl(6,75%,70%)"><title>visit 2.5 ms</title></rect>
+<rect x="520.30" y="151" width="2.41" height="18" fill="hsl(18,75%,70%)"><title>adopt 1.3 ms</title></rect>
+<rect x="525.12" y="151" width="2.41" height="18" fill="hsl(18,75%,70%)"><title>adopt 1.3 ms</title></rect>
+<rect x="529.98" y="151" width="2.43" height="18" fill="hsl(18,75%,70%)"><title>adopt 1.3 ms</title></rect>
+<rect x="534.83" y="151" width="12.07" height="18" fill="hsl(18,75%,70%)"><title>adopt 6.3 ms</title></rect>
+<rect x="556.65" y="151" width="2.44" height="18" fill="hsl(18,75%,70%)"><title>adopt 1.3 ms</title></rect>
+<rect x="561.50" y="151" width="1.91" height="18" fill="hsl(39,75%,70%)"><title>update 1.0 ms</title></rect>
+<rect x="563.90" y="151" width="19.38" height="18" fill="hsl(39,75%,70%)"><title>update 10.1 ms</title></rect>
+<rect x="588.15" y="151" width="31.50" height="18" fill="hsl(39,75%,70%)"><title>update 16.4 ms</title></rect>
+<text x="590.15" y="164">upd</text>
+<rect x="622.06" y="151" width="19.34" height="18" fill="hsl(39,75%,70%)"><title>update 10.0 ms</title></rect>
+<rect x="641.40" y="151" width="2.42" height="18" fill="hsl(30,75%,70%)"><title>(anonymous) 1.3 ms</title></rect>
+<rect x="643.83" y="151" width="21.70" height="18" fill="hsl(39,75%,70%)"><title>update 11.3 ms</title></rect>
+<rect x="667.94" y="151" width="21.80" height="18" fill="hsl(39,75%,70%)"><title>update 11.3 ms</title></rect>
+<rect x="689.74" y="151" width="2.42" height="18" fill="hsl(30,75%,70%)"><title>(anonymous) 1.3 ms</title></rect>
+<rect x="692.15" y="151" width="31.45" height="18" fill="hsl(39,75%,70%)"><title>update 16.3 ms</title></rect>
+<text x="694.15" y="164">upd</text>
+<rect x="726.05" y="151" width="43.19" height="18" fill="hsl(39,75%,70%)"><title>update 22.4 ms</title></rect>
+<text x="728.05" y="164">updat</text>
+<rect x="771.65" y="151" width="2.46" height="18" fill="hsl(39,75%,70%)"><title>update 1.3 ms</title></rect>
+<rect x="776.54" y="151" width="413.46" height="18" fill="hsl(39,75%,70%)"><title>update 214.8 ms</title></rect>
+<text x="778.54" y="164">update</text>
+<rect x="29.03" y="170" width="29.64" height="18" fill="hsl(42,75%,70%)"><title>import 15.4 ms</title></rect>
+<text x="31.03" y="183">imp</text>
+<rect x="65.96" y="170" width="2.41" height="18" fill="hsl(4,75%,70%)"><title>get MIMEParams 1.3 ms</title></rect>
+<rect x="70.79" y="170" width="2.41" height="18" fill="hsl(33,75%,70%)"><title>Uint16BufferAttribute 1.3 ms</title></rect>
+<rect x="80.44" y="170" width="2.15" height="18" fill="hsl(37,75%,70%)"><title>onUpload 1.1 ms</title></rect>
+<rect x="85.29" y="170" width="2.41" height="18" fill="hsl(1,75%,70%)"><title>applyMatrix4 1.3 ms</title></rect>
+<rect x="87.69" y="170" width="2.43" height="18" fill="hsl(3,75%,70%)"><title>get 1.3 ms</title></rect>
+<rect x="90.12" y="170" width="1.98" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.0 ms</title></rect>
+<rect x="92.11" y="170" width="0.41" height="18" fill="hsl(49,75%,70%)"><title>w.onmessage 0.2 ms</title></rect>
+<rect x="97.38" y="170" width="2.41" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="143.62" y="170" width="2.43" height="18" fill="hsl(19,75%,70%)"><title>generateUUID 1.3 ms</title></rect>
+<rect x="150.88" y="170" width="2.41" height="18" fill="hsl(38,75%,70%)"><title>BufferAttribute 1.3 ms</title></rect>
+<rect x="153.29" y="170" width="2.42" height="18" fill="hsl(21,75%,70%)"><title>setFromBufferAttribute 1.3 ms</title></rect>
+<rect x="158.15" y="170" width="2.40" height="18" fill="hsl(21,75%,70%)"><title>setFromBufferAttribute 1.2 ms</title></rect>
+<rect x="167.85" y="170" width="2.40" height="18" fill="hsl(25,75%,70%)"><title>visit 1.2 ms</title></rect>
+<rect x="178.39" y="170" width="1.52" height="18" fill="hsl(44,75%,70%)"><title>trackedAttrs 0.8 ms</title></rect>
+<rect x="184.73" y="170" width="0.46" height="18" fill="hsl(49,75%,70%)"><title>w.onmessage 0.2 ms</title></rect>
+<rect x="188.43" y="170" width="1.13" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 0.6 ms</title></rect>
+<rect x="189.57" y="170" width="2.41" height="18" fill="hsl(46,75%,70%)"><title>pack 1.3 ms</title></rect>
+<rect x="199.22" y="170" width="2.41" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="211.29" y="170" width="9.65" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 5.0 ms</title></rect>
+<rect x="223.35" y="170" width="14.49" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 7.5 ms</title></rect>
+<rect x="242.69" y="170" width="7.25" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 3.8 ms</title></rect>
+<rect x="252.36" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="255.44" y="170" width="1.77" height="18" fill="hsl(29,75%,70%)"><title>scan 0.9 ms</title></rect>
+<rect x="278.38" y="170" width="0.05" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 0.0 ms</title></rect>
+<rect x="278.69" y="170" width="11.82" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 6.1 ms</title></rect>
+<rect x="292.94" y="170" width="2.42" height="18" fill="hsl(29,75%,70%)"><title>scan 1.3 ms</title></rect>
+<rect x="295.36" y="170" width="21.75" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 11.3 ms</title></rect>
+<rect x="317.11" y="170" width="2.41" height="18" fill="hsl(31,75%,70%)"><title>multiplyMatrices 1.3 ms</title></rect>
+<rect x="321.94" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="329.24" y="170" width="2.43" height="18" fill="hsl(33,75%,70%)"><title>Uint16BufferAttribute 1.3 ms</title></rect>
+<rect x="334.07" y="170" width="2.41" height="18" fill="hsl(33,75%,70%)"><title>Uint16BufferAttribute 1.3 ms</title></rect>
+<rect x="338.90" y="170" width="2.42" height="18" fill="hsl(33,75%,70%)"><title>Uint16BufferAttribute 1.3 ms</title></rect>
+<rect x="346.14" y="170" width="2.41" height="18" fill="hsl(33,75%,70%)"><title>Uint16BufferAttribute 1.3 ms</title></rect>
+<rect x="382.48" y="170" width="2.41" height="18" fill="hsl(33,75%,70%)"><title>Box3 1.3 ms</title></rect>
+<rect x="387.32" y="170" width="2.42" height="18" fill="hsl(33,75%,70%)"><title>Uint16BufferAttribute 1.3 ms</title></rect>
+<rect x="389.73" y="170" width="2.43" height="18" fill="hsl(38,75%,70%)"><title>BufferAttribute 1.3 ms</title></rect>
+<rect x="394.60" y="170" width="2.44" height="18" fill="hsl(33,75%,70%)"><title>Uint16BufferAttribute 1.3 ms</title></rect>
+<rect x="404.29" y="170" width="2.42" height="18" fill="hsl(19,75%,70%)"><title>generateUUID 1.3 ms</title></rect>
+<rect x="406.71" y="170" width="2.42" height="18" fill="hsl(33,75%,70%)"><title>Uint16BufferAttribute 1.3 ms</title></rect>
+<rect x="418.88" y="170" width="2.40" height="18" fill="hsl(33,75%,70%)"><title>Uint16BufferAttribute 1.2 ms</title></rect>
+<rect x="426.11" y="170" width="2.42" height="18" fill="hsl(19,75%,70%)"><title>generateUUID 1.3 ms</title></rect>
+<rect x="428.53" y="170" width="2.41" height="18" fill="hsl(33,75%,70%)"><title>Uint16BufferAttribute 1.3 ms</title></rect>
+<rect x="438.00" y="170" width="2.41" height="18" fill="hsl(16,75%,70%)"><title>generateUUID 1.2 ms</title></rect>
+<rect x="442.82" y="170" width="2.41" height="18" fill="hsl(38,75%,70%)"><title>BufferAttribute 1.3 ms</title></rect>
+<rect x="479.09" y="170" width="2.43" height="18" fill="hsl(16,75%,70%)"><title>generateUUID 1.3 ms</title></rect>
+<rect x="510.61" y="170" width="2.42" height="18" fill="hsl(35,75%,70%)"><title>fromBufferAttribute 1.3 ms</title></rect>
+<rect x="517.87" y="170" width="2.42" height="18" fill="hsl(25,75%,70%)"><title>visit 1.3 ms</title></rect>
+<rect x="525.12" y="170" width="2.41" height="18" fill="hsl(44,75%,70%)"><title>trackedAttrs 1.3 ms</title></rect>
+<rect x="534.83" y="170" width="2.41" height="18" fill="hsl(54,75%,70%)"><title>regionCellBox 1.3 ms</title></rect>
+<rect x="537.23" y="170" width="2.42" height="18" fill="hsl(44,75%,70%)"><title>trackedAttrs 1.3 ms</title></rect>
+<rect x="542.06" y="170" width="4.83" height="18" fill="hsl(44,75%,70%)"><title>trackedAttrs 2.5 ms</title></rect>
+<rect x="556.65" y="170" width="2.44" height="18" fill="hsl(44,75%,70%)"><title>trackedAttrs 1.3 ms</title></rect>
+<rect x="566.33" y="170" width="1.42" height="18" fill="hsl(46,75%,70%)"><title>pack 0.7 ms</title></rect>
+<rect x="576.00" y="170" width="2.42" height="18" fill="hsl(46,75%,70%)"><title>pack 1.3 ms</title></rect>
+<rect x="578.42" y="170" width="4.86" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 2.5 ms</title></rect>
+<rect x="595.42" y="170" width="4.85" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 2.5 ms</title></rect>
+<rect x="607.56" y="170" width="4.84" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 2.5 ms</title></rect>
+<rect x="622.06" y="170" width="2.42" height="18" fill="hsl(46,75%,70%)"><title>pack 1.3 ms</title></rect>
+<rect x="624.48" y="170" width="4.83" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 2.5 ms</title></rect>
+<rect x="631.73" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="638.98" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="641.40" y="170" width="2.42" height="18" fill="hsl(49,75%,70%)"><title>w.onmessage 1.3 ms</title></rect>
+<rect x="646.25" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="650.98" y="170" width="2.41" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="670.36" y="170" width="2.43" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="675.21" y="170" width="9.68" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 5.0 ms</title></rect>
+<rect x="687.31" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="689.74" y="170" width="2.42" height="18" fill="hsl(49,75%,70%)"><title>w.onmessage 1.3 ms</title></rect>
+<rect x="692.15" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="696.99" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="713.92" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="718.76" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="728.48" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="733.33" y="170" width="4.85" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 2.5 ms</title></rect>
+<rect x="740.60" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="757.15" y="170" width="2.41" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="761.98" y="170" width="2.42" height="18" fill="hsl(29,75%,70%)"><title>scan 1.3 ms</title></rect>
+<rect x="764.41" y="170" width="4.82" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 2.5 ms</title></rect>
+<rect x="771.65" y="170" width="2.46" height="18" fill="hsl(46,75%,70%)"><title>pack 1.3 ms</title></rect>
+<rect x="778.96" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="786.22" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="791.05" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="798.31" y="170" width="2.43" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="803.17" y="170" width="7.26" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 3.8 ms</title></rect>
+<rect x="824.95" y="170" width="7.27" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 3.8 ms</title></rect>
+<rect x="834.64" y="170" width="9.68" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 5.0 ms</title></rect>
+<rect x="846.74" y="170" width="2.42" height="18" fill="hsl(3,75%,70%)"><title>step 1.3 ms</title></rect>
+<rect x="849.15" y="170" width="4.85" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 2.5 ms</title></rect>
+<rect x="856.42" y="170" width="2.41" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="861.26" y="170" width="7.26" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 3.8 ms</title></rect>
+<rect x="870.94" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="878.20" y="170" width="4.83" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 2.5 ms</title></rect>
+<rect x="887.87" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="897.53" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="904.80" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="909.63" y="170" width="12.11" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 6.3 ms</title></rect>
+<rect x="926.58" y="170" width="7.27" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 3.8 ms</title></rect>
+<rect x="938.67" y="170" width="2.46" height="18" fill="hsl(3,75%,70%)"><title>step 1.3 ms</title></rect>
+<rect x="941.12" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="945.96" y="170" width="7.26" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 3.8 ms</title></rect>
+<rect x="955.65" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="958.07" y="170" width="2.43" height="18" fill="hsl(29,75%,70%)"><title>scan 1.3 ms</title></rect>
+<rect x="960.49" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="962.91" y="170" width="2.41" height="18" fill="hsl(3,75%,70%)"><title>step 1.3 ms</title></rect>
+<rect x="965.33" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="970.17" y="170" width="4.84" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 2.5 ms</title></rect>
+<rect x="979.86" y="170" width="7.27" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 3.8 ms</title></rect>
+<rect x="996.81" y="170" width="12.12" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 6.3 ms</title></rect>
+<rect x="1010.88" y="170" width="4.84" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 2.5 ms</title></rect>
+<rect x="1018.15" y="170" width="9.68" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 5.0 ms</title></rect>
+<rect x="1032.68" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="1037.52" y="170" width="2.41" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="1042.35" y="170" width="4.84" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 2.5 ms</title></rect>
+<rect x="1052.03" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="1069.00" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="1071.41" y="170" width="2.42" height="18" fill="hsl(29,75%,70%)"><title>scan 1.3 ms</title></rect>
+<rect x="1078.66" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="1083.50" y="170" width="4.78" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 2.5 ms</title></rect>
+<rect x="1093.13" y="170" width="14.51" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 7.5 ms</title></rect>
+<rect x="1110.06" y="170" width="9.68" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 5.0 ms</title></rect>
+<rect x="1122.15" y="170" width="9.71" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 5.0 ms</title></rect>
+<rect x="1134.27" y="170" width="14.49" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 7.5 ms</title></rect>
+<rect x="1156.03" y="170" width="12.15" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 6.3 ms</title></rect>
+<rect x="1170.61" y="170" width="7.26" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 3.8 ms</title></rect>
+<rect x="1180.29" y="170" width="2.45" height="18" fill="hsl(24,75%,70%)"><title>now 1.3 ms</title></rect>
+<rect x="1182.73" y="170" width="2.42" height="18" fill="hsl(11,75%,70%)"><title>isSpatiallyInView 1.3 ms</title></rect>
+<rect x="1187.57" y="170" width="2.43" height="18" fill="hsl(29,75%,70%)"><title>scan 1.3 ms</title></rect>
+<rect x="29.03" y="189" width="29.64" height="18" fill="hsl(6,75%,70%)"><title>tracePromise 15.4 ms</title></rect>
+<text x="31.03" y="202">tra</text>
+<rect x="65.96" y="189" width="2.41" height="18" fill="hsl(23,75%,70%)"><title>requireBuiltin 1.3 ms</title></rect>
+<rect x="87.69" y="189" width="2.43" height="18" fill="hsl(22,75%,70%)"><title>requireBuiltin 1.3 ms</title></rect>
+<rect x="97.38" y="189" width="2.41" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="153.29" y="189" width="2.42" height="18" fill="hsl(40,75%,70%)"><title>fromBufferAttribute 1.3 ms</title></rect>
+<rect x="158.15" y="189" width="2.40" height="18" fill="hsl(23,75%,70%)"><title>expandByPoint 1.2 ms</title></rect>
+<rect x="188.43" y="189" width="1.13" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 0.6 ms</title></rect>
+<rect x="211.29" y="189" width="7.24" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 3.8 ms</title></rect>
+<rect x="218.53" y="189" width="2.41" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="223.35" y="189" width="4.82" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 2.5 ms</title></rect>
+<rect x="230.60" y="189" width="2.41" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="233.01" y="189" width="2.41" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="247.52" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="255.44" y="189" width="1.77" height="18" fill="hsl(48,75%,70%)"><title>visit 0.9 ms</title></rect>
+<rect x="278.38" y="189" width="0.05" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 0.0 ms</title></rect>
+<rect x="280.85" y="189" width="2.41" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="285.68" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="288.10" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="292.94" y="189" width="2.42" height="18" fill="hsl(48,75%,70%)"><title>visit 1.3 ms</title></rect>
+<rect x="297.77" y="189" width="2.41" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="300.19" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="305.03" y="189" width="4.83" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 2.5 ms</title></rect>
+<rect x="312.27" y="189" width="2.41" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="321.94" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="334.07" y="189" width="2.41" height="18" fill="hsl(50,75%,70%)"><title>BufferAttribute 1.3 ms</title></rect>
+<rect x="382.48" y="189" width="2.41" height="18" fill="hsl(52,75%,70%)"><title>Vector3 1.3 ms</title></rect>
+<rect x="534.83" y="189" width="2.41" height="18" fill="hsl(18,75%,70%)"><title>sphereToCellBox 1.3 ms</title></rect>
+<rect x="566.33" y="189" width="1.42" height="18" fill="hsl(37,75%,70%)"><title>submit 0.7 ms</title></rect>
+<rect x="578.42" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="597.85" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="609.98" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="626.89" y="189" width="2.41" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="638.98" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="641.40" y="189" width="2.42" height="18" fill="hsl(1,75%,70%)"><title>_pump 1.3 ms</title></rect>
+<rect x="650.98" y="189" width="2.41" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="670.36" y="189" width="2.43" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="677.63" y="189" width="7.27" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 3.8 ms</title></rect>
+<rect x="687.31" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="718.76" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="735.76" y="189" width="2.41" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="740.60" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="761.98" y="189" width="2.42" height="18" fill="hsl(48,75%,70%)"><title>visit 1.3 ms</title></rect>
+<rect x="764.41" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="771.65" y="189" width="2.46" height="18" fill="hsl(39,75%,70%)"><title>(anonymous) 1.3 ms</title></rect>
+<rect x="786.22" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="798.31" y="189" width="2.43" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="803.17" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="808.02" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="824.95" y="189" width="2.43" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="827.38" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="829.80" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="834.64" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="837.05" y="189" width="2.43" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="839.48" y="189" width="2.41" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="849.15" y="189" width="2.43" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="861.26" y="189" width="4.84" height="18" fill="hsl(10,75%,70%)"><title>copy 2.5 ms</title></rect>
+<rect x="866.10" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="870.94" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="878.20" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="887.87" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="897.53" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="904.80" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="914.47" y="189" width="2.43" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="916.90" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="919.32" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="929.01" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="931.42" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="950.80" y="189" width="2.43" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="955.65" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="958.07" y="189" width="2.43" height="18" fill="hsl(48,75%,70%)"><title>visit 1.3 ms</title></rect>
+<rect x="960.49" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="962.91" y="189" width="2.41" height="18" fill="hsl(22,75%,70%)"><title>_isCellInFrustum 1.3 ms</title></rect>
+<rect x="970.17" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="999.24" y="189" width="2.43" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="1004.10" y="189" width="2.41" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="1010.88" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="1013.30" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1022.99" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1025.41" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="1032.68" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="1071.41" y="189" width="2.42" height="18" fill="hsl(48,75%,70%)"><title>visit 1.3 ms</title></rect>
+<rect x="1078.66" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="1083.50" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="1093.13" y="189" width="2.41" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1095.54" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="1100.38" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="1102.80" y="189" width="2.43" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1105.22" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="1112.48" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1114.90" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="1122.15" y="189" width="2.43" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1129.43" y="189" width="2.43" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1136.69" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1141.52" y="189" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="1146.35" y="189" width="2.41" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="1156.03" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1160.87" y="189" width="2.51" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="1165.77" y="189" width="2.41" height="18" fill="hsl(13,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="1170.61" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1175.45" y="189" width="2.42" height="18" fill="hsl(10,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1180.29" y="189" width="2.45" height="18" fill="hsl(43,75%,70%)"><title>wrappedFn 1.3 ms</title></rect>
+<rect x="1187.57" y="189" width="2.43" height="18" fill="hsl(48,75%,70%)"><title>visit 1.3 ms</title></rect>
+<rect x="29.03" y="208" width="29.64" height="18" fill="hsl(25,75%,70%)"><title>(anonymous) 15.4 ms</title></rect>
+<text x="31.03" y="221">(an</text>
+<rect x="65.96" y="208" width="2.41" height="18" fill="hsl(42,75%,70%)"><title>compileForInternalLoader 1.3 ms</title></rect>
+<rect x="87.69" y="208" width="2.43" height="18" fill="hsl(41,75%,70%)"><title>compileForInternalLoader 1.3 ms</title></rect>
+<rect x="153.29" y="208" width="2.42" height="18" fill="hsl(4,75%,70%)"><title>getZ 1.3 ms</title></rect>
+<rect x="158.15" y="208" width="2.40" height="18" fill="hsl(42,75%,70%)"><title>max 1.2 ms</title></rect>
+<rect x="188.43" y="208" width="1.13" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 0.6 ms</title></rect>
+<rect x="211.29" y="208" width="2.41" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="216.11" y="208" width="2.41" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="247.52" y="208" width="2.42" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="255.44" y="208" width="1.77" height="18" fill="hsl(12,75%,70%)"><title>visit 0.9 ms</title></rect>
+<rect x="280.85" y="208" width="2.41" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="297.77" y="208" width="2.41" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="305.03" y="208" width="4.83" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 2.5 ms</title></rect>
+<rect x="609.98" y="208" width="2.42" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="650.98" y="208" width="2.41" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="687.31" y="208" width="2.42" height="18" fill="hsl(20,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="718.76" y="208" width="2.42" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="761.98" y="208" width="2.42" height="18" fill="hsl(12,75%,70%)"><title>visit 1.3 ms</title></rect>
+<rect x="764.41" y="208" width="2.42" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="798.31" y="208" width="2.43" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="824.95" y="208" width="2.43" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="827.38" y="208" width="2.42" height="18" fill="hsl(20,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="829.80" y="208" width="2.42" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="839.48" y="208" width="2.41" height="18" fill="hsl(20,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="866.10" y="208" width="2.42" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="904.80" y="208" width="2.42" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="914.47" y="208" width="2.43" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="919.32" y="208" width="2.42" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="950.80" y="208" width="2.43" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="958.07" y="208" width="2.43" height="18" fill="hsl(12,75%,70%)"><title>visit 1.3 ms</title></rect>
+<rect x="960.49" y="208" width="2.42" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="962.91" y="208" width="2.41" height="18" fill="hsl(41,75%,70%)"><title>intersectsSphere 1.3 ms</title></rect>
+<rect x="970.17" y="208" width="2.42" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="1013.30" y="208" width="2.42" height="18" fill="hsl(20,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1022.99" y="208" width="2.42" height="18" fill="hsl(20,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1032.68" y="208" width="2.42" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="1071.41" y="208" width="2.42" height="18" fill="hsl(12,75%,70%)"><title>visit 1.3 ms</title></rect>
+<rect x="1083.50" y="208" width="2.42" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="1093.13" y="208" width="2.41" height="18" fill="hsl(20,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1095.54" y="208" width="2.42" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="1112.48" y="208" width="2.42" height="18" fill="hsl(20,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1114.90" y="208" width="2.42" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="1129.43" y="208" width="2.43" height="18" fill="hsl(20,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1146.35" y="208" width="2.41" height="18" fill="hsl(8,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="1156.03" y="208" width="2.42" height="18" fill="hsl(20,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1170.61" y="208" width="2.42" height="18" fill="hsl(20,75%,70%)"><title>copy 1.3 ms</title></rect>
+<rect x="1180.29" y="208" width="2.45" height="18" fill="hsl(7,75%,70%)"><title>(anonymous) 1.3 ms</title></rect>
+<rect x="1187.57" y="208" width="2.43" height="18" fill="hsl(12,75%,70%)"><title>visit 1.3 ms</title></rect>
+<rect x="29.03" y="227" width="29.64" height="18" fill="hsl(44,75%,70%)"><title>getOrCreateModuleJob 15.4 ms</title></rect>
+<text x="31.03" y="240">get</text>
+<rect x="65.96" y="227" width="2.41" height="18" fill="hsl(6,75%,70%)"><title>(anonymous) 1.3 ms</title></rect>
+<rect x="87.69" y="227" width="2.43" height="18" fill="hsl(5,75%,70%)"><title>(anonymous) 1.3 ms</title></rect>
+<rect x="188.43" y="227" width="1.13" height="18" fill="hsl(27,75%,70%)"><title>dot 0.6 ms</title></rect>
+<rect x="216.11" y="227" width="2.41" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="247.52" y="227" width="2.42" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="280.85" y="227" width="2.41" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="297.77" y="227" width="2.41" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="307.45" y="227" width="2.41" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="609.98" y="227" width="2.42" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="650.98" y="227" width="2.41" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="718.76" y="227" width="2.42" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="764.41" y="227" width="2.42" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="798.31" y="227" width="2.43" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="824.95" y="227" width="2.43" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="866.10" y="227" width="2.42" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="904.80" y="227" width="2.42" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="919.32" y="227" width="2.42" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="950.80" y="227" width="2.43" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="960.49" y="227" width="2.42" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="962.91" y="227" width="2.41" height="18" fill="hsl(5,75%,70%)"><title>distanceToPoint 1.3 ms</title></rect>
+<rect x="1083.50" y="227" width="2.42" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="1095.54" y="227" width="2.42" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="1146.35" y="227" width="2.41" height="18" fill="hsl(27,75%,70%)"><title>dot 1.3 ms</title></rect>
+<rect x="29.03" y="246" width="29.64" height="18" fill="hsl(8,75%,70%)"><title>afterResolve 15.4 ms</title></rect>
+<text x="31.03" y="259">aft</text>
+<rect x="65.96" y="246" width="2.41" height="18" fill="hsl(25,75%,70%)"><title>requireBuiltin 1.3 ms</title></rect>
+<rect x="87.69" y="246" width="2.43" height="18" fill="hsl(24,75%,70%)"><title>requireBuiltin 1.3 ms</title></rect>
+<rect x="29.03" y="265" width="29.64" height="18" fill="hsl(27,75%,70%)"><title>#getOrCreateModuleJobAfterResolve 15.4 ms</title></rect>
+<text x="31.03" y="278">#ge</text>
+<rect x="65.96" y="265" width="2.41" height="18" fill="hsl(44,75%,70%)"><title>compileForInternalLoader 1.3 ms</title></rect>
+<rect x="87.69" y="265" width="2.43" height="18" fill="hsl(43,75%,70%)"><title>compileForInternalLoader 1.3 ms</title></rect>
+<rect x="29.03" y="284" width="29.64" height="18" fill="hsl(46,75%,70%)"><title>ModuleJob 15.4 ms</title></rect>
+<text x="31.03" y="297">Mod</text>
+<rect x="65.96" y="284" width="2.41" height="18" fill="hsl(8,75%,70%)"><title>(anonymous) 1.3 ms</title></rect>
+<rect x="87.69" y="284" width="2.43" height="18" fill="hsl(7,75%,70%)"><title>(anonymous) 1.3 ms</title></rect>
+<rect x="29.03" y="303" width="29.64" height="18" fill="hsl(10,75%,70%)"><title>link 15.4 ms</title></rect>
+<text x="31.03" y="316">lin</text>
+<rect x="65.96" y="303" width="2.41" height="18" fill="hsl(27,75%,70%)"><title>requireBuiltin 1.3 ms</title></rect>
+<rect x="87.69" y="303" width="2.43" height="18" fill="hsl(26,75%,70%)"><title>requireBuiltin 1.3 ms</title></rect>
+<rect x="29.03" y="322" width="29.64" height="18" fill="hsl(29,75%,70%)"><title>syncLink 15.4 ms</title></rect>
+<text x="31.03" y="335">syn</text>
+<rect x="65.96" y="322" width="2.41" height="18" fill="hsl(46,75%,70%)"><title>compileForInternalLoader 1.3 ms</title></rect>
+<rect x="87.69" y="322" width="2.43" height="18" fill="hsl(45,75%,70%)"><title>compileForInternalLoader 1.3 ms</title></rect>
+<rect x="29.03" y="341" width="29.64" height="18" fill="hsl(48,75%,70%)"><title>getOrCreateModuleJob 15.4 ms</title></rect>
+<text x="31.03" y="354">get</text>
+<rect x="65.96" y="341" width="2.41" height="18" fill="hsl(10,75%,70%)"><title>(anonymous) 1.3 ms</title></rect>
+<rect x="87.69" y="341" width="2.43" height="18" fill="hsl(9,75%,70%)"><title>(anonymous) 1.3 ms</title></rect>
+<rect x="29.03" y="360" width="3.13" height="18" fill="hsl(12,75%,70%)"><title>#resolve 1.6 ms</title></rect>
+<rect x="32.15" y="360" width="21.70" height="18" fill="hsl(1,75%,70%)"><title>afterResolve 11.3 ms</title></rect>
+<rect x="53.85" y="360" width="2.42" height="18" fill="hsl(12,75%,70%)"><title>#resolve 1.3 ms</title></rect>
+<rect x="56.27" y="360" width="2.40" height="18" fill="hsl(1,75%,70%)"><title>afterResolve 1.2 ms</title></rect>
+<rect x="65.96" y="360" width="2.41" height="18" fill="hsl(29,75%,70%)"><title>requireBuiltin 1.3 ms</title></rect>
+<rect x="87.69" y="360" width="2.43" height="18" fill="hsl(28,75%,70%)"><title>requireBuiltin 1.3 ms</title></rect>
+<rect x="29.03" y="379" width="3.13" height="18" fill="hsl(31,75%,70%)"><title>resolveSync 1.6 ms</title></rect>
+<rect x="32.15" y="379" width="21.70" height="18" fill="hsl(20,75%,70%)"><title>#getOrCreateModuleJobAfterResolve 11.3 ms</title></rect>
+<rect x="53.85" y="379" width="2.42" height="18" fill="hsl(31,75%,70%)"><title>resolveSync 1.3 ms</title></rect>
+<rect x="56.27" y="379" width="2.40" height="18" fill="hsl(20,75%,70%)"><title>#getOrCreateModuleJobAfterResolve 1.2 ms</title></rect>
+<rect x="65.96" y="379" width="2.41" height="18" fill="hsl(48,75%,70%)"><title>compileForInternalLoader 1.3 ms</title></rect>
+<rect x="87.69" y="379" width="2.43" height="18" fill="hsl(47,75%,70%)"><title>compileForInternalLoader 1.3 ms</title></rect>
+<rect x="29.03" y="398" width="3.13" height="18" fill="hsl(50,75%,70%)"><title>#resolveAndMaybeBlockOnLoaderThread 1.6 ms</title></rect>
+<rect x="32.15" y="398" width="7.21" height="18" fill="hsl(39,75%,70%)"><title>loadAndTranslate 3.7 ms</title></rect>
+<rect x="39.36" y="398" width="14.49" height="18" fill="hsl(24,75%,70%)"><title>ModuleJob 7.5 ms</title></rect>
+<rect x="53.85" y="398" width="2.42" height="18" fill="hsl(50,75%,70%)"><title>#resolveAndMaybeBlockOnLoaderThread 1.3 ms</title></rect>
+<rect x="56.27" y="398" width="2.40" height="18" fill="hsl(24,75%,70%)"><title>ModuleJob 1.2 ms</title></rect>
+<rect x="29.03" y="417" width="3.13" height="18" fill="hsl(14,75%,70%)"><title>#cachedDefaultResolve 1.6 ms</title></rect>
+<rect x="32.15" y="417" width="7.21" height="18" fill="hsl(3,75%,70%)"><title>afterLoad 3.7 ms</title></rect>
+<rect x="39.36" y="417" width="14.49" height="18" fill="hsl(43,75%,70%)"><title>link 7.5 ms</title></rect>
+<rect x="53.85" y="417" width="2.42" height="18" fill="hsl(14,75%,70%)"><title>#cachedDefaultResolve 1.3 ms</title></rect>
+<rect x="56.27" y="417" width="2.40" height="18" fill="hsl(43,75%,70%)"><title>link 1.2 ms</title></rect>
+<rect x="29.03" y="436" width="3.13" height="18" fill="hsl(33,75%,70%)"><title>defaultResolve 1.6 ms</title></rect>
+<rect x="32.15" y="436" width="7.21" height="18" fill="hsl(22,75%,70%)"><title>#translate 3.7 ms</title></rect>
+<rect x="39.36" y="436" width="14.49" height="18" fill="hsl(7,75%,70%)"><title>syncLink 7.5 ms</title></rect>
+<rect x="53.85" y="436" width="2.42" height="18" fill="hsl(33,75%,70%)"><title>defaultResolve 1.3 ms</title></rect>
+<rect x="56.27" y="436" width="2.40" height="18" fill="hsl(7,75%,70%)"><title>syncLink 1.2 ms</title></rect>
+<rect x="29.03" y="455" width="3.13" height="18" fill="hsl(52,75%,70%)"><title>moduleResolve 1.6 ms</title></rect>
+<rect x="32.15" y="455" width="7.21" height="18" fill="hsl(41,75%,70%)"><title>moduleStrategy 3.7 ms</title></rect>
+<rect x="39.36" y="455" width="14.49" height="18" fill="hsl(26,75%,70%)"><title>getOrCreateModuleJob 7.5 ms</title></rect>
+<rect x="53.85" y="455" width="2.42" height="18" fill="hsl(52,75%,70%)"><title>moduleResolve 1.3 ms</title></rect>
+<rect x="56.27" y="455" width="2.40" height="18" fill="hsl(26,75%,70%)"><title>getOrCreateModuleJob 1.2 ms</title></rect>
+<rect x="29.03" y="474" width="3.13" height="18" fill="hsl(16,75%,70%)"><title>packageResolve 1.6 ms</title></rect>
+<rect x="32.15" y="474" width="7.21" height="18" fill="hsl(5,75%,70%)"><title>compileSourceTextModule 3.7 ms</title></rect>
+<rect x="39.36" y="474" width="14.49" height="18" fill="hsl(45,75%,70%)"><title>afterResolve 7.5 ms</title></rect>
+<rect x="53.85" y="474" width="2.42" height="18" fill="hsl(13,75%,70%)"><title>finalizeResolution 1.3 ms</title></rect>
+<rect x="56.27" y="474" width="2.40" height="18" fill="hsl(45,75%,70%)"><title>afterResolve 1.2 ms</title></rect>
+<rect x="29.03" y="493" width="3.13" height="18" fill="hsl(35,75%,70%)"><title>packageExportsResolve 1.6 ms</title></rect>
+<rect x="39.36" y="493" width="14.49" height="18" fill="hsl(9,75%,70%)"><title>#getOrCreateModuleJobAfterResolve 7.5 ms</title></rect>
+<rect x="53.85" y="493" width="2.42" height="18" fill="hsl(32,75%,70%)"><title>loaderMethodWrapper 1.3 ms</title></rect>
+<rect x="56.27" y="493" width="2.40" height="18" fill="hsl(9,75%,70%)"><title>#getOrCreateModuleJobAfterResolve 1.2 ms</title></rect>
+<rect x="29.03" y="512" width="3.13" height="18" fill="hsl(54,75%,70%)"><title>resolvePackageTarget 1.6 ms</title></rect>
+<rect x="39.36" y="512" width="14.49" height="18" fill="hsl(28,75%,70%)"><title>loadAndTranslate 7.5 ms</title></rect>
+<rect x="53.85" y="512" width="2.42" height="18" fill="hsl(51,75%,70%)"><title>realpathSync 1.3 ms</title></rect>
+<rect x="56.27" y="512" width="2.40" height="18" fill="hsl(28,75%,70%)"><title>loadAndTranslate 1.2 ms</title></rect>
+<rect x="29.03" y="531" width="3.13" height="18" fill="hsl(18,75%,70%)"><title>resolvePackageTarget 1.6 ms</title></rect>
+<rect x="39.36" y="531" width="14.49" height="18" fill="hsl(47,75%,70%)"><title>afterLoad 7.5 ms</title></rect>
+<rect x="53.85" y="531" width="2.42" height="18" fill="hsl(15,75%,70%)"><title>realpathSync 1.3 ms</title></rect>
+<rect x="56.27" y="531" width="2.40" height="18" fill="hsl(47,75%,70%)"><title>afterLoad 1.2 ms</title></rect>
+<rect x="29.03" y="550" width="3.13" height="18" fill="hsl(37,75%,70%)"><title>resolvePackageTargetString 1.6 ms</title></rect>
+<rect x="39.36" y="550" width="14.49" height="18" fill="hsl(11,75%,70%)"><title>#translate 7.5 ms</title></rect>
+<rect x="53.85" y="550" width="2.42" height="18" fill="hsl(34,75%,70%)"><title>lstat 1.3 ms</title></rect>
+<rect x="56.27" y="550" width="2.40" height="18" fill="hsl(11,75%,70%)"><title>#translate 1.2 ms</title></rect>
+<rect x="39.36" y="569" width="14.49" height="18" fill="hsl(30,75%,70%)"><title>moduleStrategy 7.5 ms</title></rect>
+<rect x="56.27" y="569" width="2.40" height="18" fill="hsl(30,75%,70%)"><title>moduleStrategy 1.2 ms</title></rect>
+<rect x="39.36" y="588" width="14.49" height="18" fill="hsl(49,75%,70%)"><title>compileSourceTextModule 7.5 ms</title></rect>
+<rect x="56.27" y="588" width="2.40" height="18" fill="hsl(49,75%,70%)"><title>compileSourceTextModule 1.2 ms</title></rect>
+</svg>

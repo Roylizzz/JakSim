@@ -1,3 +1,4 @@
+import { PlacementPages } from './placement-pages.js';
 import { isThamrinPromenade } from './thamrin-verge.js';
 import { pacificArrivalReserve } from './pacific-frontage-plan.js';
 import { clashesWithPacificArrival } from './pacific-clearance.js';
@@ -1033,8 +1034,8 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     pklTent: 650, ojolHub: 240, cart: 420, gapura: 480, poskam: 360, shed: 900, stair: 500, warung: 500, tent: 500, dirsign: 240, cyl: 1400, oct: 900,
     clusterGate: 280, komplekPortal: 360, posSatpam: 320, culdesacIsland: 160, clusterLamp: 1800, convexMirror: 320, courtHoop: 280, courtNet: 220, parkGazebo: 180, parkPlay: 140,
   }) : { car: T3(6000, 14000, 23500), roadCar: T3(4000, 8800, 14200), moto: T3(6000, 14000, 23000), roadMoto: T3(7400, 16200, 25500), shrub: T3(12000, 27000, 44000), grate: T3(6800, 17000, 27000), bollard: T3(5000, 12000, 20000), fence: T3(10000, 23500, 40000), box: T3(40000, 94000, 155000), clusterLamp: T3(3400, 8000, 13000) };
-  const I = {}; for (const k in U) I[k] = [];
-  const add = (u, x, y, z, ang, sx, sy, sz, c) => I[u].push([x, y, z, ang, sx, sy, sz, c[0], c[1], c[2]]); // cap diterapkan saat render dengan penipisan merata (bukan potong urutan → bias wilayah)
+  const I = {}; for (const k in U) I[k] = new PlacementPages();
+  const add = (u, x, y, z, ang, sx, sy, sz, c) => I[u].add(x, y, z, ang, sx, sy, sz, c[0], c[1], c[2]); // cap diterapkan saat render dengan penipisan merata (bukan potong urutan → bias wilayah)
   const CON = [0.74, 0.72, 0.68], STEEL = [0.6, 0.62, 0.64], CARC = [[0.92, 0.92, 0.9], [0.12, 0.13, 0.14], [0.62, 0.64, 0.66], [0.55, 0.08, 0.08], [0.15, 0.25, 0.45], [0.75, 0.72, 0.66], [0.3, 0.32, 0.34]];
 
   /* ---- 1) pilar rinci arsitektural: pile cap tertanam, kolom oktagonal melebar ke atas, hammerhead trapesium, bantalan, talang ---- */
@@ -2448,7 +2449,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       ...[[1.65, -0.44], [1.65, 0.44], [2.65, -0.44], [2.65, 0.44]].map(([x, z]) => col(bx(0.09, 1.32, 0.09, x, 0.51, z), [0.16, 0.46, 0.80])),
       (() => { const g = new THREE.BoxGeometry(1.55, 0.08, 0.56).rotateZ(-0.56).translate(3.22, 0.68, 0); g.deleteAttribute('uv'); return colorize((g.index ? g.toNonIndexed() : g), () => [0.88, 0.22, 0.18]); })(),
     ]);
-    for (const k of ['pole', 'trafo', 'cabinet', 'manhole', 'warung', 'speedBump', 'tent', 'dirsign', 'clusterGate', 'komplekPortal', 'posSatpam', 'clusterLamp', 'convexMirror', 'culdesacIsland', 'courtHoop', 'courtNet', 'parkGazebo', 'parkPlay']) I[k] = [];
+    for (const k of ['pole', 'trafo', 'cabinet', 'manhole', 'warung', 'speedBump', 'tent', 'dirsign', 'clusterGate', 'komplekPortal', 'posSatpam', 'clusterLamp', 'convexMirror', 'culdesacIsland', 'courtHoop', 'courtNet', 'parkGazebo', 'parkPlay']) I[k] = new PlacementPages();
     Object.assign(LOD, {
       pole: [1.6, 420, false], trafo: [1.6, 420, false], cabinet: [1.8, 420, false], manhole: [2.6, 420, false],
       warung: [1.0, 420, true], speedBump: [2.4, 420, false], tent: [1.1, 420, true], dirsign: [1.5, 420, true],
@@ -2750,7 +2751,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       }`);
   }, { tier: 'prop' }), Mx = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
   const streetDepthMat = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), 'streetD', streetFadeV);
-  I.turf.length = 0;
+  I.turf.clear();
   /* Shared shrub radial fade + true physical diurnal wind shader (used by BOTH shrubMat & shrubDepthMat so shadows match 1:1!) */
   const shrubWindV = sh => {
     sh.vertexShader = rep(sh.vertexShader, '#include <common>', '#include <common>\nattribute float aStrMinZ;');
@@ -2806,7 +2807,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
         if (ctx.isInOpenWater && ctx.isInOpenWater(q[0], q[2], 0.35)) continue;
       }
       const k = (q[10] && I[q[10]]) ? q[10] : (q[7] > q[8] + 0.14 ? 'shrubBloom' : 'shrub');
-      I[k].push(q);
+      I[k].add(q[0],q[1],q[2],q[3],q[4],q[5],q[6],q[7],q[8],q[9]);
       curShrubCnt[k]++;
     }
   }
@@ -2869,6 +2870,9 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     seatsOut.push({ x: sx, y: q[1], z: sz, yaw: q[3] + yawOff, kind, occ: -1 });
   };
 
+  const scratchPlacement = new Float64Array(10);
+  const placements = [];
+  for (const [unit, idx] of unitIdxMap) placements[idx] = I[unit];
   for (const u in I) {
     if (!I[u].length) continue;
     const capVal = CAP[u] ?? 1e9;
@@ -2889,7 +2893,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       : 1;
     for (let n = 0; n < list.length; n++) {
       if ((n & 1023) === 0) await maybeYield();
-      const q = list[n];
+      const q = list.copy(n, scratchPlacement);
       if (n < curCut && clashesWithPacificArrival(u, q)) continue;
       if (clearRefuge && q[1]<1 && tactileRefuge.blocksFurniture(q[0],q[2])) continue;
       if (n >= fixed && n < curCut && keep < 1 && h1(n * 0.618 + 0.13) > keep) continue;
@@ -2926,7 +2930,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
         const mMap = instMerged[u];
         let cell = mMap.get(ck);
         if (!cell) { cell = { ax, az, items: [] }; mMap.set(ck, cell); }
-        cell.items.push(q);
+        cell.items.push(n);
       } else {
         const uIdx = unitIdxMap.get(u);
         if (uIdx === undefined) continue;
@@ -2936,7 +2940,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
         if (!cell) { cell = { ax, az, vTotal: 0, iTotal: 0, items: [] }; bMap.set(ck, cell); }
         cell.vTotal += ud.vCnt;
         cell.iTotal += ud.iCnt;
-        cell.items.push(uIdx, q);
+        cell.items.push(uIdx, n);
       }
     }
   }
@@ -2960,8 +2964,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       const qBuf = new Float32Array(cnt * 10);
       for (let it = 0; it < cnt; it++) {
         uIdxArr[it] = items[it * 2];
-        const q = items[it * 2 + 1], o = it * 10;
-        for (let k = 0; k < 10; k++) qBuf[o + k] = q[k];
+        placements[items[it * 2]].copy(items[it * 2 + 1], qBuf, it * 10);
       }
       const cellSz = bm.lazy ? LAZY_CELL_S : CELL_S;
       const cx = (cell.ax + 0.5) * cellSz, cz = (cell.az + 0.5) * cellSz;
@@ -2992,8 +2995,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       if (!cnt) continue;
       const qBuf = new Float32Array(cnt * 10);
       for (let i = 0; i < cnt; i++) {
-        const q = part[i], o = i * 10;
-        for (let k = 0; k < 10; k++) qBuf[o + k] = q[k];
+        I[cfg.key].copy(part[i], qBuf, i * 10);
       }
       lazyCells.push({
         kind: 'shrub', cfg, qBuf, cnt,
@@ -3032,7 +3034,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
   _sfMark('meshEmit');
   if (typeof window !== 'undefined') window.__sfProf = _sfP;
   /* Immediately release ~250k+ scratch placement arrays, sterile grid & cell maps so V8 GC reclaims ~350-550 MB right after build! */
-  for (const k in I) I[k].length = 0;
+  for (const k in I) I[k].clear();
   for (let bi = 0; bi < staticBands.length; bi++) staticBands[bi].clear();
   for (const k in instMerged) instMerged[k].clear();
   _STERILE_G.clear();

@@ -61,7 +61,7 @@ export function encodeJKBK(entries) {
 /**
  * Decode a JKBK v1 ArrayBuffer into named TypedArrays + Transferable buffer list.
  */
-export function decodeJKBK(arrayBuffer) {
+export function decodeJKBK(arrayBuffer, sharedBacking = false) {
   if (!arrayBuffer || arrayBuffer.byteLength < JKBK_HEADER_BYTES) {
     throw new Error(`JKBK truncated header (${arrayBuffer?.byteLength || 0} bytes)`);
   }
@@ -89,20 +89,18 @@ export function decodeJKBK(arrayBuffer) {
     if (start < dataStart || end > arrayBuffer.byteLength) {
       throw new Error(`JKBK entry '${m.name}' out of bounds`);
     }
-    let data;
-    if (m.format === 'rgba16f') {
-      const buf = new ArrayBuffer(m.byteLength);
-      new Uint8Array(buf).set(new Uint8Array(arrayBuffer, start, m.byteLength));
-      data = new Uint16Array(buf);
-      transfer.push(buf);
-    } else {
-      const copy = new Uint8Array(m.byteLength);
-      copy.set(new Uint8Array(arrayBuffer, start, m.byteLength));
-      data = copy;
-      transfer.push(copy.buffer);
-    }
+    const Type = m.format === 'rgba16f' ? Uint16Array : Uint8Array;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(m.byteLength) || m.byteLength < 0 ||
+        m.byteLength % Type.BYTES_PER_ELEMENT) throw new Error('Invalid JKBK entry length');
+    // Surface and height are consumed together. Transfer their source exactly
+    // once instead of allocating another full set of texture buffers.
+    const data = sharedBacking
+      ? new Type(arrayBuffer, start, m.byteLength / Type.BYTES_PER_ELEMENT)
+      : new Type(arrayBuffer.slice(start, end));
+    if (!sharedBacking) transfer.push(data.buffer);
     entries[m.name] = { w: m.w, h: m.h, format: m.format, data, extra: m.extra };
   }
 
+  if (sharedBacking) transfer.push(arrayBuffer);
   return { entries, transfer };
 }

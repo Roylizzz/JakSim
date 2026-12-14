@@ -98,3 +98,16 @@ test('a reload right after hydration is a pagehide release, not a crash', () => 
   releaseBoot(s, 7000);
   assert.equal(beginBoot(s, 8000).action, 'boot');
 });
+
+test('boot log stores the largest sampled heap and stage without requiring a browser memory API', () => {
+  const s = mem(), log = createBootLog(s, { t: 42 });
+  log.step('init', 1, undefined);
+  assert.equal(readBootLog(s)[0].maxHeapMiB, undefined);
+  log.step('roads', 2, 200*1048576);
+  log.step('traffic', 3, 120*1048576);
+  log.step('end', 4, NaN);
+  const [row] = readBootLog(s);
+  assert.equal(row.heapMiB,120);
+  assert.equal(row.maxHeapMiB,200);
+  assert.equal(row.maxHeapStep,'roads');
+});

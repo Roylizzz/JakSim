@@ -119,7 +119,7 @@ function _bootGuardGate() {
       el.style.top = 'calc(16px + env(safe-area-inset-top,0px))';
       el.style.overflow = 'auto';
       const now = Date.now();
-      const rows = readBootLog(store).map(e => `${Math.round((now - e.t) / 60000)} min lalu  ${e.q || '/'}  ${e.action}\n  profil ${e.prof}  step terakhir: ${e.step} @${Math.round((e.ms || 0) / 1000)}s\n  ${(e.ev || []).join(' ') || '(tanpa event: tab mati tanpa pagehide)'}`);
+      const rows = readBootLog(store).map(e => `${Math.round((now - e.t) / 60000)} min lalu  ${e.q || '/'}  ${e.action}\n  profil ${e.prof}  step terakhir: ${e.step} @${Math.round((e.ms || 0) / 1000)}s\n  ${e.maxHeapMiB ? 'JS heap terakhir ' + e.heapMiB + ' MiB, sampel tertinggi ' + e.maxHeapMiB + ' MiB (' + e.maxHeapStep + ')\n  ' : ''}${(e.ev || []).join(' ') || '(tanpa event: tab mati tanpa pagehide)'}`);
       el.textContent = 'JakSim diag (screenshot ini)\n' + navigator.userAgent + '\nguard: ' + (store.getItem('jaksim_boot_guard') || '-') + '\n\n' + (rows.join('\n\n') || 'belum ada log boot');
     }
     if (qs.get('diag') === 'clear') { try { store.removeItem(BOOT_LOG_KEY); resetBootGuard(store); } catch (_) {} }
@@ -180,7 +180,7 @@ async function boot() {
     const res = await fn();
     const h1 = performance.memory?.usedJSHeapSize || 0;
     _prof.push([name, Math.round(performance.now() - t0)]);
-    window.__bootLog?.step(name, performance.now() - _tBoot0);
+    window.__bootLog?.step(name, performance.now() - _tBoot0, h1);
     if (h0 && h1) _heapDeltas.push([name, +((h1 - h0) / 1048576).toFixed(1), +(h1 / 1048576).toFixed(1)]);
     return res;
   };

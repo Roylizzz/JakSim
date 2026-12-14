@@ -1,3 +1,4 @@
+import { compileMobileBakes } from './compile-mobile-bakes.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -33,21 +34,35 @@ for (const srcFile of [
 }
 const sha256 = hash.digest('hex');
 
-if (process.argv.includes('--if-stale') && fs.existsSync(MANIFEST_PATH)) {
-  try {
-    const prev = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
-    if (
-      prev.version === VERSION &&
-      prev.sha256 === sha256 &&
-      fs.existsSync(path.join(OUT_DIR, 'pbr-bakes.bin.gz')) &&
-      fs.existsSync(path.join(OUT_DIR, WIND_PATH)) &&
-      fs.existsSync(path.join(OUT_DIR, variantFile('core-bakes', 'bin.gz'))) &&
-      fs.existsSync(path.join(OUT_DIR, variantFile('surf-height', 'bin.gz')))
-    ) {
-      console.log('[compile-world] Up-to-date, skipping.');
-      process.exit(0);
+let prev;
+if (fs.existsSync(MANIFEST_PATH)) {
+  try { prev = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8')); } catch {}
+}
+
+function publishManifest(manifest) {
+  const mobileBakes = compileMobileBakes(OUT_DIR, VARIANT, prev?.mobileBakes);
+  if (manifest === prev && JSON.stringify(prev.mobileBakes) === JSON.stringify(mobileBakes)) return;
+  const tmp = MANIFEST_PATH + '.' + process.pid + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify({ ...manifest, mobileBakes }, null, 2));
+  fs.renameSync(tmp, MANIFEST_PATH);
+  // Retire only the replaced derivative of this variant after publishing its successor.
+  for (const [name, pack] of Object.entries(mobileBakes)) {
+    for (const ds of [2, 4]) {
+      const old = prev?.mobileBakes?.[name]?.[ds];
+      const prefix = name + (VARIANT === 'core' ? '' : '-' + VARIANT) + '-ds' + ds + '-';
+      if (old?.file !== pack[ds].file && /^[a-f0-9]{64}$/.test(old?.hash) && old.file === prefix + old.hash + '.bin.gz') {
+        fs.rmSync(path.join(OUT_DIR, old.file), { force: true });
+      }
     }
-  } catch (_) {}
+  }
+}
+
+if (process.argv.includes('--if-stale') && prev?.version === VERSION && prev.sha256 === sha256 &&
+    ['pbr-bakes.bin.gz', WIND_PATH, variantFile('core-bakes', 'bin.gz'), variantFile('surf-height', 'bin.gz')]
+      .every(file => fs.existsSync(path.join(OUT_DIR, file)))) {
+  publishManifest(prev);
+  console.log('[compile-world] Up-to-date, skipping.');
+  process.exit(0);
 }
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -310,7 +325,7 @@ const cityBakesMeta = compileCityBakes(RAW, OUT_DIR, {
   coreFile: variantFile('core-bakes', 'bin.gz'),
   surfFile: variantFile('surf-height', 'bin.gz'),
 });
-fs.writeFileSync(MANIFEST_PATH, JSON.stringify({
+publishManifest({
   version: VERSION,
   sha256,
   ts: windMeta.ts,
@@ -318,5 +333,5 @@ fs.writeFileSync(MANIFEST_PATH, JSON.stringify({
   wind: { gw: windMeta.gw, gh: windMeta.gh, nd: windMeta.nd, scale: 1.75 },
   pbr: { wall: 512, tile: 256, water: 256 },
   cityBakes: cityBakesMeta,
-}, null, 2));
+});
 console.log(`[compile-world] Done in ${Math.round(performance.now() - tStart)} ms.`);

@@ -1,3 +1,4 @@
+import { indexSpawnWeights as wsum, pickSpawnEdge, scanSpawnEdges } from './spawn-weights.js';
 import { inDprPrecinct } from '../world/landmarks/dpr-precinct-plan.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1624,7 +1625,6 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
   const TA_NOTOLL_E = NO_TOLL_E.filter(e => e.zone === 'ta');
   const TA_MIKRO_E = MIKRO_E.filter(e => e.zone === 'ta');
   const BUS_MIX_E = [...BUS_E, ...ARTERY_4W_E.filter(e => e.hotM >= 2.2 || e.isToll)];
-  const wsum = a => a.reduce((s, e) => s + e.w, 0);
 
   /* Regional balanced pools (Jakpus / Jakbar / Jaksel) */
   const REGIONS = ['jakpus', 'jakbar', 'jaksel'];
@@ -1665,12 +1665,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
     pm4w: wsum(PM_CORRIDOR_4W_E), pmNt: wsum(PM_CORRIDOR_NT_E),
     hi: wsum(HI_4W_E), monas: wsum(MONAS_4W_E), ta: wsum(TA_NOTOLL_E), taMikro: wsum(TA_MIKRO_E)
   };
-  const pickEdge = (arr, tot) => {
-    if (!arr || !arr.length) return null;
-    let t = R() * tot;
-    for (let i = 0; i < arr.length; i++) { t -= arr[i].w; if (t <= 0) return arr[i]; }
-    return arr[arr.length - 1];
-  };
+  const pickEdge = (arr, weights) => pickSpawnEdge(arr, weights, R);
 
   /* Pick a nearby off-screen edge in camera's active ring (110..1050 m around VIEW) so EVERY district is alive! */
   const _ringCands = [];
@@ -1695,7 +1690,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       }
     }
     if (!_ringCands.length) return null;
-    return pickEdge(_ringCands, totW);
+    return scanSpawnEdges(_ringCands, R() * totW);
   }
 
   const SPRAY_MAX = 420;

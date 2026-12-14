@@ -155,11 +155,16 @@ findings.push(...checkWorldDeterminism(fileMap));
   const aq = fs.readFileSync('src/loop/shadows-wind-aq.js', 'utf8');
   const invIdx = aq.indexOf('function getResourceInventory');
   const invBody = invIdx >= 0 ? aq.slice(invIdx, invIdx + 2200) : '';
-  if (!invBody.includes('volPass?.rtM') || !invBody.includes('bloom?.mips') || !invBody.includes('BOKEH_PASS?.rt')) {
-    findings.push(`[TELEMETRY-RT] src/loop/shadows-wind-aq.js: getResourceInventory missing real RT fields (rtM/mips/rt)`);
-  }
-  if (invBody.includes('BOKEH_PASS?.rtA')) {
-    findings.push(`[TELEMETRY-RT] src/loop/shadows-wind-aq.js: still reports removed bokeh.rtA pre-pass target`);
+  const { measureTargets } = await import('../src/post/target-inventory.js');
+  const rt = width => ({width, height: 1, texture: {}});
+  const rows = [];
+  const probe = { volPass: {rtM:rt(1)}, bloom:{mips:[rt(2),rt(3)]},
+    BOKEH_PASS:{rt:rt(4),rtA:rt(5)}, cloudOvlPass:{rtCloudPrev:rt(6),rtCirrusPrev:rt(7)} };
+  measureTargets(probe, {}, {}, {}, rows);
+  const widths = rows.map(r => r.w).sort().join(',');
+  if (!invBody.includes('measureTargets(ctx, CITYSH, DYN, SH, rts)') || widths !== '1,2,3,4,6,7'
+      || invBody.includes('BOKEH_PASS?.rtA')) {
+    findings.push('[TELEMETRY-RT] Verify shared inventory for rtM, both bloom mips, bokeh.rt (exclude rtA) and cloud histories');
   }
   if (!fs.existsSync('src/core/resource-registry.js')) {
     findings.push(`[OWNERSHIP] Missing src/core/resource-registry.js`);

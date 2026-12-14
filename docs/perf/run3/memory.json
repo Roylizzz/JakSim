@@ -1,0 +1,38 @@
+{
+  "node": "v26.12.1",
+  "oldRows": {
+    "count": 250000,
+    "heapAndBuffersDelta": 34065096,
+    "hash": "717869b27834712374f34c92dd1d8525a1d03010859bd275da137198b0e20396"
+  },
+  "newRows": {
+    "count": 250000,
+    "heapAndBuffersDelta": 20235296,
+    "hash": "717869b27834712374f34c92dd1d8525a1d03010859bd275da137198b0e20396"
+  },
+  "oldMaps": {
+    "source": 48631708,
+    "extra": 48631468,
+    "hash": [
+      "bf01159ecad1764dbd9dd3289ca9c578e4851c27eab7891f1660d2affed16029",
+      "1525d89e76b40c85f278a8fbc26d8471dc3727d49ba670fb9b228b4bc5f09024"
+    ]
+  },
+  "newMaps": {
+    "source": 48631708,
+    "extra": 0,
+    "hash": [
+      "bf01159ecad1764dbd9dd3289ca9c578e4851c27eab7891f1660d2affed16029",
+      "1525d89e76b40c85f278a8fbc26d8471dc3727d49ba670fb9b228b4bc5f09024"
+    ]
+  },
+  "pressure": {
+    "count": 64,
+    "bytes": 282816,
+    "limit": 1131264,
+    "peak": 1131264,
+    "peakReserved": 1131264,
+    "frames": 65,
+    "remaining": 0
+  }
+}

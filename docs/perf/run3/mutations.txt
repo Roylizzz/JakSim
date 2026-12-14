@@ -1,0 +1,7 @@
+Killed B-P1 if (dropN) attrs.normal = undefined;
+Killed B-P1 if (dropU1) attrs.uv1 = dropU1;
+Killed B-S7 crashes >= 2
+Killed B-S7 now - v.t >
+Killed B-G1 pw: hw * 2, pd: hd * 2
+Killed B-V4 eff0 <= maxEffR + 1e-6
+Killed B-SM2 -step, step)
