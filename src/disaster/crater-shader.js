@@ -127,6 +127,29 @@ export function installCraterShader(ctx, sh, { power = true } = {}) {
     }`);
 }
 
+// Anything drawn with its own shader over the excavated column (ghost caps,
+// bespoke slabs) must use this exact edge, or it survives as a lid floating
+// over the bowl. Declares the crater uniforms; pass the world position.
+export const CRATER_HOLE_GLSL = `
+  uniform int uCraterCount;
+  uniform float uCraterCeiling;
+  uniform vec4 uCraterBox;
+  uniform vec4 uCraterCuts[${MAX_CRATERS}];
+  bool inCraterHole(vec3 p) {
+    if (uCraterCount <= 0 || p.y >= uCraterCeiling || p.y <= -42.0 ||
+        any(lessThan(p.xz, uCraterBox.xy)) || any(greaterThan(p.xz, uCraterBox.zw))) return false;
+    for (int ci = 0; ci < uCraterCount; ci++) {
+      vec4 cut = uCraterCuts[ci];
+      vec2 d = (p.xz - cut.xy) * cut.z;
+      float d2 = dot(d,d);
+      if (d2 > 2.89) continue;
+      float edge = sqrt(d2) * (1.0 + 0.047 * sin(9.0*d.x + 5.0*d.y + cut.w)
+                                    + 0.033 * sin(19.0*d.y - 13.0*d.x + cut.w));
+      if (edge < 1.04) return true;
+    }
+    return false;
+  }`;
+
 // Overhead cables hang between poles. Where the blast felled the poles the
 // spans come down with them: one growing disc per impact, cut in the line shader.
 export const MAX_CABLE_CUTS = 32;

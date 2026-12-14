@@ -1,4 +1,5 @@
 import { BackSide, BufferGeometry, Color, DoubleSide, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, OrthographicCamera, Scene, ShaderMaterial, Sphere, Vector4, WebGLRenderTarget } from 'three';
+import { CRATER_HOLE_GLSL, craterUniforms } from './crater-shader.js';
 
 // Bespoke architecture falls as itself. Every batch that draws the owner is
 // drawn again through a wrapper geometry that shares the batch's attribute
@@ -91,7 +92,7 @@ float fallFacingUp() {
 }`;
 const FACING_FLAT = 'float fallFacingUp() { return 1.0; }';
 
-export function ghostMaterial(source, mode = 'fall') {
+export function ghostMaterial(source, mode = 'fall', crater = null) {
   const uniforms = {
     uFallCount: { value: 0 },
     uFallFid: { value: new Float32Array(SLOTS) },
@@ -120,6 +121,7 @@ export function ghostMaterial(source, mode = 'fall') {
   m.onBeforeCompile = sh => {
     if (mode !== 'cap' && typeof source.onBeforeCompile === 'function') source.onBeforeCompile.call(source, sh);
     Object.assign(sh.uniforms, uniforms);
+    if (mode === 'cap' && crater) Object.assign(sh.uniforms, crater);
     if (!sh.vertexShader.includes('#include <project_vertex>') || !sh.fragmentShader.includes('#include <opaque_fragment>')) {
       // Unknown shader: draw nothing rather than the whole batch unfiltered.
       sh.vertexShader = sh.vertexShader.replace(/void\s+main\s*\(\s*\)\s*\{/, '$& gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return;');
@@ -132,6 +134,13 @@ export function ghostMaterial(source, mode = 'fall') {
     sh.fragmentShader = FRAG_HEAD + sh.fragmentShader
       .replace(/void\s+main\s*\(\s*\)\s*\{/, `${lit ? FACING_LIT : FACING_FLAT}\n$&${mode === 'cap' ? CAP_FRAG : FALL_FRAG}`)
       .replace('#include <opaque_fragment>', mode === 'cap' ? CAP_SHADE : FALL_SHADE);
+    if (mode === 'cap') {
+      // The stump's section stays where the stump stands, so it is excavated
+      // with it: without this the lid floats over the bowl after the strike.
+      sh.vertexShader = 'varying vec3 vCapWorld;\n' + sh.vertexShader.replace('vFallOrigY = w.y;', 'vFallOrigY = w.y; vCapWorld = w.xyz;');
+      sh.fragmentShader = 'varying vec3 vCapWorld;\n' + (crater ? CRATER_HOLE_GLSL : 'bool inCraterHole(vec3 p) { return false; }') + '\n' +
+        sh.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, '$&\n  if (inCraterHole(vCapWorld)) discard;');
+    }
   };
   return { material: m, uniforms };
 }
@@ -239,7 +248,7 @@ export function createGhostFalls(ctx) {
     if (g) return g;
     scope ??= ctx.resources.createScope('disaster-ghost-fall');
     const srcMats = Array.isArray(source.material) ? source.material : [source.material];
-    const made = srcMats.map(m => ghostMaterial(m, key));
+    const made = srcMats.map(m => ghostMaterial(m, key, craterUniforms(ctx)));
     for (const { material } of made) scope.trackMaterial(material);
     const geometry = wrap(source, key === 'cap' ? 2 : 240);
     const material = Array.isArray(source.material) ? made.map(x => x.material) : made[0].material;
