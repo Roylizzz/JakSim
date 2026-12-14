@@ -85,7 +85,8 @@ test('one supported height drives intermediary cut, collision and final collapse
   assert.ok(Math.abs(probe().y - first.cutY) < 1e-6);
   const mesh = ctx.scene.children[0], geo = mesh.geometry;
   const ys = () => geo.getAttribute('position').array.slice(0, geo.drawRange.count * 3).filter((_, i) => i % 3 === 1);
-  assert.ok(mesh.userData.dyn);
+  assert.ok(!mesh.userData.dyn && mesh.castShadow && mesh.customDepthMaterial);
+  assert.ok(mesh.userData.noCold && mesh.userData.noSplit);
   assert.ok(Math.abs(Math.min(...ys()) - first.cutY) < 1e-5);
   assert.ok(Math.max(...ys()) > first.cutY + 1);
   assert.ok(lane.stats().pendingFailures);

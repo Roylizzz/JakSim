@@ -7,11 +7,17 @@ export function treeAspect(sample, park) {
 // xy = horizontal impulse, z = arrival time. w: 1 elastic, 2 stripped,
 // negative = uprooted, including vertical displacement into a crater.
 const vertex = `
-  if (aTreePulse.w != 0.0 && (aTreePulse.w != 1.0 || uTreeTime - aTreePulse.z < 2.0)) {
+  if (aTreePulse.w != 0.0 && (aTreePulse.w != 1.0 || uTreeTime - aTreePulse.z < 4.2)) {
     float age = max(0.0, uTreeTime - aTreePulse.z);
     bool down = aTreePulse.w < 0.0;
     float tip = down ? smoothstep(0.0, 1.12, age) : 0.0;
-    float spring = age < 2.0 ? sin(9.0 * age) * exp(-2.8 * age) : 0.0;
+    float spring = 0.0;
+    if (age < 4.2) {
+      float push = smoothstep(0.0, .24, age) * (1.0 - smoothstep(.32, 1.42, age));
+      float rebound = max(0.0, age - .58);
+      spring = (.94 * push - .54 * sin(5.8 * rebound) * exp(-1.02 * rebound))
+        * (1.0 - smoothstep(3.4, 4.2, age));
+    }
     vec3 p = mix(transformed, position, tip);
     if (down || aTreePulse.w > 1.5) {
       // Primary branch and its leaf cards share aPh.x. Trunks have phase 0.
@@ -24,10 +30,11 @@ const vertex = `
       p -= (position - aLeaf.xyz) * (loss * smoothstep(0.0, 0.36, age));
     }
     vec3 offset = im3 * p;
-    offset.xz += aTreePulse.xy * (spring * max(0.0, offset.y) * (1.0 - tip));
-    if (down) {
-      vec2 dir = normalize(aTreePulse.xy);
-      float angle = 1.49 * tip;
+    // Rotate about the root instead of stretching the crown sideways.
+    if (down || spring != 0.0) {
+      float impulse = length(aTreePulse.xy);
+      vec2 dir = aTreePulse.xy / max(impulse, .0001);
+      float angle = mix(impulse * spring, 1.49, tip);
       float along = dot(dir, offset.xz);
       offset.xz += dir * ((cos(angle) - 1.0) * along + sin(angle) * offset.y);
       offset.y = cos(angle) * offset.y - sin(angle) * along;

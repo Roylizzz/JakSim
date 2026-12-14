@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { launchFrame } from './optics.js';
 
 // Two scales, one contact point: the footprint is in metres at the picked
 // elevation, the centre sight stays legible even at city-wide zoom.
@@ -38,7 +39,7 @@ function createPreview(ctx, scope) {
       float rim = 1. - smoothstep(1., 2.8, (1.-r)/px);
       float wall = 1. - smoothstep(.45, 1.65, abs(r-crater)/px);
       float field = .08 + .2*(1.-smoothstep(crater-px,crater+px,r));
-      gl_FragColor = vec4(mix(vec3(1.,.24,.055),vec3(1.,.72,.34),wall),
+      gl_FragColor = vec4(mix(vec3(.78,.95,.32),vec3(.88,1.,.52),wall),
         max(field,max(rim,wall)) * (1.-smoothstep(1.-px,1.,r)));
     }`, { crater });
   layer('MeteorSight', 101, `
@@ -50,9 +51,11 @@ function createPreview(ctx, scope) {
     }`, `
     void main(){
       float r = length(p);
-      float d = min(abs(r-9.), max(0.,r-1.5));
-      float light = 1.-smoothstep(.6,1.6,d);
-      gl_FragColor = vec4(mix(vec3(.025),vec3(1.,.91,.7),light),1.-smoothstep(2.,3.,d));
+      vec2 q = abs(p);
+      float tick = max(min(q.x,q.y), max(4.-max(q.x,q.y),max(q.x,q.y)-11.));
+      float d = min(tick,r-1.5);
+      float light = 1.-smoothstep(.5,1.4,d);
+      gl_FragColor = vec4(mix(vec3(.025),vec3(.88,1.,.55),light),1.-smoothstep(1.7,2.6,d));
     }`, { pixel });
   scope.trackObject(root);
   ctx.scene.add(root);
@@ -74,28 +77,31 @@ export function createDisasterUI(ctx, sim) {
   const dock = $('#dock'), trigger = $('#disaster-btn'), panel = $('#disaster-panel');
   const title = $('#disaster-title'), back = $('#disaster-back'), meteor = $('#disaster-meteor');
   const sizes = $('#disaster-sizes'), choices = [...sizes.querySelectorAll('[data-size]')];
-  const launch = $('#disaster-launch'), status = $('#disaster-status'), resetCity = $('#disaster-reset');
+  const status = $('#disaster-status'), resetCity = $('#disaster-reset');
   const preview = createPreview(ctx, scope);
   const view = new THREE.Matrix4(), projection = new THREE.Matrix4(), ndc = new THREE.Vector3();
   let generation = 0, ready = false, failed = false;
+  let queued = false, shot = null;
   let size = null, target = null, pinned = false, dirty = false, sx = 0, sy = 0;
 
   function tick() { ctx.audio?.playUiTick?.('btn'); }
   function focus(button) { button.focus({ preventScroll: true }); }
   function sync(message) {
-    launch.disabled = !ready || !pinned;
     status.title = '';
     if (failed) message = 'Could not load disasters. Cancel and reopen to retry.';
     else if (!ready && !sizes.hidden) message = 'Preparing simulation…';
-    else if (!message && !sizes.hidden && !size) message = 'Choose impact reach';
+    else if (!message && !sizes.hidden && !size) message = 'Choose meteor size';
     else if (!message && size) {
       if (!target) message = 'Pick a point inside the city';
       else if (pinned) {
         const [lon, lat] = ctx.toLL(target.x, target.z);
-        status.title = `${lat.toFixed(5)}°, ${lon.toFixed(5)}°`;
-        message = 'Target set';
+        status.title = lat.toFixed(5) + '°, ' + lon.toFixed(5) + '°';
+        message = 'Enter to launch';
       }
-      else message = 'Tap map or use arrow keys';
+      else message = 'Click or tap the map to launch';
+    }
+    if (size && ready && !failed && (ctx.audio?.muted || ctx.audio?.volume === 0)) {
+      message += ' · City audio off';
     }
     status.textContent = message || '';
   }
@@ -114,7 +120,8 @@ export function createDisasterUI(ctx, sim) {
   }
   function tap(x, y) {
     pick(x, y, true);
-    if (pinned && ready) focus(launch);
+    queued = pinned && !failed;
+    if (queued && ready) submit();
   }
   function disarm() {
     size = target = null;
@@ -124,7 +131,7 @@ export function createDisasterUI(ctx, sim) {
     MOUSE.dirty = true;
     document.body.classList.remove('disaster-aim');
     for (const b of choices) b.setAttribute('aria-pressed', 'false');
-    launch.disabled = true;
+    queued = false;
   }
   function reset() {
     generation++;
@@ -138,10 +145,11 @@ export function createDisasterUI(ctx, sim) {
   }
   function showSizes(open, message) {
     disarm();
-    title.textContent = open ? 'Meteor' : 'Disasters';
+    title.textContent = open ? 'Meteor Impact' : 'Disasters';
     meteor.hidden = open;
     meteor.setAttribute('aria-expanded', String(open));
-    back.hidden = sizes.hidden = launch.hidden = !open;
+    back.hidden = sizes.hidden = !open;
+    if (open) select(choices[0], true);
     sync(message);
     panel.scrollTop = 0;
     focus(open ? choices[0] : meteor);
@@ -165,10 +173,12 @@ export function createDisasterUI(ctx, sim) {
       if (current !== generation) return;
       failed = true;
     }
-    sync();
+    if (ready && queued) submit();
+    else sync();
   }
-  function select(button) {
-    ctx.audio?.playUiTick?.('seg');
+  function select(button, initial = false, point = null) {
+    queued = false;
+    if (!initial) ctx.audio?.playUiTick?.('seg');
     for (const b of choices) b.setAttribute('aria-pressed', String(b === button));
     size = button.dataset.size;
     if (!ctx.disasterTap) {
@@ -180,15 +190,53 @@ export function createDisasterUI(ctx, sim) {
       pick(innerWidth / 2, innerHeight / 2, false);
     } else preview(target, sim.profiles[size]);
     sync();
-    ctx.revealHudSheet?.(panel, button);
+    if (!initial) ctx.revealHudSheet?.(panel, button, point);
   }
   function submit() {
     if (!size || !ready || !pinned) return;
     tick();
-    if (sim.launch(size, target)) showSizes(false, 'Meteor launched.');
+    queued = false;
+    if (sim.launch(size, target)) {
+      // Frame the airborne breakup using the existing camera spring. Any user move takes over.
+      if (ctx.CAM?.goal && !ctx.REDUCED) {
+        const g = ctx.CAM.goal, spec = sim.profiles[size];
+        const body = sim.projectiles[0];
+        const altitude = body?.y ?? spec.altitude + Math.max(0, target.y);
+        const drift = body ? Math.hypot(body.x-target.x, body.z-target.z) : 0;
+        const frame = launchFrame(altitude, spec.reach, innerWidth / innerHeight);
+        const wide = Math.max(frame.wide, 1.68 * drift / Math.min(1, innerWidth / innerHeight));
+        g.x = target.x;
+        g.z = target.z;
+        g.zoom = Math.max(ctx.CFG.zoom.min, ctx.CFG.frustumH / wide);
+        shot = { ...g, start: sim.time, wide, spec, tx: target.x, tz: target.z, body,
+          cotPitch: ctx.CFG.pitch ? 1 / Math.tan(ctx.CFG.pitch) : 0 };
+      }
+      reset();
+    }
     else sync(sim.projectiles.length ? 'Meteor in flight. Wait for impact.' : 'Launch unavailable. Reset the city to retry.');
   }
-  function render(alpha) {
+  function render() {
+    if (shot) {
+      const g = ctx.CAM.goal, t = (sim.time - shot.start) / shot.spec.flight;
+      if (t < 0 || !sim.ledger.launches.length || g.x !== shot.x || g.z !== shot.z ||
+          g.zoom !== shot.zoom || g.yaw !== shot.yaw || g.proj !== shot.proj) shot = null;
+      else {
+        const frame = launchFrame(shot.spec.altitude, shot.spec.reach, innerWidth / innerHeight);
+        const close = frame.close;
+        // Frame the airborne body's projection together with its ground target.
+        // Stop following on contact so fragments never pull the camera away.
+        const p = shot.body;
+        const tracking = p && sim.projectiles[0] === p;
+        const follow = tracking ? .42 * (1 - THREE.MathUtils.smoothstep(t, .78, 1)) : 0;
+        const shift = tracking ? p.y * shot.cotPitch : 0;
+        g.x = shot.x = shot.tx + (tracking ? p.x - shot.tx - Math.sin(g.yaw)*shift : 0) * follow;
+        g.z = shot.z = shot.tz + (tracking ? p.z - shot.tz - Math.cos(g.yaw)*shift : 0) * follow;
+        const height = Math.max(tracking ? p.y * frame.track : 0,
+          THREE.MathUtils.lerp(shot.wide, close, THREE.MathUtils.smoothstep(t, .16, 1.03)));
+        g.zoom = shot.zoom = THREE.MathUtils.clamp(ctx.CFG.frustumH / height, ctx.CFG.zoom.min, ctx.CFG.zoom.max);
+        if (t >= 1.03) shot = null;
+      }
+    }
     if (!size || pinned) return;
     const camera = ctx.state.cam;
     if (dirty || !view.equals(camera.matrixWorld) || !projection.equals(camera.projectionMatrix)) {
@@ -201,13 +249,14 @@ export function createDisasterUI(ctx, sim) {
   listen(meteor, 'click', () => { tick(); showSizes(true); });
   listen(back, 'click', () => { tick(); showSizes(false); });
   listen($('#disaster-cancel'), 'click', () => { tick(); reset(); });
-  listen(launch, 'click', submit);
   listen(resetCity, 'click', () => { tick(); sim.reset(); });
   for (const button of choices) {
     const profile = sim.profiles[button.dataset.size];
-    button.querySelector('.reach').textContent = `${profile.reach} m`;
+    const diameter = 2 * profile.radius;
+    button.querySelector('.meteor-diameter').textContent = '⌀ ' + diameter + ' m';
+    button.setAttribute('aria-label', button.getAttribute('aria-label') + ' meteor, ' + diameter + ' meters in diameter');
     button.setAttribute('aria-describedby', status.id);
-    listen(button, 'click', () => select(button));
+    listen(button, 'click', e => select(button, false, e.detail > 0 ? { x: e.clientX, y: e.clientY } : null));
   }
   listen(panel, 'pointerdown', () => ctx.revealHudSheet?.(null));
   listen(panel, 'focusin', () => ctx.revealHudSheet?.(null));
@@ -226,17 +275,22 @@ export function createDisasterUI(ctx, sim) {
     if (panel.hidden || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return;
     if (e.key === 'Escape') {
       reset();
+    } else if (size && pinned && e.key === 'Enter' && !e.repeat &&
+        (choices.includes(e.target) || e.target === canvas)) {
+      queued = true;
+      if (ready) submit();
     } else if (size && (panel.contains(e.target) || e.target === canvas) && e.key.startsWith('Arrow')) {
       if (pinned) {
-        ndc.copy(target).project(ctx.state.cam);
+        ndc.set(target.x, target.y, target.z).project(ctx.state.cam);
         sx = (1 + ndc.x) * innerWidth / 2;
         sy = (1 - ndc.y) * innerHeight / 2;
       }
       const step = e.shiftKey ? 1 : 12;
       const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
       const dy = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp');
-      tap(THREE.MathUtils.clamp(sx + dx * step, 0, innerWidth - 1),
-        THREE.MathUtils.clamp(sy + dy * step, 0, innerHeight - 1));
+      queued = false;
+      pick(THREE.MathUtils.clamp(sx + dx * step, 0, innerWidth - 1),
+        THREE.MathUtils.clamp(sy + dy * step, 0, innerHeight - 1), true);
     } else return;
     e.preventDefault();
     e.stopImmediatePropagation();

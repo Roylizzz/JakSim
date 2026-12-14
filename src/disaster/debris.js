@@ -280,6 +280,25 @@ export async function createDebris(ctx, sim) {
   function impact(e) {
     if (scope.disposed) return;
     terrain.prune(true);
+    // Excavate loose blocks even on empty parcels. They share the existing
+    // rigid-body budget, terrain contacts, settled-obstacle index and reset.
+    if (!e.secondary && !e.water && e.crater > 0) {
+      const random = rng(e.seed ^ 0xa17c);
+      const count = Math.min(32, Math.ceil(8 + e.crater * .24));
+      for (let i = 0; i < count; i++) {
+        const a = i * 2.39996 + random() * .38;
+        const dx = Math.cos(a), dz = Math.sin(a), dist = e.crater * (.59 + random() * .34);
+        const x = e.x + dx * dist, z = e.z + dz * dist;
+        if (sim.terrain?.waterAt?.(x, z)) continue;
+        const span = (.18 + random() * .26) * Math.sqrt(e.crater);
+        const speed = (1 + random() * 1.8) * Math.sqrt(e.crater);
+        const asphalt = ctx.roadIntel?.isOnGroundCarriageway(x, z, .5);
+        if (!spawn({ x, y: ctx.getGroundY(x,z) + span, z, sx: span, sy: span * (asphalt ? .16 : .43),
+          sz: span * (.48 + random() * .45), angle: a, vx: dx * speed, vz: dz * speed,
+          vy: (1.6 + random() * 2) * Math.sqrt(e.crater), material: asphalt ? 'asphalt' : 'rock',
+          color: asphalt ? 0x414041 : i % 2 ? 0x795241 : 0x534037, seed: random() * 4294967296 >>> 0 })) break;
+      }
+    }
     for (let i = 0; i < settled.length; i++) {
       const obstacle = settled[i], slot = slots[i];
       const { x, z } = obstacle;

@@ -172,3 +172,19 @@ test('shared debris physics accepts vegetation pieces, settles them once and res
   assert.equal(sim.ledger.trees.size, 0);
   assert.equal(ctx.U.uCityOn.value, 0);
 });
+
+test('outward gust bends the outer canopy without changing the damage ledger and recasts after recovery', t => {
+  const { ctx, sim, batch, veg, advance } = park(t, [105, 124]);
+  veg.impact(event);
+  advance(10.49);
+  assert.equal(batch.attr, undefined);
+  advance(10.5);
+  assert.ok(batch.attr.getX(0) > .2);
+  assert.equal(batch.attr.getZ(0), 10.5);
+  assert.equal(batch.attr.getW(0), 1);
+  assert.equal(batch.city.attr.getX(3), batch.attr.getX(0));
+  advance(15);
+  assert.equal(batch.attr.getW(1), 0);
+  assert.equal(sim.ledger.trees.size, 0);
+  assert.ok(ctx.SH.needStatic && ctx.SH.damageDirty);
+});

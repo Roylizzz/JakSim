@@ -62,7 +62,7 @@ export function initAudio(ctx) {
   const occlusion = createOcclusionSolver(ctx, gis);
   const frustum = createSpatialFrustum(ctx, occlusion);
   const director = createEventDirector();
-  const spatialMix = { frustum, frame: null, createVoice: () => entities.createSpatialVoice() };
+  const spatialMix = { frustum, frame: null, createVoice: hero => entities.createSpatialVoice(hero) };
 
   const stored = safeGet('dio.audio');
   let muted = stored === '0';
@@ -131,6 +131,7 @@ export function initAudio(ctx) {
   };
   const readMeters = () => (!meters ? null : {
     master:   readDb(meters.master),
+    disaster: readDb(meters.disaster),
     traffic:  readDb(meters.traffic),
     trains:   readDb(meters.trains),
     aviation: readDb(meters.aviation),
@@ -257,6 +258,29 @@ export function initAudio(ctx) {
 
         const dryBus = localAc.createGain();
         dryBus.gain.value = 1.0;
+        // Keep city channel preferences intact while foreground events play.
+        // Both paths still pass through the existing compressor, limiter and mute.
+        const cityBed = localAc.createGain();
+        cityBed.connect(dryBus);
+        const disasterBus = localAc.createGain();
+        disasterBus.gain.value = 3.5;
+        disasterBus.connect(dryBus);
+        // Blast, boom and entry roar bypass the bus compressor (the limiter still
+        // guards the output); the tap only meters both disaster paths together.
+        // +10 dB over the event bus: measured, the blast otherwise peaked level
+        // with the aviation bed (about -15 dBFS each).
+        const heroBus = localAc.createGain();
+        heroBus.gain.value = 11;
+        const disasterTap = localAc.createGain();
+        disasterBus.connect(disasterTap);
+        heroBus.connect(disasterTap);
+        let lastDuck = 0;
+        spatialMix.duckCity = amount => {
+          if (amount === lastDuck) return;
+          safeSetTarget(cityBed.gain, 1 - clamp(amount, 0, .93), localAc.currentTime,
+            amount > lastDuck ? .045 : .48);
+          lastDuck = amount;
+        };
 
         // Multi-Environment 3-IR Convolution Reverb + 4-Tap Parametric Early Reflections
         acousticSpace = createAcousticSpace(localAc, toneShelf);
@@ -264,6 +288,7 @@ export function initAudio(ctx) {
 
         dryBus.connect(toneShelf);
         toneShelf.connect(comp).connect(limiter).connect(masterGain).connect(localAc.destination);
+        heroBus.connect(limiter);
 
         catGains = {
           traffic:  localAc.createGain(),
@@ -275,7 +300,7 @@ export function initAudio(ctx) {
         };
         for (const k of Object.keys(catGains)) {
           catGains[k].gain.value = catGainValues[k];
-          catGains[k].connect(dryBus);
+          catGains[k].connect(cityBed);
         }
 
         const mkMeter = (node) => {
@@ -286,6 +311,7 @@ export function initAudio(ctx) {
         };
         meters = {
           master:   mkMeter(masterGain),
+          disaster: mkMeter(disasterTap),
           traffic:  mkMeter(catGains.traffic),
           trains:   mkMeter(catGains.trains),
           aviation: mkMeter(catGains.aviation),
@@ -293,7 +319,7 @@ export function initAudio(ctx) {
           ecology:  mkMeter(catGains.ecology),
         };
 
-        const buses = { dryBus, reverbSend, earlySend: null, catGains };
+        const buses = { dryBus, disasterBus, heroBus, reverbSend, earlySend: null, catGains };
         const _audioMemMB = ctx.CFG?.mobileUltra ? 14 : (ctx.CFG?.mobileLite ? 24 : 76);
         const _audioConc = ctx.CFG?.mobileLite ? 2 : 3;
         sampleBank = createSampleBank(localAc, { memoryBudgetMB: _audioMemMB, concurrency: _audioConc });
@@ -1221,7 +1247,7 @@ export function initAudio(ctx) {
       `LISTENER: pos=[${s.listener.pos.join(',')}] yaw=${s.listener.yawDeg}deg pitch=${s.listener.pitchDeg}deg ${s.listener.proj} | ${s.dominantStratum} z=${s.zoom.toFixed(2)} earY=${s.earY.toFixed(0)}m M/S/C/u=${s.macroK.toFixed(2)}/${s.skyK.toFixed(2)}/${s.corridorK.toFixed(2)}/${s.microK.toFixed(2)}\n` +
       `SAMPLES: ${sb.loaded}/${sb.total} loaded | mem=${sb.decodedMB}/${sb.budgetMB}MB | failed=${sb.failed}${sb.failed ? '(' + sb.failedKeys.join(',') + ')' : ''} | decks=${sb.activeDecks}/${sb.decks} [${deckStr}]\n` +
       `VOICES(${v.totalActiveVoices || 0}): jet=${v.jets || 0} heli=${v.helis || 0} trn=${v.trains || 0} veh=${v.vehs || 0} micro=${v.ctxMicro || 0} xing=${v.xingActive || 0} dep=${v.depotActive || 0} | duck=${ds.heroDuck.toFixed(2)} supp=${ds.suppressed ? 1 : 0}\n` +
-      `dBFS: M=${m.master} traf=${m.traffic} trn=${m.trains} avi=${m.aviation} wx=${m.weather} eco=${m.ecology} | catG=${Object.entries(catGainValues).map(([k, val]) => `${k[0]}:${val.toFixed(1)}`).join(' ')}\n` +
+      `dBFS: M=${m.master} disaster=${m.disaster} traf=${m.traffic} trn=${m.trains} avi=${m.aviation} wx=${m.weather} eco=${m.ecology} | catG=${Object.entries(catGainValues).map(([k, val]) => `${k[0]}:${val.toFixed(1)}`).join(' ')}\n` +
       `TRAF: FL/FR/RL/RR=${s.trafQuad.map(x => x.toFixed(2)).join('/')} macet=${s.macetK.toFixed(2)} flow=${s.flowK.toFixed(2)} lnch=${s.launchK.toFixed(2)} sct=${s.scooterSwarmK.toFixed(2)} | ev(arr/wrn/hrn/clk/xng/pa/cns/thn)=${ev.arrive || 0}/${ev.departWarn || 0}/${ev.departHorn || 0}/${ev.railClacks || 0}/${ev.xingBell || 0}/${ev.stationPaIndo || 0}/${ev.construction || 0}/${ev.thunders || 0}\n` +
       `EMITTERS (${(s.activeEmitters || []).length}):\n${emLines || '  (none in active range)'}`;
   };

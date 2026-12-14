@@ -40,10 +40,10 @@ function scatter(sim, record, spec, scale, wood) {
 export function createVegetation(ctx, sim) {
   const scope = ctx.resources.createScope('disaster-vegetation');
   const wind = ctx.treeWind, trees = sim.ledger.trees, fronts = [];
-  let settleAt = 0, emitted = 0;
+  let settleAt = 0, recoverAt = 0, emitted = 0;
 
   function impact(event, first = 0) {
-    const hits = [], r = event.reach;
+    const hits = [], r = event.reach * (event.secondary ? 1 : 1.22);
     for (const tile of ctx.TREE_TILES) {
       if (tile.minX > event.x + r || tile.maxX < event.x - r ||
           tile.minZ > event.z + r || tile.maxZ < event.z - r) continue;
@@ -83,7 +83,9 @@ export function createVegetation(ctx, sim) {
       }
       return;
     }
-    if (pressure < .025 && drop > -.2) return;
+    // Residual wind moves crowns outside the structural damage radius.
+    const gust = e.secondary ? 0 : e.strength * Math.sqrt(Math.max(0, 1 - distance / (1.22 * e.reach)));
+    if (pressure < .025 && gust < .04 && drop > -.2) return;
     const spec = ctx.SPEC[sp], park = wind.isPark(x, z);
     const scale = computeTreeInstanceScale(src, ctx.hj(x, z), shr, park);
     const response = treeResponse(spec, pressure, scale, roof, ctx.hj(x + 3, z), !!old);
@@ -92,14 +94,22 @@ export function createVegetation(ctx, sim) {
     const dx = distance ? (x - e.x) / distance : radial ? e.vx / radial : 1;
     const dz = distance ? (z - e.z) / distance : radial ? e.vz / radial : 0;
     const time = e.time + distance / e.speed;
-    const force = Math.max(.001, response.bend);
+    if (!fallen && !broken && sim.time - time >= 4.2) return;
+    const force = Math.max(.001, response.bend, Math.min(.78, .68 * gust * spec.flex));
+    // A trailing shard must not restart a stronger primary gust.
+    const prev = batch.attr;
+    if (!fallen && !broken && prev && time - prev.getZ(slot) < 1.25 &&
+        Math.hypot(prev.getX(slot), prev.getY(slot)) > force) return;
     wind.pulse(batch, slot, dx * force, dz * force, time, fallen ? drop - 1 : broken ? 2 : 1);
+    // A zoom-triggered bake can freeze an elastic bend. Recast after recovery.
+    if (!fallen) recoverAt = Math.max(recoverAt, time + 4.2);
+    if (fallen || broken) settleAt = Math.max(settleAt, time + 1.2);
     if (!fallen && (!broken || old)) return;
     const height = spec.H * scale * treeAspect(ctx.hj(z, x), park);
     const record = { id, x, z, y: roof ? base : ground + base, species: spec.name, height,
       fallen, broken: true, drop, time, pressure, dx, dz, seed: hash(`${e.seed}/${id}`) };
     trees.set(id, record);
-    settleAt = Math.max(settleAt, time + 1.2);
+
     if (front.budget && sim.time - time < .1 && (front.next - 1) % front.stride === 0) {
       for (const wood of [true, false]) {
         if (!front.budget) break;
@@ -123,6 +133,10 @@ export function createVegetation(ctx, sim) {
       if (front.next === front.hits.length) fronts.splice(i, 1);
       else i++;
     }
+    if (recoverAt && sim.time >= recoverAt) {
+      invalidate(false);
+      recoverAt = 0;
+    }
     if (settleAt && sim.time >= settleAt) {
       invalidate(false);
       settleAt = 0;
@@ -130,8 +144,8 @@ export function createVegetation(ctx, sim) {
   }
 
   function reset() {
-    if (trees.size) invalidate(true);
-    fronts.length = settleAt = emitted = 0;
+    if (trees.size || settleAt || recoverAt) invalidate(true);
+    fronts.length = settleAt = recoverAt = emitted = 0;
     wind.reset();
   }
 

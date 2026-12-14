@@ -118,3 +118,30 @@ test('delayed pressure pulse, settled road obstacle and full ledger reset', () =
   assert.equal(field().p,0);
   assert.ok(Object.values(sim.stats().ledger).every(n => n === 0));
 });
+
+test('interactive approaches vary after reset and the logged seed reproduces the exact path', () => {
+  const { sim } = city(), target = { x: 0, y: 0, z: 0 };
+  for (const size of Object.keys(sim.profiles)) {
+    let angle, minSlope = Infinity, maxSlope = 0;
+    for (let i = 0; i < 32; i++) {
+      assert.ok(sim.launch(size, target));
+      const { x, y, z, vx, vy, vz } = sim.projectiles[0];
+      const next = Math.atan2(vz,vx), slope = Math.hypot(x,z)/y;
+      assert.ok(y >= sim.profiles[size].altitude && y <= sim.profiles[size].altitude*1.17);
+      if (angle != null) assert.ok(Math.cos(next-angle) <= .450001);
+      angle = next;
+      minSlope = Math.min(minSlope,slope);
+      maxSlope = Math.max(maxSlope,slope);
+      const seed = sim.ledger.launches[0].seed;
+      sim.reset();
+      sim.launch(size, target, seed);
+      const p = sim.projectiles[0];
+      assert.deepEqual([p.x,p.y,p.z,p.vx,p.vy,p.vz], [x,y,z,vx,vy,vz]);
+      sim.advanceFrame(sim.profiles[size].flight+.1);
+      const main = sim.ledger.impacts.find(e => !e.secondary);
+      assert.ok(main && Math.hypot(main.x,main.z) < 2);
+      sim.reset();
+    }
+    assert.ok(maxSlope-minSlope > .45);
+  }
+});

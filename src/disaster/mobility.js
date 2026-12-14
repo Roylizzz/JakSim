@@ -1,10 +1,77 @@
 // Keep actors in their real lane, tile and render pool. Only the damage and
 // temporary route decisions belong to the disaster clock.
+const BODIES = {
+  moto: { w: 0.7, h: 1.1, throw: 19, loft: 1.2, spin: 0.55 },
+  car: { w: 1.75, h: 1.5, throw: 13, loft: 1, spin: 0.32 },
+  bus: { w: 2.5, h: 3.2, throw: 6, loft: 0.35, spin: 0.08 },
+};
+export function vehicleBody(type = 'car') {
+  return /moto|bajaj/.test(type) ? BODIES.moto : /bus|container|truck|coach|semi/.test(type) ? BODIES.bus : BODIES.car;
+}
+// Height of the reference (bottom centre) above ground for a body of width w
+// and height h rolled by r about its long axis.
+export function rollLift(r, w, h) {
+  return 0.5 * w * Math.abs(Math.sin(r)) - Math.min(0, h * Math.cos(r));
+}
+// Stable faces: wheels, either side, roof. Motorbikes always end on a side.
+export function restingRoll(type, power, tilt) {
+  if (/moto/.test(type)) return tilt * Math.PI / 2;
+  if (/bus|container|truck|coach|semi/.test(type)) return power > 0.85 ? tilt * Math.PI / 2 : tilt * 0.12 * power;
+  return power > 0.82 ? tilt * Math.PI : power > 0.6 ? tilt * Math.PI / 2 : tilt * 0.1 * power;
+}
+
+// Normalised overpressure at which the swept front takes a vehicle out: even
+// a shove that leaves it upright ends the trip. Mapped from the usual blast
+// rules of thumb (glazing ~1 psi, cars overturned ~5 psi) onto sim.pressure.
+export const SWEEP = { moto: 0.1, car: 0.14, heavy: 0.22, road: 0.2, knock: 0.1, casualty: 0.42 };
+export const sweepThreshold = type => type === 'moto' || /^moto/.test(type || '') ? SWEEP.moto
+  : /bus|container|truck|coach|semi/.test(type || '') ? SWEEP.heavy : SWEEP.car;
+
 export function createMobility(ctx, sim) {
   const { roads, wrecks } = sim.ledger;
-  const events = [], edges = [], parked = [], damaged = [], fleeing = new Set();
+  const events = [], edges = [], parked = [], damaged = [], fleeing = new Set(), thrown = [], swept = [];
+  const from = { x: 0, y: 0, z: 0 }, to = { x: 0, y: 0, z: 0 };
+
+  // Ballistic flight, ground bounce with Coulomb friction, and walls. Returns
+  // false once the body is at rest on one of its stable faces.
+  function fly(w, dt) {
+    const gx = w.x + w.ox, gz = w.z + w.oz;
+    const ground = sim.terrain?.blocked(gx, gz, 0) ? ctx.getGroundY(gx, gz) : w.base;
+    const airborne = w.lift > 0.02 || w.vy > 0;
+    if (airborne) {
+      w.vy -= 9.81 * dt;
+      w.roll += w.spin * dt;
+    } else {
+      const v = Math.hypot(w.vx, w.vz), stop = 0.62 * 9.81 * dt;
+      const k = v > stop ? (v - stop) / v : 0;
+      w.vx *= k; w.vz *= k;
+      // Settle onto the nearest resting face rather than freezing mid-roll.
+      w.roll += (w.rest - w.roll) * Math.min(1, dt * 7);
+      w.spin = 0;
+    }
+    const nx = w.ox + w.vx * dt, nz = w.oz + w.vz * dt;
+    if (w.vx || w.vz) {
+      from.x = gx; from.z = gz; from.y = to.y = ground + w.lift + 0.7;
+      to.x = w.x + nx; to.z = w.z + nz;
+      const hit = sim.sweep ? sim.sweep(from, to, 0.6) : null;
+      if (hit && hit.fid >= 0) {
+        // Crumple against the wall: lose the horizontal motion, keep falling.
+        w.vx *= -0.12; w.vz *= -0.12;
+        w.spin *= 0.4;
+      } else { w.ox = nx; w.oz = nz; }
+    }
+    w.lift = Math.max(0, w.lift + w.vy * dt);
+    if (w.lift === 0 && w.vy < 0) {
+      w.vy = w.vy < -3 ? -w.vy * 0.22 : 0;
+      w.spin *= 0.5;
+    }
+    w.yaw += w.yawRate * dt * (airborne ? 1 : Math.min(1, Math.hypot(w.vx, w.vz) / 3));
+    w.y = ground + w.lift + rollLift(w.roll, w.w, w.h);
+    w.moving = airborne || Math.hypot(w.vx, w.vz) > 0.05 || Math.abs(w.rest - w.roll) > 0.01;
+    return w.moving;
+  }
   const at = new Float64Array(4), pulse = { x: 0, z: 0, p: 0 };
-  let until = 0, cursor = 0, reroutes = 0, emergencyStops = 0;
+  let until = 0, cursor = 0, reroutes = 0, emergencyStops = 0, casualties = 0;
   let dirty = 0, debrisCount = 0, parkedCount = 0;
 
   function close(e, s, reason) {
@@ -46,6 +113,10 @@ export function createMobility(ctx, sim) {
           edges.push(e);
         }
         if (distance <= event.crater + 5) inspect(e);
+        // Close when the front gets there, not before: debris, wrecks, glass.
+        else if (sim.pressure(event, e.midX, e.midZ) >= SWEEP.road) {
+          swept.push({ e, event, at: Math.max(0, Math.hypot(e.midX - event.x, e.midZ - event.z) - e.pl.L * 0.5) });
+        }
       }
     }
     indexParking(event);
@@ -67,19 +138,26 @@ export function createMobility(ctx, sim) {
     }
   }
 
-  function wreck(v, x, y, z, power, stationary) {
+  function wreck(v, x, y, z, power, stationary, dirX = 0, dirZ = 0) {
     if (v._wreck) return;
     const type = stationary ? v.kind || 'car' : v.type;
     const tilt = Math.sin(x * 71 + z * 13) < 0 ? -1 : 1;
-    const roll = tilt * (type.startsWith('moto') ? 1.45 : 0.18 + power * 0.68);
+    const body = vehicleBody(type);
+    // Light vehicles are thrown and tumble; heavy ones slide and tip.
+    const speed = power * body.throw;
+    const dl = Math.hypot(dirX, dirZ);
+    const base = (sim.terrain.blocked(x, z, 0) ? ctx.getGroundY(x, z) : y ?? 0.12);
     const damage = {
       id: stationary ? `park:${x}:${z}` : `vehicle:${v.uid}`, type, x, z,
-      y: (sim.terrain.blocked(x, z, 0) ? ctx.getGroundY(x, z) : y ?? 0.12) + Math.abs(roll) * 0.48,
-      time: sim.time, power, roll, yaw: tilt * (0.12 + 0.46 * power), parked: stationary,
+      y: base, base, time: sim.time, power, roll: 0, yaw: 0, parked: stationary,
+      ox: 0, oz: 0, lift: 0, vx: dl ? dirX / dl * speed : 0, vz: dl ? dirZ / dl * speed : 0,
+      vy: speed * (0.22 + 0.3 * power) * body.loft, spin: tilt * speed * body.spin, yawRate: tilt * (0.4 + 1.6 * power),
+      rest: restingRoll(type, power, tilt), w: body.w, h: body.h, moving: true,
     };
     v._wreck = damage;
     damaged.push(v);
     wrecks.push(damage);
+    thrown.push(damage);
     if (!stationary) {
       v.v = v.acc = v.dwell = v.dwellGlow = 0;
       v.brake = -1;
@@ -92,16 +170,19 @@ export function createMobility(ctx, sim) {
   function strike(v, x, y, z) {
     if (v._wreck) return;
     const p = sim.field(x, z, pulse).p;
-    if (p >= (v.type === 'moto' ? 0.34 : v.type === 'bus' || v.type === 'container' ? 0.65 : 0.5) ||
-        (p > 0 && sim.terrain.blocked(x, z, 0))) {
-      wreck(v, x, y, z, p, false);
-    } else if (p > 0.04) {
-      v._shockUntil = Math.max(v._shockUntil || 0, sim.time + 0.6 + p * 6);
+    if (p >= sweepThreshold(v.type) || (p > 0 && sim.terrain.blocked(x, z, 0))) {
+      wreck(v, x, y, z, p, false, pulse.x, pulse.z);
+    } else if (p > 0.02) {
+      // Drivers at the edge of the swept zone stop and stay stopped a while.
+      v._shockUntil = Math.max(v._shockUntil || 0, sim.time + 4 + p * 40);
     }
   }
 
-  function step() {
+  function step(dt = 1 / 60) {
     if (!events.length) return;
+    for (let i = thrown.length - 1; i >= 0; i--) {
+      if (!fly(thrown[i], dt)) { thrown[i] = thrown[thrown.length - 1]; thrown.pop(); }
+    }
     // Settled rubble can cut an otherwise empty approach long after the wave.
     for (let i = 0; dirty > 0 && i < 6; i++, dirty--) {
       inspect(edges[cursor]);
@@ -131,11 +212,18 @@ export function createMobility(ctx, sim) {
       const { p, event, distance } = parked[i];
       if (sim.wave(event) < distance) continue;
       const power = sim.pressure(event, p.x, p.z);
-      if (power >= (p.kind?.startsWith('moto') ? 0.32 : 0.48) || sim.terrain.blocked(p.x, p.z, 0)) {
-        wreck(p, p.x, p.y, p.z, power, true);
+      if (power >= sweepThreshold(p.kind || 'car') || sim.terrain.blocked(p.x, p.z, 0)) {
+        wreck(p, p.x, p.y, p.z, power, true, p.x - event.x, p.z - event.z);
       }
       parked[i] = parked[parked.length - 1];
       parked.pop();
+    }
+    for (let i = swept.length - 1; i >= 0; i--) {
+      const s = swept[i];
+      if (sim.wave(s.event) < s.at) continue;
+      close(s.e, s.e.pl.L * 0.5, 'blast');
+      swept[i] = swept[swept.length - 1];
+      swept.pop();
     }
     if (sim.time > until) return;
     for (const e of edges) {
@@ -239,7 +327,8 @@ export function createMobility(ctx, sim) {
         continue;
       }
       const p = sim.pressure(e, x, z);
-      if ((age > 12 + p * 42 || p < 0.025) && !sim.blocked(x, z, 12)) continue;
+      // Survivors keep clear of a devastated block for minutes, not seconds.
+      if ((age > 40 + p * 400 || p < 0.025) && !sim.blocked(x, z, 12)) continue;
       const score = p - age * 0.003;
       if (score > best) { best = score; threat = e; }
     }
@@ -285,6 +374,32 @@ export function createMobility(ctx, sim) {
     if (sim.terrain.blocked(p.x, p.z, 0)) {
       if (p._groundBefore == null) p._groundBefore = p.y;
       p.y += (ctx.getGroundY(p.x, p.z) - p.y) * Math.min(1, dt * 6);
+      return;
+    }
+    const away = Math.hypot(p.x - e.x, p.z - e.z) || 1;
+    // The front itself knocks people down and slides them outward before they run.
+    if (!p._knocked && power > SWEEP.knock && sim.wave(e) >= away) {
+      const s = Math.min(9, 2 + 10 * power);
+      // Close to the strike nobody gets back up.
+      const down = power > SWEEP.casualty;
+      p._knock = { left: down ? Infinity : 1.1 + 4 * power, vx: (p.x - e.x) / away * s, vz: (p.z - e.z) / away * s };
+      if (down) casualties++;
+      p._knocked = true;
+      if (p._groundBefore == null) p._groundBefore = p.y;
+    }
+    if (p._knock) {
+      const k = p._knock, nx = p.x + k.vx * dt, nz = p.z + k.vz * dt, f = Math.exp(-4.5 * dt);
+      k.vx *= f; k.vz *= f;
+      if (clearPath(p.x, p.z, nx, nz, 0.3)) {
+        // Keep the lane parameter on the slide so getting up does not walk back.
+        pl.atInto(p.s, at);
+        p.s = Math.max(0, Math.min(pl.L, p.s + (nx - p.x) * at[2] + (nz - p.z) * at[3]));
+        p.x = nx; p.z = nz;
+      } else k.vx = k.vz = 0;
+      // Seated pose lowered to the ground: down, legs out, then back up to run.
+      p.y += (ctx.getGroundY(p.x, p.z) - 0.34 - p.y) * Math.min(1, dt * 14);
+      p.sitK = 1 + dt * 5;
+      if ((k.left -= dt) <= 0) p._knock = null;
       return;
     }
     if (crossing && seg.xw) seg.xw.activePeds++;
@@ -339,15 +454,19 @@ export function createMobility(ctx, sim) {
       if (v._noExit) v._noExit = false;
     }
     for (const t of ctx.TRAINS || []) { t._shockUntil = 0; t._braking = false; }
+    thrown.length = 0;
     for (const p of fleeing) {
       p._detour = null;
+      p._knock = null;
+      p._knocked = false;
       if (p._groundBefore != null) {
         p.y = p._groundBefore;
         p._groundBefore = null;
         p._visSnap = false;
       }
     }
-    events.length = edges.length = parked.length = damaged.length = wrecks.length = 0;
+    events.length = edges.length = parked.length = damaged.length = wrecks.length = swept.length = 0;
+    casualties = 0;
     until = cursor = reroutes = emergencyStops = dirty = debrisCount = parkedCount = 0;
     fleeing.clear();
     ctx.disasterMobility = null;
@@ -356,7 +475,7 @@ export function createMobility(ctx, sim) {
   const api = {
     impact, step, reset, dispose: reset, roadGap, clearPath, railGap, near, danger, flee,
     shocked: v => v._shockUntil > sim.time,
-    stats: () => ({ closedRoads: roads.size, wrecks: wrecks.length, reroutes, evacuations: fleeing.size, emergencyStops }),
+    stats: () => ({ closedRoads: roads.size, wrecks: wrecks.length, reroutes, evacuations: fleeing.size, emergencyStops, casualties }),
   };
   return api;
 }

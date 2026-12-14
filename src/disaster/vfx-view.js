@@ -3,8 +3,8 @@ import { rng } from './random.js';
 import { STEP, PROFILES } from './meteor.js';
 import { vertexShader, fragmentShader } from './vfx-shader.js';
 
-export const SMOKE = 0, DUST = 1, MIST = 2, FLAME = 3, SPARK = 4, SPRAY = 5;
-const ROCK = 6, PLASMA = 7, FRONT = 8;
+export const SMOKE = 0, DUST = 1, MIST = 2, FLAME = 3, SPARK = 4, SPRAY = 5, FIREBALL = 10, WAKE = 11, SURGE = 12;
+const ROCK = 6, PLASMA = 7, FRONT = 8, HALO = 9, BOW = 13;
 const MAX_BODIES = 1 + Math.max(...Object.values(PROFILES).map(p => p.fragments));
 const SEGMENTS = 80, STRIDE = 12;
 
@@ -40,13 +40,17 @@ function stone() {
 }
 
 function sheath() {
-  // Axis +Y points into the flow. The shoulders are detached compression cones.
-  const profile = [
-    [0, -7.9], [0.37, -6.1], [1.01, -4.23], [1.94, -3.78], [1.12, -3.69],
-    [1.26, -2.16], [1.72, -1.71], [1.27, -1.56], [1.29, -0.56], [1.23, 0.32],
-    [1.06, 0.74], [0.74, 1.04], [0.38, 1.2], [0, 1.26],
-  ];
-  return new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 40);
+  // A single smooth taper. Any secondary maxima here produce luminous hoops.
+  const profile = [];
+  for (let i = 0; i <= 32; i++) {
+    const f = i / 32;
+    profile.push(new THREE.Vector2(1.31 * Math.pow(f, .66), -12 * (1 - f)));
+  }
+  for (let i = 1; i <= 10; i++) {
+    const a = i * Math.PI / 20;
+    profile.push(new THREE.Vector2(1.31 * Math.cos(a), 1.24 * Math.sin(a)));
+  }
+  return new THREE.LatheGeometry(profile, 24);
 }
 
 function turbulence() {
@@ -113,7 +117,7 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
   const bodies = batch(root, 'meteor-rock', stone(), solid, MAX_BODIES);
   const rings = batch(root, 'shock-front', new THREE.PlaneGeometry(2, 2, 1, 4), translucent, frontCount * SEGMENTS);
   const sprites = batch(root, 'ejecta-plumes', new THREE.PlaneGeometry(2, 2), translucent, capacity);
-  const plasma = batch(root, 'meteor-plasma', sheath(), translucent, MAX_BODIES);
+  const plasma = batch(root, 'meteor-plasma', sheath(), translucent, MAX_BODIES * 2);
   scope.trackObject(root);
 
   // Bucket sort alpha volumes without mutating the simulation's emitter order.
@@ -133,22 +137,27 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
   function render(sim, alpha, clouds, motes, fires, fronts) {
     uniforms.clock.value = sim.time;
     const count = Math.min(MAX_BODIES, sim.projectiles.length);
+    let shells = count;
     for (let i = 0; i < count; i++) {
       const p = sim.projectiles[i];
       const x = p.px + alpha * (p.x - p.px), y = p.py + alpha * (p.y - p.py), z = p.pz + alpha * (p.z - p.pz);
       const seed = (p.seed & 65535) / 65536;
       const angle = p.angle - (1 - alpha) * p.spin * STEP;
       write(bodies.data, i, x, y, z, p.radius, p.vx, p.vy, p.vz, angle, ROCK, p.heat, 0, seed);
-      write(plasma.data, i, x, y, z, p.radius, p.vx, p.vy, p.vz, angle, PLASMA, p.heat, 0, seed);
+      write(plasma.data, i, x, y, z, p.radius, p.vx, p.vy, p.vz, angle, PLASMA, p.heat, ctx.REDUCED ? 0 : p.flare || 0, seed);
+      if (!p.secondary) {
+        write(plasma.data, shells++, x, y, z, p.radius, p.vx, p.vy, p.vz, angle,
+          BOW, p.heat * (ctx.REDUCED ? .32 : 1), 0, seed);
+      }
     }
     bodies.submit(count);
-    plasma.submit(count);
+    plasma.submit(shells);
     let segments = 0;
     for (const f of fronts) {
       const e = f.event, radius = sim.wave(e);
       if (radius <= 0) continue;
       const arc = Math.PI * 2 / SEGMENTS;
-      const width = Math.min(radius * 0.42, 2 + e.reach * 0.018);
+      const width = Math.min(radius * 0.53, 4 + e.reach * 0.038);
       const water = sim.terrain?.waterY;
       let y = water?.(e.x + radius, e.z) ?? ctx.getGroundY(e.x + radius, e.z);
       for (let j = 0; j < SEGMENTS; j++) {
@@ -188,7 +197,21 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
           flame ? p.wz : p.vz, p.age, p.kind, p.intensity, t, p.seed);
       }
     }
-    sprites.submit(n);
+    // Additive, depth-tested halation shares the particle buffer and draw.
+    for (let i = 0; i < count && out < capacity; i++) {
+      const p = sim.projectiles[i], flare = ctx.REDUCED ? 0 : p.flare || 0;
+      write(sprites.data, out++, p.px + alpha * (p.x - p.px), p.py + alpha * (p.y - p.py),
+        p.pz + alpha * (p.z - p.pz), p.radius * (5.8 + 6 * flare),
+        0, 0, 0, 0, HALO, p.heat * (1.16 + 3.1 * flare), flare, 0);
+    }
+    if (!ctx.REDUCED) for (const f of fronts) {
+      if (out === capacity) break;
+      const e = f.event, age = sim.time - e.time;
+      if (age < 0 || age >= 1.35 || e.water) continue;
+      write(sprites.data, out++, e.x, e.y + e.crater * .16, e.z, e.crater * (1.65 + age * 2.4),
+        0, 0, 0, 0, HALO, e.strength * 4 * (1 - age / 1.35) ** 3, .5, 0);
+    }
+    sprites.submit(out);
     root.visible = !!(count || n || segments);
   }
 

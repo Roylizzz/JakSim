@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { craterUniforms, MAX_CRATERS } from './crater-shader.js';
+import { craterUniforms, CRATER_COLUMN_TOP, MAX_CRATERS } from './crater-shader.js';
 import { rng } from './random.js';
 
 // World-aligned metre lattice. One owner per quad, even when bowls intersect.
@@ -9,13 +9,14 @@ const cell = x => Math.floor(x / SIDE);
 const clamp = x => Math.max(0, Math.min(1, x));
 const smooth = x => (x = clamp(x), x * x * (3 - 2 * x));
 
-function soilMaterial(ctx) {
+function soilMaterial(ctx, clock) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .97 });
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, ctx.U);
-    sh.vertexShader = 'attribute vec2 aCrust; varying vec2 vCrust; varying vec3 vRock;\n' + sh.vertexShader.replace(
+    sh.uniforms.uSoilTime = clock;
+    sh.vertexShader = 'attribute vec4 aCrust; varying vec4 vCrust; varying vec3 vRock;\n' + sh.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nvRock = position; vCrust = aCrust;');
-    sh.fragmentShader = 'varying vec2 vCrust; varying vec3 vRock;\n' + sh.fragmentShader.replace(
+    sh.fragmentShader = 'uniform float uSoilTime; varying vec4 vCrust; varying vec3 vRock;\n' + sh.fragmentShader.replace(
       '#include <color_fragment>', `#include <color_fragment>
       float strata = vRock.y * 3.8 + 0.5*sin(vRock.x*0.65) + 0.9*cos(vRock.z*0.54);
       vec3 grit = fract(floor(vRock*7.0) * vec3(.1031,.1030,.0973));
@@ -32,29 +33,57 @@ function soilMaterial(ctx) {
         float chip = 1.0 - smoothstep(.45-width,.45+width,joint);
         vec3 bitumen = mix(vec3(.012,.009,.008),vec3(.055,.058,.061),chip);
         diffuseColor.rgb = mix(diffuseColor.rgb, bitumen*(0.7+0.6*grain), smoothstep(.2,.85,vCrust.y));
-      }`);
+      }
+      // Cooling seams follow the fractured rock strata, including at tile boundaries.
+      float age = max(0., uSoilTime - vCrust.z);
+      float fault = abs(sin(strata * .57 + 1.4*sin(vRock.z*.39) + .32*sin(vRock.x*1.7)));
+      float line = 1. - smoothstep(.025, .085 + min(.2,fwidth(fault)), fault);
+      diffuseColor.rgb *= 1. - .52 * line * detail;
+      totalEmissiveRadiance += vec3(3.8,.47,.045) * vCrust.w * exp(-age*.093)
+        * (.08 + line * (.25 + .75*detail)) * (.7 + .3*grain);`);
   };
   return m;
 }
 
 // Wave parameters are immutable per vertex. The clock also drives the CPU
 // contact surface, so a pause or a frame-rate change never advances the water.
+// Albedo of the city's lake/canal water (ground.js water4), linear.
+export const FLOOD_ALBEDO = [0.012, 0.034, 0.042];
+// Beyond this normalised edge the city's own water surface survives the cut.
+export const CITY_WATER_EDGE = 1.04;
 function waterMaterial(ctx, clock) {
-  const m = new THREE.MeshStandardMaterial({ color: 0x426863, roughness: .24, metalness: .08 });
+  const m = new THREE.MeshStandardMaterial({ roughness: .1, metalness: 0 });
+  m.color.setRGB(...FLOOD_ALBEDO, THREE.LinearSRGBColorSpace);
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, ctx.U);
+    Object.assign(sh.uniforms, ctx.U, craterUniforms(ctx));
     sh.uniforms.uFloodTime = clock;
     sh.vertexShader = `attribute vec4 aSurge;
       uniform float uFloodTime;
-      varying vec2 vSurge;\n` + sh.vertexShader.replace(
+      varying vec2 vSurge;
+      varying vec2 vFloodXZ;\n` + sh.vertexShader.replace(
       '#include <begin_vertex>', `#include <begin_vertex>
       float age = max(0.0, uFloodTime-aSurge.z);
       float wave = aSurge.y*exp(-age*0.95)*sin(aSurge.x-age*7.0-1.571);
       transformed.y += wave;
-      vSurge = vec2(aSurge.w, wave);`);
-    sh.fragmentShader = 'varying vec2 vSurge;\n' + sh.fragmentShader.replace(
+      vSurge = vec2(aSurge.w, wave);
+      vFloodXZ = (modelMatrix * vec4(transformed, 1.0)).xz;`);
+    sh.fragmentShader = `varying vec2 vSurge;
+      varying vec2 vFloodXZ;
+      uniform int uCraterCount;
+      uniform vec4 uCraterCuts[${MAX_CRATERS}];\n` + sh.fragmentShader.replace(
       '#include <color_fragment>', `#include <color_fragment>
       if (vSurge.x < 0.5) discard;
+      // Only fill the excavated bowl. Outside it the city's water is intact,
+      // and a second sheet at the same level z-fights (speckle and flicker).
+      float floodEdge = 2.0;
+      for (int ci = 0; ci < uCraterCount; ci++) {
+        vec4 cut = uCraterCuts[ci];
+        vec2 d = (vFloodXZ - cut.xy) * cut.z;
+        float e = length(d) * (1.0 + 0.047 * sin(9.0*d.x + 5.0*d.y + cut.w)
+                                   + 0.033 * sin(19.0*d.y - 13.0*d.x + cut.w));
+        floodEdge = min(floodEdge, e);
+      }
+      if (floodEdge >= ${CITY_WATER_EDGE.toFixed(2)}) discard;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8,.87,.83), smoothstep(.16,.78,vSurge.y));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         normal = normalize(cross(dFdx(-vViewPosition), dFdy(-vViewPosition)));`);
@@ -72,20 +101,88 @@ function radiusAt(c, dx, dz) {
     + .033 * Math.sin(19 * dz - 13 * dx + c.phase));
 }
 
-// An excavation wins over any overlapping deposit. Replaying a hit cannot
-// add another slab of soil or drive a well through the bottom of the world.
-function relief(c, d, noise) {
-  const bowl = -c.depth * (1 - smooth((d - .07) / .86));
-  const lip = smooth((d - .75) / .19) * (1 - smooth((d - .94) / .31));
-  const texture = noise * Math.min(1, 7 / c.depth);
-  return bowl * (1 + .1 * texture * Math.min(1, d * 2)) + lip * c.depth * (.136 + texture * .065);
+// Deterministic lattice value noise in world metres, no sinusoidal banding.
+function hash2(i, j, s) {
+  let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(s | 0, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
+function vnoise(x, z, s) {
+  const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j;
+  const a = hash2(i, j, s), b = hash2(i + 1, j, s), c = hash2(i, j + 1, s), d = hash2(i + 1, j + 1, s);
+  const su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+  return (a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv;
+}
+export function fbm(x, z, s) {
+  return (vnoise(x, z, s) * .55 + vnoise(x * 2.1, z * 2.1, s + 7) * .3 + vnoise(x * 4.3, z * 4.3, s + 13) * .15) * 2 - 1;
+}
+// Ejecta rays: a handful of narrow angular lobes per crater, seeded.
+function rays(c, angle) {
+  let best = 0;
+  for (let i = 0; i < 9; i++) {
+    const a = hash2(i, 17, c.seed) * Math.PI * 2, w = .05 + .09 * hash2(i, 29, c.seed);
+    let d = Math.abs(angle - a) % (Math.PI * 2);
+    if (d > Math.PI) d = Math.PI * 2 - d;
+    best = Math.max(best, Math.exp(-((d / w) ** 2)) * (.5 + .5 * hash2(i, 41, c.seed)));
+  }
+  return best;
+}
+export const EJECTA_REACH = 2.0;
+
+// Simple-crater morphology (depth ~ D/6): a breccia-floored bowl whose wall
+// steepens toward a raised rim, then an ejecta blanket thinning as (r/R)^-3,
+// thrown downrange of the incoming path and streaked by rays. Slumps and
+// hummocks come from world-space noise, so neighbouring craters never share them.
+// An excavation still wins over any overlapping deposit.
+function relief(c, d, noise, dx, dz) {
+  if (d >= EJECTA_REACH) return 0;
+  const angle = Math.atan2(dz, dx) - c.bearing;
+  const wx = c.x + dx * c.radius, wz = c.z + dz * c.radius;
+  const n = fbm(wx / Math.max(4, c.radius * .22), wz / Math.max(4, c.radius * .22), c.seed);
+  const downrange = .86 + .26 * Math.cos(angle) + .08 * n;
+  const rim = c.depth * .22 * downrange;
+  if (d >= 1) {
+    const ray = rays(c, Math.atan2(dz, dx));
+    const fade = 1 - smooth((d - 1.45) / (EJECTA_REACH - 1.45));
+    const decay = d ** -(3 - .8 * ray);
+    return rim * decay * (.62 + .38 * n + .9 * ray) * fade + .05 * noise * fade * Math.min(1, rim);
+  }
+  const inner = clamp((d - .28) / .72);
+  const bowl = -c.depth * (1 - inner ** 1.6);
+  const wall = smooth((d - .3) / .25) * (1 - smooth((d - .9) / .1));
+  // Slumped blocks on the wall and a hummocky breccia lens on the floor,
+  // both zero at the centre so the stated depth stays exact.
+  const slump = wall * c.depth * .07 * n;
+  const lens = (1 - smooth((d - .2) / .2)) * c.depth * .035 * fbm(wx * .31, wz * .31, c.seed + 3) * Math.min(1, d * 6);
+  return bowl + rim * smooth((d - .66) / .34) + slump + lens + .04 * noise * Math.min(1, d * 3);
+}
+
+// Jakarta alluvium: dark topsoil over grey-brown clay and silt, a scorched
+// breccia floor, and pale pulverised fill (concrete, sand, ash) as ejecta.
+const SOIL = {
+  floor: [.075, .062, .055], top: [.17, .12, .085], clay: [.29, .26, .21], silt: [.36, .33, .27],
+  ejecta: [.42, .39, .34], bitumen: [.06, .058, .055],
+};
+function soilColor(out, n, edge, y, grain, bitumen, c) {
+  let col;
+  if (bitumen) col = SOIL.bitumen;
+  else if (edge < .3) col = SOIL.floor;
+  else if (edge < 1) {
+    // Wall strata by depth below the original surface.
+    const below = -y;
+    col = below < 1.2 ? SOIL.top : (Math.floor(below / 2.6 + grain * .3) & 1) ? SOIL.clay : SOIL.silt;
+    if (edge < .45) col = mix3(SOIL.floor, col, (edge - .3) / .15);
+  } else col = mix3(SOIL.ejecta, SOIL.top, clamp((edge - 1) * 1.4) * .35);
+  const k = .86 + .2 * grain;
+  out[n] = col[0] * k; out[n + 1] = col[1] * k; out[n + 2] = col[2] * k;
+}
+const mix3 = (a, b, t) => (t = clamp(t), [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
 
 function mesh(scope, root, material, xyz, index, attr, array, size, crust) {
   const g = scope.trackGeometry(new THREE.BufferGeometry());
   g.setAttribute('position', new THREE.BufferAttribute(xyz, 3));
   g.setAttribute(attr, new THREE.BufferAttribute(array, size));
-  if (crust) g.setAttribute('aCrust', new THREE.BufferAttribute(crust, 2));
+  if (crust) g.setAttribute('aCrust', new THREE.BufferAttribute(crust, 4));
   g.setIndex(new THREE.BufferAttribute(index, 1));
   g.computeVertexNormals();
   g.computeBoundingSphere();
@@ -103,7 +200,7 @@ export function createTerrain(ctx, sim) {
   const uniforms = craterUniforms(ctx);
   const scope = ctx.resources.createScope('disaster:terrain');
   const clock = { value: sim.time };
-  const soil = scope.trackMaterial(soilMaterial(ctx)), water = scope.trackMaterial(waterMaterial(ctx, clock));
+  const soil = scope.trackMaterial(soilMaterial(ctx, clock)), water = scope.trackMaterial(waterMaterial(ctx, clock));
   const root = new THREE.Group();
   root.name = 'disaster:terrain';
   root.userData.dyn = true;
@@ -200,7 +297,7 @@ export function createTerrain(ctx, sim) {
       || polygons.has(key) || polygons.has(tileKey(i + 1, j))
       || polygons.has(tileKey(i, j + 1)) || polygons.has(tileKey(i + 1, j + 1));
     const pos = new Float32Array(COUNT * 3), color = new Float32Array(COUNT * 3);
-    const active = new Uint8Array(COUNT), crust = new Float32Array(COUNT * 2);
+    const active = new Uint8Array(COUNT), crust = new Float32Array(COUNT * 4);
     let wpos, wave;
     for (let k = 0; k < COUNT; k++) {
       const x = x0 + k % ROW, z = z0 + Math.floor(k / ROW), n = k * 3;
@@ -213,7 +310,7 @@ export function createTerrain(ctx, sim) {
         if (dx * dx + dz * dz > c.support2) continue;
         const d = radiusAt(c, dx, dz);
         if (d > c.support) continue;
-        const delta = relief(c, d, grain);
+        const delta = relief(c, d, grain, dx, dz);
         if (!owner || (delta < 0 ? delta < y : y >= 0 && delta > y)) {
           owner = c; y = delta; edge = d;
         }
@@ -222,16 +319,19 @@ export function createTerrain(ctx, sim) {
       if (!owner) continue;
       const base = engine.getBaseY(x, z);
       active[k] = 1;
-      const light = (.74 + .28 * grain) * (.35 + .65 * smooth(edge / .7));
-      const bitumen = edge > .76 && grain < .65 && ctx.roadIntel?.isOnGroundCarriageway(x, z, .7);
-      crust[k * 2] = owner.radius < 10 ? 2 : 1 - smooth((edge - 1.12) / .13);
-      crust[k * 2 + 1] = bitumen ? 1 : 0;
+      const bitumen = edge > .76 && edge < 1.15 && grain < .65 && ctx.roadIntel?.isOnGroundCarriageway(x, z, .7);
+      // Outside the rim the deposit must be thicker than the paving it buries;
+      // thinner blanket dissolves into the ground instead of z-fighting it.
+      // Solid out to one lattice diagonal past the city cut (edge 1.04), so a
+      // triangle straddling the cut never dissolves over the hole it closes.
+      const sealed = edge < 1.04 + 1.5 / owner.radius;
+      crust[k * 4] = sealed ? (owner.radius < 10 ? 2 : 1) : clamp((y - .06) / .22);
+      crust[k * 4 + 1] = bitumen ? 1 : 0;
       pos[n + 1] = base + y + (bitumen && edge < 1.08 ? .13 * (grain + 1) : 0);
-      const char = edge < .31 || (edge > .67 && edge < .85);
-      color[n] = light * (bitumen ? .061 : char ? .095 : .295);
-      color[n + 1] = light * (bitumen ? .059 : char ? .044 : .144);
-      color[n + 2] = light * (bitumen ? .055 : char ? .026 : .071);
+      soilColor(color, n, edge, y, grain, bitumen, owner);
       level = (wetCandidate ? baseWater(x, z) : null) ?? (edge < .88 ? level : null);
+      crust[k * 4 + 2] = owner.time;
+      crust[k * 4 + 3] = level == null ? (1 - smooth((edge - .32) / .59)) * (owner.secondary ? .36 : 1) : 0;
       if (level == null) continue;
       wave ??= new Float32Array(COUNT * 4);
       wpos ??= new Float32Array(COUNT * 3);
@@ -278,7 +378,9 @@ export function createTerrain(ctx, sim) {
     cuts.fill(0);
     box.fill(0);
     uniforms.uCraterCount.value = craters.length;
-    uniforms.uCraterCeiling.value = craters.length && engine.mode === 'dem' ? 18 : 2.2;
+    // Excavation is a column: masts, poles, decks and signs above the bowl go
+    // with it. Debris rigid bodies use their own material and keep flying.
+    uniforms.uCraterCeiling.value = craters.length ? CRATER_COLUMN_TOP : 2.2;
     for (let i = 0; i < craters.length; i++) {
       const c = craters[i], r = c.radius * 1.7;
       cuts.set([c.x, c.z, 1 / c.radius, c.phase], i * 4);
@@ -295,10 +397,10 @@ export function createTerrain(ctx, sim) {
       || !Number.isFinite(x + z + depth) || x < west || x > east || z < north || z > south) return;
     const level = baseWater(x, z) ?? (e.water ? engine.getWaterY() : null);
     const c = { id: e.id, seed: e.seed, x, z, radius, depth, level, water: level != null,
-      time: e.time ?? sim.time, phase: rng(e.seed)() * Math.PI * 2, secondary: !!e.secondary };
+      bearing: Math.atan2(e.vz || 0, e.vx || 0), time: e.time ?? sim.time, phase: rng(e.seed)() * Math.PI * 2, secondary: !!e.secondary };
     // Sub-two-metre fragments need a skirt at least half a cell wide. Without
     // it a subpixel shift of the centre can uncover the diagonal at the cut.
-    c.support = Math.max(1.25, 1.04 + .75 / radius);
+    c.support = Math.max(EJECTA_REACH, 1.04 + .75 / radius);
     c.support2 = (c.support / .92) ** 2;
     c.extent = radius * c.support / .92 + 1;
     craters.push(c);

@@ -5,19 +5,28 @@ import { hash, rng } from './random.js';
 
 // Each family has reserved slots so a curtain-wall failure can't starve the impact.
 // Mono peak budget before filtering and panning, all slots coincident: 0.89.
+// Foreground families (entry, boom, impact) also skip the master compressor,
+// so the blast keeps its transient while the city bed is ducked underneath it.
 const sounds = {
-  entry:     { slots: 2, peak: 0.065, ref: 780, range: 4200, seconds: 1.65, loop: true },
-  impact:    { slots: 2, peak: 0.19,  ref: 610, range: 4200, seconds: 3.80 },
-  glass:     { slots: 2, peak: 0.035, ref: 125, range: 720,  seconds: 0.86 },
-  collapse:  { slots: 2, peak: 0.070, ref: 250, range: 1700, seconds: 2.45 },
-  collision: { slots: 2, peak: 0.045, ref: 115, range: 700,  seconds: 0.48 },
-  fire:      { slots: 2, peak: 0.040, ref: 105, range: 640,  seconds: 2.13, loop: true },
+  entry:     { slots: 2, peak: 0.065, ref: 2200, range: 6200, seconds: 1.65, loop: true },
+  impact:    { slots: 2, peak: 0.195, ref: 1550, range: 5600, seconds: 9.50 },
+  boom:      { slots: 2, peak: 0.085, ref: 1900, range: 5800, seconds: 1.28 },
+  glass:     { slots: 2, peak: 0.018, ref: 125, range: 720,  seconds: 0.86 },
+  collapse:  { slots: 2, peak: 0.040, ref: 250, range: 1700, seconds: 2.45 },
+  collision: { slots: 2, peak: 0.018, ref: 115, range: 700,  seconds: 0.48 },
+  fire:      { slots: 2, peak: 0.020, ref: 105, range: 640,  seconds: 2.13, loop: true },
 };
 const rate = 22050;
 const seam = 1024;
-const warmOrder = ['impact', 'collision', 'glass', 'collapse', 'fire'];
+const warmOrder = ['boom', 'impact', 'collision', 'glass', 'collapse', 'fire'];
 const tau = 2 * Math.PI;
 const unit = x => Number.isFinite(x) ? clamp(x, 0, 1) : 0;
+const foreground = kind => kind === 'entry' || kind === 'boom' || kind === 'impact';
+// The projected ray is useful for panning but can be kilometres away from
+// the listener for an overhead source. Keep distance independent of pitch.
+function distance(frame, x, y, z) {
+  return Math.hypot(x - frame.camX, y - frame.earY, z - frame.camZ);
+}
 const scale = size => size === 'raksasa' ? 1 : size === 'besar' ? 0.82 : 0.63;
 
 // Pre-mix the correlated layers into a single source per emitter. One immutable
@@ -27,7 +36,7 @@ function* synth(ac, kind) {
   const rand = rng(hash(kind));
   const buf = ac.createBuffer(1, Math.floor(spec.seconds * rate), rate);
   const pcm = buf.getChannelData(0);
-  let low = 0, mid = 0, slow = 0, pop = 0, peak = 0;
+  let low = 0, mid = 0, slow = 0, sub = 0, pop = 0, peak = 0;
   for (let i = 0; i < pcm.length; i++) {
     if (i && !(i & 4095)) yield;
     const t = i / rate;
@@ -35,6 +44,7 @@ function* synth(ac, kind) {
     mid += 0.24 * (n - mid);
     low += 0.047 * (mid - low);
     slow += 0.011 * (low - slow);
+    sub += 0.0042 * (slow - sub);
     const body = (low - slow) * 8;
     const bass = slow * 14;
     const grit = n - mid;
@@ -47,9 +57,22 @@ function* synth(ac, kind) {
       const strike = (grit + 1.8 * body) * Math.exp(-14 * s);
       const thump = Math.sin(tau * (39 * s + 2.6 * (1 - Math.exp(-32 * s))));
       const roll = (bass + 0.36 * body) * (1 + 0.28 * Math.sin(17 * s));
-      sample = wave * 1.7 + (u < 1 ? 0 : strike + thump * Math.exp(-4 * s) + roll * Math.exp(-1.05 * s));
+      // Ground roll: a falling 34 -> 22 Hz sub swell and filtered debris rumble
+      // that outlast the shock by several seconds.
+      const swell = Math.sin(tau * (22 * s + 4.2 * (1 - Math.exp(-.9 * s)))) * (1 - Math.exp(-6 * s)) * Math.exp(-.36 * s);
+      const groan = (sub * 38 + .5 * bass) * (1 + .4 * Math.sin(2.3 * s)) * Math.exp(-.3 * s);
+      sample = wave * 1.7 + (u < 1 ? 0 : strike + thump * Math.exp(-4 * s) + roll * Math.exp(-.64 * s)
+        + .48 * body * Math.sin(8 * s) ** 2 * Math.exp(-.55 * s) + 1.05 * swell + .95 * groan);
+    } else if (kind === 'boom') {
+      // Paired pressure cracks and the short, turbulent wake of an airburst.
+      const u = t / .032, v = (t - .094) / .021;
+      const shock = u < 1 ? (1 - 2*u) * Math.min(1, i/5) : 0;
+      const echo = v >= 0 && v < 1 ? 1 - 2*v : 0;
+      const crack = Math.sin(tau * (31 * t + 3 * (1 - Math.exp(-5 * t)))) * Math.exp(-2.2 * t);
+      sample = 1.6*shock + echo + (body + .44*grit + .55*bass) * Math.exp(-3.4*t) + .5 * crack;
     } else if (kind === 'entry') {
-      sample = (body + bass + mid * 0.6) * (1 + 0.28 * Math.sin(33 * t)) + 0.16 * grit;
+      sample = (body + bass + mid * 0.6 + .64*Math.sin(tau*54*t + 1.7*Math.sin(tau*4*t))) * (1 + 0.28 * Math.sin(33 * t)) + 0.16 * grit
+        + .31 * Math.sin(tau * 117 * t + 2.6 * Math.sin(tau * 11 * t)) * (.7 + mid);
     } else if (kind === 'fire') {
       pop = rand() < 22 / rate ? rand() : pop * 0.984;
       sample = 0.42 * body + 0.2 * mid + grit * (0.06 + pop * 1.6);
@@ -76,12 +99,13 @@ export function createAcoustics(ctx, sim) {
   const scope = ctx.resources?.createScope('disaster-acoustics');
   const buffers = new Map();
   const builders = new Map();
-  const freeRoutes = [];
+  const freeRoutes = [], heroRoutes = [];
   const voices = [];
   const pending = [];
   const projection = {};
+  let activeMix = null;
   let lastFrame = null, disposed = false, played = 0, dropped = 0;
-  let wreckIndex = 0, debrisIndex = 0;
+  let wreckIndex = 0, debrisIndex = 0, aftermath = null;
 
   // Spread synthesis across flight ticks. If enabled mid-impact, finish only the
   // requested sound synchronously; never queue background work past a reset.
@@ -100,7 +124,7 @@ export function createAcoustics(ctx, sim) {
   function enqueue(kind, at, x, y, z, level, seed, pitch = 1) {
     const mix = ctx.audio?.spatialMix;
     if (disposed || !mix || !Number.isFinite(at + x + y + z) || !(level > 0)) return;
-    const d = mix.frustum.projectEntity(x, y, z, mix.frame, 12, 1, projection).dist3D;
+    const d = distance(mix.frame, x, y, z);
     const spec = sounds[kind];
     if (!(d < spec.range)) return;
     const priority = level * computeAttenuation(d, 'point_spherical', spec.ref, spec.range);
@@ -115,10 +139,15 @@ export function createAcoustics(ctx, sim) {
       if (priority <= pending[weakest].priority) return;
       pending.splice(weakest, 1);
     }
-    pending.push({ kind, x, y, z, level: unit(level), seed, pitch, priority, at: at + d / SOUND_SPEED });
+    // Zoom is a virtual elevation change. Preserve horizontal travel time
+    // without making a centred strike wait seven seconds at overview zoom.
+    const travel = Math.hypot(x - mix.frame.camX, z - mix.frame.camZ,
+      Math.min(Math.abs(y - mix.frame.earY), kind === 'boom' ? 245 : 86));
+    pending.push({ kind, x, y, z, level: unit(level), seed, pitch, priority, at: at + travel / SOUND_SPEED });
   }
 
   function impact(e) {
+    if (!e.secondary) aftermath = e;
     const size = scale(e.size);
     // Fragment strikes can precede their parent. Never lease a main shock slot for one.
     enqueue(e.secondary ? 'collision' : 'impact', e.time, e.x, e.y, e.z,
@@ -150,11 +179,15 @@ export function createAcoustics(ctx, sim) {
     const pr = frustum.projectEntity(x, y, z, frame, 12, 1, projection);
     const occ = frustum.sampleBuildingOcclusion(x, y, z, frame);
     const model = kind === 'entry' ? 'elevated_aviation' : 'point_spherical';
-    const att = computeAttenuation(pr.dist3D, model, spec.ref, spec.range);
-    const gain = spec.peak * level * att * (0.72 + 0.28 * pr.hear) * (1 - 0.62 * occ);
-    const cutoff = computeAirAbsorptionHz(pr.dist3D, 0.42 + state.wetK * 0.48);
-    const wet = frustum.computeReverbSend(pr.dist3D / spec.range, occ, state.canyonH, state.nightK > 0.55);
-    v.route.update(pr, first && spec.loop ? 0 : gain, Math.min(cutoff, frame.airLPF) * (1 - 0.77 * occ), wet, first);
+    const hero = foreground(kind), d = distance(frame, x, y, z);
+    const att = computeAttenuation(d, model, spec.ref, spec.range);
+    const zoom = hero ? .58 + .42 * frame.zNorm : 1;
+    const gain = spec.peak * level * att * zoom * (0.72 + 0.28 * pr.hear) * (1 - 0.62 * occ);
+    const cutoff = computeAirAbsorptionHz(hero ? d*.20 : d, 0.42 + state.wetK * 0.48);
+    const wet = frustum.computeReverbSend(d / spec.range, occ, state.canyonH, state.nightK > 0.55);
+    const air = hero ? Math.max(1650, frame.airLPF) : frame.airLPF;
+    v.audibility = gain / spec.peak;
+    v.route.update(pr, first && spec.loop ? 0 : gain, Math.min(cutoff, air) * (1 - 0.77 * occ), wet, first);
   }
 
   function start(v, mix) {
@@ -162,7 +195,8 @@ export function createAcoustics(ctx, sim) {
     let count = 0;
     for (const other of voices) if (other.kind === v.kind) count++;
     if (count >= spec.slots) { dropped++; return; }
-    v.route = freeRoutes.pop() ?? mix.createVoice();
+    const pool = foreground(v.kind) ? heroRoutes : freeRoutes;
+    v.route = pool.pop() ?? mix.createVoice(foreground(v.kind));
     const ac = v.route.input.context;
     const src = v.source = ac.createBufferSource();
     src.buffer = prepare(ac, v.kind, true);
@@ -174,6 +208,7 @@ export function createAcoustics(ctx, sim) {
     locate(v, mix, true);
     const offset = spec.loop ? src.buffer.duration * variation : 0;
     src.start(ac.currentTime, offset);
+    v.started = ac.currentTime;
     v.end = spec.loop ? Infinity : ac.currentTime + src.buffer.duration / src.playbackRate.value;
     voices.push(v);
     played++;
@@ -183,7 +218,7 @@ export function createAcoustics(ctx, sim) {
     const v = voices[i];
     v.source.stop();
     v.source.disconnect();
-    freeRoutes.push(v.route);
+    (foreground(v.kind) ? heroRoutes : freeRoutes).push(v.route);
     voices.splice(i, 1);
   }
 
@@ -195,7 +230,7 @@ export function createAcoustics(ctx, sim) {
       if (obj.secondary) continue;
       const { x, y, z } = obj;
       if (!Number.isFinite(x + y + z)) continue;
-      const d = mix.frustum.projectEntity(x, y, z, mix.frame, 12, 1, projection).dist3D;
+      const d = distance(mix.frame, x, y, z);
       if (!(d < spec.range) || (!entry && obj.age < d / SOUND_SPEED)) continue;
       const level = entry ? scale(obj.size) : unit(obj.intensity ?? 1);
       let score = level * computeAttenuation(d, 'point_spherical', spec.ref, spec.range);
@@ -213,8 +248,16 @@ export function createAcoustics(ctx, sim) {
       if (!obj) break;
       const { x, y, z, seed } = obj;
       const heat = unit(obj.heat);
-      const level = entry ? scale(obj.size) * (0.32 + heat * 0.68) : unit(obj.intensity ?? 1);
-      const pitch = entry ? 0.7 + heat * 0.65 : 1;
+      const level = entry ? scale(obj.size) * (0.62 + heat * 0.38) : unit(obj.intensity ?? 1);
+      let pitch = 1;
+      if (entry) {
+        const dx = mix.frame.camX - x, dy = mix.frame.earY - y, dz = mix.frame.camZ - z;
+        // Compress the radial pitch shift at high speeds so a flyby never
+        // crosses the sonic singularity or sends an extreme rate to Web Audio.
+        const closing = (dx*(obj.vx ?? 0) + dy*(obj.vy ?? 0) + dz*(obj.vz ?? 0))
+          / Math.max(1, Math.hypot(dx, dy, dz));
+        pitch = (.70 + heat*.50) * (1 + .31*Math.tanh(closing / SOUND_SPEED));
+      }
       let active;
       for (const v of voices) if (v.obj === obj) active = v;
       if (!active) start({ kind, obj, x, y, z, seed, level, pitch }, mix);
@@ -226,8 +269,11 @@ export function createAcoustics(ctx, sim) {
   }
 
   function silence() {
+    activeMix?.duckCity?.(0);
+    activeMix = null;
     while (voices.length) stop(voices.length - 1);
     while (freeRoutes.length) freeRoutes.pop().dispose();
+    while (heroRoutes.length) heroRoutes.pop().dispose();
     pending.length = 0;
     lastFrame = null;
   }
@@ -242,6 +288,7 @@ export function createAcoustics(ctx, sim) {
       silence();
       return;
     }
+    activeMix = mix;
     while (wreckIndex < wrecks.length) collision(wrecks[wreckIndex++]);
     while (debrisIndex < debris.length) collision(debris[debrisIndex++]);
     if (sim.projectiles.length && voices.length && buffers.size <= warmOrder.length) {
@@ -251,7 +298,8 @@ export function createAcoustics(ctx, sim) {
         break;
       }
     }
-    if (lastFrame !== mix.frame) {
+    const refresh = lastFrame !== mix.frame;
+    if (refresh) {
       lastFrame = mix.frame;
       loops('entry', sim.projectiles, mix);
       loops('fire', fires, mix);
@@ -269,6 +317,28 @@ export function createAcoustics(ctx, sim) {
       if (age < 0.15) start(v, mix);
       else dropped++;
     }
+    if (refresh) {
+      let duck = 0;
+      for (const v of voices) {
+        if (!foreground(v.kind)) continue;
+        const age = v.source.context.currentTime - v.started;
+        // Hold the city under the blast for ~3 s, then let it creep back over ~6 s.
+        const envelope = v.kind === 'entry' ? .6 : v.kind === 'impact' ? .93 * unit(1.5 - age * .19) : .8 * unit(1.55 - age*.49);
+        duck = Math.max(duck, envelope * unit(v.audibility * 8));
+      }
+      // After the strike the district goes quiet: traffic stops, people run.
+      // Hold the city bed down well past the impact sample, then release it
+      // over a minute, scaled by how audible the strike is from the camera.
+      if (aftermath) {
+        const age = sim.time - aftermath.time;
+        const near = computeAttenuation(distance(mix.frame, aftermath.x, aftermath.y ?? 0, aftermath.z),
+          'point_spherical', sounds.impact.ref, sounds.impact.range);
+        const hold = .93 - .23 * unit((age - 10) / 6);
+        duck = Math.max(duck, age < 0 ? 0 : hold * unit((60 - age) / 20) * unit(near * 8));
+        if (age > 60) aftermath = null;
+      }
+      mix.duckCity?.(duck);
+    }
   }
 
   function reset() {
@@ -276,6 +346,7 @@ export function createAcoustics(ctx, sim) {
     buffers.clear();
     builders.clear();
     wreckIndex = debrisIndex = played = dropped = 0;
+    aftermath = null;
   }
 
   function cleanup() {
@@ -285,6 +356,12 @@ export function createAcoustics(ctx, sim) {
   scope?.trackCleanup(cleanup);
   return {
     step, impact, damage, collision, reset,
+    launch(p) {
+      enqueue('boom', sim.time, p.x, p.y, p.z, .87*scale(p.size), p.seed ^ 0x7c51, 1.34);
+    },
+    airburst(p) {
+      enqueue('boom', sim.time, p.x, p.y, p.z, scale(p.size), p.seed ^ p.bursts, p.bursts === 1 ? 1.18 : .87);
+    },
     dispose: () => scope ? scope.dispose() : cleanup(),
     stats: () => ({ voices: voices.length, pending: pending.length, played, dropped }),
   };

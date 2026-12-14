@@ -1212,7 +1212,7 @@ function patch(mat, key, fn, opt) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n/*__JK_VLIB__*/\nvarying vec3 vWPos;\nuniform vec4 uRise;\nuniform float uBuildLayer;\n' + (_allowRk ? 'uniform float uRkEnable;\nattribute vec4 aRkFade;\nvarying float vRkF;\n' : '')).replace('#include <project_vertex>', '#include <project_vertex>\n' + WPOS_V + (_noRise ? '' : RISE_V));
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + (isPropTier ? '#define PROP_TIER 1\n' : '') + '/*__JK_FLIB__*/\nvarying vec3 vWPos;\n' + (_allowRk ? 'uniform float uRkEnable;\nvarying float vRkF;\n' : ''));
     fn && fn(sh);
-    installCraterShader(ctx, sh);
+    installCraterShader(ctx, sh, { power: !_battery });
     if (_damage) installDamageShader(ctx, sh);
     if (_allowRk) {
       if (sh.vertexShader.includes('#include <begin_vertex>')) {
@@ -1452,6 +1452,9 @@ function patch(mat, key, fn, opt) {
   };
   /* Collapse ~240 identical plain + simple-emissive landmark & 3D-sign PBR cache keys into shared canonical buckets (cuts cold & mid-pan shader compile stalls by 80%+) */
   const _isPlainKey = _uniArchFlag && (!fn || fn === hoverable);
+  // Lights that run off a battery stay on through a disaster blackout. Only
+  // for materials with their own program key, never a shared uni_ bucket.
+  const _battery = !_isPlainKey && !_isUniEmi && /^(veh|ped|jet|heli|bird|krl|mrt|lrt|tj|bus)/.test(key);
   const _hasEmiFlag = _hasEmi(mat);
   const _plainFlag = !!mat.isMeshStandardMaterial && key !== 'archP' && key !== 'siteSurf' && !mat.map && !mat.transparent && !_hasEmiFlag && (mat.roughness ?? 0.5) >= 0.25 && (mat.metalness ?? 0) < 0.6;
   const _emFlag = !_hasEmiFlag && !mat.transparent ? '1' : '0';

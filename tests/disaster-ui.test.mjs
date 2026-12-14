@@ -20,6 +20,7 @@ class Control extends EventTarget {
   style = { setProperty: (key, value) => this.attrs.set(key, value) };
   setAttribute(key, value) { this.attrs.set(key, value); }
   focus() { document.activeElement = this; }
+  getAttribute(key) { return this.attrs.get(key) ?? null; }
   contains(target) { return target === this || this.children?.includes(target); }
   click() { if (!this.disabled) this.dispatchEvent(new Event('click')); }
 }
@@ -27,15 +28,19 @@ class Control extends EventTarget {
 function fixture(t) {
   const nodes = new Map();
   for (const [, id, attrs] of html.matchAll(/\sid="([^"]+)"([^>]*)>/g)) {
-    nodes.set(`#${id}`, Object.assign(new Control(), { id, hidden: attrs.includes('hidden') }));
+    nodes.set(`#${id}`, Object.assign(new Control(), { id, dataset: {}, hidden: attrs.includes('hidden') }));
   }
   const $ = key => nodes.get(key);
-  const choices = [...html.matchAll(/<button data-size="([^"]+)"/g)].map(([, size]) => {
-    const reach = new Control();
-    return Object.assign(new Control(), { dataset: { size }, querySelector: key => key === '.reach' && reach });
-  });
-  const panel = $('#disaster-panel'), launch = $('#disaster-launch');
-  panel.children = [...choices, launch];
+  const choices = [...html.matchAll(/<button type="button" data-size="([^"]+)" aria-label="([^"]+)"/g)]
+    .map(([, size, label]) => {
+      const diameter = new Control();
+      const b = Object.assign(new Control(), { dataset: { size }, label,
+        querySelector: selector => selector === '.meteor-diameter' ? diameter : null });
+      b.setAttribute('aria-label', label);
+      return b;
+    });
+  const panel = $('#disaster-panel');
+  panel.children = [...choices];
   $('#disaster-sizes').querySelectorAll = selector => selector === '[data-size]' && choices;
   globalThis.window = new EventTarget();
   globalThis.document = { body: new Control() };
@@ -46,13 +51,13 @@ function fixture(t) {
   cam.up.set(0, 0, -1);
   cam.lookAt(0, 0, 0);
   cam.updateMatrixWorld();
-  const picks = [], launches = [], sheets = [], pulses = [];
+  const picks = [], launches = [], sheets = [], pulses = [], origins = [];
   const ctx = {
     $, canvas: $('#gl'), MOUSE: {}, scene: new THREE.Scene(), state: { cam },
     resources: createResourceRegistry(), unpin() {}, toLL: (x, z) => [x / 100, z / 100],
-    revealHudSheet(sheet, button) {
+    revealHudSheet(sheet, button, point) {
       sheets.push(sheet);
-      if (button) pulses.push(button);
+      if (button) { pulses.push(button); origins.push(point); }
     },
   };
   const sim = {
@@ -80,28 +85,34 @@ function fixture(t) {
     $('#disaster-btn').click();
     $('#disaster-meteor').click();
   }
-  return { $, cam, ctx, key, choices, sim, picks, launches, sheets, pulses, panel, launch, ui, open };
+  return { $, cam, ctx, key, choices, sim, picks, launches, sheets, pulses, origins, panel, ui, open };
 }
 
-test('Disasters uses the existing dock slot, previews every profile on the picked roof, then submits only a pinned point', async t => {
-  const { $, cam, ctx, choices, picks, launches, sheets, pulses, panel, launch, ui, open } = fixture(t);
+test('Disasters uses the existing dock slot, previews every profile on the picked roof, shows actual meteor diameters, and launches directly on tap', async t => {
+  const { $, cam, ctx, choices, picks, launches, sheets, pulses, panel, ui, open } = fixture(t);
   const root = ctx.scene.getObjectByName('disaster-target');
   assert.ok(root.userData.dyn && !root.visible);
   open();
   await Promise.resolve();
   assert.deepEqual(sheets, [panel, panel]);
   assert.deepEqual(choices.map(b => b.dataset.size), Object.keys(PROFILES));
+  assert.deepEqual(choices.map(b => b.label), ['Small', 'Large', 'Giant']);
   for (const b of choices) {
+    const oldPulseCount = pulses.length;
     b.click();
     assert.equal(sheets.at(-1), panel);
     assert.equal(pulses.at(-1), b);
+    assert.equal(pulses.length, oldPulseCount + 1);
+    b.click();
+    assert.equal(pulses.length, oldPulseCount + 2, 'each deliberate click replays the glass pulse');
     const p = PROFILES[b.dataset.size];
-    assert.equal(b.querySelector('.reach').textContent, `${p.reach} m`);
+    assert.equal(b.querySelector('.meteor-diameter').textContent, '⌀ ' + (2 * p.radius) + ' m');
+    assert.match(b.getAttribute('aria-label'), /meters in diameter/);
     assert.ok(root.visible);
     assert.equal(root.children[0].scale.x, p.reach);
     assert.equal(root.children[0].material.uniforms.crater.value, p.crater / p.reach);
     assert.ok(root.children.every(m => !m.material.depthTest && !m.material.depthWrite));
-    assert.equal(launch.disabled, true);
+    assert.equal(launches.length, 0);
   }
   const move = (x, buttons = 0) => ctx.canvas.dispatchEvent(Object.assign(new Event('pointermove'), {
     clientX: x, clientY: 230, pointerType: 'mouse', buttons,
@@ -122,9 +133,8 @@ test('Disasters uses the existing dock slot, previews every profile on the picke
   cam.updateMatrixWorld();
   ui.render(0);
   assert.deepEqual(root.position.toArray(), [-80, 129, -175]);
-  assert.equal(document.activeElement, launch);
-  launch.click();
-  launch.click();
+  for (const id of ['#disaster-launch', '#disaster-move', '#disaster-search']) assert.equal($(id), undefined);
+  assert.ok(panel.hidden);
   assert.deepEqual(launches, [['raksasa', { x: -80, y: 129, z: -175, fid: 7 }]]);
   assert.ok(!ctx.disasterTap && !root.visible);
   $('#disaster-reset').click();
@@ -132,7 +142,7 @@ test('Disasters uses the existing dock slot, previews every profile on the picke
 });
 
 test('Only the active preparation can arm Launch; a miss or rejected launch is recoverable', async t => {
-  const { $, ctx, sim, choices, key, launch, open } = fixture(t);
+  const { $, ctx, sim, choices, key, launches, open } = fixture(t);
   const queue = [];
   sim.prepare = () => new Promise((resolve, reject) => queue.push({ resolve, reject }));
   open();
@@ -145,7 +155,7 @@ test('Only the active preparation can arm Launch; a miss or rejected launch is r
   ctx.disasterTap(201, 240);
   queue[0].resolve();
   await Promise.resolve();
-  assert.equal(launch.disabled, true);
+  assert.equal(launches.length, 0);
   queue[1].reject(new Error('offline'));
   await Promise.resolve();
   assert.match($('#disaster-status').textContent, /retry/);
@@ -155,11 +165,11 @@ test('Only the active preparation can arm Launch; a miss or rejected launch is r
   queue[2].resolve();
   await Promise.resolve();
   ctx.disasterTap(0, 240);
-  assert.ok(launch.disabled && !ctx.scene.children[0].visible);
+  assert.ok(!launches.length && !ctx.scene.children[0].visible);
   assert.ok(key('ArrowRight'));
-  assert.equal(launch.disabled, false);
+  assert.equal(launches.length, 0);
   sim.launch = () => false;
-  launch.click();
+  assert.ok(key('Enter'));
   assert.match($('#disaster-status').textContent, /unavailable/);
   $('#disaster-reset').click();
   assert.ok(sim.resetCalled && !ctx.disasterTap);
@@ -194,4 +204,66 @@ test('Arrow placement supports fine adjustment; fold, hide, reset and disposal r
   assert.ok(panel.hidden && !ctx.closeDisasters && !ctx.disasterTap);
   assert.equal(ctx.scene.children.length, 0);
   assert.equal(ctx.resources.getScope('disaster-ui'), null);
+});
+
+test('Meteor queues a single arbitrary tap during load and yields camera control', async t => {
+  const { ctx, sim, launches, panel, open, ui } = fixture(t);
+  ctx.CAM = { goal: { x: 0, z: 0, zoom: 2, yaw: .5, proj: 0 } };
+  ctx.CFG = { frustumH: 900, zoom: { min: .18, max: 36 } };
+  sim.time = 0;
+  sim.ledger = { launches };
+  open();
+  ctx.disasterTap(273.25, 455.5);
+  assert.equal(launches.length, 0);
+  await Promise.resolve();
+  assert.deepEqual(launches, [['kecil', { x: -126.75, y: 129, z: 155.5, fid: 7 }]]);
+  assert.ok(panel.hidden && !ctx.disasterTap);
+  const g = ctx.CAM.goal, wide = g.zoom;
+  assert.equal(g.x, -126.75);
+  sim.time = 2;
+  ui.render();
+  assert.ok(g.zoom > wide);
+  g.zoom = 4;
+  ui.render();
+  assert.equal(g.zoom, 4);
+});
+
+test('approach framing follows the launch offset, yields on zoom and respects mute', async t => {
+  const { $, ctx, sim, launches, open, ui } = fixture(t);
+  ctx.audio = { muted: true };
+  ctx.CAM = { goal: { x: 0, z: 0, zoom: 2, yaw: .5, proj: 0 } };
+  ctx.CFG = { frustumH: 900, zoom: { min: .18, max: 36 } };
+  sim.ledger = { launches };
+  sim.time = 0;
+  open();
+  await Promise.resolve();
+  assert.match($('#disaster-status').textContent, /City audio off/);
+  ctx.CFG.pitch = Math.atan(1 / Math.SQRT2);
+  sim.projectiles.push({x:500,y:1340,z:-200});
+  ctx.disasterTap(400,300);
+  ui.render();
+  const g = ctx.CAM.goal;
+  // Closer than the old 2.6 km establishing shot, yet the body stays in frame:
+  // the follow keeps 58% of its projected offset, inside half the view height.
+  const height = ctx.CFG.frustumH / g.zoom;
+  assert.ok(g.x < 0 && g.z < -700 && g.zoom > .45 && g.zoom < .8, `zoom ${g.zoom}`);
+  assert.ok(.58 * 1340 * Math.cos(ctx.CFG.pitch) < height / 2);
+  g.zoom = 2.35;
+  const expected = { ...g };
+  sim.time = 2.3;
+  ui.render();
+  assert.deepEqual(g, expected);
+  assert.equal(ctx.audio.muted, true);
+});
+
+
+test('pointer pulses originate at the click; keyboard uses the button center', async t => {
+  const { choices, origins, open, launches } = fixture(t);
+  open();
+  await Promise.resolve();
+  choices[1].dispatchEvent(Object.assign(new Event('click'), { detail: 1, clientX: 79, clientY: 612 }));
+  assert.deepEqual(origins.at(-1), { x: 79, y: 612 });
+  choices[2].click();
+  assert.equal(origins.at(-1), null);
+  assert.equal(launches.length, 0);
 });

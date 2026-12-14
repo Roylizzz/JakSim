@@ -1,5 +1,5 @@
 import { createContacts } from './contact.js';
-import { advance, meteor, PROFILES, STEP } from './meteor.js';
+import { advance, entryHeading, meteor, PROFILES, STEP } from './meteor.js';
 import { hash } from './random.js';
 import { MAX_CRATERS } from './crater-shader.js';
 
@@ -63,7 +63,7 @@ export function createSimulation(ctx) {
   const rubble = obstacles(ledger);
   let ticks = 0, remainder = 0, ready = false;
   const sim = { time: 0, ledger, projectiles, profiles: PROFILES, pressure, field, advanceFrame,
-    launch, reset, stats, damage, dispose, install, obstruct: rubble.add, wave: e => (sim.time - e.time) * e.speed,
+    launch, reset, stats, damage, dispose, install, airburst, obstruct: rubble.add, wave: e => (sim.time - e.time) * e.speed,
     blocked: (x, z, pad = 0) => !!sim.terrain?.blocked(x, z, pad) || rubble.blocked(x, z, pad) };
   Object.assign(sim, createContacts(ctx, sim));
 
@@ -87,16 +87,28 @@ export function createSimulation(ctx) {
     }
     return out;
   }
+  // Interactive attempts survive a city reset. Explicit replay seeds bypass
+  // the heading guard and reconstruct exactly the recorded approach.
+  let attempt = 0, lastHeading = NaN;
   function launch(size, target, seed) {
     if (!ready || !Object.hasOwn(PROFILES, size) || !target || !sim.inside(target.x, target.z)
         || !Number.isFinite(target.y) || projectiles.length || ledger.craters.length + 1 + PROFILES[size].fragments > MAX_CRATERS) return false;
     const id = ledger.launches.length + 1;
-    seed = seed == null ? hash(`${size}:${target.x}:${target.z}:${id}`) : seed >>> 0;
+    if (seed == null) {
+      do {
+        seed = hash(`${size}:${target.x}:${target.z}:${++attempt}`);
+      } while (Math.cos(entryHeading(seed) - lastHeading) > .45);
+    } else seed >>>= 0;
+    lastHeading = entryHeading(seed);
     const p = meteor(id, size, target, seed, sim.time);
     ledger.launches.push({ id, size, target: { ...target }, seed, tick: ticks });
     projectiles.push(p);
     for (const mod of modules.values()) mod.launch?.(p);
     return true;
+  }
+  // Atmospheric events are transient. They never create a ground damage record.
+  function airburst(p) {
+    for (const mod of modules.values()) mod.airburst?.(p);
   }
   function publish(e) {
     ledger.impacts.push(e);

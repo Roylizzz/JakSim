@@ -32,16 +32,19 @@ export function createFractures(ctx) {
     const mesh = new Mesh(geo, material);
     mesh.customDepthMaterial = depth;
     mesh.name = `disaster-fracture-${pages.length}`;
-    mesh.userData.dyn = true;
+    // CPU pages stay writable for later strikes, but the surviving slabs
+    // belong in both static cascades, including when dynamic shadows fade.
+    mesh.userData.noCold = mesh.userData.noSplit = true;
     mesh.receiveShadow = mesh.castShadow = true;
     ctx.scene.add(mesh);
-    ctx.shadowRegistry?.trackDynamic(mesh, scope);
+    ctx.shadowRegistry?.trackStatic(mesh, scope);
     scope.trackCleanup(() => mesh.removeFromParent());
     const page = { geo, pos, tint, used: 0, entries: [] };
     pages.push(page);
     return page;
   }
   function changed(page, offset) {
+    if (ctx.SH) ctx.SH.localCutDirty = ctx.SH.damageDirty = true;
     page.geo.setDrawRange(0, page.used / 3);
     if (page.used === offset) return;
     for (const attr of [page.pos, page.tint]) {
@@ -70,8 +73,13 @@ export function createFractures(ctx) {
     const priority = record.distance < 12 || record.floors >= 12;
     let detail = priority || (near && pages.length < 7) ? 2 : pages.length < 12 ? 1 : 0;
     let page, data;
+    // Bespoke stumps keep their own geometry below the cut (capped by the
+    // collapse view); a footprint prism there is what turned Monas into a box.
+    // Only the rubble at the foot is added.
+    const shape = record.arch?.bespoke && record.state < 4
+      ? { ...record, state: 4, cutY: record.entity.y0, floors: 1 } : record;
     for (; detail >= -1; detail--) {
-      data = fractureGeometry(record, (x, z) => ctx.getGroundY(x, z), detail);
+      data = fractureGeometry(shape, (x, z) => ctx.getGroundY(x, z), detail);
       if (!data.positions.length || data.positions.length > PAGE) continue;
       page = pages.find(p => p.used + data.positions.length <= PAGE + (p === old?.page ? old.length : 0));
       if (!page && pages.length < MAX_PAGES) page = allocate();

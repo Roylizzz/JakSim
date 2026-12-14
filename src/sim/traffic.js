@@ -3779,6 +3779,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       const yaw = Math.atan2(-tz, tx);
       const latTot = v.spbu ? 0 : (v.lat + (v.laneSlide || 0));
       let px = x + tz * latTot, pz = z - tx * latTot;
+      if (v._wreck) { px += v._wreck.ox || 0; pz += v._wreck.oz || 0; }
       if (v.jump && v.hasRp) {
         v.ox = v.rpx - px;
         v.oz = v.rpz - pz;
@@ -4178,7 +4179,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
               if (!im || idx >= im.instanceMatrix.count) continue;
               Q.setFromAxisAngle(Y, (p.yaw || 0) + (p._wreck?.yaw || 0));
               if (p._wreck) Q.multiply(_qc.setFromAxisAngle(_xA, p._wreck.roll));
-              M.compose(Pv.set(p.x, p._wreck?.y ?? p.y ?? 0.12, p.z), Q, S);
+              M.compose(Pv.set(p.x + (p._wreck?.ox || 0), p._wreck?.y ?? p.y ?? 0.12, p.z + (p._wreck?.oz || 0)), Q, S);
               im.setMatrixAt(idx, M);
               im.setColorAt(idx, p._wreck ? _parkCol.setRGB(0.094, 0.063, 0.048) : _parkCol.setRGB(p.r ?? 0.75, p.g ?? 0.76, p.b ?? 0.78));
               /* Parked vehicles use aBrake = -1.0 sentinel -> ignition-off (ZERO glowing headlights/taillights all night!) */

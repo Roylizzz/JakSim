@@ -90,7 +90,7 @@ vec4 coatGlass(vec4 ink, vec2 st, GlassSeam lens, vec3 theme, float topPx) {
 // program has no scene sampler and does not issue a framebuffer copy.
 const rowShader = `
 precision highp float;
-uniform sampler2D panel;
+uniform sampler2D panel, city;
 uniform vec2 size, crop, origin, insetPx;
 uniform vec2 pulse;
 uniform float opened, header, ratio, reveal;
@@ -103,18 +103,55 @@ vec4 sampleRow(vec2 st) {
 void main() {
   vec2 uv=(gl_FragCoord.xy-origin)/crop;
   vec2 p=vec2(uv.x,1.-uv.y)*crop/ratio-insetPx;
-  // A choice stays visible. Send the same glass lip out from the pressed
-  // control without wiping the sheet or copying the city framebuffer.
+  // A click sends a short refraction through the entire captured sheet.
+  // Sample only around the moving lip; at rest every glyph returns to its
+  // original coordinates and the DOM is handed back on a neutral frame.
   if(pulse.x>=0.) {
+    if(any(lessThan(p,vec2(0.))) || any(greaterThanEqual(p,size))) discard;
+    vec2 st=p/size;
+    vec4 plate=textureLod(panel,st,0.);
     vec2 delta=p-pulse;
     float r=length(delta);
-    float travel=length(max(pulse,size-pulse))+14.;
-    float energy=smoothstep(0.,.14,reveal)*(1.-smoothstep(.5,1.,reveal));
+    float travel=length(max(pulse,size-pulse))+18.;
+    float energy=smoothstep(0.,.06,reveal)*(1.-smoothstep(.66,1.,reveal));
+    float edge=min(min(p.x,size.x-p.x),min(p.y,size.y-p.y));
+    float strength=energy*smoothstep(1.,11.,edge)*smoothstep(0.,7.,r);
+    if(plate.a<.001 || strength<.002) { color=plate; return; }
     vec2 dir=r>.01 ? delta/r : vec2(1.,0.);
-    GlassSeam lens=seamAt(travel*reveal-r,-dir,energy*smoothstep(0.,12.,r),vec2(0.,1.));
-    vec2 st=clamp((p+.42*lens.displacement)/size,vec2(0.),vec2(1.));
-    vec4 ink=textureLod(panel,st,0.);
-    color=coatGlass(focusInk(ink,st,lens,0.),st,lens,sweepColor,0.);
+    float crest=travel*reveal-r;
+    GlassSeam lens=seamAt(crest,-dir,strength,vec2(0.,1.));
+    float band=strength*bell(crest/18.);
+    if(band<.004) { color=plate; return; }
+
+    // Use only the local city crop for the optical relief. Subtract the
+    // undisplaced scene, so catching a bright surface never grades the HUD.
+    vec2 pixel=vec2(1.,-1.)*ratio/crop;
+    vec2 warped=uv+(.58*lens.displacement+dir*(3.4*band))*pixel;
+    vec2 n=dir*pixel*(1.25+3.5*lens.focusBlur);
+    vec2 tangent=vec2(-dir.y,dir.x)*pixel*(.8+2.2*lens.focusBlur);
+    vec2 lo=.5/crop, hi=vec2(1.)-lo;
+    vec3 base=texture(city,clamp(uv,lo,hi)).rgb;
+    vec3 refracted=texture(city,clamp(warped,lo,hi)).rgb*.40;
+    refracted+=.15*(texture(city,clamp(warped+n,lo,hi)).rgb+
+                     texture(city,clamp(warped-n,lo,hi)).rgb+
+                     texture(city,clamp(warped+tangent,lo,hi)).rgb+
+                     texture(city,clamp(warped-tangent,lo,hi)).rgb);
+    vec3 relief=clamp(refracted-base,vec3(-.19),vec3(.19))*(.36*band);
+    // Refract icons and text too, but only by a few CSS pixels. Keep the
+    // original coverage (especially the rounded corners) and resolve fully
+    // on both sides of the front, with no permanently displaced glyphs.
+    vec2 inkPx=p+.27*lens.displacement+dir*(1.35*band);
+    vec2 inkUV=clamp(inkPx/size,vec2(0.),vec2(1.));
+    vec4 ink=textureLod(panel,inkUV,0.);
+    ink=focusInk(ink,inkUV,lens,0.);
+    vec3 inkRGB=ink.rgb*plate.a/max(ink.a,.001);
+    plate.rgb=mix(plate.rgb,inkRGB,.78*smoothstep(0.,.30,band));
+
+    // A soft lime shoulder and a restrained pearl glint follow the same seam.
+    vec3 tint=mix(sweepColor,vec3(.24,.90,.48),.63);
+    vec3 shine=tint*(.105*band+.12*lens.glow)+vec3(.83,.95,.78)*(.16*lens.specular);
+    plate.rgb=clamp(plate.rgb+(relief+shine)*plate.a,vec3(0.),vec3(plate.a));
+    color=plate;
     return;
   }
   float h=max(.001,opened*(size.y-header));
@@ -204,7 +241,7 @@ function panelStyles() {
   return css;
 }
 
-async function snapshot(node, rect, css, ratio) {
+async function snapshot(node, rect, css, ratio, choicePulse = false) {
   const copy = node.cloneNode(true);
   // Capture full-height controls but preserve the source chevron until settle.
   if (copy.classList.contains('collapsed')) copy.querySelector('#dockTog svg').style.transform='rotate(180deg)';
@@ -224,6 +261,19 @@ async function snapshot(node, rect, css, ratio) {
     img.style.display = 'block';
     img.style.borderRadius = '7px';
     map.replaceWith(img);
+  }
+  if (choicePulse) {
+    // The SVG clone has no hover/focus state. Capture the current painted
+    // buttons so the switch to the GPU never changes their resting look.
+    const controls = [...copy.querySelectorAll('button')];
+    node.querySelectorAll('button').forEach((button, i) => {
+      if (!button.matches(':hover,:focus-visible')) return;
+      const look=getComputedStyle(button), el=controls[i];
+      el.style.backgroundColor=look.backgroundColor;
+      el.style.color=look.color;
+      el.style.outline=look.outline;
+      el.style.outlineOffset=look.outlineOffset;
+    });
   }
   const style = document.createElement('style');
   style.textContent = css + `
@@ -273,7 +323,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
   const renderer = ctx.renderer;
   const reduced = matchMedia('(prefers-reduced-motion:reduce)');
   let show=1, open=Number(!initialFold), goalShow=show, goalOpen=open;
-  let rowsOnly=false, rowMaterial, visibilityMaterial, sheet=null, choice=null;
+  let rowsOnly=false, rowMaterial, visibilityMaterial, sheet=null, choice=null, choicePoint=null;
   let version=0, pending=false, failed=false, watchdog=0, panels=[];
   let previousRow, rowMs;
   let start=0, fromShow, fromOpen, duration, ratio, bufW, bufH, tri, uniforms;
@@ -290,7 +340,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     ctx.renderHudLiquid=undefined;
     pending=false;
     sheet?.classList.remove('liquid-sheet');
-    sheet=choice=null;
+    sheet=choice=choicePoint=null;
     show=goalShow; open=goalOpen;
     if (!scope.disposed) commit();
     document.body.classList.remove('liquid-active','liquid-mini');
@@ -350,7 +400,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     fromShow=show; fromOpen=open;
     const span=Math.max(Math.abs(goalShow-show),Math.abs(goalOpen-open));
     if (span<.001) return stop();
-    duration=choice ? 350 : sheet ? 430 : (fromShow===goalShow?(goalOpen?820:750):goalShow?845:735)*Math.max(.32,Math.sqrt(span));
+    duration=choice ? 410 : sheet ? 430 : (fromShow===goalShow?(goalOpen?820:750):goalShow?845:735)*Math.max(.32,Math.sqrt(span));
     ctx.renderHudLiquid=draw;
   }
 
@@ -370,7 +420,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
       return {node,rect,box};
     });
     if (!items.length || items.some(i=>!i.box)) return stop();
-    const images=await Promise.all(items.map(p=>snapshot(p.node,p.rect,css,Math.min(1.5,ratio))));
+    const images=await Promise.all(items.map(p=>snapshot(p.node,p.rect,css,Math.min(1.5,ratio),!!choice)));
     if(token!==version) return;
     if(!tri) init();
     // Both gestures composite display-encoded snapshots rather than scene light.
@@ -378,7 +428,11 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     uniforms.sweepColor.value.set(accent).convertLinearToSRGB();
     if(choice) {
       const b=choice.getBoundingClientRect(), {rect}=items[0];
-      uniforms.pulse.value.set(b.left+b.width/2-rect.left,b.top+b.height/2-rect.top);
+      // Mouse/touch starts at the contact point; keyboard starts at the button center.
+      const hit=choicePoint && choicePoint.x>=b.left && choicePoint.x<=b.right &&
+        choicePoint.y>=b.top && choicePoint.y<=b.bottom;
+      uniforms.pulse.value.set((hit?choicePoint.x:b.left+b.width/2)-rect.left,
+        (hit?choicePoint.y:b.top+b.height/2)-rect.top);
     } else uniforms.pulse.value.set(-1,-1);
     items.forEach(({node,rect,box},i)=>{
       const panel=new THREE.CanvasTexture(images[i]);
@@ -388,7 +442,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
       // snapshot instead of letting subpixel glyphs flicker along the seam.
       panel.generateMipmaps=true;
       panel.minFilter=THREE.LinearMipmapLinearFilter;
-      const city=rowsOnly?null:new THREE.FramebufferTexture(box.w,box.h);
+      const city=rowsOnly&&!choice?null:new THREE.FramebufferTexture(box.w,box.h);
       if(city) city.magFilter=city.minFilter=THREE.LinearFilter;
       panels.push({box,rect,panel,city,mini:node===mini,header:node===mini?0:header});
     });
@@ -453,6 +507,8 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
         u.mirror.value=p.mini?-1:1;
         renderer.render(tri,camera);
       }
+      // Keep the live sheet visible until its first GPU frame succeeds.
+      if (first && sheet) sheet.classList.add('liquid-sheet');
       // Re-arm once after a potential cold compile, not on every frame.
       if (first && local) {
         clearTimeout(watchdog);
@@ -480,14 +536,14 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
 
   // A temporary sheet occupies the dock's slot. Share the compositor and
   // cancellation token, never race two owners of the final framebuffer.
-  ctx.revealHudSheet=(node,pressed=null)=>{
+  ctx.revealHudSheet=(node,pressed=null,point=null)=>{
     if(sheet) stop();
     if(!node || failed || reduced.matches || document.hidden || !renderer?.isWebGLRenderer ||
        renderer.getContext().isContextLost()) return;
     if(pending || panels.length) stop();
     sheet=node;
     choice=pressed;
-    sheet.classList.add('liquid-sheet');
+    choicePoint=point;
     rowsOnly=!!choice;
     show=0;
     begin();

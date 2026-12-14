@@ -103,19 +103,35 @@ async function run() {
   await click('[data-size=kecil]');
   await page.evaluate(async () => { await window.__dio.disaster.prepare(); });
   const prepared = await owned();
+  if (process.argv.includes('audio')) await page.evaluate(() => {
+    const sound = window.__audio;
+    window.disasterPeaks = { entry: -99, impact: -99 };
+    window.disasterMeter = setInterval(() => {
+      const s = window.__dio.disaster;
+      if (!s.ledger.launches.length) return;
+      const phase = s.ledger.impacts.some(e => !e.secondary) ? 'impact' : 'entry';
+      window.disasterPeaks[phase] = Math.max(window.disasterPeaks[phase], sound.getState().dBFS?.disaster ?? -99);
+    }, 40);
+  });
+  await snap('aim');
+  await page.evaluate(() => { window.samples.length = 0; });
   if (phone) await page.touchscreen.tap(196, 305);
   else await page.mouse.click(640, 400);
-  await page.waitForTimeout(750);
-  await snap('aim');
-  console.log('target', await page.textContent('#disaster-status'));
-  await page.evaluate(() => { window.samples.length = 0; });
-  await click('#disaster-launch');
-  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__dio.disaster.ledger.launches.length === 1);
+  assert.ok(await page.locator('#disaster-panel').isHidden());
   await until(2.1);
   await snap('entry');
-  await until(3.25);
+  await page.waitForFunction(() => window.__dio.disaster.ledger.impacts.some(e => !e.secondary));
   await snap('impact');
   await until(8);
+  if (process.argv.includes('audio')) {
+    const peaks = await page.evaluate(() => {
+      clearInterval(window.disasterMeter);
+      return window.disasterPeaks;
+    });
+    console.log('disaster bus peak RMS (dBFS)', peaks);
+    assert.ok(peaks.entry > -55 && peaks.impact > -45, 'silent or weak disaster bus');
+  }
   const small = await snapshot();
   console.log('small', JSON.stringify(small));
   assert.ok(small.ledger.impacts && small.ledger.craters && !small.faults && !small.contextLost);

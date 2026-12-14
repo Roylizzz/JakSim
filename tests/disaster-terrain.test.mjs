@@ -79,7 +79,8 @@ test('deterministic raised ejecta, road-specific fractures and bounded sparse ge
   };
   const base = stamp();
   const stats = api.stats();
-  assert.ok(stats.triangles > 1000 && stats.triangles < 6000);
+  // The ejecta blanket reaches 2 R, so the sparse lattice covers about 4x the bowl.
+  assert.ok(stats.triangles > 6000 && stats.triangles < 12000);
   api.reset();
   ctx.roadIntel = road;
   const asphalt = stamp();
@@ -143,4 +144,42 @@ test('precompiled depth and colour shaders share live cut uniforms and reset wit
   assert.equal(color.uniforms.uCraterCount.value, 0);
   assert.ok(!depth.uniforms.uCraterCuts.value.some(Boolean));
   assert.equal(ctx.getGroundY(small.x, small.z), 0);
+});
+
+test('incoming direction changes the physical rim while the floor and reset stay exact', t => {
+  const { api, terrain } = fixture(t, { mode: 'flat' });
+  const { x, z } = small;
+  const stamp = vx => {
+    api.impact({ ...small, vx, vz: 0 });
+    near(terrain.getGroundY(x, z), -small.depth);
+    const rim = terrain.getGroundY(x + 18, z);
+    api.reset();
+    near(terrain.getGroundY(x + 18, z), 0);
+    return rim;
+  };
+  const east = stamp(80);
+  assert.ok(east > stamp(-80));
+  near(stamp(80), east);
+});
+
+test('simple-crater morphology: exact floor, raised rim, ejecta thinning as r^-3 and gone by 2 R', t => {
+  const { api, terrain } = fixture(t, { mode: 'flat' });
+  const big = { ...PROFILES.besar, id: 9, x: 0, y: 0, z: 0, seed: 77, time: 0, vx: 60, vz: 0 };
+  api.impact(big);
+  const R = big.crater, at = (r, a = 0) => terrain.getGroundY(r * R * Math.cos(a), r * R * Math.sin(a));
+  near(at(0), -big.depth);
+  // Wall steepens toward the rim: the outer half of the wall climbs more than the inner half.
+  assert.ok(at(.95) - at(.62) > at(.62) - at(.3));
+  const rims = [], blanket = [];
+  for (let i = 0; i < 24; i++) {
+    const a = i / 24 * Math.PI * 2;
+    let crest = -Infinity;
+    for (let r = .9; r <= 1.12; r += .01) crest = Math.max(crest, at(r, a));
+    rims.push(crest);
+    blanket.push([at(1.3, a), at(1.8, a)]);
+  }
+  assert.ok(Math.min(...rims) > big.depth * .08, 'rim stands above the old ground all round');
+  assert.ok(rims[0] > rims[12], 'downrange rim is higher than uprange');
+  assert.ok(blanket.every(([a, b]) => a > b && b >= 0), 'blanket thins outward');
+  assert.equal(at(2.05), 0);
 });

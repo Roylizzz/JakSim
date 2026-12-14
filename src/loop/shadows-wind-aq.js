@@ -150,6 +150,9 @@ function renderCityShadow(L, shRefreshed = false) {
     U.uCityTexel.value = 1 / CITYSH.size; U.uCityTexW.value = texW;
     U.uCityBias.value = (texW * 0.18) / Math.max(1, C.far - C.near);
     CITYSH.last.copy(L); CITYSH.lastF = ctx.state.frame; CITYSH.lastBakeMs = nowMs; CITYSH.lastCasterN = DYN.staticCast.length;
+    // A city bake must never expose a newer fracture than the local map
+    // during the zoom crossfade, even while panning throttles local updates.
+    if (SH.damageDirty && SH.localCutDirty) SH.needStatic = SH._forceImmediate = true;
     SH.damageDirty = false;
     return true;
   } finally {
@@ -231,6 +234,14 @@ function unregisterCaster(o) {
   if (j >= 0) DYN.cast.splice(j, 1);
 }
 const shadowRegistry = {
+  trackStatic(mesh, scope) {
+    this.register(mesh);
+    scope.trackCleanup(() => {
+      unregisterCaster(mesh);
+      ctx.state._staticVisDirty = true;
+      SH.needStatic = SH.damageDirty = true;
+    });
+  },
   trackDynamic(mesh, scope) {
     if (DYN.scanF >= 0) _registerCaster(mesh);
     scope.trackCleanup(() => unregisterCaster(mesh));

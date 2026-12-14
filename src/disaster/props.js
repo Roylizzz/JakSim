@@ -1,5 +1,6 @@
 import { BufferAttribute, DynamicDrawUsage } from 'three';
 import { hash } from './random.js';
+import { cableUniforms, MAX_CABLE_CUTS } from './crater-shader.js';
 
 // Inferred resistance of the base, not a measured material strength.
 const bases = {
@@ -28,7 +29,22 @@ function support(unit, q, o, dx, dz, angle) {
 export function createProps(ctx, sim) {
   const clock = ctx.propTime ??= { value: 0 };
   const cells = new Map(), fronts = [], records = sim.ledger.props;
+  const cable = cableUniforms(ctx), cableSlot = new Map();
   let settleAt = 0;
+
+  // Spans inside the crater go at once; beyond it they come down pole by pole.
+  function cutCables(e, x, z, r) {
+    let slot = cableSlot.get(e);
+    if (slot === undefined) {
+      if (cableSlot.size >= MAX_CABLE_CUTS) return;
+      slot = cableSlot.size;
+      cableSlot.set(e, slot);
+      cable.uCableCuts.value.set([x, z, 0, 0], slot * 4);
+      cable.uCableCount.value = cableSlot.size;
+    }
+    const v = cable.uCableCuts.value;
+    v[slot * 4 + 2] = Math.max(v[slot * 4 + 2], r);
+  }
 
   function write(geometry, record) {
     let a = geometry.attributes.aPropFall;
@@ -48,6 +64,7 @@ export function createProps(ctx, sim) {
   }
 
   function impact(e) {
+    if (e.crater > 0 && !e.water) cutCables(e, e.x, e.z, e.crater * 1.08);
     const hits = [];
     ctx.streetStreamer?.visitFurniture(e.x, e.z, e.reach, (entry, unit, i, offset, distance) => {
       const spec = bases[unit.kind];
@@ -73,6 +90,8 @@ export function createProps(ctx, sim) {
     const record = { id, kind: unit.kind, material: bases[unit.kind][0], x, z, dx, dz, angle, pressure,
       offset, count: unit.vCnt, time, lift, obstacle: null };
     records.set(id, record);
+    // A felled pole drops the spans to both neighbours (poles stand <= 42 m apart).
+    if (unit.kind === 'pole') cutCables(e, e.x, e.z, distance + 24);
     if (!cells.has(entry)) {
       cells.set(entry, []);
       ctx.streetStreamer.reserveMotion(entry, true);
@@ -110,6 +129,9 @@ export function createProps(ctx, sim) {
       ctx.streetStreamer.reserveMotion(entry, false);
     }
     cells.clear();
+    cableSlot.clear();
+    cable.uCableCuts.value.fill(0);
+    cable.uCableCount.value = 0;
     fronts.length = clock.value = settleAt = 0;
   }
   return { bind, impact, step, reset, onStreetReady() { for (const e of sim.ledger.impacts) impact(e); },

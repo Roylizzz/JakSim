@@ -338,10 +338,16 @@ html,body,.ui,#tip,#dock,#mini,header{-webkit-user-select:none;user-select:none;
   overflow:auto;overscroll-behavior:contain;padding:var(--pad);z-index:5;
   background:linear-gradient(165deg,rgba(19,22,18,.89),rgba(11,13,11,.83))
 }
+/* Match the live meteor sheet to the WebGL capture: the snapshot cannot
+   re-create a moving page backdrop filter at the compositing handoff. */
+#disaster-panel:has(#disaster-sizes:not([hidden])){
+  background:linear-gradient(165deg,#1b2018,#121610);background-clip:padding-box;
+  -webkit-backdrop-filter:none;backdrop-filter:none
+}
 #disaster-panel.liquid-sheet{opacity:0!important}
 #disaster-panel [hidden]{display:none!important}
 #disaster-panel:not([hidden]){display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px}
-#disaster-panel :is(.disaster-heading,#disaster-meteor,#disaster-sizes),#disaster-meteor:not([hidden])~#disaster-status{grid-column:1/-1}
+#disaster-panel :is(.disaster-heading,#disaster-meteor,#disaster-sizes),#disaster-status{grid-column:1/-1}
 #disaster-panel svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #disaster-panel button{
   cursor:pointer;background:none;color:var(--dim);border:none;border-radius:var(--r-in);
@@ -359,26 +365,24 @@ html,body,.ui,#tip,#dock,#mini,header{-webkit-user-select:none;user-select:none;
 #disaster-meteor svg:last-child{margin-left:auto;color:var(--dim)}
 #disaster-sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
 #disaster-panel #disaster-sizes button{
-  display:grid;justify-content:center;align-items:center;grid-template-columns:16px auto;gap:2px 4px;
-  background:rgba(255,255,255,.06);color:var(--ink);padding:7px 0
+  display:grid;justify-items:center;align-content:center;gap:1px;min-width:0;
+  background:rgba(255,255,255,.05);color:var(--ink);border:1px solid transparent;padding:4px 0 6px
 }
-#disaster-sizes .reach,#disaster-status{font:400 11px/1.3 var(--sans);color:var(--dim);font-variant-numeric:tabular-nums}
-#disaster-sizes .reach{grid-column:1/-1}
+#disaster-sizes button svg{width:24px;height:24px}
+#disaster-sizes .meteor-rock{fill:currentColor;stroke-width:1.2}
+#disaster-sizes .meteor-diameter,#disaster-status{font:400 11px/1.25 var(--sans);color:var(--dim);font-variant-numeric:tabular-nums}
 #disaster-status{padding:3px 6px}
 #disaster-status:empty{display:none}
 #disaster-panel :is(.disaster-heading button,#disaster-meteor,#disaster-sizes button):hover{background-color:rgba(255,255,255,.12);color:var(--ink)}
-#disaster-panel #disaster-sizes button[aria-pressed=true],#disaster-panel #disaster-launch{background:var(--lime);color:#111}
-#disaster-sizes button[aria-pressed=true] .reach{color:inherit}
-#disaster-panel #disaster-launch{grid-column:2;padding-inline:14px}
-#disaster-panel #disaster-launch:focus-visible{outline-color:#171612;outline-offset:-4px}
-#disaster-panel #disaster-launch:enabled:hover{background:var(--ink)}
+#disaster-panel #disaster-sizes button[aria-pressed=true]{background:rgba(201,242,59,.12);border-color:rgba(201,242,59,.52);color:var(--lime)}
+#disaster-sizes button[aria-pressed=true] .meteor-diameter{color:inherit}
 #disaster-panel button:disabled{cursor:default;opacity:.45}
 body.disaster-aim #gl:not(.drag){cursor:crosshair}
 body.disaster-aim #labels{visibility:hidden}
 body.disaster-aim #coords{visibility:hidden}
 @media(prefers-reduced-motion:no-preference){
-  #disaster-panel button{transition:background-color .16s,color .16s}
-  #disaster-panel button:active{filter:brightness(.82)}
+  #disaster-panel button:not([data-size]){transition:background-color .16s,color .16s}
+  #disaster-panel button:not([data-size]):active{filter:brightness(.82)}
 }
 @media(pointer:coarse){
   #disaster-panel{--control:44px}

@@ -1,6 +1,8 @@
 import { contact, solve } from './fracture-support.js';
 import { createFractures } from './fracture-view.js';
+import { createCollapses } from './collapse-view.js';
 import { rng } from './random.js';
+import { isBespoke } from './archetype.js';
 
 const colors = { glass: 0x8db2bd, timber: 0x785542, masonry: 0xa76b55, steel: 0x515458, concrete: 0xb1a99d };
 const TICK_WORK = 48;
@@ -8,11 +10,13 @@ const TICK_WORK = 48;
 function eject(sim, record, hit, top, wave) {
   const { entity, cutY, state, seed, dx, dz, pressure, pitch } = record;
   const random = rng(seed ^ state);
-  const count = Math.min(wave.pieces, state === 1 ? 1 : 2 + state + Math.min(6, Math.floor((top - cutY) / pitch)));
+  // Curtain walls let their panes go over the whole exposed height first.
+  const glassFirst = record.arch?.glass && state >= 2 ? record.arch.glass : 0;
+  const count = Math.min(wave.pieces, (state === 1 ? 1 : 2 + state + Math.min(6, Math.floor((top - cutY) / pitch))) + glassFirst);
   const { x, z, tx, tz, along, length } = hit;
   const angle = -Math.atan2(tz, tx);
   for (let i = 0; i < count; i++) {
-    const material = i === 0 ? record.facing : i % 4 === 0 && record.material === 'concrete' ? 'steel' : record.material;
+    const material = i === 0 || i < glassFirst ? record.facing : i % 4 === 0 && record.material === 'concrete' ? 'steel' : record.material;
     const pane = material === 'glass';
     const span = (pane ? 0.36 : 0.58) + random() * (state === 1 ? 0.48 : 1.4);
     const y = top - random() * Math.min(top - entity.y0, Math.max(pitch, top - cutY));
@@ -34,6 +38,7 @@ function compare(a, b) {
 
 export function createStructures(ctx, sim) {
   const view = createFractures(ctx);
+  const falls = createCollapses(ctx, sim);
   const waves = [], failures = [];
   let transitions = 0, skipped = 0;
 
@@ -44,6 +49,11 @@ export function createStructures(ctx, sim) {
       if (!hit) continue;
       if (hit.distance <= event.crater * 1.37 + 1 || sim.ledger.entities.get(entity.id)?.state !== 4) hits.push(hit);
     }
+    if (hits.length) {
+      falls.rescan();
+      // Find which batches hold each bespoke owner before the wave gets there.
+      falls.probe(hits.filter(h => isBespoke(h.entity.rec)).map(h => h.entity));
+    }
     if (hits.length) waves.push({ event, hits: hits.sort(compare), cursor: 0, pieces: event.secondary ? 22 : 192 });
   }
 
@@ -51,6 +61,8 @@ export function createStructures(ctx, sim) {
     record.time = sim.time;
     if (!view.replace(record)) { skipped++; return false; }
     sim.damage(record, wave.event);
+    falls.release(record, top, wave.event);
+    falls.section(record);
     eject(sim, record, hit, top, wave);
     transitions++;
     return true;
@@ -74,7 +86,7 @@ export function createStructures(ctx, sim) {
     // The exposed crown sheds first. A disconnected floor band then drops after
     // a height-dependent lag; the ledger identity invalidates superseded falls.
     const loss = top - Math.max(result.cutY, hit.entity.y0);
-    if (result.state >= 3 && loss > result.pitch * 1.2) {
+    if (result.state >= 3 && loss > result.pitch * 1.2 && !result.arch?.snap) {
       const fraction = 0.58 + rng(result.seed ^ 0x31a7)() * 0.24;
       const drop = Math.max(1, Math.round(loss * (1 - fraction) / result.pitch));
       const first = { ...result, state: Math.max(old?.state || 0, 2), cutY: top - drop * result.pitch };
@@ -84,7 +96,8 @@ export function createStructures(ctx, sim) {
     return result.state === 1 ? 1 : 6;
   }
 
-  function step() {
+  function step(dt) {
+    falls.step(dt);
     let work = TICK_WORK;
     for (let i = 0; i < failures.length && work > 0;) {
       const f = failures[i];
@@ -107,10 +120,11 @@ export function createStructures(ctx, sim) {
   function reset() {
     waves.length = failures.length = transitions = skipped = 0;
     view.reset();
+    falls.reset();
   }
 
   return {
-    impact, step, reset, dispose: reset,
-    stats: () => ({ waves: waves.length, pendingFailures: failures.length, transitions, skipped, ...view.stats() }),
+    impact, step, reset, dispose: reset, render: falls.render, bodies: falls.bodies,
+    stats: () => ({ waves: waves.length, pendingFailures: failures.length, transitions, skipped, ...view.stats(), ...falls.stats() }),
   };
 }

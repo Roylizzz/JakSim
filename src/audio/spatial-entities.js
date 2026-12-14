@@ -262,13 +262,13 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
 
   // Lazily leased by simulation layers. Keep their HRTF toggle and reflections
   // on the same graph as the resident entity pools, even across world resets.
-  function createSpatialVoice() {
+  function createSpatialVoice(hero = false) {
     const input = mkGain();
     const air = mkFilter('lowpass', 16000);
     const panner = mkDirectionalPanner();
     const send = mkGain();
     input.connect(air).connect(panner);
-    panner.connect(buses.dryBus);
+    panner.connect((hero && buses.heroBus) || buses.disasterBus || buses.dryBus);
     panner.connect(send).connect(reverbSend);
     return {
       input,

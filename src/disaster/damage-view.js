@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CELL, FID_PAGES, WIDTH, damageUniforms } from './damage-gpu.js';
+import { CELL, ENVELOPE, FID_PAGES, WIDTH, damageUniforms, envelopeClass, packSeed } from './damage-gpu.js';
 
 const PAGE = 16 * CELL;
 const roundY = y => Math.max(0, Math.min(65535, Math.round((y + 128) * 64)));
@@ -74,8 +74,9 @@ export function createDamageView(ctx, sim) {
   }
 
   function damage(record) {
-    const { fid, entity, state, cutY, seed } = record;
+    const { fid, entity, state, cutY } = record;
     if (!(state > 0) || !Number.isFinite(cutY)) return;
+    const seed = packSeed(record.seed, envelopeClass(record));
     const cut = roundY(cutY);
     if (Number.isInteger(fid) && fid >= 0 && fid < FID_PAGES * 256) {
       write(fid >> 8, fid & 255, cut, state, seed);
@@ -107,7 +108,7 @@ export function createDamageView(ctx, sim) {
     for (let row = Math.max(0, Math.floor((e.z - radius - z0) / CELL)); row <= end; row++) {
       const dz = z0 + (row + 0.5) * CELL - e.z;
       const dx = Math.sqrt(Math.max(0, radius * radius - dz * dz));
-      span(row, e.x - dx, e.x + dx, cut, 4, e.seed);
+      span(row, e.x - dx, e.x + dx, cut, 4, packSeed(e.seed, ENVELOPE.solid));
     }
     recast = true;
   }

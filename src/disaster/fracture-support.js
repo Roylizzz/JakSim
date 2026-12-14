@@ -1,6 +1,7 @@
 import { computeWallAlignedOBB, pointInRing, ringSignedArea } from '../world/arch/tectonic-kernel.js';
 import { sweepPrism } from './contact.js';
 import { hash, rng } from './random.js';
+import { archetype } from './archetype.js';
 
 const clamp = x => Math.max(0, Math.min(1, x));
 
@@ -162,16 +163,21 @@ export function solve(sim, e, hit, old) {
   if (pressure < 0.07 && !direct) return null;
   const height = entity.y1 - entity.y0;
   const profile = construction(entity, height);
+  const box = computeWallAlignedOBB(entity.rings[0]);
+  const arch = archetype(entity, height, box.len * box.wid, profile);
+  if (arch.pitch) {
+    profile.pitch = arch.pitch;
+    profile.floors = Math.max(1, Math.round(height / arch.pitch));
+  }
   const seed = hash(`${entity.id}:${e.seed}`);
   const random = rng(seed);
   const incidence = distance ? Math.abs(dx * tz - dz * tx) : 1;
   const wind = (dx * e.vx + dz * e.vz) / (Math.hypot(e.vx, e.vz) || 1);
   const shield = transmission(sim, e, hit);
   const exposure = shield * (0.77 + 0.23 * incidence) * (distance ? 1 + 0.13 * wind : 1);
-  const box = computeWallAlignedOBB(entity.rings[0]);
   const roof = e.y > entity.y0 + height * 0.65;
   const coupling = 0.72 + 0.28 * clamp(2 * e.crater / Math.sqrt(box.len * box.wid));
-  const load = pressure * exposure * coupling * (0.94 + random() * 0.18) / resistance[profile.material];
+  const load = pressure * exposure * coupling * (0.94 + random() * 0.18) / (resistance[profile.material] * arch.resist);
   const demand = Math.hypot(old?.demand || 0, direct ? Math.max(0.55, load * 1.21) : load);
   if (demand < (profile.facing === 'glass' ? 0.09 : 0.125)) return null;
   const graph = supports(profile, box, hit, demand, random, roof, e, old?.graph);
@@ -181,10 +187,18 @@ export function solve(sim, e, hit, old) {
     failed >= 0 || demand >= 0.36 ? 2 : 1;
   const broken = failed >= 0 ? failed : Math.floor(profile.floors * (0.94 - 0.37 * demand));
   const supported = Math.max(0.38, Math.min(profile.floors - 0.27, broken));
-  const cutY = state === 4 ? entity.y0 : state === 1 ? entity.y1 :
+  let cutY = state === 4 ? entity.y0 : state === 1 ? entity.y1 :
     entity.y0 + Math.min(height * 0.94, supported * Math.min(profile.pitch, height / profile.floors));
+  let final = state;
+  // A shaft does not lose floors one by one: once its section yields, the
+  // whole length above the weakest course goes in one piece.
+  if (arch.snap && state >= 2 && state < 4) {
+    const [lo, hi] = arch.snap;
+    cutY = Math.min(old?.cutY ?? entity.y1, entity.y0 + height * (lo + (hi - lo) * random()));
+    final = 3;
+  }
   return {
-    id: entity.id, fid: entity.fid, entity, seed, state, cutY, pressure, exposure, shield,
+    id: entity.id, fid: entity.fid, entity, seed, state: final, cutY, pressure, exposure, shield, arch,
     demand, graph, ...profile, dx, dz, distance, time: sim.time,
   };
 }

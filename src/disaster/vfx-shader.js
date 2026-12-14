@@ -31,7 +31,7 @@ void main() {
   vec3 centre = origin.xyz;
   float r = origin.w;
   vec4 eye = viewMatrix * vec4(centre, 1.0);
-  if (kind == 6 || kind == 7) {
+  if (kind == 6 || kind == 7 || kind == 13) {
     vec3 dir = normalize(motion.xyz + vec3(0.0, -0.0001, 0.0));
     vec3 world;
     if (kind == 6) {
@@ -44,8 +44,17 @@ void main() {
       mat3 frame = mat3(side, dir, cross(side, dir));
       vec3 p = position;
       float wake = max(-p.y, 0.0);
-      p.xz *= 1.0 + (field(p + vec3(0, clock * 6.0, 0)) - 0.5) * 0.075 * wake;
-      p.xz += vec2(sin(clock * 7.0 + p.y), cos(clock * 5.0 + p.y)) * wake * wake * 0.006;
+      float turbulence = field(p * vec3(3.,.58,3.) + vec3(effect.w*37., clock*7., 0.));
+      p.xz *= 1. + (turbulence - .5) * (.13 + .105*wake) + .44*effect.z;
+      p.xz += vec2(sin(clock*5. + p.y),cos(clock*4. + p.y*.74)) * wake * .039;
+      p.y -= wake * (.32 + .5*effect.z + .45*turbulence);
+      if (kind == 13) {
+        // Detached compression cap opening into a thin, velocity-aligned skirt.
+        p = position;
+        p.xz *= (1.55 + .38*wake) / max(.01, pow(max(.0, 1. - wake/12.), .66));
+        p.y *= 1.51;
+        vFacing = abs(dot(mat3(viewMatrix) * frame * normal, vec3(0.,0.,1.)));
+      }
       world = frame * p;
       vNormal = frame * normal;
     }
@@ -54,10 +63,12 @@ void main() {
     float a = motion.x + motion.y * uv.x;
     float crest = sin(3.141593 * uv.y);
     centre.xz += vec2(cos(a), sin(a)) * (r + (uv.y - 0.75) * motion.w);
-    centre.y = mix(centre.y, motion.z, uv.x) + 0.37 + motion.w * crest * 0.43;
+    centre.y = mix(centre.y, motion.z, uv.x) + 0.37 + motion.w * crest * 0.72;
     vPos = centre;
     eye = viewMatrix * vec4(centre, 1.0);
-  } else if (kind >= 4) {
+  } else if (kind == 9) {
+    eye.xy += position.xy * r;
+  } else if (kind == 4 || kind == 5) {
     vec2 vel = (mat3(viewMatrix) * motion.xyz).xy;
     float speed = length(vel);
     vec2 axis = speed > 0.001 ? vel / speed : vec2(0.0, 1.0);
@@ -109,18 +120,17 @@ vec4 stone() {
 }
 
 vec4 plasma() {
-  float rim = pow(max(0.0, 1.0 - abs((mat3(viewMatrix) * normalize(vNormal)).z)), 2.0);
-  vec3 q = vPos * vec3(4.0, 1.26, 4.0);
-  q.y += clock * 8.0;
-  float stream = field(q) * 0.67 + field(q * 2.7) * 0.33;
-  float bow = smoothstep(-0.75, 0.9, vPos.y);
-  float tail = smoothstep(-7.85, -3.0, vPos.y);
-  float collar = smoothstep(1.28, 1.67, length(vPos.xz)) * (0.37 + stream);
-  float ribbons = smoothstep(0.35, 0.82, stream) * (1.0 - bow);
-  vec3 ion = vec3(0.38, 1.05, 2.4) * collar;
-  ion += vec3(3.2, 0.4, 0.027) * (0.09 + ribbons * 0.57 + rim * 0.3);
-  ion += vec3(4.3, 2.0, 0.69) * (rim + 0.12) * bow;
-  return vec4(ion * vFx.y * tail * (0.31 + 0.69 * rim), 0.0);
+  // Advect incandescent filaments along the velocity axis. No rim Fresnel or collars.
+  vec3 q = vPos * vec3(4.6,.49,4.6) + vec3(vFx.w * 31., clock * 7., 0.);
+  float flow = .72 * field(q) + .28 * field(q*2.8);
+  float bow = smoothstep(-.75,1.22,vPos.y);
+  float wake = smoothstep(-12.,-.6,vPos.y);
+  float strands = smoothstep(.34,.82,flow) * wake;
+  float heat = vFx.y * (1. + 1.85 * vFx.z);
+  vec3 ion = mix(vec3(3.6,.23,.018),vec3(7.,2.45,.32),strands) * strands;
+  ion += vec3(8.,5.3,2.8) * bow * (.23 + flow);
+  ion += vec3(.44,1.1,2.4) * pow(strands,4.) * heat;
+  return vec4(ion * heat * (.34 + .66 * bow), 0.);
 }
 
 uniform int chordSteps;
@@ -147,8 +157,28 @@ vec4 cloud(vec2 uv, float chord, int kind) {
   vec3 colour = kind == 2 ? vec3(0.77,0.89,0.96) :
     (kind == 1 ? vec3(0.51,0.38,0.26) : mix(vec3(0.072,0.062,0.063), vec3(0.34), t));
   colour *= skyCol + sunCol * light / max(mass, 0.01) + vec3(0.026,0.027,0.033);
-  float alpha = (1.0 - exp(-mass * chord * 0.57)) * vFx.y * (1.0 - smoothstep(0.08, 1.0, t));
-  if (kind == 0) colour += vec3(1.65, 0.28, 0.035) * exp(-vFacing * 5.4) * mass * 0.17;
+  // Wakes and settled dust hold their body, then thin while they keep expanding.
+  float fadeIn = kind == 11 ? 0.38 : (kind == 1 ? 0.22 : 0.08);
+  float alpha = (1.0 - exp(-mass * chord * 0.57)) * vFx.y * (1.0 - smoothstep(fadeIn, 1.0, t));
+  if (kind == 0) {
+    // Freshly entrained soot rolls in at the vent, without a flashing sprite.
+    alpha *= smoothstep(0., .27, vFacing);
+    colour += vec3(1.65, .28, .035) * exp(-vFacing * 1.35) * mass * .12;
+  }
+  if (kind == 11) {
+    colour = mix(colour, skyCol + .56*sunCol, smoothstep(.04,.65,t)*.7);
+    colour += vec3(2.9,.49,.045)*exp(-vFacing*.85)*mass*.22;
+  }
+  if (kind == 12) {
+    colour = mix(vec3(.115,.078,.062), vec3(.56,.397,.245), light/max(mass,.01))
+      * (skyCol + sunCol*.82 + .04);
+    colour += vec3(2.,.29,.03)*exp(-vFacing*2.6)*mass*.16;
+  }
+  if (kind == 10) {
+    float fire = exp(-t * 4.1) * mass;
+    colour = mix(vec3(.067,.048,.041),vec3(.25,.19,.14),light / max(mass,.01))
+      + (vec3(5.4,.83,.066) + vec3(6.,5.,2.) * fire) * fire;
+  }
   return vec4(colour * alpha, alpha);
 }
 
@@ -170,14 +200,26 @@ void main() {
   float radial = 1.0 - dot(coord, coord);
   if (kind == 6) gl_FragColor = stone();
   else if (kind == 7) gl_FragColor = plasma();
+  else if (kind == 13) {
+    float edge = pow(1. - clamp(vFacing,0.,1.), 2.);
+    float a = vFx.y * smoothstep(-6., .8, vPos.y) * (.09 + .76*edge);
+    gl_FragColor = vec4(vec3(.88,1.21,1.62)*a, a*.42);
+  }
   else if (kind == 8) {
     float lobe = smoothstep(0.0, 0.7, vUv.y) * (1.0 - smoothstep(0.7, 1.0, vUv.y));
-    float a = vFx.y * (1.0 - smoothstep(0.58, 1.0, vFx.z)) * lobe;
-    a *= 0.35 + 0.65 * field(vPos * 0.16);
+    float a = vFx.y * (1.0 - smoothstep(0.76, 1.0, vFx.z)) * lobe;
+    a *= smoothstep(.38,.79,field(vPos * .09 + clock*.36)) * .78 + .15;
+    // A compressed leading edge followed by a broader turbulent skirt.
+    a += .46 * vFx.y * exp(-abs(vUv.y-.8)*24.) * (1. - smoothstep(.68,1.,vFx.z));
     gl_FragColor = vec4(mix(vec3(1.12, 0.84, 0.56), vec3(0.39, 0.75, 1.18), vFx.w) * a, a * 0.41);
   } else if (radial <= 0.0) discard;
+  else if (kind == 9) {
+    float falloff = radial * radial / (1. + 22. * (1. - radial));
+    vec3 glow = mix(vec3(2.6,.69,.11), vec3(3.1,2.28,1.47), vFx.z);
+    gl_FragColor = vec4(glow * vFx.y * falloff, 0.);
+  }
   else if (kind == 3) gl_FragColor = flame(coord);
-  else if (kind >= 4) {
+  else if (kind == 4 || kind == 5) {
     float a = radial * radial * (1.0 - vFx.z) * vFx.y;
     gl_FragColor = kind == 5 ? vec4(vec3(0.58, 0.86, 1.14) * a, a * 0.8)
       : vec4(vec3(6.2, 1.6 * (1.0 - vFx.z), 0.18) * a, 0.0);

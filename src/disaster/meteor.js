@@ -2,33 +2,68 @@ import { hash, rng } from './random.js';
 
 export const STEP = 1 / 60;
 export const PROFILES = Object.freeze({
-  kecil: Object.freeze({ radius: 6, crater: 19, depth: 6, reach: 105, speed: 76, fragments: 3, flight: 2.7, drag: .115, slope: .49 }),
-  besar: Object.freeze({ radius: 14, crater: 49, depth: 15, reach: 260, speed: 119, fragments: 6, flight: 3.6, drag: .082, slope: .36 }),
-  raksasa: Object.freeze({ radius: 31, crater: 102, depth: 33, reach: 540, speed: 158, fragments: 11, flight: 4.5, drag: .051, slope: .25 }),
+  kecil: Object.freeze({ radius: 8, crater: 19, depth: 6, reach: 105, speed: 76, fragments: 3, altitude: 1150, flight: 3.6, drag: .019 }),
+  besar: Object.freeze({ radius: 14, crater: 49, depth: 15, reach: 260, speed: 119, fragments: 6, altitude: 1580, flight: 4.35, drag: .014 }),
+  raksasa: Object.freeze({ radius: 31, crater: 102, depth: 33, reach: 540, speed: 158, fragments: 11, altitude: 2060, flight: 5, drag: .010 }),
 });
 
-// Solve the same discrete drag/gravity recurrence as advance(), not a camera tween.
+// Compressed atmosphere for the diorama. Density rises through the cloud deck.
+// Integrate quadratic drag and gravity on the same clock for aiming and flight.
+function integrate(p) {
+  const density = Math.exp(-Math.max(0, p.y) / 620);
+  const speed = Math.hypot(p.vx, p.vy, p.vz);
+  const drag = 1 / (1 + STEP * p.drag * density * speed / 300);
+  p.vx *= drag;
+  p.vz *= drag;
+  p.vy = p.vy * drag - 9.81 * STEP;
+  p.x += p.vx * STEP;
+  p.y += p.vy * STEP;
+  p.z += p.vz * STEP;
+  return density;
+}
+
+export function entryHeading(seed) {
+  return rng(seed)() * Math.PI * 2;
+}
+
 export function meteor(id, size, target, seed, time) {
   const spec = PROFILES[size], rand = rng(seed);
-  const heading = rand() * Math.PI * 2, n = Math.round(spec.flight / STEP);
-  const height = 166 * spec.flight + spec.radius * 2;
-  const x = target.x - Math.cos(heading) * height * spec.slope;
-  const z = target.z - Math.sin(heading) * height * spec.slope;
-  const y = target.y + height, decay = Math.exp(-spec.drag * STEP);
-  const travel = STEP * decay * (1 - decay ** n) / (1 - decay);
-  const drop = 9.81 * STEP * (spec.flight - travel) / (1 - decay);
+  const heading = entryHeading(seed), n = Math.round(spec.flight / STEP);
+  const path = rng(hash(`approach/${seed}`));
+  const height = spec.altitude * (1 + .17 * path());
+  const slope = .19 + .64 * path();
+  const x = target.x - Math.cos(heading) * height * slope;
+  const z = target.z - Math.sin(heading) * height * slope;
+  const y = target.y + height, endY = target.y + spec.radius * .92;
+  let vx = (target.x - x) / spec.flight, vz = (target.z - z) / spec.flight;
+  let vy = (endY - y) / spec.flight + 4.905 * spec.flight;
+  // Correct launch velocity only. No steering or teleporting after release.
+  const trial = { drag: spec.drag };
+  for (let pass = 0; pass < 4; pass++) {
+    Object.assign(trial, { x, y, z, vx, vy, vz });
+    for (let j = 0; j < n; j++) integrate(trial);
+    vx += (target.x - trial.x) / spec.flight;
+    vy += (endY - trial.y) / spec.flight;
+    vz += (target.z - trial.z) / spec.flight;
+  }
+  // Breakup stress is relative to the starting dynamic pressure.
+  const pressure0 = Math.exp(-y / 620) * (vx*vx + vy*vy + vz*vz);
+  const loads = [.30, .53].map(f => pressure0 * Math.exp(height * f / 620));
   const splits = [];
   for (let i = 0; i < spec.fragments; i++) {
-    splits.push({ age: (.29 + .48 * (i + rand()) / spec.fragments) * spec.flight,
+    const first = Math.ceil(spec.fragments / 2);
+    const stage = i < first ? 0 : 1;
+    const spread = stage ? (i - first + rand()) / (spec.fragments - first) : (i + rand()) / first;
+    splits.push({ stage, delay: .055 + spread * .17,
       direction: heading + (i % 2 ? -1 : 1) * (.7 + 1.7 * rand()),
       fraction: (.012 + .032 * rand()) * (i % 3 === 1 ? .14 : 1),
-      lift: rand() * 47, kick: (30 + rand() * 65) * (1 + spec.radius * .026) });
+      lift: rand() * 28, kick: (30 + rand() * 65) * (1 + spec.radius * .026) });
   }
   return { id, seed, size, x, y, z, px: x, py: y, pz: z,
-    vx: (target.x - x) / travel, vy: (target.y + spec.radius * .92 - y + drop) / travel,
-    vz: (target.z - z) / travel, radius: spec.radius, mass: spec.radius ** 3,
-    angle: heading, spin: (rand() + .7) * 2.2, heat: .08, born: time, secondary: false,
-    splits, splitIndex: 0, decay };
+    vx, vy, vz, drag: spec.drag, loads, bursts: 0, burstTime: time,
+    radius: spec.radius, mass: spec.radius ** 3,
+    angle: heading, spin: (rand() + .7) * 1.25, flare: 0, heat: .08, born: time, secondary: false,
+    splits, splitIndex: 0 };
 }
 
 function split(p, s, now) {
@@ -42,7 +77,7 @@ function split(p, s, now) {
   return { id: `${p.id}.${p.splitIndex}`, size: p.size, seed, x, y: p.y, z, px: x, py: p.y, pz: z,
     vx: p.vx + ux * s.kick, vy: p.vy + s.lift, vz: p.vz + uz * s.kick,
     angle: p.angle, spin: (seed & 1 ? 1 : -1) * (3 + seed % 7), radius, mass,
-    born: now, secondary: true, heat: p.heat, decay: Math.exp(-STEP * (.18 + .15 / radius)) };
+    born: now, secondary: true, heat: p.heat, drag: .15 + .24 / radius };
 }
 
 export function advance(sim, publish) {
@@ -50,18 +85,26 @@ export function advance(sim, publish) {
   for (let i = all.length - 1; i >= 0; i--) {
     const p = all[i], spec = PROFILES[p.size], age = sim.time - p.born;
     p.px = p.x; p.py = p.y; p.pz = p.z;
-    p.vx *= p.decay; p.vz *= p.decay; p.vy = p.vy * p.decay - 9.81 * STEP;
-    p.x += p.vx * STEP; p.y += p.vy * STEP; p.z += p.vz * STEP;
+    const density = integrate(p);
     p.angle += p.spin * STEP;
-    const flow = Math.hypot(p.vx, p.vy, p.vz) / 190;
-    p.heat += (Math.min(1, flow ** 3 * 1.65) - p.heat) * STEP * 3;
+    const speed2 = p.vx*p.vx + p.vy*p.vy + p.vz*p.vz;
+    const flux = Math.sqrt(density) * (speed2 / 62500) ** 1.5;
+    p.heat += (Math.min(1, flux * 1.45) - p.heat) * STEP * 5;
     p.radius = Math.max(0, p.radius - STEP * p.heat * (p.secondary ? .39 : .11));
     p.mass = p.radius ** 3;
     if (p.radius < .42 || age > 12) { all.splice(i, 1); continue; }
     const hit = sim.sweep({ x: p.px, y: p.py, z: p.pz }, p, p.radius);
     if (!hit) {
-      const s = p.splits?.[p.splitIndex];
-      if (s && age >= s.age) {
+      if (p.secondary) continue;
+      if (p.bursts < p.loads.length && density * speed2 >= p.loads[p.bursts]) {
+        p.burstTime = sim.time;
+        p.bursts++;
+        sim.airburst?.(p);
+      }
+      const elapsed = sim.time - p.burstTime;
+      p.flare = p.bursts ? Math.exp(-elapsed * 7) : 0;
+      const s = p.splits[p.splitIndex];
+      if (s && s.stage < p.bursts && elapsed >= s.delay) {
         p.splitIndex++;
         all.push(split(p, s, sim.time));
       }

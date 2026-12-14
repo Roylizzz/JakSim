@@ -75,13 +75,39 @@ test('WebGL2: the same hole cuts large ground, asphalt, pavement, water and dept
     }
     const fragments = mask(ground) === baseline;
     api.reset();
+    // A crater in a lake: the flood sheet must stay inside the cut, never
+    // stack on the surviving city water (z-fight speckle and flicker).
+    ctx.waterSurfaces.push({ rings: [[[-100, -100], [100, -100], [100, 100], [-100, 100]]], x0: -100, z0: -100, x1: 100, z1: 100, y: 0 });
+    const lake = createTerrain(ctx, { time: 0, ledger: { craters: [] } });
+    lake.impact({ ...event, water: true });
+    const lakeRoot = scene.getObjectByName('disaster:terrain');
+    const floods = [];
+    lakeRoot.traverse(o => { if (o.isMesh && o.geometry.attributes.aSurge) floods.push(o); });
+    lakeRoot.traverse(o => { if (o.isMesh && !o.geometry.attributes.aSurge) o.visible = false; });
+    plane.visible = false;
+    renderer.render(scene, camera);
+    renderer.readRenderTargetPixels(target, 0, 0, 160, 160, pixels);
+    let wet = 0, outside = 0, bright = 0;
+    for (let i = 0, k = 0; i < pixels.length; i += 4, k++) {
+      if (!pixels[i + 3]) continue;
+      wet++;
+      if (cut[k] === '1') outside++;
+      if (pixels[i] + pixels[i + 1] + pixels[i + 2] > 3 * 90) bright++;
+    }
+    plane.visible = true;
+    lake.dispose();
+    ctx.waterSurfaces.length = 0;
     return { filled: !baseline.includes('0'), hole: cut.split('0').length - 1, matches, closed,
-      fragments, flooded, restored: mask(ground) === baseline, glError: renderer.getContext().getError() };
+      fragments, flooded, restored: mask(ground) === baseline, floods: floods.length, wet, outside, bright,
+      glError: renderer.getContext().getError() };
   });
   t.diagnostic(JSON.stringify(result));
   assert.deepEqual(errors, []);
   assert.ok(result.filled && result.closed && result.flooded && result.fragments && result.restored);
   assert.ok(result.hole > 6500 && result.hole < 8800);
+  assert.ok(result.floods > 0 && result.wet > 4000, 'the bowl floods');
+  assert.ok(result.outside <= result.wet * 0.01, `flood sheet outside the cut: ${result.outside}/${result.wet}`);
+  assert.equal(result.bright, 0, 'flood water is as dark as the lake, not bright teal');
   assert.ok(result.matches.every(Boolean));
   assert.equal(result.glError, 0);
 });

@@ -83,11 +83,15 @@ test('the N-wave travels from event time in metres, followed by a decaying impac
   const energy = (from, to) => pcm.slice(from, to).reduce((a, s) => a + s * s, 0);
   assert.ok(energy(1200, 4000) > energy(30000, 32800));
   assert.ok(energy(30000, 32800) > 0);
+  // The ground roll keeps going well past the old 5.8 s tail.
+  assert.ok(energy(22050 * 7, 22050 * 7 + 2800) > 0);
   tick(10);
+  assert.equal(sound.stats().voices, 1);
+  tick(2 + sources[0].buffer.duration / sources[0].playbackRate.value + .05);
   assert.equal(sound.stats().voices, 0);
   assert.ok(sources[0].stopped && sources[0].disconnected);
   sound.impact(event);
-  tick(11);
+  tick(30);
   assert.equal(sources.length, 1, 'a stale arrival is not replayed');
 });
 
@@ -198,4 +202,102 @@ test('mute, expired emitters, reset and scope disposal clear voices and arrivals
   assert.equal(sources.length, 4);
   assert.ok(sources.every(s => s.stopped && s.disconnected));
   assert.ok(routes.every(r => r.disposed));
+});
+
+test('two airborne cracks leave room for the spatial impact and long ground roll', () => {
+  const { sound, routes, sources, tick } = world();
+  sound.airburst({ ...event, x: -32, bursts: 1 });
+  sound.airburst({ ...event, x: 32, bursts: 2 });
+  sound.impact({ ...event, x: 12 });
+  tick(.11);
+  assert.equal(sources.length, 3);
+  const hits = sources.filter(s => s.buffer.duration > 5);
+  assert.equal(hits.length, 1);
+  const cracks = sources.filter(s => s.buffer.duration < 2);
+  assert.equal(cracks.length, 2);
+  assert.ok(cracks[0].route.x * cracks[1].route.x < 0);
+  assert.notEqual(cracks[0].playbackRate.value, cracks[1].playbackRate.value);
+  assert.ok(hits[0].buffer.getChannelData(0).slice(22050*4).some(x => Math.abs(x) > .01));
+  assert.ok(routes.every(r => r.wet > 0 && r.gain > 0));
+  tick(2);
+  assert.equal(sound.stats().voices, 1);
+});
+
+test('entry sweeps across the listener and drops in pitch as it recedes', () => {
+  const { sim, sources, routes, tick } = world();
+  const body = { ...event, x: -150, vx: 390, heat: .8 };
+  sim.projectiles.push(body);
+  tick(.01);
+  const initial = sources[0].playbackRate.value;
+  assert.ok(routes[0].x < 0);
+  body.x = 150;
+  tick(.78);
+  assert.equal(sources.length, 1);
+  assert.ok(routes[0].x > 0 && sources[0].playbackRate.value < initial);
+});
+
+test('high entry survives camera projection and follows live zoom without restarting', () => {
+  const { ctx, mix, sim, sound, routes, sources, tick } = world();
+  const duck = [];
+  mix.duckCity = x => duck.push(x);
+  sim.projectiles.push({ ...event, x: 800, y: 2350, z: -1400, heat: .72, vy: -450 });
+  ctx.CAM.cur.zoom = .18;
+  tick(0);
+  assert.ok(mix.frustum.projectEntity(800,2350,-1400,mix.frame).dist3D > 4200);
+  const route = routes[0];
+  assert.ok(route.gain > .005 && duck.at(-1) > .3);
+  const cutoff = route.cutoff;
+  ctx.CAM.cur.zoom = 36;
+  tick(.1);
+  assert.ok(route.cutoff > cutoff && route.gain > 0);
+  assert.equal(sources.length, 1);
+  sound.reset();
+  assert.equal(duck.at(-1), 0);
+});
+
+test('overview impact arrives promptly, grows closer on zoom and releases city ambience', () => {
+  const { ctx, mix, sound, routes, sources, tick } = world();
+  const duck = [];
+  mix.duckCity = x => duck.push(x);
+  ctx.CAM.cur.zoom = .18;
+  tick(0);
+  sound.impact(event);
+  tick(.26);
+  const far = routes[0].gain, dull = routes[0].cutoff;
+  assert.ok(far > .02);
+  tick(.3);
+  assert.ok(duck.at(-1) > .5);
+  ctx.CAM.cur.zoom = 36;
+  tick(.5);
+  assert.ok(routes[0].gain > 3 * far && routes[0].cutoff > 4 * dull);
+  assert.equal(sources.length, 1);
+  // The district stays quiet well past the impact sample, then the city
+  // comes back over a minute.
+  tick(2.5);
+  assert.ok(duck.at(-1) > .8);
+  tick(9);
+  assert.ok(duck.at(-1) > .85, `held at 9 s: ${duck.at(-1)}`);
+  tick(25);
+  assert.ok(duck.at(-1) > .6 && duck.at(-1) < .75, `aftermath at 25 s: ${duck.at(-1)}`);
+  tick(61);
+  assert.equal(duck.at(-1), 0);
+  sound.impact({ ...event, time: 61 });
+  tick(61.5);
+  assert.ok(duck.at(-1) > 0);
+  sound.reset();
+  assert.equal(duck.at(-1), 0);
+});
+
+test('entry compression crack is spatial and independent of breakup and ground impact', () => {
+  const { sound, tick, sources, routes } = world();
+  sound.launch({ ...event, x: -90, y: 1300 });
+  tick(.5);
+  assert.equal(sources.length, 0);
+  tick(.77);
+  assert.ok(sources.length === 1 && routes[0].x < 0 && routes[0].gain > 0);
+  sound.airburst({ ...event, x: 30, bursts: 1 });
+  sound.impact({ ...event, time: .77 });
+  tick(.88);
+  assert.equal(sources.length, 3);
+  assert.ok(sources.some(s => s.buffer.duration > 5));
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { initMath } from '../src/core/math.js';
 import { createAnalyticalPicker } from '../src/core/analytical-picker.js';
 import { createSimulation } from '../src/disaster/simulation.js';
-import { createMobility } from '../src/disaster/mobility.js';
+import { createMobility, restingRoll, rollLift, SWEEP, sweepThreshold, vehicleBody } from '../src/disaster/mobility.js';
 import { STEP } from '../src/disaster/meteor.js';
 import { createParkedGrid } from '../src/sim/parked-cars.js';
 import { createTransJakartaNpcController } from '../src/sim/transjakarta-npc-events.js';
@@ -108,16 +108,17 @@ test('late parking streamed after the wave is affected, even before the rail and
 
 test('a subcritical pulse brakes without wrecking; expired shocks release and trapped pedestrians regain their prior elevation on reset', () => {
   const { ctx, sim, m, road, launch } = city();
-  const v = { e: road, type: 'bus', uid: 4, s: 254, lane: 0, v: 9 };
+  // 85 m out on a 105 m reach: below the heavy-vehicle sweep, so it stops.
+  const v = { e: road, type: 'bus', uid: 4, s: 285, lane: 0, v: 9 };
   ctx.VEH.push(v);
   const event = launch();
   assert.equal(m.shocked(v), false);
-  sim.advanceFrame(1);
+  sim.advanceFrame(1.6);
   assert.ok(m.shocked(v) && !v._wreck);
   const p = { seg: road, x: 0, y: 0.24, z: 0, d: 1, s: 200, v: 1 };
   m.flee(p, 0.2, event, () => 0.24);
   assert.deepEqual([p.x, p.y, p.s, p.mv], [0, 0, 200, 0]);
-  sim.advanceFrame(8);
+  sim.advanceFrame(14);
   assert.equal(m.shocked(v), false);
   sim.reset();
   assert.equal(p.y, 0.24);
@@ -159,23 +160,27 @@ test('pedestrian evacuation follows the outward tangent and an open connected br
   const { ctx, sim, m, launch } = city();
   const e = launch(), height = () => 0;
   assert.equal(m.danger(70, 0), null);
-  sim.advanceFrame(1.25);
+  sim.advanceFrame(1.6);
   for (const sign of [-1, 1]) {
-    const seg = { pl: new ctx.PL([[sign * 20, 0], [sign * 50, 0]]), out: [[], []] };
-    const next = { pl: new ctx.PL([[sign * 51, 0], [sign * 85, 0]]), out: [[], []] };
+    // Outside the casualty radius: knocked over, then up and running.
+    const seg = { pl: new ctx.PL([[sign * 60, 0], [sign * 90, 0]]), out: [[], []] };
+    const next = { pl: new ctx.PL([[sign * 91, 0], [sign * 125, 0]]), out: [[], []] };
     seg.out[1].push({ seg: next, enterEnd: 0 });
-    const p = { x: sign * 45, z: 0, y: 0, seg, d: -1, s: 25, v: 1.6, lat: 0 };
+    const p = { x: sign * 85, z: 0, y: 0, seg, d: -1, s: 25, v: 1.6, lat: 0 };
     assert.equal(m.danger(p.x, p.z), e);
-    for (let i = 0; i < 15; i++) {
+    // Knocked down first (up to ~4 s), then running.
+    for (let i = 0; i < 60 && p.seg !== next; i++) {
       const old = p.x;
+      const knocked = !!p._knock;
       m.flee(p, 0.2, e, height);
-      assert.ok(sign * (p.x - old) >= 0 && Math.abs(p.x - old) <= 5.2 * 0.2);
+      // Running is capped at 5.2 m/s; the blast slide itself at 9 m/s.
+      assert.ok(sign * (p.x - old) >= 0 && Math.abs(p.x - old) <= (knocked || p._knock ? 9 : 5.2) * 0.2);
     }
     assert.equal(p.seg, next);
-    sim.ledger.debris.push({ x: sign * 61, z: 0, sx: 2, sz: 2 });
+    sim.ledger.debris.push({ x: sign * 101, z: 0, sx: 2, sz: 2 });
     sim.advanceFrame(STEP);
     for (let i = 0; i < 20; i++) m.flee(p, 0.45, e, height);
-    assert.ok(sign * p.x < 60);
+    assert.ok(sign * p.x < 100);
   }
   assert.equal(m.stats().evacuations, 2);
 });
@@ -231,4 +236,58 @@ test('TransJakarta and station queues evacuate by real ramps or wait if the exit
     if (prev === undefined) delete globalThis.window;
     else globalThis.window = prev;
   }
+});
+
+test('wrecks are thrown away from the blast, tumble, bounce, slide to rest on a stable face', () => {
+  const { ctx, sim, road, launch } = city();
+  const car = { e: road, type: 'car', s: 228, lane: 0, uid: 21, v: 8 };
+  const moto = { e: road, type: 'moto', s: 172, lane: 0, uid: 22, v: 8 };
+  ctx.VEH.push(car, moto);
+  launch();
+  let peak = 0;
+  for (let i = 0; i < 60 * 3; i++) { sim.advanceFrame(STEP); peak = Math.max(peak, car._wreck?.lift ?? 0, moto._wreck?.lift ?? 0); }
+  assert.ok(car._wreck && moto._wreck);
+  assert.ok(car._wreck.ox > 1.5, `car thrown +x ${car._wreck.ox}`);
+  assert.ok(moto._wreck.ox < -1.5, `bike thrown -x ${moto._wreck.ox}`);
+  assert.ok(Math.abs(moto._wreck.ox) > Math.abs(car._wreck.ox) * 0.8, 'lighter bodies fly further at similar pressure');
+  assert.ok(peak > 0.2, 'they leave the ground');
+  sim.advanceFrame(10);
+  for (const w of [car._wreck, moto._wreck]) {
+    assert.equal(w.moving, false);
+    assert.ok(Math.abs(w.roll - w.rest) < 0.02);
+    const b = vehicleBody(w.type);
+    assert.ok(Math.abs(w.y - rollLift(w.rest, b.w, b.h)) < 0.02, 'rests on its face, not sunk or floating');
+  }
+  assert.equal(Math.abs(moto._wreck.rest), Math.PI / 2);
+  sim.reset();
+  assert.equal(car._wreck, null);
+});
+
+test('rolled bodies are lifted by their geometry and pick stable faces', () => {
+  assert.equal(rollLift(0, 1.75, 1.5), 0);
+  assert.ok(Math.abs(rollLift(Math.PI / 2, 1.75, 1.5) - 0.875) < 1e-9);
+  assert.ok(Math.abs(rollLift(Math.PI, 1.75, 1.5) - 1.5) < 1e-9);
+  assert.equal(restingRoll('car', 0.9, -1), -Math.PI);
+  assert.equal(restingRoll('bus', 0.5, 1), 0.06);
+});
+
+test('the swept zone takes out every vehicle class, closes its roads and leaves casualties down', () => {
+  const { ctx, sim, m, road, launch } = city();
+  const at = { car: 60, moto: 68, bus: 50 };
+  const cars = Object.entries(at).map(([type, x], uid) => ({ e: road, type, uid: 10 + uid, s: 200 + x, lane: 0, v: 9 }));
+  ctx.VEH.push(...cars);
+  const e = launch();
+  sim.advanceFrame(2);
+  for (const v of cars) {
+    assert.ok(sim.pressure(e, v.s - 200, 0) >= sweepThreshold(v.type), `${v.type} inside its sweep`);
+    assert.ok(v._wreck, `${v.type} at ${v.s - 200} m is out`);
+  }
+  assert.ok(road._cut, 'the road through the swept zone is closed');
+  const near = { x: 30, z: 0, y: 0, seg: { pl: new ctx.PL([[20, 0], [50, 0]]), out: [[], []] }, d: 1, s: 10, v: 1.4, lat: 0 };
+  assert.ok(sim.pressure(e, 30, 0) > SWEEP.casualty);
+  for (let i = 0; i < 300; i++) m.flee(near, 0.2, e, () => 0);
+  assert.ok(near._knock && near._knock.left === Infinity, 'still down after a minute');
+  assert.equal(m.stats().casualties, 1);
+  sim.reset();
+  assert.equal(m.stats().casualties, 0);
 });

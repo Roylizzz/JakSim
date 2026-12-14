@@ -157,6 +157,8 @@ const CLOUD_P = window.__cloud = {
 };
 const CLOUD_OVL_U = { tDepth: { value: null }, uOvlRes: { value: new THREE.Vector2(innerWidth, innerHeight) }, uIsOrtho: { value: 1 } };
 const cloudU = {
+  uAirPulse: { value: [new THREE.Vector4(0,0,0,0), new THREE.Vector4(0,0,0,0)] },
+  uAirPower: { value: new THREE.Vector2() },
   uCloudCol: { value: new THREE.Color(1, 1, 1) },
   uShadeCol: { value: new THREE.Color(0.46, 0.56, 0.74) },
   uOpacity: { value: 0.98 },

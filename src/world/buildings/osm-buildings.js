@@ -2832,6 +2832,8 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
       }
     }
     r.typ = typ;
+    // The disaster collapse draws bespoke shells falling as their own geometry.
+    if (BESPOKE_DET_IDS.has(r.id)) r.bespoke = true;
     if (!r.lm && !BESPOKE_DET_IDS.has(r.id)) {
       MODB.push({ r, ring: rings[0], holes: rings.slice(1), machRing, machH, c, seed, mh, fac, top, typ, A, major: r.h >= 40 || (r.n && A > 1500) });
     } else if (!/Monas|Monumen Nasional/i.test(r.n || '')) {

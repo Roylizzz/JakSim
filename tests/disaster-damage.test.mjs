@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createResourceRegistry } from '../src/core/resource-registry.js';
-import { CELL, FID_PAGES, damageUniforms, stampDamageOwners } from '../src/disaster/damage-gpu.js';
+import { BLOWN, CELL, ENVELOPE, FID_PAGES, damageUniforms, envelopeClass, installDamageShader, stampDamageOwners } from '../src/disaster/damage-gpu.js';
+import { BLACKOUT_RADII, installCraterShader } from '../src/disaster/crater-shader.js';
 import { createDamageView } from '../src/disaster/damage-view.js';
 import { initLandmarkToolkit } from '../src/world/landmarks/toolkit.js';
 import { indexStaticTriangles } from '../src/world/index-static-triangles.js';
@@ -34,7 +35,7 @@ test('sparse FT pages survive growth, coexist with spatial cells and upload only
   for (let i = 1; i <= 512; i++) ids.push(i * 257);
   for (const fid of ids) view.damage({ fid, cutY: fid % 407 - 12.25, state: 2, seed: fid });
   view.render();
-  for (const fid of ids) assert.deepEqual(owner(fid), [fid % 407 - 12.25, 2, fid & 255]);
+  for (const fid of ids) assert.deepEqual(owner(fid), [fid % 407 - 12.25, 2, fid & 63]);
   assert.equal(owner(258), null);
   assert.equal(view.stats().skipped, 0);
   assert.equal(ctx.resources.getSummary().scopeCount, 1);
@@ -84,8 +85,8 @@ test('spatial fringe covers projecting detail without filling a courtyard or ove
   assert.equal(spatial(80, 3), null);
   view.impact({ x: 0, z: 0, radius: 5, crater: 19, seed: 141 });
   view.render();
-  assert.deepEqual(spatial(0, 0), [-7.5, 4, 141]);
-  assert.deepEqual(spatial(20, 0), [-7.5, 4, 141]);
+  assert.deepEqual(spatial(0, 0), [-7.5, 4, 141 & 63]);
+  assert.deepEqual(spatial(20, 0), [-7.5, 4, 141 & 63]);
   assert.deepEqual(spatial(34, 0), [21.25, 3, 17]);
   assert.deepEqual(owner(1234), [21.25, 3, 17]);
   view.dispose();
@@ -137,4 +138,39 @@ test('real LMK macro and micro flush release CPU owners after upload', async t =
     aDamageId.onUploadCallback();
     assert.equal(aDamageId.array, null);
   }
+});
+
+test('the shell answers overpressure by envelope: curtain glass first, light roofs strip, the class rides in the atlas', () => {
+  const box = h => ({ y0: 0, y1: h });
+  assert.equal(envelopeClass({ facing: 'glass', material: 'concrete', entity: box(120) }), ENVELOPE.glass);
+  assert.equal(envelopeClass({ facing: 'masonry', material: 'masonry', entity: box(8) }), ENVELOPE.light);
+  assert.equal(envelopeClass({ facing: 'timber', material: 'timber', entity: box(4) }), ENVELOPE.light);
+  assert.equal(envelopeClass({ facing: 'concrete', material: 'concrete', entity: box(40) }), ENVELOPE.solid);
+  assert.equal(envelopeClass({ facing: 'steel', material: 'steel', entity: box(9) }), ENVELOPE.steel);
+  // Glazing fails at the lowest overpressure, and every class loses more at state 2+.
+  for (const [light, heavy] of BLOWN) assert.ok(heavy > light);
+  assert.ok(BLOWN[ENVELOPE.glass][0] > Math.max(BLOWN[ENVELOPE.solid][0], BLOWN[ENVELOPE.steel][0], BLOWN[ENVELOPE.light][0]));
+  const { view, owner } = fixture();
+  view.damage({ fid: 9, state: 1, cutY: 30, seed: 0x1f3, facing: 'glass', material: 'concrete', entity: { ...box(30), rings: [] } });
+  view.damage({ fid: 10, state: 2, cutY: 6, seed: 0x105, facing: 'masonry', material: 'masonry', entity: { ...box(8), rings: [] } });
+  assert.equal(owner(9)[2], (0x1f3 & 63) | ENVELOPE.glass << 6);
+  assert.equal(owner(10)[2], (0x105 & 63) | ENVELOPE.light << 6);
+});
+
+test('the blast zone loses grid power except battery lights, and the damage lookup sees the crater uniforms', () => {
+  const ctx = {};
+  const build = (lib, opts) => {
+    const sh = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
+    installCraterShader(ctx, sh, opts);
+    installDamageShader(ctx, sh);
+    return sh.fragmentShader;
+  };
+  for (const [name, lib] of [['standard', THREE.ShaderLib.physical], ['lambert', THREE.ShaderLib.lambert]]) {
+    const f = build(lib);
+    assert.match(f, /totalEmissiveRadiance \* craterPower\(vCutWorld\);/, name);
+    assert.ok(f.indexOf('uniform vec4 uCraterCuts') < f.indexOf('float fractureAt'), name);
+    assert.ok(f.indexOf('float fractureAt') < f.search(/void\s+main/), name);
+    assert.ok(!build(lib, { power: false }).includes('* craterPower('), `${name} battery`);
+  }
+  assert.ok(BLACKOUT_RADII > 4 && BLACKOUT_RADII < 5.3);
 });

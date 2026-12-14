@@ -15,6 +15,7 @@ import { openCidengKerb } from './cideng-network.js';
 import { cutGambirKerb, GAMBIR_FRONTAGE } from './gambir-crossovers.js';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { installCableCut } from '../../disaster/crater-shader.js';
 import { buildTransJakartaHaltes } from './transjakarta-haltes.js';
 import { attachCpuDropOnUpload, wrapSharedGeometry } from '../tile-stream-manager.js';
 import { getRoadCorridorIntel } from '../road-corridor-intel.js';
@@ -2693,6 +2694,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     /* kabel: garis bersag (katenari 6 ruas) — LineSegments per petak 840 m */
     const byC = new Map(); for (const c of [...CAB, ...DROP]) { const k = Math.floor(c[0] / 840) + ',' + Math.floor(c[2] / 840); if (!byC.has(k)) byC.set(k, []); byC.get(k).push(c); }
     const lm = new THREE.LineBasicMaterial({ color: 0x121417, transparent: true, opacity: 0.88, depthWrite: false });
+    lm.onBeforeCompile = sh => installCableCut(ctx, sh);
     for (const [k, arr] of byC) { const P = []; for (const [x0, y0, z0, x1, y1, z1, sag] of arr) { const N = 6, L = Math.hypot(x1 - x0, z1 - z0); for (let i = 0; i < N; i++) for (const t of [i / N, (i + 1) / N]) P.push(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - 4 * sag * Math.min(1.5, L / 30) * t * (1 - t), z0 + (z1 - z0) * t); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeBoundingSphere(); attachCpuDropOnUpload(g, false); const ln = new THREE.LineSegments(g, lm); ln.matrixAutoUpdate = false; ln.updateMatrix(); const [ax, az] = k.split(',').map(Number); ln.userData = { minZ: 1.15, c: [(ax + 0.5) * 840, (az + 0.5) * 840], cell: 840, unit: 'cable' }; scene.add(ln); MODS.push(ln); }
     window.__util = {
