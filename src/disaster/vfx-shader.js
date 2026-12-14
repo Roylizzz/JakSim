@@ -190,8 +190,11 @@ vec4 cloud(vec2 uv, float chord, int kind) {
     mass += density;
     light += density * exp(-3.9 * cover);
   }
+  // Wakes age by the clock, not by their own lifetime: a 16 s fragment wake
+  // and a 70 s main wake of the same age must read as the same soot.
+  float tone = kind == 11 ? clamp(vFacing / 45.0, 0.0, 1.0) : t;
   vec3 colour = kind == 2 ? vec3(0.77,0.89,0.96) :
-    (kind == 1 ? vec3(0.51,0.38,0.26) : mix(vec3(0.072,0.062,0.063), vec3(0.34), t));
+    (kind == 1 ? vec3(0.51,0.38,0.26) : mix(vec3(0.072,0.062,0.063), vec3(0.34), tone));
   vec3 glow = kind == 2 ? vec3(0.0) : fireGlow(vCentre);
   colour *= skyCol + sunCol * light / max(mass, 0.01) + vec3(0.026,0.027,0.033) + glow * (.45 + .55 * (1.0 - light / max(mass, 0.01)));
   // Wakes and settled dust hold their body, then thin while they keep expanding.
@@ -203,8 +206,10 @@ vec4 cloud(vec2 uv, float chord, int kind) {
     colour += vec3(1.65, .28, .035) * exp(-vFacing * 1.35) * mass * .12;
   }
   if (kind == 11) {
-    colour = mix(colour, skyCol + .56*sunCol, smoothstep(.04,.65,t)*.7);
-    colour += vec3(2.9,.49,.045)*exp(-vFacing*.85)*mass*.22;
+    colour = mix(colour, skyCol + .56*sunCol, smoothstep(.04,.65,tone)*.7);
+    // Only the hot head of a wake glows; within a second the soot is lit by
+    // the sky and sun like any smoke, so trails follow the time of day.
+    colour += vec3(2.9,.49,.045)*exp(-vFacing*3.2)*mass*.2;
   }
   if (kind == 12) {
     colour = mix(vec3(.115,.078,.062), vec3(.56,.397,.245), light/max(mass,.01))

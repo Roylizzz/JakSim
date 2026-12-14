@@ -112,7 +112,8 @@ test('water contact replaces ignition and sparks with mist and gravity-driven sp
 
 test('plumes advect with local wind, rain accelerates extinction and fire follows a falling roof', t => {
   const { ctx, fx, sim, tick, ledger } = fixture(t);
-  const record = { id: 'b', seed: 26, pressure: 1, state: 3, cutY: 38,
+  // Seed 4 rolls 0.155; a wrecked block at the contact point burns far likelier.
+  const record = { id: 'b', seed: 4, pressure: 1, state: 3, cutY: 38,
     entity: { x: 0, z: 0, x0: -8, x1: 8, z0: -8, z1: 8 } };
   sim.damage(record, event);
   assert.equal(ledger.smoke[0].kind, DUST);

@@ -90,9 +90,11 @@ export function advance(sim, publish) {
     const speed2 = p.vx*p.vx + p.vy*p.vy + p.vz*p.vz;
     const flux = Math.sqrt(density) * (speed2 / 62500) ** 1.5;
     p.heat += (Math.min(1, flux * 1.45) - p.heat) * STEP * 5;
-    p.radius = Math.max(0, p.radius - STEP * p.heat * (p.secondary ? .39 : .11));
+    // A fragment ablates down to a dense core that still reaches the ground;
+    // removing it mid-air would end its wake in empty sky.
+    p.radius = Math.max(p.secondary ? .55 : 0, p.radius - STEP * p.heat * (p.secondary ? .39 : .11));
     p.mass = p.radius ** 3;
-    if (p.radius < .42 || age > 12) { all.splice(i, 1); continue; }
+    if (p.radius < .42 || age > 40) { all.splice(i, 1); continue; }
     const hit = sim.sweep({ x: p.px, y: p.py, z: p.pz }, p, p.radius);
     if (!hit) {
       if (p.secondary) continue;
@@ -111,6 +113,9 @@ export function advance(sim, publish) {
       continue;
     }
     all.splice(i, 1);
+    // The wake must reach the ground: close the last swept segment at the hit.
+    p.x = hit.x; p.y = hit.y; p.z = hit.z;
+    sim.landed?.(p);
     if (!sim.inside(hit.x, hit.z)) continue;
     const ratio = p.secondary ? Math.min(.32, p.radius / spec.radius * .8) : 1;
     publish({ ...hit, id: p.id, seed: p.seed, size: p.size, secondary: p.secondary,

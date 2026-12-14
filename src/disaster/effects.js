@@ -40,6 +40,26 @@ function pool(live, capacity) {
   return { live, capacity, add, remove, reset };
 }
 
+// Fuel load by structural archetype: timber roofs and shophouse contents burn,
+// a glass tower burns from its floors, cast bronze and paving do not.
+const FUEL = { heritage: 1, block: .8, canopy: .7, curtain: .55, dome: .5, monument: .1, statue: 0, plaza: 0 };
+
+// Chance that a damaged structure catches. Thermal fluence from the fireball
+// falls with (crater / distance)^2, so a larger strike sets fires much
+// further out; a collapse adds broken gas lines and wiring. Deterministic.
+export function ignitionChance(record, e) {
+  const b = record.entity;
+  if (!b || e.water) return 0;
+  const fuel = FUEL[record.arch?.kind] ?? .8;
+  if (!fuel) return 0;
+  const d = Math.max(1, Math.hypot(b.x - e.x, b.z - e.z));
+  const thermal = .7 * Math.min(1, (e.crater * 1.4 / d) ** 2);
+  // Broken gas lines and wiring: more of them under a heavier strike.
+  const scale = .35 + .65 * Math.min(1, e.crater / 70);
+  const wreck = (record.state >= 3 ? .1 + .22 * Math.min(1, record.pressure) : record.state >= 2 ? .03 : 0) * scale;
+  return Math.min(.92, fuel * (thermal * (e.secondary ? .35 : 1) + wreck));
+}
+
 export function createEffects(ctx, sim) {
   const scope = ctx.resources.createScope('disaster:effects');
   const root = new Group();
@@ -48,7 +68,7 @@ export function createEffects(ctx, sim) {
   const lite = ctx.CFG?.mobileLite;
   const clouds = pool(sim.ledger.smoke, lite ? 512 : 1280);
   const motes = pool([], lite ? 448 : 1280);
-  const fires = pool(sim.ledger.fires, lite ? 24 : 48);
+  const fires = pool(sim.ledger.fires, lite ? 32 : 80);
   const fronts = pool([], 12);
   const vents = pool([], lite ? 20 : 40);
   const capacity = clouds.capacity + motes.capacity + fires.capacity;
@@ -56,6 +76,7 @@ export function createEffects(ctx, sim) {
   ctx.scene.add(root);
   const wind = [0, 0];
   let tick = 0, serial = 0, wakeDistance = 0;
+  const burning = new Set();
 
   function weather(p) {
     const U = ctx.U;
@@ -235,9 +256,14 @@ export function createEffects(ctx, sim) {
     if (clouds.live.length < clouds.capacity * 0.8) {
       emit(DUST, b.x, cutY + 1, b.z, dx * k, 3 + state, dz * k, r, 4 + state, pressure);
     }
-    if (!e.water && state >= 3 && pressure > 0.48 && seed % 13 === 0 &&
-        fires.live.length < fires.capacity * 0.7 && !sim.terrain?.waterAt(b.x, b.z)) {
-      ignite(b.x, cutY, b.z, r * 0.58, 25 + (seed % 52), (seed & 255) / 256, id);
+    const roll = ((Math.imul(seed ^ 0x9e37, 2654435761) >>> 0) % 1000) / 1000;
+    // A structure is re-solved as later fronts arrive: it catches at most once.
+    if (roll < ignitionChance(record, e) && !burning.has(id) && fires.live.length < fires.capacity * 0.85 &&
+        !sim.terrain?.waterAt(b.x, b.z)) {
+      // Bigger, longer fires on bigger floor plates and deeper collapse.
+      const size = r * (0.5 + 0.12 * state);
+      ignite(b.x, cutY, b.z, size, 30 + (seed % 52) + 25 * (state >= 3), (seed & 255) / 256, id);
+      burning.add(id);
     }
   }
 
@@ -275,7 +301,7 @@ export function createEffects(ctx, sim) {
     }
   }
 
-  function trail(p) {
+  function trail(p, final = false) {
     // Continuous distance sampling on the swept segment, not on display frames.
     const dx = p.x - p.px, dy = p.y - p.py, dz = p.z - p.pz;
     const length = Math.hypot(dx, dy, dz), r = p.radius;
@@ -293,6 +319,7 @@ export function createEffects(ctx, sim) {
         p.wake += gap;
       }
       p.wake -= length;
+      if (final) emit(WAKE, p.x, p.y + r, p.z, 0, 1, 0, Math.max(r * 1.25, gap * .95), WAKE_SECONDARY_LIFE, .44 + .4 * p.heat);
     } else {
       // Carry remaining metres across ticks even as ablation changes radius.
       while (wakeDistance < length) {
@@ -466,6 +493,7 @@ export function createEffects(ctx, sim) {
   }
   function reset() {
     tick = serial = wakeDistance = 0;
+    burning.clear();
     clouds.reset(); motes.reset(); fires.reset(); fronts.reset(); vents.reset();
     view.reset();
   }
@@ -479,5 +507,7 @@ export function createEffects(ctx, sim) {
       fronts: fronts.live.length, vents: vents.live.length,
     };
   }
-  return { launch, airburst, impact, damage, billow, step, render, reset, dispose: scope.dispose, stats };
+  // A body removed on contact still owes its last segment of wake.
+  function landed(p) { trail(p, true); }
+  return { launch, airburst, impact, damage, billow, landed, step, render, reset, dispose: scope.dispose, stats };
 }

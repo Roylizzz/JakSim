@@ -63,7 +63,7 @@ export function createSimulation(ctx) {
   const rubble = obstacles(ledger);
   let ticks = 0, remainder = 0, ready = false;
   const sim = { time: 0, ledger, projectiles, profiles: PROFILES, pressure, field, advanceFrame,
-    launch, reset, stats, damage, dispose, install, airburst, obstruct: rubble.add, wave: e => (sim.time - e.time) * e.speed,
+    launch, reset, stats, damage, dispose, install, airburst, landed, obstruct: rubble.add, wave: e => (sim.time - e.time) * e.speed,
     blocked: (x, z, pad = 0) => !!sim.terrain?.blocked(x, z, pad) || rubble.blocked(x, z, pad) };
   Object.assign(sim, createContacts(ctx, sim));
 
@@ -109,6 +109,9 @@ export function createSimulation(ctx) {
   // Atmospheric events are transient. They never create a ground damage record.
   function airburst(p) {
     for (const mod of modules.values()) mod.airburst?.(p);
+  }
+  function landed(p) {
+    for (const mod of modules.values()) mod.landed?.(p);
   }
   function publish(e) {
     ledger.impacts.push(e);

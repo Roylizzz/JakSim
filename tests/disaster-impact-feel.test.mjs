@@ -48,3 +48,17 @@ test('disaster lights: strongest 8 sources win, craters cool, flash range and po
   assert.equal(flashAt({ crater: 49, reach: 260 }, 2).power, 0);
   assert.equal(flashAt({ crater: 49, reach: 260, water: true }, .05).power, 0);
 });
+
+test('fires: thermal reach grows with strike size and fuel decides what burns', async () => {
+  const { ignitionChance } = await import('../src/disaster/effects.js');
+  const at = (d, kind = 'block', state = 2, pressure = .3) => ({ entity: { x: d, z: 0 }, arch: { kind }, state, pressure });
+  const kecil = { x: 0, z: 0, crater: 19 }, besar = { x: 0, z: 0, crater: 49 }, raksasa = { x: 0, z: 0, crater: 102 };
+  assert.ok(ignitionChance(at(200), besar) > ignitionChance(at(200), kecil));
+  assert.ok(ignitionChance(at(400), raksasa) > ignitionChance(at(400), besar));
+  assert.ok(ignitionChance(at(60, 'heritage'), kecil) > ignitionChance(at(60, 'curtain'), kecil));
+  assert.equal(ignitionChance(at(10, 'statue'), raksasa), 0);
+  assert.equal(ignitionChance(at(10, 'plaza'), raksasa), 0);
+  assert.equal(ignitionChance(at(10), { ...raksasa, water: true }), 0);
+  assert.ok(ignitionChance(at(300, 'block', 3, 1), kecil) > ignitionChance(at(300, 'block', 2, 1), kecil), 'collapse adds ignition');
+  for (let d = 1; d < 2000; d += 37) assert.ok(ignitionChance(at(d, 'heritage', 4, 5), raksasa) <= .92);
+});
