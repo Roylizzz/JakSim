@@ -297,6 +297,17 @@ export function createAnalyticalPicker(opts = {}) {
   }
 
   // Reuse the grid even when a district's render buffers are cold.
+  // A monument mapped as an OSM node (statue, tugu) has only a pick box sized
+  // for its silhouette. Give area queries a plinth-sized octagon instead.
+  function pointRing(e) {
+    if (e.kind !== 'm' && e.kind !== 'hi') return null;
+    const cx = (e.x0 + e.x1) * .5, cz = (e.z0 + e.z1) * .5;
+    const r = Math.max(2.5, Math.min(8, (e.x1 - e.x0) * .18));
+    const ring = [];
+    for (let i = 0; i < 8; i++) ring.push([cx + r * Math.cos(i * Math.PI / 4), cz + r * Math.sin(i * Math.PI / 4)]);
+    return (e.rings = [ring]);
+  }
+
   function buildingsInBox(x0, z0, x1, z1, minY, visit) {
     sync();
     curStamp++;
@@ -308,10 +319,11 @@ export function createAnalyticalPicker(opts = {}) {
           if (e.stamp === curStamp || (e.kind !== 'b' && e.kind !== 'm' && e.kind !== 'hi')) continue;
           e.stamp = curStamp;
           if (e.x1 < x0 || e.x0 > x1 || e.z1 < z0 || e.z0 > z1 || e.y1 < minY) continue;
-          const rec = e.rec, rings = resolveRings(e);
+          const rec = e.rec, rings = resolveRings(e) || pointRing(e);
           if (!rings?.[0]?.length) continue;
           const f = FT[e.id];
-          visit({ id: String(rec.id ?? `${e.kind}:${e.x0}:${e.z0}:${e.y1}`), fid: e.id, rec, rings,
+          // Node monuments carry an empty OSM id: never let them share one.
+          visit({ id: String(rec.id || `${e.kind}:${e.x0}:${e.z0}:${e.y1}`), fid: e.id, kind: e.kind, rec, rings,
             x: f.c?.[0] ?? (e.x0 + e.x1) * .5, z: f.c?.[1] ?? (e.z0 + e.z1) * .5,
             x0: e.x0, x1: e.x1, z0: e.z0, z1: e.z1, y0: e.y0, y1: e.y1 });
         }

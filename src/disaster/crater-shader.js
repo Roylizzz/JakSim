@@ -57,7 +57,11 @@ export function installCraterShader(ctx, sh, { power = true } = {}) {
     float craterEdge = 2.0;
     vec2 craterDelta = vec2(0.0);
     vec3 cutPos = ${world ? 'vWPos' : 'vCutWorld'};
+    #ifdef DISASTER_GHOST
+    if (false &&
+    #else
     if (uCraterCount > 0 && cutPos.y < uCraterCeiling && cutPos.y > -42.0 &&
+    #endif
         all(greaterThanEqual(cutPos.xz, uCraterBox.xy)) &&
         all(lessThanEqual(cutPos.xz, uCraterBox.zw))) {
       for (int ci = 0; ci < uCraterCount; ci++) {

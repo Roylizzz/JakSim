@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { initAviation } from './aviation.js';
+import { BLACKOUT_RADII, MAX_CRATERS, craterUniforms } from '../disaster/crater-shader.js';
 
 export function initCloudsAviationPrecip(ctx) {
   const {
@@ -519,17 +520,21 @@ const splMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, 
     gl_FragColor = vec4(col, ring * min(vLocR, 1.2) * mix(0.55, 0.88, uCel)); }` });
 const splash = new THREE.Mesh(splGeo, splMat); splash.frustumCulled = false; splash.layers.set(1); splash.visible = false; scene.add(splash);
 const REAL_JETS = [];
+// Fountain pumps run off the grid: inside a disaster blackout the jets die.
+const PUMP_GLSL = `uniform int uCraterCount; uniform vec4 uCraterCuts[${MAX_CRATERS}];
+  float pumpPower(vec2 p) { float w = 1.0; for (int ci = 0; ci < uCraterCount; ci++) { vec4 c = uCraterCuts[ci];
+    w = min(w, smoothstep(${(BLACKOUT_RADII - 0.6).toFixed(1)}, ${BLACKOUT_RADII.toFixed(1)}, length(p - c.xy) * c.z)); } return w; }`;
 for (const [cx, cz, ring, JN0, y0, hBoost = 1.0] of JET_SPEC) { const JN = Math.round(JN0 * 2.2);
   const jg = new THREE.InstancedBufferGeometry(); jg.copy(new THREE.IcosahedronGeometry(Math.max(0.075, ring * 0.0055), 0)); /* tetesan kecil, direntang searah kecepatan di shader → terbaca pancaran air, bukan gumpal kapas */
   const js = new Float32Array(JN * 2); for (let i = 0; i < JN; i++) { js[i * 2] = R(); js[i * 2 + 1] = R(); }
   jg.setAttribute('aJ', new THREE.InstancedBufferAttribute(js, 2)); jg.instanceCount = JN;
-  const jm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...U, uC: { value: new THREE.Vector3(cx, y0, cz) }, uRing: { value: ring }, uHBoost: { value: hBoost } },
-    vertexShader: `${GLSL_COMMON} attribute vec2 aJ; uniform vec3 uC; uniform float uRing; uniform float uHBoost; varying float vA;
+  const jm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...U, ...craterUniforms(ctx), uC: { value: new THREE.Vector3(cx, y0, cz) }, uRing: { value: ring }, uHBoost: { value: hBoost } },
+    vertexShader: `${GLSL_COMMON} ${PUMP_GLSL} attribute vec2 aJ; uniform vec3 uC; uniform float uRing; uniform float uHBoost; varying float vA;
       void main(){ float outer = step(aJ.x, 0.7); float ring = mix(uRing * 0.38, uRing, outer); float n = mix(8.0, 24.0, outer); float jet = floor(aJ.x * 1000.0); float an = (mod(jet, n) / n) * 6.2831;
         float k = clamp(uRing / 18.0, 0.25, 1.0); float T = 2.4 * sqrt(k) * sqrt(max(uHBoost, 0.5)); float t = fract(uTime / T + aJ.y) * T; vec2 dir = vec2(cos(an), sin(an));
         float up = mix(16.0, 11.0, outer) * k * uHBoost; float out_ = mix(1.2, -2.2, outer) * k;
         vec3 p = uC + vec3(dir.x*ring, 0.0, dir.y*ring) + vec3(dir.x*out_*t, up*t - 4.9*t*t, dir.y*out_*t); p.xz += windAt(uC.xz, uTime) * 0.12 * t * t;
-        vA = (1.0 - t/T) * step(0.0, p.y - uC.y) * 0.56; vec3 vel = vec3(dir.x*out_, up - 9.8*t, dir.y*out_); vec3 vd = normalize(vel + vec3(1e-4)); float st = clamp(length(vel) * 0.07, 1.0, 3.2);
+        vA = (1.0 - t/T) * step(0.0, p.y - uC.y) * 0.56 * pumpPower(uC.xz); vec3 vel = vec3(dir.x*out_, up - 9.8*t, dir.y*out_); vec3 vd = normalize(vel + vec3(1e-4)); float st = clamp(length(vel) * 0.07, 1.0, 3.2);
         vec3 q = position * (1.0 + t*0.9); q += vd * dot(q, vd) * (st - 1.0); /* rentang searah lintasan: pancaran kontinu */ gl_Position = projectionMatrix * viewMatrix * vec4(p + q, 1.0); }`,
     fragmentShader: `uniform float uNight; varying float vA; void main(){ gl_FragColor = vec4(mix(vec3(0.94,0.97,1.0), vec3(1.45,1.35,1.15), uNight), vA); }` });
   const jets = new THREE.Mesh(jg, jm); jets.frustumCulled = false; jets.layers.set(1); jets.renderOrder = 4; scene.add(jets); REAL_JETS.push(jets);
@@ -540,8 +545,8 @@ if (JET_ARR.length) { const JN = JET_ARR.length;
   const jg = new THREE.InstancedBufferGeometry(); jg.copy(new THREE.IcosahedronGeometry(0.06, 0));
   const js = new Float32Array(JN * 4); JET_ARR.forEach(([x, z, st, ph], i) => { js[i * 4] = x; js[i * 4 + 1] = z; js[i * 4 + 2] = st; js[i * 4 + 3] = ph; });
   jg.setAttribute('aJ4', new THREE.InstancedBufferAttribute(js, 4)); jg.instanceCount = JN;
-  const jm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...U },
-    vertexShader: `${GLSL_COMMON} attribute vec4 aJ4; varying float vA; varying float vL;
+  const jm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...U, ...craterUniforms(ctx) },
+    vertexShader: `${GLSL_COMMON} ${PUMP_GLSL} attribute vec4 aJ4; varying float vA; varying float vL;
       void main(){ float st = aJ4.z, ph = aJ4.w, T = 2.4;
         float lift = 0.5 + 0.5 * sin(uTime * 1.1 + ph * 6.2831); /* gelombang koreografi sepanjang barisan */
         float up = st > 0.5 ? mix(6.0, 13.5, lift) : mix(3.2, 7.0, lift);
@@ -549,7 +554,7 @@ if (JET_ARR.length) { const JN = JET_ARR.length;
         float tt = fract(uTime / T + ph) * T;
         vec3 p = base + vec3(0.0, up * tt - 4.9 * tt * tt, 0.0); vec3 vel = vec3(0.0, up - 9.8 * tt, 0.0);
         vec2 W = windAt(aJ4.xy, uTime); p.xz += W * 0.05 * tt * tt;
-        vA = (1.0 - tt / T) * step(0.0, p.y - 0.42) * 0.42; vL = lift;
+        vA = (1.0 - tt / T) * step(0.0, p.y - 0.42) * 0.42 * pumpPower(aJ4.xy); vL = lift;
         vec3 vd = normalize(vel + vec3(1e-4, 0.0, 0.0)); float st2 = clamp(length(vel) * 0.07, 1.0, 3.0);
         vec3 q = position * (1.0 + tt * 0.8); q += vd * dot(q, vd) * (st2 - 1.0);
         gl_Position = projectionMatrix * viewMatrix * vec4(p + q, 1.0); }`,

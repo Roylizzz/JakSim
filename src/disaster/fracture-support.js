@@ -190,9 +190,16 @@ export function solve(sim, e, hit, old) {
   let cutY = state === 4 ? entity.y0 : state === 1 ? entity.y1 :
     entity.y0 + Math.min(height * 0.94, supported * Math.min(profile.pitch, height / profile.floors));
   let final = state;
+  // Ground-level works (plaza deck, pool basin) crack and scorch in place.
+  if (arch.ground) {
+    final = Math.min(state, 2);
+    cutY = entity.y1;
+  }
   // A shaft does not lose floors one by one: once its section yields, the
   // whole length above the weakest course goes in one piece.
-  if (arch.snap && state >= 2 && state < 4) {
+  // A figure's anchorage yields at a low demand, without any floor failing.
+  const yielded = arch.yields && demand >= arch.yields && state < 4;
+  if (arch.snap && (yielded || (state >= 2 && state < 4))) {
     const [lo, hi] = arch.snap;
     cutY = Math.min(old?.cutY ?? entity.y1, entity.y0 + height * (lo + (hi - lo) * random()));
     final = 3;

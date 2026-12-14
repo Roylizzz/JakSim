@@ -2,7 +2,7 @@ import { contact, solve } from './fracture-support.js';
 import { createFractures } from './fracture-view.js';
 import { createCollapses } from './collapse-view.js';
 import { rng } from './random.js';
-import { isBespoke } from './archetype.js';
+import { isBespokeEntity } from './archetype.js';
 
 const colors = { glass: 0x8db2bd, timber: 0x785542, masonry: 0xa76b55, steel: 0x515458, concrete: 0xb1a99d };
 const TICK_WORK = 48;
@@ -52,7 +52,7 @@ export function createStructures(ctx, sim) {
     if (hits.length) {
       falls.rescan();
       // Find which batches hold each bespoke owner before the wave gets there.
-      falls.probe(hits.filter(h => isBespoke(h.entity.rec)).map(h => h.entity));
+      falls.probe(hits.filter(h => isBespokeEntity(h.entity)).map(h => h.entity));
     }
     if (hits.length) waves.push({ event, hits: hits.sort(compare), cursor: 0, pieces: event.secondary ? 22 : 192 });
   }

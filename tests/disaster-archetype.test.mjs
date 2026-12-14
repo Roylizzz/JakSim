@@ -176,3 +176,24 @@ test('curtain walls hold the frame back while their panes go', () => {
   for (let i = 0; i < 60; i++) falls.step(1 / 60);
   assert.ok(b.drop > 0 || b.theta > 0);
 });
+
+test('node monuments get a plinth ring and break at the figure; the HI plaza cracks but never falls', () => {
+  // OSM node statue: no rings, only a centre and FT.top, as trees-wind-bakes adds it.
+  const statue = { kind: 'm', top: 36, c: [60, 0], rec: Object.freeze({ n: 'Monumen Selamat Datang', t: '', id: '' }) };
+  const plaza = { kind: 'hi', top: 12, rec: Object.freeze({ id: 'r4633700', n: 'Bundaran Hotel Indonesia', h: 12, _rings: [rect(40, -40, 80, 80)] }) };
+  const { sim } = setup([statue, plaza]);
+  const e = wave({ x: 0, reach: 105 });
+  const bodies = sim.query(0, 0, 160);
+  const s = bodies.find(b => b.kind === 'm'), p = bodies.find(b => b.id === 'r4633700');
+  assert.ok(s, 'the node statue reaches area queries');
+  assert.ok(s.id && s.id !== 'undefined' && s.rings[0].length === 8);
+  const fig = solve(sim, e, contact(s, e));
+  assert.equal(fig.arch.kind, 'statue');
+  assert.equal(fig.arch.bespoke, true);
+  assert.equal(fig.state, 3);
+  assert.ok(fig.cutY > 0.6 * 36 - 1e-9 && fig.cutY < 0.75 * 36 + 1e-9, `figure breaks at the plinth top: ${fig.cutY}`);
+  const deck = solve(sim, wave({ x: 70, z: 0, fid: 1, crater: 19 }), contact(p, wave({ x: 70, z: 0, fid: 1 })));
+  assert.equal(deck.arch.kind, 'plaza');
+  assert.ok(deck.state <= 2 && deck.cutY === p.y1, `plaza keeps its deck: ${deck.state} ${deck.cutY}`);
+  sim.dispose();
+});

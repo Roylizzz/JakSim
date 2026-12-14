@@ -85,6 +85,9 @@ float fractureNoise(vec2 p) {
   return fract((q.x + q.y) * q.z);
 }
 float fractureAt(vec3 p) {
+#ifdef DISASTER_GHOST
+  return 0.0;
+#endif
   if (!uDamageOn) return 0.0;
   vec4 d = damageAt(p.xz);
   if (d.b < 0.5) return 0.0;

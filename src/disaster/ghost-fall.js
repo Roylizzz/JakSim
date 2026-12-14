@@ -11,8 +11,6 @@ export const SLOTS = 16;
 const FRACTURE = new Color(0x5d5852);
 
 const VERT_HEAD = `
-attribute vec4 aMeta;
-attribute vec3 aDamageId;
 uniform int uFallCount;
 uniform float uFallFid[${SLOTS}];
 uniform mat4 uFallMat[${SLOTS}];
@@ -102,9 +100,11 @@ export function ghostMaterial(source, mode = 'fall') {
     uFallSpan: { value: Array.from({ length: SLOTS }, () => new Vector4()) },
     uFracture: { value: FRACTURE },
   };
-  // Cloning keeps maps, vertex colours and finish but drops the city's
-  // compile hooks (wind, wetness, damage discard) that would fight the pose.
+  // The falling half keeps the city's own compile hooks (facade windows,
+  // emission, weathering) so it falls as the same building; DISASTER_GHOST
+  // switches off the crater and fracture discards that would erase it.
   const m = mode === 'cap' ? new MeshStandardMaterial({ roughness: 1, metalness: 0 }) : source.clone();
+  if (mode !== 'cap') m.defines = { ...(source.defines || {}), DISASTER_GHOST: '' };
   m.side = mode === 'cap' ? BackSide : DoubleSide;
   m.flatShading = true;
   m.transparent = false;
@@ -115,15 +115,19 @@ export function ghostMaterial(source, mode = 'fall') {
     m.polygonOffsetUnits = -4;
   }
   m.name = `disaster-ghost-${mode}`;
-  m.customProgramCacheKey = () => `disaster-ghost-${mode}`;
+  const sourceKey = mode === 'cap' ? '' : String(source.customProgramCacheKey?.() ?? source.type);
+  m.customProgramCacheKey = () => `disaster-ghost-${mode}-${sourceKey}`;
   m.onBeforeCompile = sh => {
+    if (mode !== 'cap' && typeof source.onBeforeCompile === 'function') source.onBeforeCompile.call(source, sh);
     Object.assign(sh.uniforms, uniforms);
     if (!sh.vertexShader.includes('#include <project_vertex>') || !sh.fragmentShader.includes('#include <opaque_fragment>')) {
       // Unknown shader: draw nothing rather than the whole batch unfiltered.
       sh.vertexShader = sh.vertexShader.replace(/void\s+main\s*\(\s*\)\s*\{/, '$& gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return;');
       return;
     }
-    sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <project_vertex>', VERT_BODY);
+    const attrs = (sh.vertexShader.includes('attribute vec4 aMeta;') ? '' : 'attribute vec4 aMeta;\n')
+      + (sh.vertexShader.includes('attribute vec3 aDamageId;') ? '' : 'attribute vec3 aDamageId;\n');
+    sh.vertexShader = attrs + VERT_HEAD + sh.vertexShader.replace('#include <project_vertex>', VERT_BODY);
     const lit = sh.fragmentShader.includes('vViewPosition');
     sh.fragmentShader = FRAG_HEAD + sh.fragmentShader
       .replace(/void\s+main\s*\(\s*\)\s*\{/, `${lit ? FACING_LIT : FACING_FLAT}\n$&${mode === 'cap' ? CAP_FRAG : FALL_FRAG}`)

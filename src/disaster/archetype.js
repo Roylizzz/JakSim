@@ -19,6 +19,12 @@ export const ARCHETYPES = {
   // Unreinforced masonry: walls splay outward, roof drops in.
   heritage: { resist: 0.84, mode: 'pancake', splay: 1.8, pitch: null, hold: 0.1 },
   block: { resist: 1, mode: null, pitch: null, hold: 0 },
+  // A paved plaza or pool basin: nothing stands to fall. The deck cracks and
+  // scorches, its fountain pumps die with the grid.
+  plaza: { resist: 1, mode: null, pitch: null, hold: 0, ground: true },
+  // A cast figure on a plinth (node monuments): the figure is anchored at its
+  // feet, so it breaks off at the plinth top long before the plinth fails.
+  statue: { resist: 0.55, mode: 'topple', snap: [0.62, 0.74], section: 0.5, persist: true, pitch: 4, hold: 0, yields: 0.16 },
 };
 
 export function classify(rec = {}, height = 10, area = 100, facing = 'concrete', material = 'concrete') {
@@ -26,6 +32,8 @@ export function classify(rec = {}, height = 10, area = 100, facing = 'concrete',
   const type = String(rec.t || rec.typ || '');
   const bespoke = isBespoke(rec);
   const slender = height / Math.sqrt(Math.max(1, area));
+  if (rec.plaza) return 'plaza';
+  if (rec.statue) return 'statue';
   if (rec.mon || (MONUMENT.test(name) && slender > 1.8) || (bespoke && slender > 3.4 && height > 25)) return 'monument';
   if (rec.isq || rec.dome || rec.lm?.kind === 'rotunda' || (bespoke && DOME.test(name) && !rec.lm?.nodome)) return 'dome';
   if ((CANOPY.test(name) || /roof|canopy|kanopi/.test(type)) && height < 14) return 'canopy';
@@ -37,9 +45,13 @@ export function classify(rec = {}, height = 10, area = 100, facing = 'concrete',
 // Drawn by a landmark module or a bespoke detail builder, not the extruder.
 export const isBespoke = (rec = {}) => !!(rec.mon || rec.isq || rec.hp || rec.lm || rec.bespoke || (Array.isArray(rec.dome) && rec.dome.length));
 
+// Node monuments ('m') and the Bundaran HI plaza ('hi') are landmark-built.
+export const isBespokeEntity = e => e?.kind === 'm' || e?.kind === 'hi' || isBespoke(e?.rec);
+
 export function archetype(entity, height, area, profile) {
   const rec = entity?.rec || {};
-  const kind = classify(rec, height, area, profile?.facing, profile?.material);
-  const bespoke = isBespoke(rec);
+  const bespoke = isBespokeEntity(entity);
+  const tagged = entity?.kind === 'hi' ? { ...rec, plaza: true } : entity?.kind === 'm' ? { ...rec, statue: true } : bespoke && !isBespoke(rec) ? { ...rec, bespoke: true } : rec;
+  const kind = classify(tagged, height, area, profile?.facing, profile?.material);
   return { kind, bespoke, ...ARCHETYPES[kind] };
 }
