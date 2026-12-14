@@ -42,6 +42,7 @@ import { SCBD_OUTER_NIGHT_LAMPS } from '../landmarks/scbd-outer-district-plan.js
 import { SILANG_CARRIAGEWAY_IDS, SILANG_CARRIAGEWAY_W, WEST_ARM_PLAZA, distToMonasPerimeterFence, distToPolyline, inPelataranRing, inTamanPandang, inWestArmPlaza, isSilangTreeClear, monasFenceSet, pelataranOctagon, FENCE as MONAS_FENCE } from '../landmarks/monas-park-plan.js';
 import { attachCpuDropOnUpload, wrapSharedGeometry } from '../tile-stream-manager.js';
 import { NO_TREE_RECTS as PASPAMPRES_NO_TREE_RECTS } from '../landmarks/paspampres-site-plan.js';
+import { rectIndex } from './rect-index.js';
 
 export async function initVegetationAndBakes(ctx) {
   const {
@@ -2473,13 +2474,7 @@ let _stage1TreesDone = false;
   ctx.flushStage1Trees = (isFinal = true) => {
     const noFns = [ctx.state.SENAYAN_NO_TREE_FN, ctx.state.PODOMORO_NO_TREE_FN, ctx.state.TOMANG_NO_WILD_TREE_FN].filter(Boolean);
     const stage1NoRects = ctx.CUSTOM_NO_TREE_RECTS || [];
-    const inStage1NoRect = (x, z) => {
-      for (let r = 0; r < stage1NoRects.length; r++) {
-        const b = stage1NoRects[r];
-        if (x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3]) return true;
-      }
-      return false;
-    };
+    const inStage1NoRect = rectIndex(stage1NoRects);
     if (stage1NoRects.length) noFns.push(inStage1NoRect);
     noFns.push((x, z) => isInOpenWater(x, z, 0.90));
     noFns.push((x, z, t) => {
