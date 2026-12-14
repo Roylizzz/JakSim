@@ -1,0 +1,7 @@
+# fX Senayan Gate: gate and approach frontage
+
+- [Kumparan street-level photo, 2022](https://kumparan.com/kumparannews/pengunjung-belum-terima-booster-masih-boleh-masuk-ke-fx-sudirman-1yTq4fBmmql): open triangulated steel head, slatted supports, pale raised lettering, dark trough planters and a yellow-striped pedestrian edge. The movable parking-full sign is not permanent.
+- [Google Maps satellite](https://www.google.com/maps/@-6.224129,106.803933,213m/data=!3m1!1e3): the fX–Dikti gap is approach circulation with paving and planted margins; the open land across Pintu Satu is the managed GBK boundary, not vacant development land. Indoor business pins do not establish exterior branding.
+- Both live road atlases map two adjacent service alignments at the portal, `w496025719` and `w1040478742`. Connecting them with one truss does not merge the road records, change their access, or span the public carriageway. The angled campus drive stays clear.
+- The fitted head is about 12.8 m end-to-end. Approximate openings are 4.66 and 4.79 m wide, and the lowest measured mesh over the lanes is 4.82 m. Those are model checks, not surveyed structure dimensions. The photo locates the general type of trough and walking zone; exact kerb, seat, and planter dimensions are fitted.
+- Extended separate hardscape on the fX entry side and the Dikti edge, including the inset Dikti forecourt behind the cross-drive. Plants still come from the existing street streamer. No new shop, campus gate, public zebra, or invented parking is asserted.
