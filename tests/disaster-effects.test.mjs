@@ -551,23 +551,28 @@ test('wake advection dominates diffusion, reverses with local wind and remains c
   }
 });
 
-test('hot crater sources converge into a single drifting column above the dust bed', t => {
-  for (const lite of [true,false]) {
-    const {fx,ledger,tick} = fixture(t,lite);
-    for (const profile of Object.values(PROFILES)) {
-      fx.impact({...event,...profile});
+test('crater smoke plumes scale by meteor size archetype, preserve rim spread, and bend downwind', t => {
+  for (const lite of [true, false]) {
+    const { fx, ledger, tick } = fixture(t, lite);
+    const heights = [];
+    for (const [size, profile] of Object.entries(PROFILES)) {
+      fx.impact({ ...event, ...profile, size });
       tick(1);
-      const group = ledger.smoke.filter(p=>p.vent);
-      assert.equal(group.length,lite?3:5);
-      const spread = () => Math.max(...group.flatMap(a=>group.map(b=>Math.hypot(a.x-b.x,a.z-b.z))));
-      const initial = spread();
-      tick(60*4);
-      assert.ok(spread() < initial*.35, [profile.crater,initial,spread()].join(' '));
-      assert.ok(group.every(p=>p.y>25 && p.x>event.x));
-      tick(60*10);
-      assert.ok(group.every(p=>p.y>75 && p.x>event.x+25));
+      const group = ledger.smoke.filter(p => p.vent);
+      const expected = size === 'raksasa' ? (lite ? 5 : 9) : size === 'besar' ? (lite ? 3 : 5) : 2;
+      assert.equal(group.length, expected, `${size} lite=${lite} vent count`);
+      const core = group.filter(p => p.tier === 0);
+      assert.ok(core.length >= 1, `${size} spawns hot central core vent`);
+      tick(60 * 4);
+      assert.ok(core.every(p => p.y > 14 && p.x > event.x), `${size} core rises & entrains wind early`);
+      tick(60 * 10);
+      const maxH = Math.max(...group.map(p => p.y));
+      const maxX = Math.max(...group.map(p => p.x));
+      assert.ok(maxX > event.x + 25, `${size} bends downwind (${maxX - event.x}m)`);
+      heights.push(maxH);
       fx.reset();
     }
+    assert.ok(heights[0] < heights[1] && heights[1] < heights[2], `archetype heights scale kecil < besar < raksasa: ${heights.join(' < ')}`);
   }
 });
 
@@ -1078,4 +1083,121 @@ test('multiple sequential meteors retain prior smoke trails and varied wind-driv
   const windScales = vents.map(p => p.windScale || 1);
   assert.ok(Math.max(...lives) - Math.min(...lives) > 12, 'crater plumes vary in length/lifetime, not generic clones');
   assert.ok(Math.max(...windScales) - Math.min(...windScales) > 0.35, 'crater plumes vary in wind advection speed');
+});
+
+test('meteor crater plumes scale by size archetype, bend with real wind, couple ToD lighting, and publish trail+plume shadows', async t => {
+  const { readFile } = await import('node:fs/promises');
+  const vfxSrc = await readFile(new URL('../src/disaster/vfx-shader.js', import.meta.url), 'utf8');
+  const mfSrc = await readFile(new URL('../src/post/meteor-field.js', import.meta.url), 'utf8');
+  // Guard against unshadowed chalk-gray wash-out returning on WAKE / SMOKE / meteorField.
+  assert.ok(vfxSrc.includes('hgSmoke(') && vfxSrc.includes('horCol') && vfxSrc.includes('sunElev'), 'vfx-shader couples 5-phase ToD & HG scattering');
+  assert.ok(!vfxSrc.includes('skyCol + .56*sunCol') && !vfxSrc.includes('skyCol + .50 * sunCol'), 'zero unshadowed chalky wash-out on wake/crater smoke');
+  assert.ok(mfSrc.includes('vec3 meteorShadow(') && !mfSrc.includes('(uAmbCol + .52 * uSunCol'), 'meteorField casts sun shadows & avoids flat wash-out');
+  assert.ok(mfSrc.includes('radialSlide') && mfSrc.includes('rollVortex'), 'meteorField physically advects 3D sweep eddies radially outward from ground zero');
+
+  const measureArchetype = size => {
+    const { ctx, sim, fx, ledger } = fixture(t, false);
+    const vec3s = () => Array.from({ length: 3 }, () => new Vector4());
+    ctx.CAM = { cur: { x: 0, z: 0 } };
+    ctx.GRADE = {
+      uniforms: {
+        uEntryLight: { value: new Vector4() }, uEntryFlow: { value: new Vector4() },
+        uImpactFront: { value: new Vector4() }, uImpactParams: { value: new Vector4() },
+        uMeteorTrailCount: { value: 0 }, uMeteorTrailA: { value: vec3s() }, uMeteorTrailB: { value: vec3s() }, uMeteorTrailC: { value: vec3s() },
+        uMeteorPlumeCount: { value: 0 }, uMeteorPlumeA: { value: vec3s() }, uMeteorPlumeB: { value: vec3s() },
+      },
+    };
+    const optics = createOptics(ctx, sim);
+    sim.install('optics', optics);
+    ctx.windAt = (_x, _z, _t, out) => { out[0] = 2.4; out[1] = 0.6; return out; };
+    assert.ok(sim.launch(size, { x: 0, y: 0, z: 0 }, 777));
+    sim.advanceFrame(PROFILES[size].flight + 16);
+    optics.render(0);
+    const ventCount = fx.stats().vents;
+    const puffs = ledger.smoke.filter(p => p.vent);
+    const maxY = Math.max(...puffs.map(p => p.y));
+    const maxDriftX = Math.max(...puffs.map(p => p.x));
+    const trailCnt = ctx.GRADE.uniforms.uMeteorTrailCount.value;
+    const plumeCnt = ctx.GRADE.uniforms.uMeteorPlumeCount.value;
+    const plumeR = ctx.GRADE.uniforms.uMeteorPlumeA.value[0].w;
+    const plumeH = ctx.GRADE.uniforms.uMeteorPlumeB.value[0].z;
+    const plumeStr = ctx.GRADE.uniforms.uMeteorPlumeB.value[0].w;
+    sim.reset();
+    assert.equal(ctx.GRADE.uniforms.uMeteorTrailCount.value, 0, 'reset clears trail shadow');
+    assert.equal(ctx.GRADE.uniforms.uMeteorPlumeCount.value, 0, 'reset clears plume shadow');
+    return { ventCount, maxY, maxDriftX, trailCnt, plumeCnt, plumeR, plumeH, plumeStr };
+  };
+
+  const sm = measureArchetype('kecil');
+  const lg = measureArchetype('besar');
+  const gi = measureArchetype('raksasa');
+  // Strict archetype separation across Small < Large < Giant.
+  assert.ok(sm.ventCount < lg.ventCount && lg.ventCount < gi.ventCount, `vent hierarchy: ${sm.ventCount} < ${lg.ventCount} < ${gi.ventCount}`);
+  assert.ok(sm.plumeR < lg.plumeR && lg.plumeR < gi.plumeR, `plume shadow radius: ${sm.plumeR} < ${lg.plumeR} < ${gi.plumeR}`);
+  assert.ok(sm.plumeH < lg.plumeH && lg.plumeH < gi.plumeH, `plume ceiling height: ${sm.plumeH} < ${lg.plumeH} < ${gi.plumeH}`);
+  assert.ok(sm.maxY < lg.maxY && lg.maxY < gi.maxY, `real rising height: ${sm.maxY} < ${lg.maxY} < ${gi.maxY}`);
+  for (const [label, r] of [['kecil', sm], ['besar', lg], ['raksasa', gi]]) {
+    assert.ok(r.maxDriftX > 22, `${label} crater plume visibly bends downwind (+X=${r.maxDriftX})`);
+    assert.ok(r.trailCnt >= 1 && r.plumeCnt >= 1 && r.plumeStr > 0.3, `${label} publishes live trail & plume shadows`);
+  }
+});
+
+test('meteor thermal fires scale by archetype, ignite trees/vehicles/props with spatial dedup, and spread downwind', t => {
+  const { sim, fx, ledger, tick } = fixture(t, false);
+  const fireCount = size => {
+    sim.reset();
+    fx.impact({ ...event, ...PROFILES[size], size, vx: 120, vy: -120, vz: 0 });
+    return ledger.fires.length;
+  };
+  const fSm = fireCount('kecil'), fLg = fireCount('besar'), fGi = fireCount('raksasa');
+  assert.ok(fSm >= 2 && fLg > fSm && fGi > fLg, `archetype ejecta fires scale kecil(${fSm}) < besar(${fLg}) < raksasa(${fGi})`);
+  sim.reset();
+  // Spatial dedup prevents stacking duplicate tree/vehicle fires at the same spot.
+  const t1 = fx.igniteFuel(100, 5, 100, 4, 80, .3, 'tree');
+  const tDup = fx.igniteFuel(104, 5, 102, 4, 80, .4, 'tree');
+  const tFar = fx.igniteFuel(130, 5, 100, 4, 80, .5, 'tree');
+  const v1 = fx.igniteFuel(160, 1, 100, 3, 70, .2, 'vehicle');
+  assert.ok(t1 && !tDup && tFar && v1, 'cross-world tree & vehicle fires cluster spatially');
+  assert.equal(t1.fuelKind, 'tree');
+  assert.equal(v1.fuelKind, 'vehicle');
+  tick(90);
+  assert.ok(ledger.smoke.some(p => p.kind === SMOKE), 'cross-world fires emit active smoke plumes');
+});
+
+test('kinetic meteor grammar (Option 1+2): 45-deg ejecta curtain, oblique vapor jet, crater-ray butterfly sweep & Mach-cone ground slap', async t => {
+  const { readFile } = await import('node:fs/promises');
+  const mfSrc = await readFile(new URL('../src/post/meteor-field.js', import.meta.url), 'utf8');
+  const pipeSrc = await readFile(new URL('../src/post/pipeline.js', import.meta.url), 'utf8');
+  // 1) Shader locks: 45-deg hollow ejecta curtain + oblique vapor jet + crater rays, zero nuclear round ashBall.
+  assert.ok(mfSrc.includes('ejectaCurtain') && mfSrc.includes('jetAxis') && mfSrc.includes('rayField') && mfSrc.includes('butterflyMod'),
+    'meteorField renders kinetic ejecta curtain, vapor jet, and crater-ray butterfly sweep');
+  assert.ok(mfSrc.includes('uMeteorFieldDir[3]') && !mfSrc.includes('ashBall'),
+    'meteorField uses per-slot entry direction and retired symmetric nuclear ashBall');
+  assert.ok(pipeSrc.includes('machGround') && pipeSrc.includes('uMeteorFieldDir'),
+    'pipeline implements Mach-cone ground-track slap and wires uMeteorFieldDir');
+
+  // 2) Live Option 2 check: descending primary meteor kicks Mach-slap street dust BEFORE impact!
+  const { sim, ledger } = fixture(t, false);
+  assert.ok(sim.launch('besar', { x: 0, y: 0, z: 0 }, 99));
+  // Advance just before ground contact (meteor below 300 m altitude, still airborne).
+  sim.advanceFrame(PROFILES.besar.flight - 0.18);
+  assert.equal(ledger.impacts.filter(e => !e.secondary).length, 0, 'primary meteor still airborne');
+  const machDust = ledger.smoke.filter(p => p.machSlap);
+  assert.ok(machDust.length >= 2, `Mach-cone track slap kicks street dust before impact (got ${machDust.length})`);
+  assert.ok(machDust.every(p => p.y < 15), 'Mach-slap dust originates at street level');
+
+  // 3) Live Option 1 check: oblique strike skews SURGE sweep strongly downrange vs uprange.
+  sim.reset();
+  const { fx } = fixture(t, false);
+  const oblique = { ...event, vx: 240, vy: -140, vz: 0, seed: 42 };
+  fx.impact(oblique);
+  const surge = fx.stats ? ledger.smoke : null;
+  assert.ok(surge);
+  const s2 = fixture(t, false);
+  s2.fx.impact(oblique);
+  const surges = s2.ledger.smoke.filter(p => p.kind === SURGE);
+  const down = surges.filter(p => p.vx > 0), up = surges.filter(p => p.vx < 0);
+  const meanDown = down.reduce((a, p) => a + Math.hypot(p.vx, p.vz), 0) / down.length;
+  const meanUp = up.reduce((a, p) => a + Math.hypot(p.vx, p.vz), 0) / up.length;
+  assert.ok(meanDown > meanUp * 1.30, `oblique butterfly sweep throws far stronger downrange (${meanDown.toFixed(1)}m vs ${meanUp.toFixed(1)}m)`);
 });

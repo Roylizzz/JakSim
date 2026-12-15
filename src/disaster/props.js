@@ -19,6 +19,8 @@ const bases = {
 };
 
 const loose = new Set(['bench','bin','cart','cabinet','planter','convexMirror','dirsign','rail','fence','courtNet','tent','pklTent']);
+const COMBUSTIBLE_PROPS = new Set(['warung','pklTent','tent','cart','poskam','parkGazebo','ojolHub','parkBooth','bench']);
+const ELECTRICAL_PROPS = new Set(['pole','clusterLamp','trafo']);
 
 // Earthquake response. A free-standing block rocks about a base edge and
 // overturns once the ground acceleration beats g·b/h AND the velocity pulse
@@ -304,6 +306,21 @@ export function createProps(ctx, sim) {
     }
     // A felled pole drops the spans to both neighbours (poles stand <= 42 m apart).
     if (unit.kind === 'pole' && (!e.quake || angle > 1)) cutCables(e, e.x, e.z, distance + 24);
+    // Thermal & electrical world response: downed transformers/poles spark & arc,
+    // combustible Jakarta street stalls/gazebos/tents catch fire inside dry blasts.
+    if (!e.water && !previous) {
+      const py = ctx.getGroundY?.(x, z) ?? entry.qBuf[o + 1];
+      const uSeed = (hash(id) & 1023) / 1024;
+      if (ELECTRICAL_PROPS.has(unit.kind) && angle > .65) {
+        sim.effects?.emitSparks?.(x, py + (unit.kind === 'trafo' ? 2.2 : 5.5), z, unit.kind === 'trafo' ? 8 : 5, 9, uSeed);
+        if (unit.kind === 'trafo' && !e.quake && uSeed < .62) {
+          sim.effects?.igniteFuel?.(x, py + .6, z, 3.2, 75 + 65 * uSeed, uSeed, 'prop');
+        }
+      } else if (!e.quake && COMBUSTIBLE_PROPS.has(unit.kind) && pressure > .24 && uSeed < .45) {
+        const rP = unit.kind === 'warung' || unit.kind === 'parkGazebo' ? 3.2 : 2.1;
+        sim.effects?.igniteFuel?.(x, py + .4, z, rP, 42 + 65 * uSeed, uSeed, 'prop');
+      }
+    }
     const meteor = isMeteorRoll(e);
     if ((e.nuclear || meteor || (e.quake && angle > 1)) && loose.has(unit.kind) && launchProp(record,entry,unit,o,e)) {
       if (!entry.propSpin) {

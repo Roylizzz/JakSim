@@ -75,10 +75,11 @@ export const TREE_BLAST_VERT = `
     vec2 rDir = d / max(r, 1.0);
     float _align = dot(rDir, Bd.xy);
     float _dirBoost = 1.0 + (0.34 + 0.42 * Bd.z) * _align;
-    // Nuclear scorches out to thermal radius B.w; meteors intensely char trees
-    // near the hot crater & downrange ejecta plume (never staying lush green next to the crater).
-    float _craterHeat = clamp(1.0 - r / max(18.0, Bd.w * (3.1 + 1.1 * Bd.z * max(0.0, _align))), 0.0, 1.0);
-    _scorch = max(_scorch, clamp(1.0 - r / max(1.0, B.w), 0.0, 1.0) * (_isNuke ? 1.0 : 0.42));
+    // Nuclear scorches out to thermal radius B.w; meteors intensely char trees across
+    // the crater thermal zone & downrange fireball plume (progressively browning -> blackening).
+    float _thermR = max(28.0, max(Bd.w * (3.6 + 1.4 * Bd.z * max(0.0, _align)), B.z * (0.48 + 0.28 * Bd.z * max(0.0, _align))));
+    float _craterHeat = clamp(1.0 - r / _thermR, 0.0, 1.0);
+    _scorch = max(_scorch, clamp(1.0 - r / max(1.0, B.w), 0.0, 1.0) * (_isNuke ? 1.0 : 0.58));
     if (!_isNuke) _scorch = max(_scorch, _craterHeat * 0.96);
     if (r > Fr.x) continue;
     float q = r / max(1.0, B.z * _dirBoost);
@@ -154,7 +155,9 @@ export function stampDamageOwners(merged, parts) {
 
 // Vertex-stage lookup for the earthquake sway (crater-shader.js QUAKE_GLSL):
 // the spatial pages only, so any building geometry finds its owner's class
-// and state by world position. Declared before QUAKE_GLSL in the source.
+// and state by world position, plus exact constant per-building fid so
+// neighbouring towers oscillate out of phase with zero floor tearing.
+// Declared before QUAKE_GLSL in the source.
 const vertexLookup = `
 #define QK_SWAY_CLASS
 uniform sampler2D uDamageAtlas;
@@ -164,6 +167,7 @@ uniform vec4 uDamageBlast[4];
 uniform int uDamageBlastN;
 uniform vec4 uDamageFront[4];
 uniform vec4 uBlastDir[4];
+float gQkBuildingId = 0.0;
 vec4 qkDamageFetchV(int i) {
   return floor(texelFetch(uDamageAtlas, ivec2(i % ${WIDTH}, i / ${WIDTH}), 0) * 255.0 + 0.5);
 }
@@ -400,7 +404,8 @@ export function installDamageShader(ctx, sh, role = DAMAGE_ROLE.shell) {
     flat varying float vDamageId;
     ${vertexLookup}
   ` + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-    vDamageId = aMeta == vec4(0.0, 0.0, 0.0, 1.0) ? dot(aDamageId, vec3(1.0, 256.0, 65536.0)) : aMeta.x + 1.0;`);
+    vDamageId = aMeta == vec4(0.0, 0.0, 0.0, 1.0) ? dot(aDamageId, vec3(1.0, 256.0, 65536.0)) : aMeta.x + 1.0;
+    gQkBuildingId = vDamageId;`);
   // installCraterShader supplies the depth world position as well.
   const wp = sh.fragmentShader.includes('varying vec3 vWPos;') ? 'vWPos' : 'vCutWorld';
   // After the crater uniforms, so a damaged cell can find the blast side.

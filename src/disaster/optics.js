@@ -124,10 +124,12 @@ export function flashAt(e, age) {
     return { reach: e.crater * 2.2 + e.reach * .15, power: 2.2 * Math.exp(-age * 4.8) * (1 - age / 1.2) };
   }
   const s = sizeOf(e);
-  const life = 1.05 + 2.55 * s;
+  // Kinetic hypervelocity contact flash: blinding brief white-gold snap cooling
+  // rapidly into glowing crater embers (distinct from nuclear's 7.5s thermal pulse).
+  const life = .90 + 1.95 * s;
   if (age > life) return { reach: 0, power: 0 };
-  const contact = (4.2 + 7.6 * s) * Math.exp(-age * (5.2 - 2.6 * s));
-  const glow = (1.1 + 3.1 * s) * Math.min(1, age * 6) * Math.exp(-age * (1.8 - .95 * s));
+  const contact = (5.4 + 8.8 * s) * Math.exp(-age * (6.8 - 2.6 * s));
+  const glow = (.75 + 2.15 * s) * Math.min(1, age * 8) * Math.exp(-age * (3.2 - 1.2 * s));
   return {
     reach: e.crater * (2.6 + 1.5 * s) + e.reach * (.22 + .36 * s),
     power: (contact + glow) * (1 - age / life),
@@ -149,6 +151,16 @@ export function createOptics(ctx, sim) {
   const mEntryK = ctx.cloudU?.uMeteorEntryK?.value;
   let entryTime = -Infinity, primary = null, entryEnd = null, cloudBlast = null;
   const entryOrigins = new Map();
+  // Active meteor entry smoke trails (up to 3 simultaneous meteors) for directional sun shadows.
+  const trailShadows = [];
+  function ambientAir() {
+    const U = ctx.U, base = U?.uWind?.value;
+    const str = U?.uWindMeta?.value?.z ?? base?.z ?? 1;
+    const spd = 1.2 + 2.2 * Math.min(2.8, Math.max(0, str));
+    const bx = base?.x ?? 1, bz = base?.y ?? 0;
+    const bl = Math.hypot(bx, bz) || 1;
+    return [bx / bl * spd, bz / bl * spd];
+  }
   function launch(p) {
     entryTime = sim.time;
     entry?.set(p.x, p.y, p.z, 0);
@@ -220,13 +232,46 @@ export function createOptics(ctx, sim) {
         }
       }
     }
+    // Feed meteor entry trail & crater plume shadow descriptors to GRADE (0..3 each).
+    if (u.uMeteorTrailCount && u.uMeteorTrailA && u.uMeteorTrailB && u.uMeteorTrailC) {
+      const [awx, awz] = ambientAir();
+      const tA = u.uMeteorTrailA.value, tB = u.uMeteorTrailB.value, tC = u.uMeteorTrailC.value;
+      let nt = 0;
+      // Include active in-flight primary meteor trail first.
+      if (p && nt < tA.length) {
+        const eo = entryOrigins.get(p.id);
+        const px = p.px + alpha * (p.x - p.px), py = p.py + alpha * (p.y - p.py), pz = p.pz + alpha * (p.z - p.pz);
+        const spd = Math.max(.01, Math.hypot(p.vx, p.vy, p.vz));
+        const len = eo ? Math.hypot(px - eo.x, py - eo.y, pz - eo.z) + 180 : 900;
+        tA[nt].set(px, py, pz, Math.max(7, p.radius * 1.65));
+        tB[nt].set(-p.vx / spd, -p.vy / spd, -p.vz / spd, len);
+        tC[nt].set(awx * 1.2, awz * 1.2, 0.5, ctx.REDUCED ? 0.45 : 0.85);
+        nt++;
+      }
+      for (let i = trailShadows.length - 1; i >= 0; i--) {
+        const tr = trailShadows[i];
+        const age = sim.time - tr.time;
+        if (age < 0 || age >= 68) { trailShadows.splice(i, 1); continue; }
+        if (nt >= tA.length) continue;
+        const fade = 1 - Math.max(0, Math.min(1, (age - 22) / 46));
+        const effR = Math.sqrt((tr.r * 1.45) ** 2 + 1.6 * age);
+        tA[nt].set(tr.x, tr.y, tr.z, effR);
+        tB[nt].set(-tr.dx, -tr.dy, -tr.dz, tr.len);
+        tC[nt].set(awx * age, awz * age, age, fade * (ctx.REDUCED ? 0.45 : 0.88));
+        nt++;
+      }
+      u.uMeteorTrailCount.value = nt;
+    }
+    if (u.uMeteorPlumeCount && u.uMeteorPlumeA && u.uMeteorPlumeB) {
+      u.uMeteorPlumeCount.value = sim.effects?.writePlumeShadows?.(u.uMeteorPlumeA.value, u.uMeteorPlumeB.value) ?? 0;
+    }
     if (shells) {
       const age = sim.time - (primary?.time ?? 0);
       const contact = primary?.size && !primary.nuclear && !primary.water;
-      // Track the actual pressure dome lifecycle across the blast radius:
-      // compact fast snap on kecil (~1.45s), expansive shell on besar (~2.6s),
-      // monumental atmospheric dome on raksasa (~4.6s).
-      const domeSpan = contact ? 1.45 + 3.15 * sizeOf(primary) : 1;
+      // Track the actual kinetic pressure shell lifecycle across the blast radius:
+      // razor-fast whip-crack on kecil (~1.1s), sharp oblique shell on besar (~1.95s),
+      // monumental angled shock on raksasa (~3.45s) — visibly snappier than nuclear.
+      const domeSpan = contact ? 1.10 + 2.35 * sizeOf(primary) : 1;
       const t = contact ? age / domeSpan : 1;
       const fade = Math.max(0, (t - .18) / .82);
       const gain = t > 0 && t < 1 ? Math.min(1, age * 18) * (1 - fade * fade * (3 - 2 * fade)) : 0;
@@ -412,6 +457,9 @@ export function createOptics(ctx, sim) {
     mushEvent = null;
     cloudBlast = null;
     entryOrigins.clear();
+    trailShadows.length = 0;
+    if (u.uMeteorTrailCount) u.uMeteorTrailCount.value = 0;
+    if (u.uMeteorPlumeCount) u.uMeteorPlumeCount.value = 0;
     entryEnd = airFlash = null;
     if (mEntryK) mEntryK.set(0, 0, 0, 0);
     if (mEntryPos) mEntryPos.set(0, 0, 0, 0);
@@ -440,6 +488,8 @@ export function createOptics(ctx, sim) {
       entryEnd = { x: e.x, y: e.y ?? 0, z: e.z, r: Math.max(8, e.radius || 10),
         dx: (e.vx || 0) / spd, dy: (e.vy || -1) / spd, dz: (e.vz || 0) / spd,
         len, sK: ctx.REDUCED ? sK * .4 : sK, mach: Math.min(1.5, spd / 420), glow: 1, time: sim.time };
+      trailShadows.push({ ...entryEnd });
+      if (trailShadows.length > 3) trailShadows.shift();
       if (!e.water && (e.size === 'besar' || e.size === 'raksasa')) {
         cloudBlast = e;
         if (pulses) {

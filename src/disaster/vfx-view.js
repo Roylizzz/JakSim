@@ -123,6 +123,8 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
     sunDir: U?.uSunDir ?? { value: new THREE.Vector3(0.4, 0.85, -0.35) },
     sunCol: U?.uSunCol ?? { value: new THREE.Color(1, 1, 1) },
     skyCol: U?.uAmbCol ?? { value: new THREE.Color(0.3, 0.3, 0.3) },
+    horCol: U?.uSkyHorCol ?? { value: new THREE.Color(0.55, 0.65, 0.78) },
+    overcast: U?.uOvercast ?? { value: 0 },
     ppm: U?.uPpm ?? { value: 1 },
     chordSteps: { value: 4 },
     fireLights: ctx.GRADE?.uniforms?.uFireLights ?? { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
@@ -218,7 +220,9 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
     for (const p of clouds) {
       if (fieldHidden(p) || (p.kind === CROWN && p.event.column.volume)) continue;
       const radius = p.sheet ? p.radius * p.sheet.scale : p.kind === WAKE ? wakeRadius(p)
-        : p.kind === CROWN ? p.radius : p.radius * (0.74 + 2.5 * Math.sqrt(p.age / p.life));
+        : p.kind === CROWN ? p.radius
+        : p.kind === SMOKE ? p.radius * (0.86 + 2.25 * Math.sqrt(p.age / p.life))
+        : p.radius * (0.74 + 2.5 * Math.sqrt(p.age / p.life));
       area += radius * radius;
     }
     const cover = Math.PI * area * uniforms.ppm.value ** 2;

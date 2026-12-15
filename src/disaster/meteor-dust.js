@@ -69,28 +69,38 @@ export function advanceDustSheet(sheet, time) {
 // the rolling front — never discrete concentric rings).
 export function meteorDustPlan(e, lite) {
   const rand = rng(e.seed ^ 0x39d9e7);
-  const { s, steep, travel } = e.energy ?? impactEnergy(e);
+  const { s, travel } = e.energy ?? impactEnergy(e);
+  const hv = Math.hypot(e.vx || 0, e.vz || 0), v3 = Math.hypot(e.vx || 0, e.vy || 0, e.vz || 0);
+  const skew = v3 > 0 ? Math.min(1, hv / v3) : 0;
   const heading = Math.atan2(e.vz || 0, e.vx || 0);
+  const raySeed = ((e.seed ?? 0) % 360) * 0.0174532925;
+  const rayCount = 8 + Math.round(4 * s);
   const spokes = (lite ? 12 : 18) + Math.round(s * (lite ? 4 : 8));
   const samples = [];
-  const total = spokes * 4;
   for (let i = 0; i < spokes; i++) {
     const bearing = heading + TAU * (i + .45 * rand()) / spokes;
     for (let j = 0; j < 4; j++) {
       const idx = i * 4 + j;
       const a = bearing + (rand() - .5) * .22;
-      // Continuous radial fill from near-rim (0.12) to outer wall (0.72) so the
-      // inner dust mass stays dense and connected without a hollow core or rings.
+      // Continuous radial fill from right inside the crater rim (0.06) out to outer wall (0.76)
+      // shaped into an oblique butterfly lobe + ballistic crater rays (reduces cleanly when skew === 0).
       const u = (j + ((idx * 0.61803398875) % 1) * 0.85 + 0.08) / 4;
-      const fraction = .12 + .60 * u;
-      const d = e.reach * fraction * (1 + .16 * (1 - steep) * Math.cos(a - heading));
-      // Faster initial launch directly coupled to shock travel time (Sedov-like pressure sweep).
-      const span = travel * (.42 + .52 * fraction) + .18 + rand() * .25;
+      const fraction = .06 + .70 * u;
+      const align = Math.cos(a - heading);
+      const butterfly = skew > .01 ? Math.max(.56, 1 + .42 * skew * align + .12 * skew * (1 - 2 * align * align)) : 1;
+      const rayMod = 1 + .14 * Math.sin(a * rayCount + raySeed);
+      const fracEff = Math.min(.92, fraction * butterfly * rayMod);
+      const d = e.reach * fracEff;
+      // Explosive Sedov-like radial push strictly trailing the supersonic shockwave
+      // across the full blast window on every oblique azimuth.
+      const span = travel * (.56 + .48 * fracEff) + .22 + rand() * .16;
+      const dirDensity = skew > .01 ? Math.max(.58, 1 + .30 * skew * align) : 1;
       samples.push({ dx: Math.cos(a) * d, dz: Math.sin(a) * d,
         span,
-        radius: (3.4 + .034 * e.reach) * (.82 + .42 * rand()),
-        height: 1.0 + rand() * 1.9 + e.crater * .032,
-        heat: .12 + .06 * rand() + .05 * s, density: .36 + .28 * rand() });
+        radius: (3.8 + .038 * e.reach) * (.84 + .42 * rand()),
+        height: 1.0 + rand() * 1.9 + e.crater * .034,
+        heat: .13 + .06 * rand() + .05 * s,
+        density: (.42 + .30 * rand()) * dirDensity * (.90 + .20 * rayMod) });
     }
   }
   return samples;

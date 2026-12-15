@@ -11,7 +11,8 @@ import { PROFILES, STEP } from '../src/disaster/meteor.js';
 function uniforms() {
   const vectors=()=>({value:Array.from({length:METEOR_FIELDS},()=>new Vector4())});
   const u={ tMeteorField:{value:null},uMeteorFieldCount:{value:0},uMeteorFieldBox:vectors(),
-    uMeteorFieldInfo:vectors(),uMeteorFieldFrame:vectors(),uMeteorFieldDrift:vectors() };
+    uMeteorFieldInfo:vectors(),uMeteorFieldFrame:vectors(),uMeteorFieldDrift:vectors(),
+    uMeteorFieldDir:vectors() };
   return u;
 }
 function run(t, lite) {
@@ -183,7 +184,17 @@ test('oblique entry momentum biases dust downrange and urban heightfield deflect
     return { posX, negX };
   };
   const east = measure(220, null);
-  assert.ok(east.posX > east.negX * 1.15, `downrange (+X) gets more dust than uprange: ${JSON.stringify(east)}`);
+  assert.ok(east.posX > east.negX * 1.35, `oblique butterfly downrange (+X) dominates uprange: ${JSON.stringify(east)}`);
+  // Verify uMeteorFieldDir publishes per-slot normalized entry heading, skew, and deterministic ray phase.
+  {
+    const { u, sim, fx } = run(t, false);
+    const e = { ...event(), vx: 220, vy: -120, vz: 0, seed: 77 };
+    fx.start(e, createDustSheet(e));
+    sim.time = .1; fx.step([]); fx.render();
+    const d0 = u.uMeteorFieldDir.value[0];
+    assert.ok(Math.abs(d0.x - 1) < 1e-4 && Math.abs(d0.y) < 1e-4 && d0.z > 0.8 && d0.w > 0,
+      `uMeteorFieldDir populated cleanly: ${d0.toArray().join(',')}`);
+  }
   // Place a 120 m skyscraper block on the +X side to verify urban canyon blocking.
   const H = new Float32Array(64 * 64);
   for (let gz = 24; gz <= 40; gz++) for (let gx = 33; gx <= 46; gx++) H[gz * 64 + gx] = 120;

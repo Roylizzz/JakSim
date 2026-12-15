@@ -1221,7 +1221,7 @@ function patch(mat, key, fn, opt) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n/*__JK_VLIB__*/\nvarying vec3 vWPos;\nuniform vec4 uRise;\nuniform float uBuildLayer;\n' + (_allowRk ? 'uniform float uRkEnable;\nattribute vec4 aRkFade;\nvarying float vRkF;\n' : '')).replace('#include <project_vertex>', '#include <project_vertex>\n' + WPOS_V + (_noRise ? '' : RISE_V));
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + (isPropTier ? '#define PROP_TIER 1\n' : '') + '/*__JK_FLIB__*/\nvarying vec3 vWPos;\n' + (_allowRk ? 'uniform float uRkEnable;\nvarying float vRkF;\n' : ''));
     fn && fn(sh);
-    installCraterShader(ctx, sh, { power: !_battery });
+    installCraterShader(ctx, sh, { power: !_battery, water: /^water/.test(key), airborne: _noRise });
     // Shared canonical buckets (uni_*) hold plain opaque solids from many
     // keys in one program, merged by toolkit.js on that exact key: they
     // are shells to the blast. Glass and signage compile under their own key.

@@ -27,7 +27,7 @@ function pool(live, capacity) {
     heat: 0, radius: 0, age: 0, life: 0, seed: 0, intensity: 0, next: 0, event: null, entityId: null,
     sweep: null, sheet: null, sheetFlash: null, lastWave: null,
     coarse: false, vent: false, birthX: 0, birthY: 0, birthZ: 0, haze: 0, cx: 0, cz: 0, spread: 0,
-    tier: 0, windScale: 1, plumeLife: 38, buoy: 1.4, cadence: 1,
+    tier: 0, windScale: 1, plumeLife: 38, buoy: 1.4, cadence: 1, capH: 140, sizeK: 0, fuelKind: 'building',
   }));
   function add() {
     const p = free.pop();
@@ -36,7 +36,7 @@ function pool(live, capacity) {
       p.coarse = p.vent = false;
       p.birthX = p.birthY = p.birthZ = p.spread = 0;
       p.heat = p.age = p.next = p.wx = p.wz = p.rain = p.haze = p.cx = p.cz = 0;
-      p.tier = 0; p.windScale = 1; p.plumeLife = 38; p.buoy = 1.4; p.cadence = 1;
+      p.tier = 0; p.windScale = 1; p.plumeLife = 38; p.buoy = 1.4; p.cadence = 1; p.capH = 140; p.sizeK = 0; p.fuelKind = 'building';
     }
     return p;
   }
@@ -75,11 +75,19 @@ export function ignitionChance(record, e) {
     return fuel*(record.state === 4 ? .46 : .18)*(.35+.65*severity);
   }
   const d = Math.max(1, Math.hypot(b.x - e.x, b.z - e.z));
-  const thermal = .7 * Math.min(1, ((e.nuclear ? .28 * e.reach : e.crater * 1.4) / d) ** 2);
+  const s = sizeOf(e);
+  // Real size-scaled thermal radiation reach + oblique downrange bias:
+  // kecil (~38m) sparks local rim fires; besar (~115m) ignites whole blocks;
+  // raksasa (~320m) triggers a wide urban firestorm across the devastated zone.
+  const hv = Math.hypot(e.vx || 0, e.vz || 0);
+  const align = hv > 1e-3 && !e.nuclear ? ((b.x - e.x) * e.vx + (b.z - e.z) * e.vz) / (d * hv) : 0;
+  const dirMul = 1 + .30 * Math.max(0, align);
+  const thermR = e.nuclear ? .28 * e.reach : Math.max(e.crater * 1.9, (e.reach || e.crater * 5) * (.34 + .26 * s)) * dirMul;
+  const thermal = (.72 + .18 * s) * Math.min(1, (thermR / d) ** 1.85);
   // Broken gas lines and wiring: more of them under a heavier strike.
-  const scale = .35 + .65 * Math.min(1, e.crater / 70);
-  const wreck = (record.state >= 3 ? .1 + .22 * Math.min(1, record.pressure) : record.state >= 2 ? .03 : 0) * scale;
-  return Math.min(.92, fuel * (thermal * (e.secondary ? .35 : 1) + wreck));
+  const scale = .42 + .58 * Math.min(1, (e.crater || 20) / 60);
+  const wreck = (record.state >= 3 ? .14 + .26 * Math.min(1, record.pressure) : record.state >= 2 ? .05 : 0) * scale;
+  return Math.min(.92, fuel * (thermal * (e.secondary ? .45 : 1) + wreck));
 }
 
 // Air speed at 10 m (m/s) from the weather's effective wind strength.
@@ -111,7 +119,7 @@ export function createEffects(ctx, sim) {
   const lite = ctx.CFG?.mobileLite;
   const clouds = pool(sim.ledger.smoke, lite ? 512 : 2560);
   const motes = pool([], lite ? 448 : 1280);
-  const fires = pool(sim.ledger.fires, lite ? 32 : 80);
+  const fires = pool(sim.ledger.fires, lite ? 48 : 144);
   const fronts = pool([], 12);
   const vents = pool([], lite ? 32 : 96);
   const capacity = clouds.capacity + motes.capacity + fires.capacity;
@@ -190,13 +198,44 @@ export function createEffects(ctx, sim) {
     return p;
   }
 
-  function ignite(x, y, z, radius, life, seed, entityId = null) {
+  function canIgniteAt(x, z, minSep) {
+    const r2 = minSep * minSep;
+    for (let i = 0; i < fires.live.length; i++) {
+      const f = fires.live[i];
+      const dx = f.x - x, dz = f.z - z;
+      if (dx * dx + dz * dz < r2) return false;
+    }
+    return true;
+  }
+
+  function ignite(x, y, z, radius, life, seed, entityId = null, fuelKind = 'building') {
     const p = fires.add();
-    if (!p) return;
+    if (!p) return null;
     p.kind = FLAME; p.x = x; p.y = y; p.z = z;
     p.radius = radius; p.life = life; p.intensity = 1;
-    p.seed = seed; p.entityId = entityId;
+    p.seed = seed; p.entityId = entityId; p.fuelKind = fuelKind;
     weather(p);
+    return p;
+  }
+
+  // Shared cross-world fire responder for trees, wrecked vehicles, and combustible props.
+  // Spatial clustering spreads vivid fires across the entire radius without over-stacking sprites.
+  function igniteFuel(x, y, z, radius, life, seed, fuelKind = 'prop') {
+    if (sim.terrain?.waterAt?.(x, z)) return null;
+    const capFrac = fuelKind === 'vehicle' ? .96 : .92;
+    if (fires.live.length >= fires.capacity * capFrac) return null;
+    const minSep = fuelKind === 'vehicle' ? 9 : fuelKind === 'tree' ? (lite ? 24 : 17) : 14;
+    if (!canIgniteAt(x, z, minSep)) return null;
+    return ignite(x, y, z, radius, life, seed, null, fuelKind);
+  }
+
+  function emitSparks(x, y, z, count, speed, seed = 0) {
+    const n = Math.min(lite ? 5 : 10, count | 0);
+    for (let i = 0; i < n; i++) {
+      const a = seed * TAU + i * 2.39996;
+      const v = speed * (.45 + .55 * ((i * .618 + seed) % 1));
+      emit(SPARK, x, y, z, Math.cos(a) * v, 3 + v * .65, Math.sin(a) * v, .18 + .14 * (i % 3), .45 + .55 * ((i * .37) % 1), 1);
+    }
   }
 
   function releaseWake(f) {
@@ -221,98 +260,147 @@ export function createEffects(ctx, sim) {
     const r = p.radius;
     for (let i = 0; i < (lite ? 6 : 11); i++) {
       const a = i * 2.39996, dx = Math.cos(a), dz = Math.sin(a);
-      const v = (2 + rand()*4) * r;
-      emit(FIREBALL, p.x + dx*r, p.y + (rand()-.5)*r, p.z + dz*r, dx*v, p.vy*.21 + rand()*v,
-        dz*v, r*(.65 + rand()*.81), .54 + rand()*.82, ctx.REDUCED ? .27 : .94);
+      const v = (2.4 + rand()*4.6) * r;
+      emit(FIREBALL, p.x + dx*r, p.y + (rand()-.5)*r, p.z + dz*r, dx*v + p.vx * .14, p.vy*.24 + (rand() - .3)*v,
+        dz*v + p.vz * .14, r*(.65 + rand()*.81), .48 + rand()*.65, ctx.REDUCED ? .27 : .94);
+      if (i % 2 === 0) {
+        emit(SMOKE, p.x + dx * r * 1.4, p.y, p.z + dz * r * 1.4, dx * v * .45 + p.vx * .1, p.vy * .08,
+          dz * v * .45 + p.vz * .1, r * (1.3 + rand() * .9), 12 + rand() * 8, .52);
+      }
       for (let j = 0; j < 4; j++) {
         const k = .24 + rand()*.56;
-        emit(SPARK, p.x, p.y, p.z, p.vx*k + dx*v, p.vy*k, p.vz*k + dz*v,
-          r*(.037 + rand()*.066), .42 + rand()*.72, 1);
+        emit(SPARK, p.x, p.y, p.z, p.vx*k + dx*v*1.15, p.vy*k - rand()*v*.25, p.vz*k + dz*v*1.15,
+          r*(.04 + rand()*.07), .42 + rand()*.72, 1);
       }
     }
   }
 
   function excavate(e, sheet) {
     const rand = rng(e.seed ^ 0x83f1), r = e.crater, s = sizeOf(e);
-    // Size-distinct fireball and ejecta choreography:
-    // kecil: sharp, concentrated burst; besar: heavy boiling column;
-    // raksasa: monumental multi-tier pyroclastic eruption & persistent plume.
+    const hv = Math.hypot(e.vx || 0, e.vz || 0), v3 = Math.hypot(e.vx || 0, e.vy || 0, e.vz || 0);
+    const skew = v3 > 0 ? Math.min(1, hv / v3) : 0;
+    const hx = hv > 1e-3 ? e.vx / hv : 1, hz = hv > 1e-3 ? e.vz / hv : 0;
+    // Kinetic hypervelocity excavation (distinct from nuclear's slow rising fireball):
+    // 1) Fast forward-skewed vapor-plasma jets (0.85..2.3s) + incandescent 45-deg ejecta sparks.
+    // 2) Size-distinct crater aftermath vent archetypes:
+    //    kecil  (s < .2):  2 compact vents
+    //    besar  (s < .7):  5 asymmetric rim+core vents
+    //    raksasa (s >= .7): 9 multi-tier caldera vents
     const lobeCount = lite ? (s > .7 ? 12 : s > .2 ? 9 : 6) : (s > .7 ? 24 : s > .2 ? 17 : 10);
-    const ventLimit = lite ? 3 : 5;
-    const lobeLife = 2.8 + 5.8 * s;
+    const ventLimit = s > .7 ? (lite ? 5 : 9) : s > .2 ? (lite ? 3 : 5) : 2;
+    const lobeLife = .85 + 1.55 * s;
     for (let i = 0; i < lobeCount; i++) {
       const a = i * 2.39996, dx = Math.cos(a), dz = Math.sin(a);
-      const d = rand() * r * (.58 + .22 * s), x = e.x + dx*d, z = e.z + dz*d;
-      const speed = (.34 + (.85 + .35 * s) * rand()) * r;
+      const align = dx * hx + dz * hz;
+      const obliq = Math.max(.45, 1 + .75 * skew * align);
+      const d = rand() * r * (.55 + .22 * s), x = e.x + dx*d, z = e.z + dz*d;
+      const speed = (.45 + (.95 + .45 * s) * rand()) * r * obliq;
       const y = Math.max(ctx.getGroundY(x,z), ctx.terrain?.getBaseY?.(x,z) ?? 0);
-      const lobe = emit(FIREBALL, x, y + r*.09, z, dx*speed, (.48 + (.85 + .45 * s) * rand())*r, dz*speed,
-        r*(.22 + (.24 + .12 * s)*rand()), lobeLife + rand()*(1.6 + 3.2 * s), ctx.REDUCED ? .4 : 1);
-      // The central contact flash leads; peripheral violent jets erupt in sequence.
+      const lobe = emit(FIREBALL, x, y + r*.08, z,
+        dx * speed + hx * skew * r * (.55 + .65 * rand()),
+        (.58 + (.82 + .42 * s) * rand()) * r,
+        dz * speed + hz * skew * r * (.55 + .65 * rand()),
+        r*(.18 + (.18 + .10 * s)*rand()), lobeLife + rand()*(.55 + 1.15 * s), ctx.REDUCED ? .38 : 1);
+      // Central contact flash leads; angled vapor jets erupt along the 45-deg ejecta cone.
       if (lobe) {
-        lobe.next = i === 0 ? 0 : .035 + (.32 + .22 * s)*d/r + .12*lobe.seed;
-        lobe.heat = 1.05 + .45 * s;
+        lobe.next = i === 0 ? 0 : .025 + (.18 + .14 * s)*d/r + .06*lobe.seed;
+        lobe.heat = 1.15 + .50 * s;
         lobe.sheetFlash = sheet;
         if (lobe.next) lobe.intensity = 0;
+      }
+      // Ballistic incandescent 45-degree ejecta curtain sparks tearing out of the crater rim!
+      const sparkVolley = lite ? 1 : (s > .7 ? 3 : 2);
+      for (let k = 0; k < sparkVolley; k++) {
+        const rimD = r * (.35 + .55 * rand());
+        const sx = e.x + dx * rimD, sz = e.z + dz * rimD;
+        const hSpd = Math.sqrt(9.81 * r * (1.2 + 1.4 * s)) * (.75 + .75 * rand()) * obliq;
+        const vSpd = hSpd * (.82 + .34 * rand());
+        emit(SPARK, sx, y + 1.5, sz, dx * hSpd + hx * skew * hSpd * .35, vSpd, dz * hSpd + hz * skew * hSpd * .35,
+          Math.max(.35, r * (.018 + .022 * rand())), Math.min(3.8, .9 + vSpd / 16), 1);
       }
       if (i >= ventLimit || sim.terrain?.waterAt(x,z)) continue;
       const vent = vents.add();
       if (!vent) continue;
-      // Multi-scale non-generic crater smoke archetypes derived deterministically
-      // from each vent's own seed so crater-floor haze PRNG stays untouched:
-      // tier 0: towering hot thermal core ribbon stretching far downwind
-      // tier 1..2: asymmetric mid-rim billowing plumes with staggered surges
-      // tier 3..4: dense dark-soot low rim smoulder trailing along broken streets
-      const tier = i === 0 ? 0 : i <= 2 ? 1 : 2;
-      vent.tier = tier;
-      vent.cx = e.x; vent.cz = e.z;
-      vent.spread = tier === 0 ? (.04 * r + .14 * d) : (.10 * r + .32 * d);
-      vent.x = x; vent.z = z;
+      // Archetype-specific vent hierarchy:
+      //   kecil:   i=0 core (tier 0), i=1 rim smoulder (tier 2)
+      //   besar:   i=0 core (tier 0), i=1..2 rim plumes (tier 1), i=3..4 lip smoulder (tier 2)
+      //   raksasa: i=0..1 twin caldera cores (tier 0), i=2..5 rim curtains (tier 1), i=6..8 lip smoulder (tier 2)
+      const tier = s > .7 ? (i <= 1 ? 0 : i <= 5 ? 1 : 2)
+        : s > .2 ? (i === 0 ? 0 : i <= 2 ? 1 : 2)
+        : (i === 0 ? 0 : 2);
       const r0 = rand(), l0 = rand(), vSeed = rand();
       const s1 = (vSeed * 13.37) % 1, s2 = (vSeed * 29.71) % 1, s3 = (vSeed * 47.19) % 1;
-      const rMul = tier === 0 ? (.21 + (.06 + .04 * s) * r0)
-        : tier === 1 ? (.145 + (.055 + .03 * s) * r0)
-        : (.095 + (.045 + .02 * s) * r0);
-      vent.radius = Math.max(2.4, r * rMul);
-      vent.life = (tier === 0 ? (115 + 110 * s) : tier === 1 ? (88 + 82 * s) : (64 + 62 * s)) + .85 * r + l0 * 44;
-      // Varied downwind smoke tail lengths (3x spread via lifetime + windScale) & thermal buoyancy per vent.
-      vent.plumeLife = (tier === 0 ? (33 + 5.5 * s) : tier === 1 ? (22 + 7 * s) : (14 + 5 * s)) * (.86 + .14 * s1);
-      vent.buoy = tier === 0 ? (1.95 + .55 * s2 + .35 * s)
-        : tier === 1 ? (1.35 + .45 * s2 + .22 * s)
-        : (.95 + .35 * s2 + .12 * s);
-      vent.windScale = (tier === 0 ? 1.42 : tier === 1 ? 1.04 : .72) * (.88 + .28 * s3);
-      vent.cadence = tier === 0 ? (.68 + .24 * s1) : tier === 1 ? (.92 + .42 * s2) : (1.15 + .52 * s3);
+      // Place rim & lip vents around the actual broken crater wall instead of bunching at center!
+      const rimFrac = tier === 0 ? (s > .7 ? (.08 + .16 * r0) : (.04 + .12 * r0))
+        : tier === 1 ? (.46 + .34 * r0)
+        : (.72 + .32 * r0);
+      const vx0 = e.x + dx * r * rimFrac, vz0 = e.z + dz * r * rimFrac;
+      vent.tier = tier;
+      vent.sizeK = s;
+      vent.cx = tier === 0 ? e.x : vx0;
+      vent.cz = tier === 0 ? e.z : vz0;
+      vent.spread = tier === 0 ? (.05 * r + .14 * d) : (.08 * r + .10 * r * s1);
+      vent.x = vx0; vent.z = vz0;
+      const rMul = tier === 0 ? (.24 + (.07 + .05 * s) * r0)
+        : tier === 1 ? (.165 + (.055 + .03 * s) * r0)
+        : (.105 + (.045 + .025 * s) * r0);
+      vent.radius = Math.max(3.2, r * rMul);
+      // Distinct per-archetype burn lifespans (kecil clears fast, besar >135s, raksasa >220s caldera).
+      vent.life = s < .2
+        ? (tier === 0 ? 74 : 52) + l0 * 24
+        : (tier === 0 ? (125 + 120 * s) : tier === 1 ? (95 + 95 * s) : (72 + 72 * s)) + .65 * r + l0 * 40;
+      // Bold volcanic neutral-buoyancy ceiling scaling dramatically by meteor size & vent tier.
+      vent.capH = tier === 0 ? (95 + 265 * s + 65 * s2)
+        : tier === 1 ? (68 + 160 * s + 42 * s2)
+        : (36 + 68 * s + 24 * s2);
+      // Varied downwind smoke tail lengths & strong thermal buoyancy bending organically in wind.
+      vent.plumeLife = (tier === 0 ? (28 + 26 * s) : tier === 1 ? (20 + 20 * s) : (14 + 14 * s)) * (.88 + .24 * s1);
+      vent.buoy = tier === 0 ? (1.28 + 1.15 * s + .35 * s2)
+        : tier === 1 ? (.86 + .78 * s + .28 * s2)
+        : (.54 + .45 * s + .20 * s2);
+      vent.windScale = (tier === 0 ? 1.50 : tier === 1 ? 1.08 : .74) * (.86 + .30 * s3);
+      vent.cadence = tier === 0 ? (.64 + .20 * s1) : tier === 1 ? (.88 + .34 * s2) : (1.10 + .44 * s3);
       vent.seed = vSeed;
     }
-    // A few low sources spread over the bowl keep it filled after the column lifts.
-    const pools = lite ? 2 : 4;
+    // Restrained low crater-floor haze wisps (1 small / 3 large / 4 giant) keep bowl depth without muddy soup.
+    const pools = s > .7 ? (lite ? 2 : 4) : s > .2 ? (lite ? 2 : 3) : 1;
     for (let i = 0; i < pools; i++) {
       const v = vents.add();
       if (!v) break;
-      const a = i * 2.39996 + rand(), d = r * (.12 + .38 * rand());
+      const a = i * 2.39996 + rand(), d = r * (.14 + .38 * rand());
       v.haze = 1;
+      v.sizeK = s;
       v.x = v.cx = e.x + Math.cos(a) * d;
       v.z = v.cz = e.z + Math.sin(a) * d;
       v.spread = r * .62;
-      v.radius = r * (.2 + .06 * rand());
-      v.life = HAZE_LIFE + r * .4 + rand() * 40;
+      v.radius = r * (.13 + .045 * rand());
+      v.life = (s < .2 ? HAZE_LIFE * .55 : HAZE_LIFE) + r * .4 + rand() * 35;
       v.next = 1.2 + rand() * 1.5;
       v.seed = rand();
     }
   }
 
-  // The pressure wave outruns the rolling dust. Sample a broken, downrange-
-  // weighted curtain with a low skirt and higher ballistic lobes.
+  // The pressure wave outruns the splashdown dust. Sample a broken, rayed
+  // oblique butterfly curtain skewed strongly downrange on angled impacts
+  // (preserving exact radial bounds when skew === 0).
   function curtain(e, bearing, skew, sheet) {
     const rand = rng(e.seed ^ 0x52acd), count = lite ? 30 : 52;
+    const raySeed = ((e.seed ?? 0) % 360) * 0.0174532925;
+    const rayCount = 9 + Math.round(4 * sizeOf(e));
     for (let i = 0; i < count; i++) {
       const a = bearing + TAU * (i + .42*rand()) / count;
       const dx = Math.cos(a), dz = Math.sin(a);
-      const distance = e.reach * (.73 + .14*rand() + .16*skew*Math.cos(a-bearing));
+      const align = Math.cos(a - bearing);
+      const obliq = skew > .01
+        ? Math.max(.60, .74 + .24 * skew * align + .06 * skew * (1 - 2 * align * align))
+          * (1 + .06 * Math.sin(a * rayCount + raySeed))
+        : .73;
+      const distance = e.reach * Math.min(.97, Math.max(.60, obliq) + .10 * rand());
       const r = e.reach * (.062 + .035*rand()) * (lite ? 1.24 : 1);
       const height = 1.6 + e.crater * (.035 + .085*rand());
       const heat = .1 + .05 * rand();
       const p = emit(SURGE, e.x, e.y, e.z, dx*distance,
-        height, dz*distance, r, sheet.life, .86 + .14*rand());
+        height, dz*distance, r, sheet.life, (.84 + .16*rand()) * (skew > .01 ? Math.max(.62, 1 + .26 * skew * align) : 1));
       if (!p) break;
       p.sheet = sheet;
       p.heat = heat;
@@ -407,19 +495,24 @@ export function createEffects(ctx, sim) {
       curtain(e, bearing, skew, sheet);
       seedMeteorDust(e, f?.lastWave, sheet);
     }
-    // Hot ejecta land in downrange clusters. A road surface is not a fuel source.
-    // A surface burst ignites by its thermal pulse instead (see exposure).
-    const count = e.nuclear ? 0 : e.secondary ? 1 : 1 + Math.ceil(r / 29);
+    // Hot incandescent ejecta rain downrange & around the rim, scaling distinctly per meteor size
+    // (small: localized spots; large: spreading downrange clusters; giant: sweeping incendiary rain).
+    // Bare asphalt roads never spontaneously burn (fuel comes from buildings, trees, vehicles, props).
+    const sE = sizeOf(e);
+    const count = e.nuclear ? 0 : e.secondary ? 1 : (lite ? Math.round(2 + 6 * sE) : Math.round(3 + 13 * sE));
     for (let i = 0; i < count; i++) {
-      const a = bearing + (rand() - rand()) * Math.PI * (1.7 - skew);
-      const d = r * (0.83 + rand() * (0.55 + skew));
+      const a = bearing + (rand() - rand()) * Math.PI * (1.85 - .75 * skew);
+      const frac = .12 + .88 * ((i + rand()) / Math.max(1, count));
+      const dMax = Math.max(r * (1.45 + .55 * skew), (e.reach || r * 5) * (.44 + .26 * sE));
+      const d = r * .78 + (dMax - r * .78) * frac;
       const cx = e.x + Math.cos(a) * d, cz = e.z + Math.sin(a) * d;
-      const tongues = e.secondary ? 1 : 2 + Math.floor(rand() * 3);
+      const tongues = e.secondary ? 1 : 2 + Math.floor(rand() * (2 + Math.round(sE)));
       for (let j = 0; j < tongues; j++) {
-        const x = cx + (rand() - .5) * force * 1.6, z = cz + (rand() - .5) * force;
+        const x = cx + (rand() - .5) * force * 2.1, z = cz + (rand() - .5) * force * 1.5;
         if (sim.terrain?.waterAt(x, z) || ctx.roadIntel?.isOnGroundCarriageway(x, z, .5)) continue;
-        const radius = force * (j ? .13 + rand() * .25 : .38 + rand() * .43);
-        ignite(x, ctx.getGroundY(x, z), z, radius, 34 + rand() * 63, rand());
+        if (j > 0 && !canIgniteAt(x, z, 11)) continue;
+        const radius = force * (j ? (.22 + rand() * .34) : (.48 + rand() * .52));
+        ignite(x, ctx.getGroundY(x, z), z, radius, (45 + 115 * sE) + rand() * (55 + 75 * sE), rand(), null, 'ejecta');
       }
     }
   }
@@ -434,15 +527,17 @@ export function createEffects(ctx, sim) {
       emit(DUST, b.x, cutY + 1, b.z, dx * k, 3 + state, dz * k, r, 4 + state, pressure);
     }
     const roll = ((Math.imul(seed ^ 0x9e37, 2654435761) >>> 0) % 1000) / 1000;
+    const s = sizeOf(e);
     // A structure is re-solved as later fronts arrive: it catches at most once.
-    if (roll < ignitionChance(record, e) && !burning.has(id) && fires.live.length < fires.capacity * 0.85 &&
-        !sim.terrain?.waterAt(b.x, b.z)) {
-      // Bigger, longer fires on bigger floor plates and deeper collapse.
-      const size = r * (0.5 + 0.12 * state);
-      ignite(b.x, e.quake ? Math.min(cutY,b.y0+2) : cutY, b.z, size, (e.nuclear ? e.lifetime * .56 : 30) + (seed % 52) + 25 * (state >= 3), (seed & 255) / 256, id);
+    if (roll < ignitionChance(record, e) && !burning.has(id) && fires.live.length < fires.capacity * 0.88 &&
+        !sim.terrain?.waterAt(b.x, b.z) && canIgniteAt(b.x, b.z, lite ? 18 : 13)) {
+      // Bigger, longer fires on bigger floor plates, deeper collapse, and heavier strikes.
+      const size = r * (0.58 + 0.16 * state);
+      const baseLife = e.nuclear ? e.lifetime * .56 : (45 + 110 * s);
+      ignite(b.x, e.quake ? Math.min(cutY,b.y0+2) : cutY, b.z, size, baseLife + (seed % 58) + 32 * (state >= 3), (seed & 255) / 256, id, 'building');
       burning.add(id);
       exposed.delete(id);
-    } else if ((e.regional || e.quake) && !burning.has(id) && exposed.size < 128 && ignitionChance(record,e) > 0) {
+    } else if ((e.regional || e.quake || (!e.secondary && !e.nuclear && s >= .25)) && !burning.has(id) && exposed.size < 160 && ignitionChance(record,e) > 0) {
       exposed.set(id, { e, size: r, roll });
     }
   }
@@ -542,6 +637,34 @@ export function createEffects(ctx, sim) {
       p.wake -= length;
     }
     if (p.secondary && (tick + p.seed) % (lite ? 12 : 6)) return;
+    // Option 2: Pre-impact Mach-cone ground-track slap — when the descending primary
+    // meteor drops below 300 m over Jakarta, its supersonic bow shock kicks street
+    // dust laterally off avenues & rooftops directly along the flight track!
+    if (!p.secondary && !final) {
+      const gy = ctx.getGroundY(p.x, p.z);
+      const alt = p.y - gy;
+      if (alt > 8 && alt < 300 && !sim.terrain?.waterAt?.(p.x, p.z)) {
+        p.slap = (p.slap ?? 0) + length;
+        const stepM = lite ? 52 : 30;
+        if (p.slap >= stepM) {
+          p.slap -= stepM;
+          const hv = Math.hypot(p.vx, p.vz) || 1;
+          const hx = p.vx / hv, hz = p.vz / hv, pxSide = -hz, pzSide = hx;
+          const prox = 1 - alt / 300;
+          const spread = (8 + alt * .22) * (.7 + .5 * (p.radius / 20));
+          for (const side of [-1, 1]) {
+            const sx = p.x + pxSide * side * spread * .55, sz = p.z + pzSide * side * spread * .55;
+            if (sim.terrain?.waterAt?.(sx, sz)) continue;
+            const sgy = ctx.getGroundY(sx, sz);
+            const vLat = (14 + 18 * prox) * (.75 + .35 * Math.abs(Math.sin(phase + side)));
+            const dPuff = emit(DUST, sx, sgy + 1.8, sz,
+              pxSide * side * vLat + hx * vLat * .42, 2.2 + 3.2 * prox, pzSide * side * vLat + hz * vLat * .42,
+              Math.max(4.5, r * (.55 + .45 * prox)), 2.8 + 1.8 * prox, (.38 + .32 * prox) * (ctx.REDUCED ? .5 : 1));
+            if (dPuff) dPuff.machSlap = true;
+          }
+        }
+      }
+    }
     const n = p.secondary ? 1 : Math.min(5, Math.max(1, Math.ceil(length / (r * 1.4))));
     for (let i = 0; i < n; i++) {
       const t = i / n, a = phase + 1.7 * i, c = Math.cos(a), s = Math.sin(a);
@@ -551,16 +674,16 @@ export function createEffects(ctx, sim) {
     }
   }
 
-  // Cool, dense dust pooling on the crater floor: it rolls with the wind but the
-  // rim holds it, so it lingers and drains out slowly instead of rising.
+  // Restrained low smoulder haze inside the crater floor: thin enough to reveal
+  // the scorched fractured bowl while drifting over the rim as the bed cools.
   function haze(v) {
     const fuel = 1 - v.age / v.life;
-    v.next = v.age + (lite ? 1.6 : .95) + .6 * v.seed;
+    v.next = v.age + (lite ? 1.6 : 1.05) + .6 * v.seed;
     const a = v.age * 1.7 + v.seed * TAU, d = v.spread * Math.sqrt((v.age * .37 + v.seed) % 1);
     const x = v.cx + Math.cos(a) * d, z = v.cz + Math.sin(a) * d;
     if (sim.terrain?.waterAt(x, z)) return;
-    const p = emit(DUST, x, ctx.getGroundY(x, z) + v.radius * .35, z, v.wx * .1, .25, v.wz * .1,
-      v.radius * (.75 + .35 * fuel), 26 + 10 * v.seed, (.5 + .4 * fuel) * (1 - .5 * v.rain));
+    const p = emit(DUST, x, ctx.getGroundY(x, z) + v.radius * .28, z, v.wx * .18, .22, v.wz * .18,
+      v.radius * (.68 + .28 * fuel), 28 + 10 * v.seed, (.22 + .24 * fuel) * (1 - .5 * v.rain));
     if (p) { p.haze = 1; p.cx = v.cx; p.cz = v.cz; p.spread = v.spread; }
   }
 
@@ -639,29 +762,37 @@ export function createEffects(ctx, sim) {
       const fuel = Math.sqrt(1 - v.age / v.life);
       const surge = .84 + .32 * Math.sin(v.age * (1.1 + .7 * v.seed) + v.seed * 11);
       v.next = v.age + ((.46 + .34 * v.seed) * (v.cadence || 1)) / (.48 + fuel);
-      // Feed the rising column after the first ejecta have cleared the rim.
+      // Brief molten crater-bed flare inside the core bowl while the melt cools (<8s, gone by 13s).
       const water = sim.terrain?.waterY?.(v.x, v.z);
-      if (water == null && v.age < 8 && v.rain < .55 && v.tier <= 1) {
+      if (water == null && v.age < 8 && v.rain < .55 && v.tier === 0) {
         const lift = 1 - v.age / 8;
-        emit(FIREBALL, v.x, ctx.getGroundY(v.x,v.z) + v.radius, v.z,
-          0, 8 + v.radius*2.6, 0, v.radius*(1.4 + lift),
-          4 + 2*lift, lift*(ctx.REDUCED ? .24 : .8));
+        emit(FIREBALL, v.x, ctx.getGroundY(v.x,v.z) + v.radius * .55, v.z,
+          0, 5 + v.radius*1.2, 0, v.radius*(.75 + .45*lift),
+          2.0 + 1.4*lift, lift*(ctx.REDUCED ? .20 : .58));
       }
       const steam = water != null || v.rain > .55;
       reserveClouds(1);
-      const baseVy = (v.tier === 0 ? 4.4 : v.tier === 1 ? 3.2 : 2.3) + (1.75 + .75 * (2 - v.tier)) * Math.sqrt(v.radius) * fuel * surge;
-      const puffLife = steam ? (16 + 8 * v.seed) : (v.plumeLife || 38) * (.86 + .28 * surge);
+      const sK = v.sizeK || 0;
+      // Launch gently from the crater mouth so real thermal buoyancy accelerates the plume upward.
+      const baseVy = (v.tier === 0 ? (2.6 + 1.8 * sK) : v.tier === 1 ? (1.9 + 1.3 * sK) : (1.2 + .9 * sK))
+        + (.75 + .35 * (2 - v.tier)) * Math.sqrt(v.radius) * fuel * surge;
+      const puffLife = steam ? (16 + 8 * v.seed) : (v.plumeLife || 36) * (.88 + .26 * surge);
+      // Inherit real ambient wind right out of the crater lip so big plumes bend downwind naturally.
+      const initWindK = .36 + .22 * v.tier;
       const plume = emit(steam ? MIST : SMOKE, v.x, water ?? ctx.getGroundY(v.x,v.z), v.z,
-        v.wx * (.22 + .18 * v.tier), baseVy, v.wz * (.22 + .18 * v.tier),
-        v.radius * (.82 + .42 * fuel * surge), puffLife, (lite ? .74 : .58) * fuel * (v.tier === 0 ? 1.08 : v.tier === 1 ? .94 : .84));
+        v.wx * initWindK, baseVy, v.wz * initWindK,
+        v.radius * (.90 + .40 * fuel * surge), puffLife, (lite ? .82 : .70) * fuel * (v.tier === 0 ? 1.12 : v.tier === 1 ? .96 : .84));
       if (plume) {
         plume.vent = true;
         plume.tier = v.tier;
+        plume.sizeK = sK;
+        plume.capH = v.capH || 140;
         plume.windScale = v.windScale || 1;
-        plume.heat = fuel * (steam ? .52 : (v.buoy || 1.45) * surge);
-        // Offset relative to the moving column, not a tether to the ground.
-        plume.cx = v.x - v.cx; plume.cz = v.z - v.cz;
-        plume.spread = Math.max(4.5, v.radius * (v.tier === 0 ? 1.55 : 1.15));
+        plume.heat = fuel * (steam ? .42 : (v.buoy || 1.1) * surge);
+        // Only core vents (tier 0) converge slightly; rim/lip vents stay anchored on the broken crater ring!
+        plume.cx = v.tier === 0 ? (v.x - v.cx) : 0;
+        plume.cz = v.tier === 0 ? (v.z - v.cz) : 0;
+        plume.spread = Math.max(4.5, v.radius * (v.tier === 0 ? 1.8 : 1.2));
       }
     }
     for (let i = clouds.live.length - 1; i >= 0; i--) {
@@ -719,8 +850,11 @@ export function createEffects(ctx, sim) {
       // stays sheltered until lofted. The sky wake keeps its own response.
       let coupling = 1;
       if (p.vent) {
-        const ws = 1 + ((p.windScale || 1) - 1) * saturate((p.age - 4.5) / 8);
-        coupling = (.24 + .76 * saturate(h / Math.max(10, 2.2 * p.radius))) * ws;
+        // Real bent-over plume wind entrainment: couples quickly to ambient wind
+        // right above the crater rim and accelerates into upper wind shear near capH.
+        const ws = 1 + ((p.windScale || 1) - 1) * saturate((p.age - 2.0) / 5.5);
+        const capFrac = saturate(h / Math.max(18, (p.capH || 140) * .38));
+        coupling = (.46 + .54 * capFrac) * ws * (1 + .22 * saturate(h / Math.max(30, p.capH || 140)));
       }
       else if (p.kind === FIREBALL) coupling = .12 * old;
       else if (p.coarse) coupling = .065 * saturate(h / p.radius);
@@ -730,8 +864,8 @@ export function createEffects(ctx, sim) {
       const shear = windShear(h) * coupling;
       let tx = p.wx * shear, tz = p.wz * shear;
       if (p.vent && h > 4) {
-        // Subtle altitude-dependent Ekman wind veer bends tall crater plumes organically downwind.
-        const veer = (.18 + .12 * (p.seed - .5)) * saturate(h / 95);
+        // Altitude-dependent Ekman wind veer bends rising columns smoothly downwind.
+        const veer = (.22 + .18 * (p.sizeK || 0) + .12 * (p.seed - .5)) * saturate(h / Math.max(45, (p.capH || 140) * .85));
         const cv = Math.cos(veer), sv = Math.sin(veer);
         const vx0 = tx, vz0 = tz;
         tx = vx0 * cv - vz0 * sv;
@@ -777,19 +911,20 @@ export function createEffects(ctx, sim) {
         p.vy += dt * (roll + drift * (buoyancy - .09 - .25 * p.rain) - drag * p.vy);
         p.heat *= Math.exp(-dt * (.072 + .012 * Math.abs(p.vy) + .28 * p.rain));
       } else if (p.heat > 0) {
-        // Buoyant acceleration from excess temperature, opposed by
-        // quadratic drag. Entrainment and rain cool the rising mixture.
-        const drag = .063 / Math.max(1, Math.sqrt(p.radius));
-        p.vy += dt * (9.81*p.heat/(1+p.heat) - drag*p.vy*Math.abs(p.vy));
-        p.heat *= Math.exp(-dt * ((p.vent ? .095 : .075) + (p.vent ? .008 : .012)*Math.abs(p.vy) + .28*p.rain));
+        // Buoyant acceleration from excess temperature, capped smoothly at the
+        // vent's neutral buoyancy ceiling (capH) so smoke levels out & shears downwind.
+        const drag = (p.vent ? .092 : .063) / Math.max(1, Math.sqrt(p.radius));
+        const headroom = p.vent ? saturate(1 - h / Math.max(24, p.capH || 140)) : 1;
+        const levelDamp = p.vent ? .42 * (1 - headroom) * p.vy : 0;
+        p.vy += dt * (9.81 * p.heat * headroom / (1 + p.heat) - drag * p.vy * Math.abs(p.vy) - levelDamp);
+        p.heat *= Math.exp(-dt * ((p.vent ? .115 : .075) + (p.vent ? .012 : .012) * Math.abs(p.vy) + .28 * p.rain));
       } else {
         // Cool dust settles out (sedimentation); cool smoke drifts level.
         const settle = p.coarse ? -(1.8 + 2*p.seed) * (1 + p.rain) : p.kind === DUST && !p.haze ? -.35 * old : 0;
         p.vy += k * (rise * (1 - old) + settle - p.vy);
       }
-      if (p.vent) {
-        // Entrainment consumes the remaining lateral offset over the
-        // first few metres of rise, preserving all advected displacement.
+      if (p.vent && p.tier === 0 && (p.cx || p.cz)) {
+        // Only central core plumes converge gently into the throat; rim plumes stay on the broken rim!
         const mix = -Math.expm1(-Math.max(0, p.vy) * dt / p.spread);
         p.x -= p.cx * mix; p.z -= p.cz * mix;
         p.cx *= 1 - mix; p.cz *= 1 - mix;
@@ -825,11 +960,13 @@ export function createEffects(ctx, sim) {
       if (p.next > p.age) continue;
       const a = p.seed * TAU + p.age * 4, r = p.radius;
       p.next = p.age + (0.68 + p.seed * 0.41) * (1 + 5 * p.rain) / (0.3 + p.intensity);
-      // Fire smoke is buoyant: it climbs until entrainment cools it, then
-      // leans over in the stronger wind aloft and spreads out.
-      const s = emit(SMOKE, p.x, p.y + r * 1.44, p.z, p.wx*.12 + Math.sin(a), 7, p.wz*.12 + Math.cos(a),
-        r * 0.95, 22 + p.seed * 10, p.intensity * 0.79);
-      if (s) s.heat = .5 * p.intensity * (1 - p.rain * .6);
+      // Fuel-authentic fire smoke: vehicle wrecks emit thick dark low oil/diesel plumes,
+      // tree & building fires emit buoyant billowing ash & sparks that bend in wind.
+      const isVeh = p.fuelKind === 'vehicle';
+      const isTree = p.fuelKind === 'tree';
+      const s = emit(SMOKE, p.x, p.y + r * (isVeh ? .95 : 1.44), p.z, p.wx * .16 + Math.sin(a), isVeh ? 4.8 : isTree ? 6.2 : 7.2, p.wz * .16 + Math.cos(a),
+        r * (isVeh ? 1.15 : isTree ? 1.08 : .98), (isVeh ? 18 : 24) + p.seed * 11, p.intensity * (isVeh ? .92 : .82));
+      if (s) s.heat = (isVeh ? .34 : .52) * p.intensity * (1 - p.rain * .6);
       emit(SPARK, p.x, p.y + r, p.z, p.wx * 0.35, 9 + r, p.wz * 0.35, r * 0.065, 1.17, p.intensity);
     }
     for (const p of sim.projectiles) trail(p);
@@ -867,5 +1004,37 @@ export function createEffects(ctx, sim) {
   function lastWave(e) {
     for (const f of fronts.live) if (f.event === e) return f.lastWave;
   }
-  return { launch, airburst, impact, damage, billow, landed, lastWave, step, render, reset, dispose: scope.dispose, stats, dustAt: wake.densityAt };
+  // Publish up to 3 active crater plume shadow descriptors (zero-alloc) so GRADE
+  // casts real directional sun shadows matching each crater's size & wind bend.
+  const _plumeSeen = [];
+  function writePlumeShadows(outA, outB) {
+    if (!outA || !outB) return 0;
+    let n = 0;
+    _plumeSeen.length = 0;
+    for (let i = vents.live.length - 1; i >= 0 && n < outA.length; i--) {
+      const v = vents.live[i];
+      if (v.haze || v.tier !== 0) continue;
+      let dup = false;
+      for (let j = 0; j < _plumeSeen.length; j++) {
+        const o = _plumeSeen[j];
+        if (Math.hypot(o.cx - v.cx, o.cz - v.cz) < 18) { dup = true; break; }
+      }
+      if (dup) continue;
+      _plumeSeen.push(v);
+      const y0 = ctx.getGroundY(v.cx, v.cz);
+      const fuel = Math.sqrt(Math.max(0, 1 - v.age / Math.max(1, v.life)));
+      const grow = saturate(v.age / 4.2);
+      const sK = v.sizeK || 0;
+      const baseR = Math.max(5.5, v.radius * (1.85 + 0.55 * sK));
+      const topH = Math.max(24, (v.capH || 120) * (0.42 + 0.58 * grow));
+      const wSpd = Math.hypot(v.wx || 0, v.wz || 0);
+      const driftLen = Math.min(420, (v.plumeLife || 26) * Math.max(1.5, wSpd * (v.windScale || 1.4)) * 0.78 * grow);
+      const ux = wSpd > 1e-3 ? v.wx / wSpd : 1, uz = wSpd > 1e-3 ? v.wz / wSpd : 0;
+      outA[n].set(v.cx, y0, v.cz, baseR);
+      outB[n].set(ux * driftLen, uz * driftLen, topH, fuel * grow * (0.58 + 0.34 * sK));
+      n++;
+    }
+    return n;
+  }
+  return { launch, airburst, impact, damage, billow, landed, lastWave, writePlumeShadows, igniteFuel, emitSparks, step, render, reset, dispose: scope.dispose, stats, dustAt: wake.densityAt };
 }

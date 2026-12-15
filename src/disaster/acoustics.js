@@ -21,16 +21,17 @@ const sounds = {
   collision:      { slots: 2, peak: 0.018, ref: 135,  range: 820,   seconds: 0.52 },
   fire:           { slots: 2, peak: 0.020, ref: 105,  range: 640,   seconds: 2.13, loop: true },
   // Earthquake ground roar: radiated by the ground under the listener.
-  quake:          { slots: 2, peak: 0.150, ref: 3000, range: 14500, seconds: 3.40 },
+  quake:          { slots: 2, peak: 0.165, ref: 3000, range: 14500, seconds: 3.40 },
+  quake_groan:    { slots: 2, peak: 0.088, ref: 2400, range: 12000, seconds: 4.20 },
 };
 const rate = 22050;
 const seam = 1024;
-const warmOrder = ['boom', 'impact', 'impact_besar', 'impact_kecil', 'blast_wind', 'aftermath_tail', 'collision', 'glass', 'collapse', 'fire', 'quake'];
+const warmOrder = ['boom', 'impact', 'impact_besar', 'impact_kecil', 'blast_wind', 'aftermath_tail', 'collision', 'glass', 'collapse', 'fire', 'quake', 'quake_groan'];
 const tau = 2 * Math.PI;
 const unit = x => Number.isFinite(x) ? clamp(x, 0, 1) : 0;
 const foreground = kind => kind === 'entry' || kind === 'boom' || kind === 'impact'
   || kind === 'impact_besar' || kind === 'impact_kecil' || kind === 'blast_wind'
-  || kind === 'aftermath_tail' || kind === 'quake';
+  || kind === 'aftermath_tail' || kind === 'quake' || kind === 'quake_groan';
 // The projected ray is useful for panning but can be kilometres away from
 // the listener for an overhead source. Keep distance independent of pitch.
 function distance(frame, x, y, z) {
@@ -136,13 +137,22 @@ function* synth(ac, kind) {
       const ring = Math.sin(tau * 2351 * t) + 0.6 * Math.sin(tau * 3869 * t);
       sample = (grit * pop + ring * (0.06 + pop * 0.3)) * Math.exp(-4.5 * t);
     } else if (kind === 'quake') {
-      // Ground roar: the surface itself radiating the shaking below ~40 Hz,
-      // with the rattle of everything loose on it. Overlapping segments, so
-      // a slow fade in and out and no transient at either end.
-      pop = !i || rand() < 9 / rate ? rand() : pop * 0.9985;
-      const swell = Math.min(1, t / .5) * Math.min(1, (spec.seconds - t) / .7);
-      const roll = (sub * 42 + bass * 1.1 + .45 * body) * (1 + .35 * Math.sin(tau * 1.3 * t + 2 * Math.sin(tau * .41 * t)));
-      sample = (roll + .16 * grit * pop + .08 * mid) * swell;
+      // Subterranean ground roar: heavy <45 Hz bedrock rumble + fractured stone/rattle bursts.
+      pop = !i || rand() < 13 / rate ? rand() : pop * 0.9982;
+      const swell = Math.min(1, t / .42) * Math.min(1, (spec.seconds - t) / .65);
+      const surge = 1 + .42 * Math.sin(tau * 1.45 * t + 2.3 * Math.sin(tau * .37 * t));
+      const roll = (sub * 48 + bass * 1.35 + .52 * body) * surge;
+      const grind = (.24 * grit * pop + .11 * mid * (0.4 + 0.6 * pop));
+      sample = (roll + grind) * swell;
+    } else if (kind === 'quake_groan') {
+      // Deep structural steel/concrete torsion groan + low basin sub-swell (supertalls & megathrust).
+      pop = !i || rand() < 6 / rate ? rand() : pop * 0.999;
+      const swell = Math.min(1, t / .75) * Math.min(1, (spec.seconds - t) / .95);
+      const fBase = 58 + 14 * Math.sin(tau * .28 * t);
+      const groan = Math.sin(tau * fBase * t + 2.1 * Math.sin(tau * .52 * t)) * .34
+        + Math.sin(tau * (fBase * 1.498) * t + .7) * .22
+        + Math.sin(tau * (fBase * 2.13) * t) * .11;
+      sample = (sub * 36 + bass * .85 + groan * (.45 + .55 * pop) + .09 * grit * pop) * swell;
     } else if (kind === 'collapse') {
       pop = !i || rand() < 11 / rate ? rand() : pop * 0.998;
       sample = (body * (0.6 + pop) + 0.7 * bass + (grit + mid) * pop) * Math.exp(-1.28 * t);
@@ -412,11 +422,29 @@ export function createAcoustics(ctx, sim) {
   }
   function quake(r) {
     if (!(r.level > 0)) return;
-    rumbles.push({ kind: 'boom', at: r.tP, level: .45 * r.level, pitch: .42, r });
-    const span = r.td * 1.25, n = Math.max(2, Math.ceil(span / 2.2));
+    const kind = r.kind || 'crustal';
+    const td = Math.max(3.5, Math.min(52, r.td || 14));
+    // Distinct seismic acoustic signature per source mechanism:
+    // - intraslab: explosive underground vertical P-wave thump -> taut high-energy rumble
+    // - crustal: sharp brittle rupture crack + rapid violent S-wave roar
+    // - megathrust: deep ominous P-rumble -> massive sustained basin swell + structural steel groaning
+    const pLevel = kind === 'intraslab' ? .95 * r.level : kind === 'crustal' ? .76 * r.level : .48 * r.level;
+    const pPitch = kind === 'intraslab' ? .34 : kind === 'crustal' ? .56 : .38;
+    rumbles.push({ kind: 'boom', at: r.tP, level: pLevel, pitch: pPitch, r });
+    if (kind === 'crustal' && r.level > .35) {
+      rumbles.push({ kind: 'boom', at: r.tS, level: .68 * r.level, pitch: .74, r });
+    }
+    const stride = kind === 'megathrust' ? 2.5 : 2.1;
+    const span = td * 1.08, n = Math.max(2, Math.min(22, Math.ceil(span / stride)));
     for (let i = 0; i < n; i++) {
-      const tau = i * 2.2, u = tau / (.2 * r.td), env = u ** 1.25 * Math.exp(1.25 * (1 - u));
-      rumbles.push({ kind: 'quake', at: r.tS - .6 + tau, level: r.level * Math.max(.25, Math.min(1, env)), pitch: .78 + .1 * Math.sin(i * 1.7), r });
+      const tauS = i * stride, u = tauS / Math.max(1.2, .22 * td), env = u ** 1.25 * Math.exp(1.25 * (1 - u));
+      const basePitch = kind === 'megathrust' ? .64 : kind === 'intraslab' ? .92 : .84;
+      rumbles.push({ kind: 'quake', at: r.tS - .45 + tauS, level: r.level * Math.max(.22, Math.min(1, env)), pitch: basePitch + .11 * Math.sin(i * 1.7), r });
+      if (kind === 'megathrust' && i >= 1 && i % 2 === 1 && env > .28) {
+        rumbles.push({ kind: 'quake_groan', at: r.tS + tauS + .35, level: r.level * Math.min(.88, env * .85), pitch: .72 + .14 * Math.sin(i * 2.3), r });
+      } else if (kind === 'crustal' && i === 1 && r.level > .45) {
+        rumbles.push({ kind: 'quake_groan', at: r.tS + 1.4, level: r.level * .52, pitch: 1.05, r });
+      }
     }
     rumbles.sort((a, b) => a.at - b.at);
   }

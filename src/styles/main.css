@@ -328,55 +328,59 @@ html,body,.ui,#tip,#dock,#mini,header{-webkit-user-select:none;user-select:none;
 @keyframes shower{from{transform:translate(1px,-4px);opacity:0}to{transform:none;opacity:1}}
 @keyframes flash{0%,45%{opacity:.2}25%,100%{opacity:1}}
 
-/* The disaster sheet borrows the dock slot without changing the saved fold. */
+/* The disaster sheet borrows the dock slot without changing the saved fold.
+   Persistent glass shell + scrollable category icon rail (scales cleanly to 10+ disasters)
+   + fixed-height variant items slot transitioned cleanly via WebGL liquid meniscus shader. */
 #dock.disaster-open{visibility:hidden}
 #disaster-panel{
   --control:30px;
   bottom:calc(var(--gap) + env(safe-area-inset-bottom,0px));left:calc(var(--gap) + env(safe-area-inset-left,0px));
-  width:min(254px,calc(100vw - 2*var(--gap) - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));
+  width:min(268px,calc(100vw - 2*var(--gap) - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));
   max-height:calc(100dvh - 100px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
-  overflow:auto;overscroll-behavior:contain;padding:var(--pad);z-index:5;
-  background:linear-gradient(165deg,rgba(19,22,18,.89),rgba(11,13,11,.83))
-}
-/* Match the live meteor sheet to the WebGL capture: the snapshot cannot
-   re-create a moving page backdrop filter at the compositing handoff. */
-#disaster-panel:has(#disaster-sizes:not([hidden])){
-  background:linear-gradient(165deg,#1b2018,#121610);background-clip:padding-box;
-  -webkit-backdrop-filter:none;backdrop-filter:none
+  overflow:hidden;overscroll-behavior:contain;padding:var(--pad);z-index:5;
+  background:linear-gradient(165deg,rgba(19,22,18,.90),rgba(11,13,11,.86))
 }
 #disaster-panel.liquid-sheet,#dock.liquid-sheet{opacity:0!important}
 #disaster-panel [hidden]{display:none!important}
-#disaster-panel:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:4px 3px}
-#disaster-panel :is(.disaster-heading,#disaster-sizes),#disaster-status{grid-column:1/-1}
+#disaster-panel:not([hidden]){display:grid;grid-template-columns:1fr;gap:6px}
 #disaster-panel svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #disaster-panel button{
   cursor:pointer;background:none;color:var(--dim);border:none;border-radius:var(--r-in);
   min-height:var(--control);padding:0;font:700 12px/1.2 var(--sans);touch-action:manipulation
 }
-#disaster-panel button:focus-visible{outline-color:var(--lime);outline-offset:-2px}
+#disaster-panel button:focus-visible{outline:1.5px solid var(--lime);outline-offset:-2px}
 .disaster-heading{display:flex;align-items:center;gap:4px}
-#disaster-title{flex:1;margin:0;padding-left:8px;font:700 14px/1.2 var(--sans);letter-spacing:-.02em}
+#disaster-title{flex:1;margin:0;padding-left:6px;font:700 14px/1.2 var(--sans);letter-spacing:-.02em}
 .disaster-heading button{display:grid;place-items:center;width:var(--control)}
-#disaster-back:not([hidden])+#disaster-title{padding:0}
-/* Families are tiles in the same grammar as the size choices they open. */
-#disaster-panel :is(#disaster-meteor,#disaster-nuclear,#disaster-quake){
-  display:grid;justify-items:center;align-content:center;gap:1px;min-width:0;
-  background:rgba(255,255,255,.05);color:var(--ink);border:1px solid transparent;padding:4px 0 6px
+/* Persistent horizontal scrollable category rail (all icons kept, scales smoothly as more disasters are added). */
+#disaster-families{
+  display:grid;grid-auto-flow:column;grid-auto-columns:minmax(76px,1fr);gap:3px;
+  padding:3px;border-radius:var(--r-in);background:rgba(255,255,255,.04);
+  overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity
 }
-:is(#disaster-meteor,#disaster-nuclear,#disaster-quake) svg{width:24px;height:24px}
+#disaster-families::-webkit-scrollbar{display:none}
+#disaster-families button{
+  display:grid;justify-items:center;align-content:center;gap:3px;min-width:0;
+  padding:6px 4px;border-radius:calc(var(--r-in) - 2px);color:var(--dim);
+  font:700 11px/1.15 var(--sans);scroll-snap-align:start;white-space:nowrap
+}
+#disaster-families button svg{width:20px;height:20px}
+#disaster-families button:hover{background:rgba(255,255,255,.08);color:var(--ink)}
+#disaster-families button[aria-selected=true]{background:rgba(201,242,59,.14);color:var(--lime)}
+/* Fixed-height variant slot prevents vertical layout jump when switching between 2-tile and 3-tile families. */
+#disaster-sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;min-height:70px}
 #disaster-sizes[data-family="nuclear"]{grid-template-columns:repeat(2,minmax(0,1fr))}
-#disaster-sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
 #disaster-panel #disaster-sizes button{
-  display:grid;justify-items:center;align-content:center;gap:1px;min-width:0;
-  background:rgba(255,255,255,.05);color:var(--ink);border:1px solid transparent;padding:4px 0 6px
+  display:grid;justify-items:center;align-content:center;gap:2px;min-width:0;
+  background:rgba(255,255,255,.05);color:var(--ink);padding:7px 2px 6px
 }
 #disaster-sizes button svg{width:24px;height:24px}
 #disaster-sizes .meteor-rock{fill:currentColor;stroke-width:1.2}
 #disaster-sizes .meteor-diameter,#disaster-status{font-weight:400;font-size:11px;line-height:1.25;font-family:var(--sans);color:var(--dim);font-variant-numeric:tabular-nums}
-#disaster-status{padding:3px 6px}
+#disaster-status{padding:2px 6px 0;min-height:14px}
 #disaster-status:empty{display:none}
-#disaster-panel :is(.disaster-heading button,:is(#disaster-meteor,#disaster-nuclear,#disaster-quake),#disaster-sizes button):hover{background-color:rgba(255,255,255,.12);color:var(--ink)}
-#disaster-panel #disaster-sizes button[aria-pressed=true]{background:rgba(201,242,59,.12);border-color:rgba(201,242,59,.52);color:var(--lime)}
+#disaster-panel :is(.disaster-heading button,#disaster-sizes button):hover{background-color:rgba(255,255,255,.12);color:var(--ink)}
+#disaster-panel #disaster-sizes button[aria-pressed=true]{background:rgba(201,242,59,.14);color:var(--lime);box-shadow:inset 0 0 0 1px rgba(201,242,59,.45)}
 #disaster-sizes button[aria-pressed=true] .meteor-diameter{color:inherit}
 #disaster-panel button:disabled{cursor:default;opacity:.45}
 body.disaster-aim #gl:not(.drag){cursor:crosshair}

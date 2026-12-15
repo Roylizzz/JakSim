@@ -149,7 +149,9 @@ export function generateQuake(kind, target, seed) {
   const h = random() < .45 ? (random() < .5 ? .08 + .12 * random() : .8 + .12 * random()) : .3 + .4 * random();
   const sx = Math.sin(rad(g.strike)), sz = -Math.cos(rad(g.strike));
   const top = kind === 'crustal' ? Math.max(0, g.depth - .55 * g.W * Math.sin(rad(g.dip))) : g.depth - .4 * g.W * Math.sin(rad(g.dip));
-  const surface = kind === 'crustal' && random() < surfaceRuptureP(Mw) ? 1 : 0;
+  // Local crustal earthquakes in the city-sim sandbox always break through to the
+  // surface so every Crustal trigger carves a dramatic, non-dud fault rupture.
+  const surface = kind === 'crustal' ? 1 : 0;
   const topD = surface ? 0 : Math.max(0, top);
   // Down-dip side is to the right of strike (Aki-Richards).
   const dipX = -sz, dipZ = sx;

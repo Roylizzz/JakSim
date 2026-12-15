@@ -75,20 +75,22 @@ export function createDisasterUI(ctx, sim) {
   const scope = ctx.resources.createScope('disaster-ui');
   const listen = scope.trackListener;
   const dock = $('#dock'), trigger = $('#disaster-btn'), panel = $('#disaster-panel');
-  const title = $('#disaster-title'), back = $('#disaster-back'), meteor = $('#disaster-meteor');
+  const title = $('#disaster-title'), familiesEl = $('#disaster-families');
   const sizes = $('#disaster-sizes'), choices = [...sizes.querySelectorAll('[data-size]')];
   const status = $('#disaster-status'), resetCity = $('#disaster-reset');
   const preview = createPreview(ctx, scope);
   const view = new THREE.Matrix4(), projection = new THREE.Matrix4(), ndc = new THREE.Vector3();
   let generation = 0, ready = false, failed = false;
-  const nuclear = $('#disaster-nuclear'), quake = $('#disaster-quake');
-  // Which family the size sheet shows: meteor, nuclear or quake.
+  const meteor = $('#disaster-meteor'), nuclear = $('#disaster-nuclear'), quake = $('#disaster-quake');
+  const familyTabs = [meteor, nuclear, quake].filter(Boolean);
+  const familyOrder = familyTabs.map(b => b.dataset?.family || (b === nuclear ? 'nuclear' : b === quake ? 'quake' : 'meteor'));
+  // Active disaster category shown in the persistent tray.
   let family = 'meteor';
   const familyOf = p => p.quake ? 'quake' : p.nuclear ? 'nuclear' : 'meteor';
   const PAGES = {
-    meteor: { title: 'Meteor Impact', label: 'Meteor size', prompt: 'Choose meteor size' },
-    nuclear: { title: 'Nuclear', label: 'Nuclear class', prompt: 'Choose nuclear class' },
-    quake: { title: 'Earthquake', label: 'Earthquake source', prompt: 'Choose earthquake source' },
+    meteor: { title: 'Disasters', label: 'Meteor size', prompt: 'Choose meteor size' },
+    nuclear: { title: 'Disasters', label: 'Nuclear class', prompt: 'Choose nuclear class' },
+    quake: { title: 'Disasters', label: 'Earthquake source', prompt: 'Choose earthquake source' },
   };
   let queued = false, shot = null;
   let size = null, target = null, pinned = false, dirty = false, sx = 0, sy = 0;
@@ -158,7 +160,7 @@ export function createDisasterUI(ctx, sim) {
     generation++;
     if (panel.hidden) return;
     ctx.revealHudSheet?.(null);
-    const outgoing = ctx.captureHudSheet?.(panel);
+    const outgoing = ctx.captureHudSheet?.(panel, `${family}:${size || 'none'}`);
     disarm();
     panel.hidden = true;
     dock.classList.remove('disaster-open');
@@ -168,24 +170,52 @@ export function createDisasterUI(ctx, sim) {
     // After the focus move: focus inside the dock would cancel the sweep.
     ctx.revealHudSheet?.(dock, null, null, outgoing);
   }
-  // The sheet switches by sweeping its new page over the old one.
-  function showSizes(open, message, outgoing = !panel.hidden && ctx.captureHudSheet?.(panel)) {
+  function bodyClipTop() {
+    if (!panel.getBoundingClientRect || !sizes.getBoundingClientRect) return 0;
+    const pr = panel.getBoundingClientRect(), sr = sizes.getBoundingClientRect();
+    return Math.max(0, sr.top - pr.top - 2);
+  }
+  // Persistent tray switch: keep outer glass frame, header, and family icon rail
+  // stationary while ONLY the variant items area transitions via WebGL liquid shader!
+  function switchFamily(nextFamily, { message, outgoing = null, animate = true, fromDock = false } = {}) {
+    const prevFamily = family;
+    const prevSize = size;
+    const changed = nextFamily !== prevFamily;
+    if (!fromDock && !changed && size) {
+      sync(message);
+      return;
+    }
+    const snapOut = outgoing ?? (animate && !panel.hidden ? ctx.captureHudSheet?.(panel, `${prevFamily}:${prevSize || 'none'}`) : null);
+    const oldIdx = Math.max(0, familyOrder.indexOf(prevFamily));
+    const newIdx = Math.max(0, familyOrder.indexOf(nextFamily));
+    const dir = newIdx < oldIdx ? -1 : 1;
+    family = nextFamily;
+    if (family === 'nuclear') sim.acoustics?.prime?.();
     disarm();
-    title.textContent = open ? PAGES[family].title : 'Disasters';
-    meteor.hidden = nuclear.hidden = quake.hidden = open;
-    meteor.setAttribute('aria-expanded', String(open && family === 'meteor'));
-    nuclear.setAttribute('aria-expanded', String(open && family === 'nuclear'));
-    quake.setAttribute('aria-expanded', String(open && family === 'quake'));
+    title.textContent = PAGES[family]?.title || 'Disasters';
+    for (let i = 0; i < familyTabs.length; i++) {
+      const tab = familyTabs[i], fam = familyOrder[i];
+      const active = fam === family;
+      tab.setAttribute('aria-selected', String(active));
+      tab.setAttribute('aria-expanded', String(active));
+    }
+    sizes.hidden = false;
     sizes.setAttribute('data-family', family);
-    sizes.setAttribute('aria-label', PAGES[family].label);
+    sizes.setAttribute('aria-label', PAGES[family]?.label || 'Disaster options');
     for (const b of choices) b.hidden = familyOf(sim.profiles[b.dataset.size]) !== family;
     const first = choices.find(b => !b.hidden);
-    back.hidden = sizes.hidden = !open;
-    if (open) select(first, true);
+    if (first) select(first, true);
     sync(message);
     panel.scrollTop = 0;
-    focus(open ? first : family === 'quake' ? quake : family === 'nuclear' ? nuclear : meteor);
-    ctx.revealHudSheet?.(panel, null, null, outgoing || null);
+    if (fromDock) focus(first || familyTabs[0]);
+    if (animate) {
+      const clipTop = fromDock ? 0 : bodyClipTop();
+      ctx.revealHudSheet?.(panel, null, null, snapOut || null, {
+        clipTop,
+        dir,
+        cacheKey: `${family}:${size || 'none'}`,
+      });
+    }
   }
   async function open() {
     if (!panel.hidden || dock.inert || $('#dockMore').inert) return;
@@ -196,7 +226,7 @@ export function createDisasterUI(ctx, sim) {
     panel.hidden = false;
     dock.classList.add('disaster-open');
     trigger.setAttribute('aria-expanded', 'true');
-    showSizes(false, undefined, outgoing);
+    switchFamily(family, { outgoing, animate: true, fromDock: true });
     try {
       const result = await sim.prepare();
       if (current !== generation) return;
@@ -280,10 +310,10 @@ export function createDisasterUI(ctx, sim) {
 
   ctx.closeDisasters = reset;
   listen(trigger, 'click', open);
-  listen(meteor, 'click', () => { tick(); family = 'meteor'; showSizes(true); });
-  listen(nuclear, 'click', () => { tick(); family = 'nuclear'; sim.acoustics?.prime?.(); showSizes(true); });
-  listen(quake, 'click', () => { tick(); family = 'quake'; showSizes(true); });
-  listen(back, 'click', () => { tick(); showSizes(false); });
+  for (let i = 0; i < familyTabs.length; i++) {
+    const tab = familyTabs[i], fam = familyOrder[i];
+    listen(tab, 'click', () => { tick(); switchFamily(fam); });
+  }
   listen($('#disaster-cancel'), 'click', () => { tick(); reset(); });
   listen(resetCity, 'click', () => { tick(); sim.reset({ keepOpen: true }); });
   for (const button of choices) {
@@ -298,8 +328,14 @@ export function createDisasterUI(ctx, sim) {
     button.setAttribute('aria-describedby', status.id);
     listen(button, 'click', e => select(button, false, e.detail > 0 ? { x: e.clientX, y: e.clientY } : null));
   }
-  listen(panel, 'pointerdown', () => ctx.revealHudSheet?.(null));
-  listen(panel, 'focusin', () => ctx.revealHudSheet?.(null));
+  if (familiesEl) {
+    listen(familiesEl, 'wheel', e => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && familiesEl.scrollWidth > familiesEl.clientWidth) {
+        familiesEl.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    }, { passive: false });
+  }
   listen(canvas, 'pointermove', e => {
     if (!size || pinned || e.buttons || e.pointerType === 'touch') return;
     sx = e.clientX;

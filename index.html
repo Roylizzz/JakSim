@@ -117,22 +117,25 @@ html:not(.css-ok) #loader *{transition:none!important;animation:none!important}
 
 <section id="disaster-panel" class="ui glass" aria-labelledby="disaster-title" hidden>
   <div class="disaster-heading">
-    <button id="disaster-back" aria-label="Back to Disasters" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
     <h2 id="disaster-title">Disasters</h2>
     <button id="disaster-reset" aria-label="Reset city" title="Clear all disasters and restore the city"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v6h6 M3.5 10a9 9 0 1 1 .8 6"/></svg></button>
     <button id="disaster-cancel" aria-label="Cancel" title="Cancel (Esc)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
   </div>
-  <button id="disaster-meteor" aria-controls="disaster-sizes" aria-expanded="false">
-    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 16 3-6 6-1 4 5-2 6-7 2Z M5 10l7-7m2 4 5-5m-4 12 7-7 M6 15l2 2"/></svg>
-    Meteor
-  </button>
-  <button id="disaster-nuclear" aria-controls="disaster-sizes" aria-expanded="false">
-    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 13c-7 0-7-8-2-8 2-4 10-4 12 0 5 0 5 8-2 8M6 21c4-2 4-6 3-10m6 0c-1 4-1 8 3 10M4 17q8-3 16 0"/></svg> Nuclear
-  </button>
-  <button id="disaster-quake" aria-controls="disaster-sizes" aria-expanded="false">
-    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 17h8l1.5 2.5L13 15l1.5 3H22 M4 17V9l3-1.5L10 9v8 M14.5 15.5l2.6-8.7 3.4 1-2.3 7.7 M1.5 6.5l1.5-1 M21.5 4l-1.5 1.2"/></svg> Earthquake
-  </button>
-  <div id="disaster-sizes" role="group" aria-label="Meteor size" hidden>
+  <div id="disaster-families" role="tablist" aria-label="Disaster categories">
+    <button type="button" id="disaster-meteor" role="tab" data-family="meteor" aria-controls="disaster-sizes" aria-selected="true" aria-expanded="true">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 16 3-6 6-1 4 5-2 6-7 2Z M5 10l7-7m2 4 5-5m-4 12 7-7 M6 15l2 2"/></svg>
+      <span>Meteor</span>
+    </button>
+    <button type="button" id="disaster-nuclear" role="tab" data-family="nuclear" aria-controls="disaster-sizes" aria-selected="false" aria-expanded="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 13c-7 0-7-8-2-8 2-4 10-4 12 0 5 0 5 8-2 8M6 21c4-2 4-6 3-10m6 0c-1 4-1 8 3 10M4 17q8-3 16 0"/></svg>
+      <span>Nuclear</span>
+    </button>
+    <button type="button" id="disaster-quake" role="tab" data-family="quake" aria-controls="disaster-sizes" aria-selected="false" aria-expanded="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 17h8l1.5 2.5L13 15l1.5 3H22 M4 17V9l3-1.5L10 9v8 M14.5 15.5l2.6-8.7 3.4 1-2.3 7.7 M1.5 6.5l1.5-1 M21.5 4l-1.5 1.2"/></svg>
+      <span>Earthquake</span>
+    </button>
+  </div>
+  <div id="disaster-sizes" role="tabpanel" aria-label="Meteor size" data-family="meteor">
     <button type="button" data-size="kecil" aria-label="Small" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><g transform="translate(12 12) scale(.70) translate(-12 -12)"><path d="m12 11-8-6 5 7-3-1 7 5"/><path class="meteor-rock" d="m12 12 4-2 4 3 1 4-3 4-5-1-3-4Z"/></g></svg><span>Small</span><span class="meteor-diameter"></span></button>
     <button type="button" data-size="besar" aria-label="Large" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><g transform="translate(12 12) scale(.90) translate(-12 -12)"><path d="m12 11-8-6 5 7-3-1 7 5"/><path class="meteor-rock" d="m12 12 4-2 4 3 1 4-3 4-5-1-3-4Z"/></g></svg><span>Large</span><span class="meteor-diameter"></span></button>
     <button type="button" data-size="raksasa" aria-label="Giant" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 11-8-6 5 7-3-1 7 5"/><path class="meteor-rock" d="m12 12 4-2 4 3 1 4-3 4-5-1-3-4Z"/></svg><span>Giant</span><span class="meteor-diameter"></span></button>

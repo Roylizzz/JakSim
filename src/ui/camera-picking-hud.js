@@ -799,7 +799,9 @@ const MACROS = MACRO_AREAS.map(([key, name, lon, lat, prio], i) => {
   el.textContent = name;
   el.addEventListener('click', () => { ctx.audio?.playUiTick?.('seg'); CAM.goal.x = cx; CAM.goal.z = cz; CAM.goal.zoom = Math.max(CAM.goal.zoom, 1.25); });
   $('#labels').appendChild(el);
-  const M = { key, name, cx, cz, el, y: 0, prio, i, w: 0, h: 0, shown: false, ox: 0, oy: 0 };
+  /* Anchor region labels to actual district terrain elevation (never y=0 underground -> eliminates vertical parallax drift on zoom/orbit!). */
+  const gy = ctx.getGroundY ? Math.max(0, ctx.getGroundY(cx, cz)) : 0;
+  const M = { key, name, cx, cz, el, y: gy, prio, i, w: 0, h: 0, shown: false, ox: 0, oy: 0 };
   MACRO_BY_KEY.set(key, M);
   return M;
 });
@@ -826,7 +828,7 @@ function updateHere() {
   }
   if (txt === _hereTxt) return;
   _hereTxt = txt; hereEl.textContent = txt;
-  if (!REDUCED) animate(hereEl, { opacity: [0.35, 1], y: [3, 0] }, { duration: 0.28 });
+  if (!REDUCED) animate(hereEl, { opacity: [0.55, 1] }, { duration: 0.22 });
 }
 let LABELS_ON = true, _lblKey = '', _hudKey = '', _miniKey = '';
 const _lblAccepted = [];
@@ -854,23 +856,21 @@ function layoutTier(list, vis, vpW, vpH, isMacro) {
     for (const A of _lblAccepted) { if (L._x < A._x + A.w + pad && L._x + L.w + pad > A._x && L._y < A._y + A.h + pad && L._y + L.h + pad > A._y) { hit = true; break; } }
     L.shown = !hit;
     if (!hit) _lblAccepted.push(L);
-    /* makro dipusatkan via CSS (-50%) supaya tetap center walau letter-spacing beranimasi */
-    L.el.style.transform = isMacro ? `translate(${L._sx.toFixed(1)}px,${L._sy.toFixed(1)}px) translate(-50%,-50%)` : `translate(${L._x.toFixed(1)}px,${L._y.toFixed(1)}px)`;
+    /* Sub-pixel GPU-locked world anchor: zero 1px snap jitter or vertical drift while panning/scrolling. */
+    L.el.style.transform = isMacro ? `translate3d(${L._sx.toFixed(2)}px,${L._sy.toFixed(2)}px,0) translate(-50%,-50%)` : `translate3d(${L._x.toFixed(2)}px,${L._y.toFixed(2)}px,0)`;
     L.el.style.opacity = hit ? '0' : vis.toFixed(2);
     L.el.style.pointerEvents = hit || vis < 0.4 ? 'none' : 'auto';
   }
 }
 function updateLabels() {
-  const c = CAM.cur, vpW = Math.max(1, innerWidth), vpH = Math.max(1, innerHeight);
-  const key = `${LABELS_ON ? 1 : 0}|${c.x.toFixed(1)}|${c.z.toFixed(1)}|${c.zoom.toFixed(3)}|${c.yaw.toFixed(3)}|${c.proj.toFixed(3)}|${vpW}x${vpH}`;
+  const c = CAM.cur, cam = ctx.state.cam, vpW = Math.max(1, innerWidth), vpH = Math.max(1, innerHeight);
+  const p = cam.position, q = cam.quaternion;
+  const key = `${LABELS_ON ? 1 : 0}|${p.x.toFixed(2)}|${p.y.toFixed(2)}|${p.z.toFixed(2)}|${q.x.toFixed(4)}|${q.y.toFixed(4)}|${q.z.toFixed(4)}|${c.zoom.toFixed(5)}|${c.proj.toFixed(4)}|${vpW}x${vpH}`;
   if (key === _lblKey) return;
   _lblKey = key;
   updateHere();
   const z = c.zoom, T = LBL_TIER, ss = THREE.MathUtils.smoothstep;
   const vMacro = LABELS_ON ? 1 - ss(z, T.macroOut0, T.macroOut1) : 0;
-  /* makro "mengunci fokus" saat muncul: letter-spacing merapat dari 0.5em ke 0.3em seiring fade-in */
-  const ls = (0.3 + 0.2 * (1 - vMacro)).toFixed(3) + 'em';
-  for (const M of MACROS) if (M.el.style.letterSpacing !== ls) M.el.style.letterSpacing = ls;
   layoutTier(MACROS, vMacro, vpW, vpH, true);
 }
 addEventListener('resize', () => { for (const M of MACROS) M.w = 0; _lblKey = ''; });

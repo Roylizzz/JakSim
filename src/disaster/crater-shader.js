@@ -53,16 +53,19 @@ export function craterUniforms(ctx) {
     // epicentre); .z scarp gain on the permanent fault offset.
     uQkR: { value: new Float32Array([0, 1, 1, 0]) },
     uQkRift: { value: new Float32Array(RIFT_MAX * 8) },
-    // Rift count, seconds since the main shock (aftershocks never reset it).
+    // Rift count, seconds since the main shock (aftershocks never reset it),
+    // quake kind code (0 crustal, 1 megathrust, 2 intraslab), liquefaction wetness.
     uQkRiftM: { value: new Float32Array(4) },
+    // Per-kind structural modal gains: shudder (low), whip (mid), pendulum (tall), heave (vertical).
+    uQkMode: { value: new Float32Array([1.4, 1.5, 0.85, 0.95]) },
   };
 }
 
 export const QUAKE_SLIP_BINS = 24;
 // Rift segments (quake-rift.js): per segment two vec4, (a.xz, b.xz) and
 // (half-width, negative to taper; depth; open time at a; at b).
-export const RIFT_MAX = 12;
-export const RIFT_OPEN = 2.5;
+export const RIFT_MAX = 28;
+export const RIFT_OPEN = 1.6;
 function emptyQuakeTexture() {
   const tex = new DataTexture(new Uint16Array(4), 1, 1, RGBAFormat, HalfFloatType);
   tex.magFilter = tex.minFilter = LinearFilter;
@@ -81,10 +84,28 @@ const QK_B = (-.2 * Math.log(.05) / (1 + .2 * (Math.log(.2) - 1))).toFixed(6);
 // surface rupture adds the permanent elastic-rebound offset either side of
 // the trace.
 export const QUAKE_GLSL = `
-  uniform vec4 uQkClock, uQk, uQkP, uQkT, uQkL, uQkBox, uQkF0, uQkF1, uQkF2, uQkF3, uQkR;
+  uniform vec4 uQkClock, uQk, uQkP, uQkT, uQkL, uQkBox, uQkF0, uQkF1, uQkF2, uQkF3, uQkR, uQkMode;
   uniform vec4 uQkRift[${RIFT_MAX * 2}];
   uniform vec4 uQkRiftM;
-  float qkRiftJit(float s, float side, float k) { return 1.0 + .18 * sin(s * .071 + k + side * 2.3) + .09 * sin(s * .23 + 2.0 * k - side); }
+  float qkRiftJit(float s, float side, float k) {
+    float a = abs(fract(s * 0.0135 + k * 0.37 + side * 0.19) - 0.5) * 4.0 - 1.0;
+    float b = abs(fract(s * 0.0410 - k * 0.61 + side * 0.43) - 0.5) * 4.0 - 1.0;
+    float c = abs(fract(s * 0.1180 + k * 1.13 - side * 0.31) - 0.5) * 4.0 - 1.0;
+    float d = sin(s * 0.290 + k * 2.1 + side * 1.7);
+    return clamp(0.96 + 0.34 * a + 0.21 * b + 0.12 * c + 0.06 * d, 0.36, 1.68);
+  }
+  float qkRiftSway(float s, float uc, float k, float hw) {
+    float z1 = abs(fract(s * 0.0085 + k * 0.29) - 0.5) * 4.0 - 1.0;
+    float z2 = abs(fract(s * 0.0290 - k * 0.73 + 0.31) - 0.5) * 4.0 - 1.0;
+    float z3 = abs(fract(s * 0.0830 + k * 1.41 + 0.17) - 0.5) * 4.0 - 1.0;
+    float pin = sin(3.14159265 * clamp(uc, 0.0, 1.0));
+    return (0.58 * z1 + 0.28 * z2 + 0.14 * z3) * min(hw * 2.4, 14.0) * pin;
+  }
+  vec4 qkHash4(float n) {
+    vec4 q = fract(vec4(n) * vec4(0.1031, 0.1030, 0.0973, 0.1099));
+    q += dot(q, q.wzxy + 33.33);
+    return fract((q.xxyz + q.yzzw) * q.zywx);
+  }
   uniform float uQkSlip[${QUAKE_SLIP_BINS}];
   uniform sampler2D uQkTex;
   float qkEnv(float tau, float td) {
@@ -119,63 +140,96 @@ export const QUAKE_GLSL = `
       float tS = uQk.z-delayS, tP = uQk.z-max(0.,R/uQkP.z-uQkClock.x);
       float tL = uQk.z-max(delayS+.36,e/uQkP.w-uQkClock.z);
       float w = 6.2832 * im.g, wl = 6.2832 * uQkL.x, ph = uQkT.z;
-      float aS = im.r * uQkL.y * qkEnv(tS, Td), aL = im.b * uQkL.y * qkEnv(tL, Td * 1.5 + 4.0);
-      float eP = im.r * uQkL.y * qkEnv(tP, max(1.5, R / uQkP.y - R / uQkP.z));
+      float aS = im.r * uQkL.y * qkEnv(tS, Td), aL = im.b * uQkL.y * qkEnv(tL, Td * 1.15 + 2.4);
+      float eP = im.r * uQkL.y * qkEnv(tP, max(1.4, min(4.2, R / uQkP.y - R / uQkP.z)));
       vec2 g = (td * qkCarrier(w, tS, ph) + rd * 0.45 * sin(w * 0.8 * tS + 3.1 * ph)) * aS
              + (td * sin(wl * tL + ph) + rd * 0.55 * cos(wl * 0.94 * tL + ph)) * aL
              + rd * 0.4 * eP * sin(1.7 * w * tP + 2.0 * ph);
-      off = vec3(g.x, aL * 0.62 * sin(wl * 0.94 * tL + ph) + 0.3 * eP * sin(2.0 * w * tP + ph), g.y);
+      off = vec3(g.x, aL * 0.62 * sin(wl * 0.94 * tL + ph) + 0.38 * uQkMode.w * eP * sin(2.2 * w * tP + ph), g.y);
       // Ground gain (uQkT.w) stays small and fixed: stacked ground layers
       // (soil, asphalt, paving, decals) are tessellated differently, and a
       // large displacement interpolates apart into z-fighting and shadow
-      // flicker. Immersion comes from the camera and the structure sway
-      // (uQkF2.z), which only moves vertices standing above the ground.
+      // flicker. Immersion comes from the camera and the per-building 3-mode
+      // structural dynamics below, which only moves vertices above the ground.
       off *= uQkT.w;
       float h = max(0.0, p.y - im.a);
-      float st = smoothstep(2.5, 6.0, h);
-      if (st > 0.0) {
-        // Smooth modal response. The previous sign flip at resonance
-        // put adjacent floors on opposite sides of the building.
-        float flex = h/(h+36.);
-        float lag = .08+.48*flex;
-        float longMode = smoothstep(.0,.85,flex);
-        float phase = ph + .0018*p.x + .0024*p.z;
-        float shear = qkCarrier(w,tS-lag,phase)*aS;
-        vec2 roll = td*sin(wl*(tL-lag)+phase) + rd*.55*cos(wl*.94*(tL-lag)+phase);
-        vec2 rel = td*shear*(1.9-.93*longMode)+roll*aL*(.64+3.4*longMode);
-        // Diorama exaggeration, capped at 5% drift so towers whip without
-        // shearing apart; low buildings barely rack.
-        float drift = h*.05;
+      float stLow = smoothstep(0.75, 2.8, h);
+      if (stLow > 0.0) {
+        // Per-building deterministic structural identity (constant across every vertex of one building -> zero wall tearing!).
+        float bFid = 0.0;
         #ifdef QK_SWAY_CLASS
-        // Per building, from the damage atlas: the envelope class sets how
-        // flexible the frame is, and every damage state softens it (period
-        // lengthens, drift grows). Amplitude only: the phase never jumps
-        // when a record lands mid-shake.
+        bFid = gQkBuildingId;
+        #endif
+        vec4 bh = bFid > 0.5 ? qkHash4(bFid) : vec4(fract(0.008 * p.x + 0.011 * p.z), 0.5, fract(0.005 * p.z - 0.007 * p.x), 0.5);
+        float bPhase = ph + bh.x * 6.283185;
+        float bStiff = 0.72 + 0.58 * bh.y;
+        float bAng = bh.z * 3.1415926;
+        vec2 wAx = vec2(cos(bAng), sin(bAng));
+        vec2 ax1 = normalize(mix(td, wAx, 0.56));
+        vec2 ax2 = vec2(-ax1.y, ax1.x);
+        float bTwist = (bh.w - 0.5) * 2.0;
+
+        // Mode 0: Low-rise kampung/ruko high-freq brittle shudder (3..7 Hz), stays stiff rather than bending like rubber.
+        float m0Mask = stLow * (1.0 - 0.55 * smoothstep(14.0, 44.0, h));
+        float w0 = max(14.0, w * 1.48) * (0.82 + 0.36 * bh.y);
+        float sh0 = (sin(w0 * tS + bPhase * 1.9) * 0.65 + sin(w0 * 1.63 * tS - bPhase) * 0.35) * (aS + 0.55 * eP);
+        vec2 m0 = (ax1 * sh0 + ax2 * 0.45 * cos(w0 * 1.21 * tS + bPhase)) * m0Mask * 0.28 * uQkMode.x;
+
+        // Mode 1: Mid-rise snappy cantilever shear-whip (0.9..2.4 Hz) with elliptical cross-axis motion.
+        float flex1 = h / (h + 26.0);
+        float lag1 = 0.05 + 0.28 * flex1;
+        float w1 = w * bStiff;
+        float sh1 = qkCarrier(w1, tS - lag1, bPhase) * aS;
+        float sh1b = qkCarrier(w1 * 0.87, tS - lag1 * 1.18, bPhase + 1.57) * aS;
+        vec2 m1 = (ax1 * sh1 + ax2 * 0.44 * sh1b) * smoothstep(2.4, 7.0, h) * flex1 * 1.85 * uQkMode.y;
+
+        // Mode 2: Supertall long-period pendulum + 2nd-mode S-curve whip + torsion + post-quake ring-down inertia!
+        float flex2 = smoothstep(16.0, 88.0, h) * pow(min(h, 360.0) / 88.0, 1.06);
+        float lag2 = 0.14 + 0.52 * smoothstep(0.0, 140.0, h);
+        float w2 = wl * (0.76 + 0.48 * bh.y);
+        float aRing = (im.b * 0.88 + im.r * 0.32) * uQkL.y * qkEnv(tL, Td * 1.48 + 6.2);
+        vec2 pend = ax1 * sin(w2 * (tL - lag2) + bPhase) + ax2 * 0.48 * cos(w2 * 0.91 * (tL - lag2) + bPhase * 1.37);
+        float sCurve = sin(clamp(h / 120.0, 0.0, 1.0) * 3.14159265) * smoothstep(30.0, 82.0, h);
+        vec2 mode2nd = (ax1 * sin(w2 * 2.65 * (tS - lag1) + bPhase * 2.1) - ax2 * 0.35 * cos(w2 * 2.42 * (tS - lag1) + bPhase)) * sCurve * (0.55 * aS + 0.45 * aRing) * 0.58;
+        vec2 twist = ax2 * bTwist * sin(w2 * 1.38 * (tL - lag2) + bPhase * 2.3) * smoothstep(22.0, 105.0, h) * aRing * 0.36;
+        vec2 m2 = (pend * aRing * flex2 * 3.15 + mode2nd + twist) * uQkMode.z;
+
+        vec2 rel = m0 + m1 + m2;
+        float drift = max(0.24, h * 0.056);
+        #ifdef QK_SWAY_CLASS
         vec4 dk = qkDamageV(p.xz);
         if (dk.b > 0.5) {
           float cls = floor(dk.a / 64.0);
-          float k = cls < 0.5 ? 0.8 : cls < 1.5 ? 1.35 : cls < 2.5 ? 1.1 : 1.25;
-          rel *= k * (1.0 + 0.35 * max(0.0, dk.b - 1.0));
+          float k = cls < 0.5 ? 0.82 : cls < 1.5 ? 1.38 : cls < 2.5 ? 1.12 : 1.28;
+          rel *= k * (1.0 + 0.42 * max(0.0, dk.b - 1.0));
         }
         #endif
-        vec2 sway = rel*st*flex*3.5*uQkF2.z;
-        off.xz += sway*min(1.,drift/max(.001,length(sway)));
+        vec2 sway = rel * 2.85 * uQkF2.z;
+        off.xz += sway * min(1.0, drift / max(0.001, length(sway)));
+        // Vertical seismic heave/bounce on standing structures (strongest on Intraslab vertical P-wave punch; 0 at ground).
+        float vPulse = (eP * 0.85 * sin(w0 * 1.15 * tP + bPhase) + aS * 0.32 * sin(w1 * 1.45 * tS + bPhase)) * smoothstep(1.2, 5.5, h);
+        off.y += clamp(vPulse * uQkMode.w * 1.45 * min(3.5, 0.55 + uQkF2.z * 0.09), -h * 0.025, h * 0.025);
       }
     }
+    #ifndef QUAKE_RIFT_WALL
     if (uQkF2.w > 0.0) {
       vec2 q = p.xz - uQkF0.xy;
       float s = dot(q, uQkF0.zw) / uQkF1.z, n = dot(q, uQkF1.xy);
       float beyond = s < 0.0 ? -s : max(0.0, s - 1.0);
       float sc = clamp(s, 0.0, 1.0);
       float tr = clamp((uQkL.z - abs(sc - uQkF2.x) * uQkF1.z / uQkF2.y) / 1.6, 0.0, 1.0);
-      // uQkR.z: scarp gain. The crustal blocks visibly break and offset
-      // across the trace; the fissure (uQkGap) hides the step between them.
+      // Smooth C-infinity rebound transition across the fractal fault jog band (~95m)
+      // instead of a discontinuous knife-edge jump at straight n=0, so differently
+      // tessellated stacked ground layers (Monas plaza, lawns, curbs, terrain) never
+      // fold through each other and z-flicker!
       float D = qkSlipVis(sc) * uQkR.z * exp(-pow(beyond * uQkF1.z / 600.0, 2.0)) * tr * tr * (3.0 - 2.0 * tr);
-      float g = atan(uQkF1.w / max(0.5, abs(n))) / 3.14159265, side = n >= 0.0 ? 1.0 : -1.0;
+      float g = atan(uQkF1.w / max(45.0, abs(n))) / 3.14159265;
+      float side = n * inversesqrt(n * n + 9025.0);
       float ss = D * uQkF3.x * g * side;
       float pp = -D * uQkF3.y * uQkF3.w * g * side;
-      off += vec3(uQkF0.z * ss + uQkF1.x * pp, D * uQkF3.y * uQkF3.z * g * (n >= 0.0 ? 1.2 : -0.8), uQkF0.w * ss + uQkF1.y * pp);
+      off += vec3(uQkF0.z * ss + uQkF1.x * pp, D * uQkF3.y * uQkF3.z * g * (0.2 + 1.0 * side) * 0.45, uQkF0.w * ss + uQkF1.y * pp);
     }
+    #endif
     return off;
   }
 `;
@@ -329,12 +383,12 @@ export const CRATER_POWER_GLSL = `
     }
 `;
 
-export function installCraterShader(ctx, sh, { power = true, debris = false } = {}) {
+export function installCraterShader(ctx, sh, { power = true, debris = false, water = false, airborne = false } = {}) {
   if (sh.fragmentShader.includes('uniform int uCraterCount;')) return;
   Object.assign(sh.uniforms, craterUniforms(ctx));
   const world = sh.fragmentShader.includes('varying vec3 vWPos;');
   const above = sh.vertexShader.includes('#include <project_vertex>');
-  if (above) {
+  if (above && !airborne) {
     sh.vertexShader = 'uniform vec4 uSeis, uSeisP; uniform vec3 uSeisQ;\n' + QUAKE_GLSL + QUAKE_ABOVE_DECL + '\n' +
       sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n#ifndef DISASTER_GHOST\n' + SEISMIC_VERT + '\n#endif\n' + QUAKE_ABOVE_VERT);
   }
@@ -353,8 +407,10 @@ export function installCraterShader(ctx, sh, { power = true, debris = false } = 
       vCutWorld = (modelMatrix * cutWorld).xyz;`);
   }
   sh.fragmentShader = `
-    ${above ? '#define QUAKE_ABOVE' : ''}
+    ${above && !airborne ? '#define QUAKE_ABOVE' : ''}
     ${debris ? '#define CRATER_DEBRIS' : ''}
+    ${water ? '#define CRATER_WATER' : ''}
+    ${airborne ? '#define CRATER_AIRBORNE' : ''}
     ${world ? '' : 'varying vec3 vCutWorld;'}
     uniform int uCraterCount;
     uniform float uCraterCeiling;
@@ -428,7 +484,7 @@ export function installCraterShader(ctx, sh, { power = true, debris = false } = 
     // Earthquake ground damage. Rifts (quake-rift.js) remove the ground they
     // open under; the trench mesh fills the recess. The torn band around a
     // rift and the strongly shaken districts crack and heave.
-    uniform vec4 uQkGap, uQkH, uQkR;
+    uniform vec4 uQkGap, uQkH, uQkR, uQkF0, uQkF2;
     uniform vec4 uQkRift[${RIFT_MAX * 2}];
     uniform vec4 uQkRiftM;
     #ifdef QUAKE_ABOVE
@@ -436,7 +492,20 @@ export function installCraterShader(ctx, sh, { power = true, debris = false } = 
     #else
     const float vQkAbove = 1e4;
     #endif
-    float qkRiftJitF(float s, float side, float k) { return 1.0 + .18 * sin(s * .071 + k + side * 2.3) + .09 * sin(s * .23 + 2.0 * k - side); }
+    float qkRiftJitF(float s, float side, float k) {
+      float a = abs(fract(s * 0.0135 + k * 0.37 + side * 0.19) - 0.5) * 4.0 - 1.0;
+      float b = abs(fract(s * 0.0410 - k * 0.61 + side * 0.43) - 0.5) * 4.0 - 1.0;
+      float c = abs(fract(s * 0.1180 + k * 1.13 - side * 0.31) - 0.5) * 4.0 - 1.0;
+      float d = sin(s * 0.290 + k * 2.1 + side * 1.7);
+      return clamp(0.96 + 0.34 * a + 0.21 * b + 0.12 * c + 0.06 * d, 0.36, 1.68);
+    }
+    float qkRiftSwayF(float s, float uc, float k, float hw) {
+      float z1 = abs(fract(s * 0.0085 + k * 0.29) - 0.5) * 4.0 - 1.0;
+      float z2 = abs(fract(s * 0.0290 - k * 0.73 + 0.31) - 0.5) * 4.0 - 1.0;
+      float z3 = abs(fract(s * 0.0830 + k * 1.41 + 0.17) - 0.5) * 4.0 - 1.0;
+      float pin = sin(3.14159265 * clamp(uc, 0.0, 1.0));
+      return (0.58 * z1 + 0.28 * z2 + 0.14 * z3) * min(hw * 2.4, 14.0) * pin;
+    }
     // Distance (m) outside the nearest open rift edge; negative inside.
     // Mirrors riftAt() in quake-rift.js.
     float qkRiftGap(vec2 p) {
@@ -449,42 +518,148 @@ export function installCraterShader(ctx, sh, { power = true, debris = false } = 
         vec2 dir = ab / L, nrm = vec2(-dir.y, dir.x);
         float along = dot(p - A.xy, dir), u = along / L, e = abs(B.x) / L;
         if (u < -e || u > 1.0 + e) continue;
-        float uc = clamp(u, 0.0, 1.0), lat = dot(p - A.xy, nrm), side = lat >= 0.0 ? 1.0 : -1.0;
+        float uc = clamp(u, 0.0, 1.0);
+        float hw0 = abs(B.x);
+        float kSeg = float(i) * 1.7;
+        float sway = qkRiftSwayF(along, uc, kSeg, hw0);
+        float lat = dot(p - A.xy, nrm) - sway;
+        float side = lat >= 0.0 ? 1.0 : -1.0;
         float tOpen = mix(B.z, B.w, uc);
         float open = smoothstep(tOpen, tOpen + ${RIFT_OPEN.toFixed(1)}, uQkRiftM.y);
         float taper = B.x < 0.0 ? sqrt(max(0.0, sin(3.14159265 * uc))) : 1.0;
-        best = min(best, abs(lat) - abs(B.x) * open * taper * qkRiftJitF(along, side, float(i) * 1.7));
+        best = min(best, abs(lat) - hw0 * open * taper * qkRiftJitF(along, side, kSeg));
       }
       return best;
     }
+    // Pure-ALU angular ridged brittle kink noise (zero samplers, zero Voronoi polygon bubbles!).
+    float qkZig(vec2 p) {
+      vec2 w = vec2(scarNoise(p * 0.55 + 1.7), scarNoise(p * 0.55 + 7.3)) - 0.5;
+      float n1 = abs(scarNoise(p + w * 1.15) - 0.5) * 2.0;
+      float n2 = abs(scarNoise(p * 2.35 - w * 0.85 + 4.1) - 0.5) * 2.0;
+      return n1 * 0.72 + n2 * 0.28;
+    }
+    // Anisotropic stress-aligned brittle fracture vein field:
+    // Returns vec2(crackDepth [0..1], reliefHeight [-1..0.6]) aligned to the fault/wave stress axis.
+    // Produces jagged echelon asphalt splits + conjugate oblique branches sprouting off main cracks
+    // and rift lips, with chiseled 3D lip height (ZERO closed Voronoi cobblestone wallpaper!).
+    vec2 qkFractureField(vec2 p, vec2 dir, float zoneK, float lipZone, float pxM) {
+      vec2 nrm = vec2(-dir.y, dir.x);
+      vec2 st = vec2(dot(p, dir), dot(p, nrm));
+      // Multi-octave angular domain warp bends straight lines into sharp lightning-like fault cracks.
+      float k1 = (scarNoise(st * vec2(0.052, 0.082) + 2.1) - 0.5) * 9.8;
+      float k2 = (scarNoise(st * vec2(0.185, 0.240) + 11.4) - 0.5) * 3.1;
+      float k3 = (scarNoise(st * vec2(0.560, 0.640) + 5.7) - 0.5) * 0.82;
+      float latA = st.y + k1 + k2 + k3;
+      float cellA = floor(latA / 19.0);
+      float idA = fract(sin(cellA * 127.1 + 31.7) * 43758.55);
+      // Stepped en-echelon segmentation so fractures start and taper organically instead of infinite lines.
+      float echA = smoothstep(0.28, 0.68, scarNoise(vec2(st.x * 0.024 + idA * 9.0, cellA * 1.7)));
+      float dA = abs(fract(latA / 19.0) - 0.5) * 19.0;
+
+      // Conjugate oblique shear branches (~36 deg), physically sprouting off primary cracks & rift lips!
+      vec2 dirB = normalize(dir * 0.81 + nrm * 0.59);
+      vec2 nrmB = vec2(-dirB.y, dirB.x);
+      vec2 stB = vec2(dot(p, dirB), dot(p, nrmB));
+      float kb1 = (scarNoise(stB * vec2(0.078, 0.108) + 6.3) - 0.5) * 5.8;
+      float kb2 = (scarNoise(stB * vec2(0.275, 0.335) + 15.2) - 0.5) * 1.65;
+      float latB = stB.y + kb1 + kb2;
+      float cellB = floor(latB / 12.0);
+      float idB = fract(sin(cellB * 269.5 + 19.3) * 43758.55);
+      float echB = smoothstep(0.32, 0.72, scarNoise(vec2(stB.x * 0.042 + idB * 7.0, cellB * 2.3)));
+      float dB = abs(fract(latB / 12.0) - 0.5) * 12.0;
+
+      // Tight cross-splinters ONLY right beside 3D rift lips or zoomed-in closeups.
+      vec2 dirC = normalize(dir * 0.74 - nrm * 0.67);
+      vec2 nrmC = vec2(-dirC.y, dirC.x);
+      float latC = dot(p, nrmC) + (scarNoise(p * 0.18 + 3.9) - 0.5) * 3.4 + (scarNoise(p * 0.52 + 8.1) - 0.5) * 0.72;
+      float dC = abs(fract(latC / 6.4) - 0.5) * 6.4;
+
+      float wA = (0.14 + 0.24 * zoneK + 0.38 * lipZone) * (0.62 + 0.72 * qkZig(p * 0.26));
+      float aaA = max(wA, pxM * 0.76);
+      float cA = (1.0 - smoothstep(wA * 0.16, aaA, dA)) * clamp((wA * 1.55) / aaA, 0.0, 1.0)
+               * clamp(echA * 1.15 + lipZone * 0.85, 0.0, 1.0) * smoothstep(0.10, 0.44, zoneK + lipZone * 0.55);
+
+      float nearA = 1.0 - smoothstep(0.45, 3.8, dA);
+      float branchGate = clamp(max(nearA * echA, lipZone * 1.15) + zoneK * 0.30 * echB, 0.0, 1.0);
+      float wB = (0.09 + 0.15 * zoneK + 0.25 * lipZone) * (0.58 + 0.76 * qkZig(p * 0.42 + 3.1));
+      float aaB = max(wB, pxM * 0.80);
+      float cB = (1.0 - smoothstep(wB * 0.16, aaB, dB)) * clamp((wB * 1.40) / aaB, 0.0, 1.0)
+               * branchGate * smoothstep(0.24, 0.72, zoneK + lipZone * 0.65);
+
+      float closeK = 1.0 - smoothstep(0.18, 0.46, pxM);
+      float wC = (0.06 + 0.12 * lipZone) * (0.62 + 0.68 * qkZig(p * 0.80 + 7.2));
+      float aaC = max(wC, pxM * 0.84);
+      float cC = (1.0 - smoothstep(wC * 0.14, aaC, dC)) * clamp((wC * 1.15) / aaC, 0.0, 1.0)
+               * max(lipZone * 0.90, closeK * smoothstep(0.52, 0.92, zoneK) * nearA);
+
+      float crack = clamp(max(cA, max(cB * 0.88, cC * 0.72)), 0.0, 1.0);
+      // 3D fracture relief: raised heaved asphalt shoulder (+0.55) beside deep shadowed crevice (-1.0).
+      float shA = smoothstep(wA * 0.55, wA * 1.75, dA) * (1.0 - smoothstep(wA * 1.75, wA * 4.4, dA))
+                * clamp(echA + lipZone, 0.0, 1.0);
+      float shB = smoothstep(wB * 0.55, wB * 1.85, dB) * (1.0 - smoothstep(wB * 1.85, wB * 4.0, dB))
+                * branchGate * 0.70;
+      float relief = max(shA, shB) * 0.56 - crack;
+      return vec2(crack, relief);
+    }
     // Everything standing in the recess goes with the ground: soil, paving,
     // roads, trees, props and vehicles (buildings on it fail in quake.js).
+    // Open water surfaces stay liquid rather than cracking or splitting into dry soil trenches.
     bool inQuakeRift(vec3 p) {
+      #if defined(CRATER_WATER) || defined(CRATER_AIRBORNE)
+      return false;
+      #endif
       if (uQkRiftM.x < 0.5 || vQkAbove > 40.0) return false;
       return qkRiftGap(p.xz) < 0.0;
     }
     vec3 quakeCracks(vec3 c, vec3 p) {
-      #ifdef QUAKE_RIFT_WALL
+      #if defined(QUAKE_RIFT_WALL) || defined(CRATER_WATER) || defined(CRATER_AIRBORNE)
       return c;
       #endif
       if (uQkGap.z <= 0.0) return c;
       if (vQkAbove > 1.2) return c;
       float re = length(p.xz - uQkH.xy);
-      float grow = clamp((uQkRiftM.y - length(vec2(re, uQkH.z)) / uQkH.w) / 3.5, 0.0, 1.0);
-      float I = (1.0 - smoothstep(uQkR.x, uQkR.y, re)) * grow * uQkGap.z;
-      // The torn band beside a rift: heaved, broken and dusty for tens of m.
+      float grow = clamp((uQkRiftM.y - length(vec2(re, uQkH.z)) / uQkH.w) / 2.8, 0.0, 1.0);
+      float baseI = (1.0 - smoothstep(uQkR.x, uQkR.y, re)) * grow * uQkGap.z;
       float gap = uQkRiftM.x > 0.5 ? qkRiftGap(p.xz) : 1e9;
-      float torn = 1.0 - smoothstep(0.0, 28.0, gap);
-      I = max(I, torn);
-      if (I <= 0.0) return c;
-      float a = scarNoise(p.xz * .055), b = scarNoise(p.xz * .21 + 7.3);
-      float e = scarNoise(p.xz * .05 + 3.1);
-      float wide = .012 + .05 * I;
-      float crack = max(1.0 - smoothstep(0.0, wide, abs(a - .5)), .7 * (1.0 - smoothstep(0.0, wide * .6, abs(b - .5))) * step(.35, I));
-      crack = max(crack, torn * (1.0 - smoothstep(0.0, .05, abs(e - .5))));
-      // Heaved, broken paving around the cracks: dust and spalled edges.
-      c = mix(c, c * vec3(.82, .78, .72), .35 * I * scarNoise(p.xz * .7));
-      return c * (1.0 - .82 * crack * min(1.0, I * 1.6));
+      float torn = 1.0 - smoothstep(0.0, 34.0, gap);
+      float lipZone = 1.0 - smoothstep(0.0, 12.5, gap);
+      float I = max(baseI, torn);
+      if (I <= 0.005) return c;
+      // Material-aware mask: keep park lawns clean except dark soil tears right next to 3D rifts!
+      float isGrass = smoothstep(0.025, 0.10, c.g - max(c.r, c.b));
+      // Tight organic stress-corridor clustering so 75%+ of intact roads stay sleek dark Jakarta asphalt.
+      float stressN = scarNoise(p.xz * 0.026 + 2.7) * 0.65 + scarNoise(p.xz * 0.072 + 11.1) * 0.35;
+      float corridor = smoothstep(0.42 - 0.14 * baseI, 0.74, stressN);
+      float zoneK = clamp(max(corridor * baseI * (1.0 - 0.78 * isGrass), torn * 1.18), 0.0, 1.0);
+      if (zoneK <= 0.01) return c;
+      float pxM = length(vec2(length(dFdx(p.xz)), length(dFdy(p.xz))));
+      // Align road fractures to actual fault strike (crustal) or seismic wave shear axis (megathrust/intraslab).
+      vec2 radDir = re > 1.0 ? (p.xz - uQkH.xy) / re : vec2(1.0, 0.0);
+      vec2 waveTan = vec2(-radDir.y, radDir.x);
+      vec2 strikeDir = length(uQkF0.zw) > 0.1 ? normalize(uQkF0.zw) : waveTan;
+      vec2 stressDir = uQkF2.w > 0.5 ? strikeDir : waveTan;
+      // Analytical 1-offset directional bevel gives crisp sunlit/shadowed 3D cracked lips (zero 2D flat paint!).
+      vec2 f0 = qkFractureField(p.xz, stressDir, zoneK, lipZone, pxM);
+      float stepM = clamp(pxM * 0.85, 0.14, 0.55);
+      vec2 fLit = qkFractureField(p.xz + vec2(0.72, -0.69) * stepM, stressDir, zoneK, lipZone, pxM);
+      float crack = f0.x;
+      float bevel = clamp((f0.y - fLit.y) * 2.4, -0.52, 0.44);
+      // Sun-facing fractured edge highlight vs opposite shadowed undercut lip on paved surfaces.
+      float paved = 1.0 - isGrass;
+      float lipHi = max(0.0, bevel) * (0.28 + 0.18 * lipZone) * paved * smoothstep(0.10, 0.55, zoneK);
+      float lipLo = max(0.0, -bevel) * (0.38 + 0.16 * lipZone) * smoothstep(0.10, 0.55, zoneK);
+      // Crushed aggregate rim strictly along the broken asphalt lip (NEVER washes whole roads grey!).
+      float lipRim = smoothstep(0.04, 0.28, f0.y) * paved * (0.24 + 0.26 * lipZone);
+      vec3 aggCol = mix(vec3(0.42, 0.39, 0.35), vec3(0.28, 0.24, 0.19), uQkRiftM.w);
+      c = mix(c, aggCol, clamp(lipRim, 0.0, 0.34));
+      c *= 1.0 + lipHi - lipLo;
+      // Megathrust wet silt / dark soil seepage along ruptured lips & grass tears.
+      float mudBleed = max(uQkRiftM.w * smoothstep(0.22, 0.82, zoneK + lipZone * 0.55) * clamp(crack * 0.7 + lipZone * 0.45, 0.0, 1.0), isGrass * lipZone * 0.55);
+      c = mix(c, vec3(0.14, 0.11, 0.08), clamp(mudBleed * 0.55, 0.0, 0.65));
+      gScarCover = max(gScarCover, clamp(crack * 0.92 + lipRim * 0.85 + lipZone * 0.25, 0.0, 1.0));
+      // Deep shadowed chiseled crevice interior (dark earth on grass, near-black fracture void on asphalt).
+      vec3 voidCol = mix(c * 0.07, vec3(0.09, 0.068, 0.048), isGrass);
+      return mix(c, voidCol, clamp(crack * (0.78 + 0.22 * min(1.0, zoneK + lipZone)), 0.0, 0.96));
     }
     ${CRATER_POWER_GLSL}
   ` + sh.fragmentShader.replace(/(vec3 outgoingLight = [^;]*?)totalEmissiveRadiance;/,

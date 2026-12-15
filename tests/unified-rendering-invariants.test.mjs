@@ -237,6 +237,9 @@ test('Unified Celestial, Architectural Lighting, PCSS, Volumetric Shadow Alignme
   assert.match(pip, /this\.rtQtr/, 'BokehPass must use filtered multiresolution half/quarter pyramid to prevent frosted-glass grain');
   assert.doesNotMatch(pip, /float tsTilt = smoothstep\(uBand, uBand \+ 0\.34, abs\(vUv\.y - uFocus\)\)/, 'GRADE must not use screen-space Y-only blur');
   assert.match(loop, /GRADE\.uniforms\.uFocusPos\.value\.copy\(focus\.worldCur\)/, 'frame-loop must drive world-space 3D focus position');
+  assert.match(pip, /uniform vec4 uAirKeep\[4\];/, 'BokehPass & GRADE must declare uAirKeep 3D aircraft sharp-mask spheres');
+  assert.match(pip, /float airKeepAt\(vec3 wp\)/, 'BokehPass signedCocAt must exempt airborne aircraft from foreground DoF blur');
+  assert.match(loop, /const airKeepArr = GRADE\.uniforms\.uAirKeep\?\.value;/, 'frame-loop must track live AIR_JETS/AIR_HELIS into uAirKeep');
 
   /* 7) Directional-light & shadow visibility debug views */
   const dbg = read('src/ui/arch-debug-tools.js');

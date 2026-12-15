@@ -29,7 +29,8 @@ class Control extends EventTarget {
 function fixture(t) {
   const nodes = new Map();
   for (const [, id, attrs] of html.matchAll(/\sid="([^"]+)"([^>]*)>/g)) {
-    nodes.set(`#${id}`, Object.assign(new Control(), { id, dataset: {}, hidden: attrs.includes('hidden') }));
+    const fam = attrs.match(/data-family="([^"]+)"/)?.[1];
+    nodes.set(`#${id}`, Object.assign(new Control(), { id, dataset: fam ? { family: fam } : {}, hidden: attrs.includes('hidden') }));
   }
   const $ = key => nodes.get(key);
   const choices = [...html.matchAll(/<button type="button" data-size="([^"]+)" aria-label="([^"]+)"/g)]
@@ -41,7 +42,9 @@ function fixture(t) {
       return b;
     });
   const panel = $('#disaster-panel');
-  panel.children = [...choices];
+  panel.children = [...choices, $('#disaster-meteor'), $('#disaster-nuclear'), $('#disaster-quake')];
+  panel.getBoundingClientRect = () => ({ left: 16, top: 400, right: 284, bottom: 584, width: 268, height: 184 });
+  $('#disaster-sizes').getBoundingClientRect = () => ({ left: 24, top: 486, right: 276, bottom: 556, width: 252, height: 70 });
   $('#disaster-sizes').querySelectorAll = selector => selector === '[data-size]' && choices;
   globalThis.window = new EventTarget();
   globalThis.document = { body: new Control() };
@@ -52,12 +55,13 @@ function fixture(t) {
   cam.up.set(0, 0, -1);
   cam.lookAt(0, 0, 0);
   cam.updateMatrixWorld();
-  const picks = [], launches = [], sheets = [], pulses = [], origins = [];
+  const picks = [], launches = [], sheets = [], pulses = [], origins = [], sheetOpts = [];
   const ctx = {
     $, canvas: $('#gl'), MOUSE: {}, scene: new THREE.Scene(), state: { cam },
     resources: createResourceRegistry(), unpin() {}, toLL: (x, z) => [x / 100, z / 100],
-    revealHudSheet(sheet, button, point) {
+    revealHudSheet(sheet, button, point, _outgoing, opts) {
       sheets.push(sheet);
+      sheetOpts.push(opts ?? null);
       if (button) { pulses.push(button); origins.push(point); }
     },
   };
@@ -84,9 +88,8 @@ function fixture(t) {
   }
   function open() {
     $('#disaster-btn').click();
-    $('#disaster-meteor').click();
   }
-  return { $, cam, ctx, key, choices, sim, picks, launches, sheets, pulses, origins, panel, ui, open };
+  return { $, cam, ctx, key, choices, sim, picks, launches, sheets, sheetOpts, pulses, origins, panel, ui, open };
 }
 
 test('Disasters uses the existing dock slot, previews every profile on the picked roof, shows actual meteor diameters, and launches directly on tap', async t => {
@@ -95,7 +98,7 @@ test('Disasters uses the existing dock slot, previews every profile on the picke
   assert.ok(root.userData.dyn && !root.visible);
   open();
   await Promise.resolve();
-  assert.deepEqual(sheets, [panel, panel]);
+  assert.deepEqual(sheets, [panel]);
   const choices = all.filter(b => !b.hidden);
   assert.deepEqual(choices.map(b => b.dataset.size), Object.keys(PROFILES));
   assert.deepEqual(choices.map(b => b.label), ['Small', 'Large', 'Giant']);
@@ -270,39 +273,45 @@ test('pointer pulses originate at the click; keyboard uses the button center', a
   assert.equal(launches.length, 0);
 });
 
-test('Nuclear switches classes without leaking meteor choices and launches with one tap', async t => {
-  const { $, ctx, choices, launches } = fixture(t);
+test('Persistent disaster tray switches directly between families via body-only liquid shader without a Back maze', async t => {
+  const { $, ctx, choices, launches, sheetOpts } = fixture(t);
   $('#disaster-btn').click();
-  $('#disaster-nuclear').click();
   await Promise.resolve();
   const visible = () => choices.filter(b => !b.hidden).map(b => b.dataset.size);
-  assert.deepEqual(visible(), ['localized','regional']);
-  $('#disaster-back').click();
+  assert.deepEqual(visible(), Object.keys(PROFILES));
+  // All family icons remain visible simultaneously in the persistent category rail.
+  assert.ok(!$('#disaster-meteor').hidden && !$('#disaster-nuclear').hidden && !$('#disaster-quake').hidden);
+  $('#disaster-nuclear').click();
+  assert.deepEqual(visible(), ['localized', 'regional']);
+  assert.ok(sheetOpts.at(-1).clipTop > 50, 'category switch animates ONLY the body items below clipTop');
+  assert.equal(sheetOpts.at(-1).dir, 1, 'moving right sweeps left-to-right');
   $('#disaster-meteor').click();
   assert.deepEqual(visible(), Object.keys(PROFILES));
-  $('#disaster-back').click();
+  assert.equal(sheetOpts.at(-1).dir, -1, 'moving left sweeps right-to-left');
+  // Rapid switching between families never leaks choices or gets stuck.
+  $('#disaster-quake').click();
   $('#disaster-nuclear').click();
+  assert.deepEqual(visible(), ['localized', 'regional']);
   choices.find(b => b.dataset.size === 'regional').click();
   ctx.disasterTap(300, 200);
-  assert.deepEqual(launches, [['regional', {x:-100, y:129, z:-100, fid:7}]]);
+  assert.deepEqual(launches, [['regional', { x: -100, y: 129, z: -100, fid: 7 }]]);
 });
 
-test('Earthquake page lists its three sources only and preserves the user camera', async t => {
+test('Earthquake tab lists its three sources directly and preserves the user camera', async t => {
   const { $, ctx, choices, launches } = fixture(t);
   $('#disaster-btn').click();
   $('#disaster-quake').click();
   await Promise.resolve();
   const visible = () => choices.filter(b => !b.hidden).map(b => b.dataset.size);
   assert.deepEqual(visible(), ['crustal', 'megathrust', 'intraslab']);
+  assert.equal($('#disaster-quake').getAttribute('aria-selected'), 'true');
   assert.equal($('#disaster-quake').getAttribute('aria-expanded'), 'true');
-  $('#disaster-back').click();
   $('#disaster-nuclear').click();
   assert.deepEqual(visible(), ['localized', 'regional']);
-  $('#disaster-back').click();
   $('#disaster-quake').click();
-  ctx.CAM = {goal:{x:12,z:17,zoom:3.7}};
+  ctx.CAM = { goal: { x: 12, z: 17, zoom: 3.7 } };
   choices.find(b => b.dataset.size === 'megathrust').click();
   ctx.disasterTap(300, 200);
   assert.equal(launches.at(-1)[0], 'megathrust');
-  assert.deepEqual(ctx.CAM.goal,{x:12,z:17,zoom:3.7});
+  assert.deepEqual(ctx.CAM.goal, { x: 12, z: 17, zoom: 3.7 });
 });

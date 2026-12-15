@@ -1570,7 +1570,8 @@ class CloudOverlayPass extends Pass {
                 float orgM = _vn3(p * .085 + vec3(wakeAge * .18));
                 float coneR = (uMeteorEntryPos.w * (2.6 + .11 * min(along, 750.) * (.6 + .5 * uMeteorEntryK.z)) + 15. * wakeAge) * (.82 + .36 * orgM);
                 float hole = (1. - smoothstep(coneR * .48, coneR * 1.05, dist)) * smoothstep(-35., 18., back);
-                float rim = exp(-pow((dist - coneR * 1.08) / max(16., coneR * .38), 2.)) * smoothstep(-30., 20., back);
+                float _mRim = (dist - coneR * 1.08) / max(16., coneR * .38);
+                float rim = exp(-_mRim * _mRim) * smoothstep(-30., 20., back);
                 float kM = uMeteorEntryK.x * exp(-wakeAge / 28.);
                 p -= (perp / dist) * (kM * (rim * (42. + 36. * uMeteorEntryK.z) + hole * 26.) / s);
                 p -= mDirL * (kM * (rim * 18. + hole * 14.) / s);
@@ -1613,7 +1614,8 @@ class CloudOverlayPass extends Pass {
               float org = _vn3(p * .06 + vec3(uAirClearP.w));
               float edge = sqrt(max(0., uAirClear.w * uAirClear.w - dh * dh)) * uAirClearP.y * (.84 + .3 * org);
               float hole = 1. - smoothstep(edge * .8, edge, dq);
-              float rim = exp(-pow((dq - edge) / max(18., edge * .16), 2.)) * step(1., edge);
+              float _cRim = (dq - edge) / max(18., edge * .16);
+              float rim = exp(-_cRim * _cRim) * step(1., edge);
               p.xz -= (rq / dq) * rim * uAirClearP.z * min(90., edge * .12) / s;
               airDensity *= (1. - .985 * hole * uAirClearP.z) * (1. + .4 * rim * uAirClearP.z);
             }
@@ -2275,7 +2277,8 @@ class CloudOverlayPass extends Pass {
                         if (uAirPower[j] <= 0.01 || uAirPulse[j].w <= 1.0) continue;
                         vec3 dr = PvL - uAirPulse[j].xyz;
                         float d3 = max(1.0, length(dr)), R = uAirPulse[j].w;
-                        float band = exp(-pow((d3 - R) / max(36.0, R * .22), 2.0));
+                        float _bCir = (d3 - R) / max(36.0, R * .22);
+                        float band = exp(-_bCir * _bCir);
                         float hole = (1.0 - smoothstep(R * .45, R * .95, d3)) * smoothstep(20.0, 90.0, R);
                         float kA = uAirPower[j] * (1.0 - smoothstep(250.0, 1450.0, R));
                         vec2 dirXZ = dr.xz / max(1.0, length(dr.xz));
@@ -2293,7 +2296,8 @@ class CloudOverlayPass extends Pass {
                           float wakeAgeC = uMeteorEntryDir.w;
                           float rC = uMeteorEntryPos.w * (4.2 + 0.14 * min(alongC, 800.0)) + 20.0 * wakeAgeC;
                           float holeC = (1.0 - smoothstep(rC * .4, rC * 1.15, dC)) * smoothstep(-40.0, 20.0, backC);
-                          float rimC = exp(-pow((dC - rC * 1.1) / max(24.0, rC * .4), 2.0)) * smoothstep(-35.0, 20.0, backC);
+                          float _rCir = (dC - rC * 1.1) / max(24.0, rC * .4);
+                          float rimC = exp(-_rCir * _rCir) * smoothstep(-35.0, 20.0, backC);
                           float kC = uMeteorEntryK.x * exp(-wakeAgeC / 32.0);
                           vec2 pushC = perpC.xz / max(1.0, length(perpC.xz));
                           cirXZ -= (pushC * (rimC * 72.0 + holeC * 38.0) + uMeteorEntryDir.xz * rimC * 28.0) * kC;
@@ -2335,7 +2339,8 @@ class CloudOverlayPass extends Pass {
                   float fwd4 = pow(max(cosSun, 0.0), 4.0);
                   float lowSun = (1.0 - smoothstep(0.0, 0.46, sunL.y)) * smoothstep(-0.14, 0.02, sunL.y);
                   float lowMoon = (1.0 - smoothstep(0.0, 0.46, moonL.y)) * smoothstep(-0.14, 0.02, moonL.y);
-                  float halo22 = exp(-pow((cosSun - 0.927) / 0.075, 2.0)) * cHalo * mix(1.0, 0.42, uNight);
+                  float _h22 = (cosSun - 0.927) / 0.075;
+                  float halo22 = exp(-_h22 * _h22) * cHalo * mix(1.0, 0.42, uNight);
                   vec3 haloTint = mix(
                     mix(vec3(1.18, 0.96, 0.78), vec3(0.90, 1.02, 1.20), smoothstep(0.89, 0.96, cosSun)),
                     vec3(0.72, 0.86, 1.18),
@@ -3222,6 +3227,7 @@ class BokehPass extends Pass {
       uniform vec2 uRes;
       uniform float uFocus, uBand, uStr, uScrim, uTopH, uMaxPx, uFocusSpan, uRevZ;
       uniform vec3 uFocusPos, uFocusNorm;
+      uniform vec4 uAirKeep[4];
       uniform mat4 uInvProj, uCamWorld;
       float scrimAt(vec2 uv){ return smoothstep(1.0 - uTopH * 1.35, 1.0, uv.y); }
       bool isSkyB(float z){ return uRevZ > 0.5 ? (z <= 0.00004) : (z > 0.9992); }
@@ -3231,11 +3237,24 @@ class BokehPass extends Pass {
         vp /= max(vp.w, 1e-5);
         return (uCamWorld * vp).xyz;
       }
+      /* 3D world-space bounding-sphere sharp mask for airborne jets & helicopters so zooming on aircraft never blurs them into foreground CoC */
+      float airKeepAt(vec3 wp){
+        float k = 0.0;
+        for (int ai = 0; ai < 4; ai++) {
+          vec4 a = uAirKeep[ai];
+          if (a.w <= 0.5) break;
+          float d = length(wp - a.xyz);
+          k = max(k, 1.0 - smoothstep(a.w * 0.78, a.w * 1.18, d));
+        }
+        return k;
+      }
       /* Signed Scheimpflug world-space CoC: negative = near foreground, 0 = sharp focal plane, positive = far background */
       float signedCocAt(vec2 uv, float z){
         float sc = scrimAt(uv) * uScrim * 0.62;
         if (isSkyB(z)) return clamp(sc, 0.0, 1.0);
         vec3 wp = worldPosB(uv, z);
+        float airK = airKeepAt(wp);
+        if (airK > 0.995) return 0.0;
         float span = max(uFocusSpan, 35.0);
         float sd = dot(wp - uFocusPos, uFocusNorm);
         float bandM = max(uBand * span * 1.65, 16.0);
@@ -3243,9 +3262,10 @@ class BokehPass extends Pass {
         float ad = abs(sd);
         float t = smoothstep(bandM, bandM + rampM, ad);
         /* Smooth C1 optical curve: crisp focal core with gradual silky roll-off */
-        float mag = clamp(pow(t, 1.15) * uStr, 0.0, 1.0);
+        float mag = clamp(pow(t, 1.15) * uStr, 0.0, 1.0) * (1.0 - airK);
         float coc = (sd < 0.0 ? -mag : mag);
-        if (sc > 0.005 && coc >= -0.05) coc = max(coc, sc);
+        float scA = sc * (1.0 - airK);
+        if (scA > 0.005 && coc >= -0.05) coc = max(coc, scA);
         return clamp(coc, -1.0, 1.0);
       }`;
     const commonUniforms = {
@@ -3256,6 +3276,7 @@ class BokehPass extends Pass {
       uScrim: { value: 1 }, uTopH: { value: 0.16 }, uMaxPx: { value: CFG.tilt.maxPx },
       uFocusPos: { value: new THREE.Vector3(0, 0, 0) },
       uFocusNorm: { value: new THREE.Vector3(0, 0.14, -0.99) },
+      uAirKeep: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
       uFocusSpan: { value: 500 },
       uBokehQuality: { value: mode === 'lite' ? 0.5 : 1.0 },
       uInvProj: { value: new THREE.Matrix4() },
@@ -3524,6 +3545,7 @@ const bokehPass = (CFG.bokeh !== false && CFG.bokehMode !== 'off')
         uFocus: { value: 0.5 }, uBand: { value: CFG.tilt.band }, uStr: { value: 0 },
         uScrim: { value: 1 }, uTopH: { value: 0.16 }, uMaxPx: { value: 0 },
         uFocusPos: { value: new THREE.Vector3() }, uFocusNorm: { value: new THREE.Vector3(0, 0.14, -0.99) },
+        uAirKeep: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
         uFocusSpan: { value: 500 }, uBokehQuality: { value: 0 },
       },
       setSize() {},
@@ -3540,7 +3562,7 @@ const GRADE = new ShaderPass({
     uBloomStr: { value: 0.25 }, uFxaaOn: { value: CFG.taa ? 0.0 : 1.0 },
     uRes: { value: new THREE.Vector2(innerWidth * CFG.dpr, innerHeight * CFG.dpr) },
     uFocus: { value: 0.5 }, uFocusUV: { value: new THREE.Vector2(0.5, 0.5) }, uBand: { value: CFG.tilt.band }, uStr: { value: 1 }, uScrim: { value: 1 }, uTopH: { value: 0.16 }, uMaxPx: { value: CFG.tilt.maxPx }, uPersp: { value: 0 },
-    uFocusPos: { value: new THREE.Vector3(0, 0, 0) }, uFocusNorm: { value: new THREE.Vector3(0, 0.14, -0.99) }, uFocusSpan: { value: 500 }, uBokehDebug: { value: 0 },
+    uFocusPos: { value: new THREE.Vector3(0, 0, 0) }, uFocusNorm: { value: new THREE.Vector3(0, 0.14, -0.99) }, uAirKeep: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uFocusSpan: { value: 500 }, uBokehDebug: { value: 0 },
     uNight: U.uNight, uHour: U.uHour, uWet: U.uWet, uStyl: U.uStyl, uRevZ: U.uRevZ, uAmt: { value: 1 }, uWarm: { value: 0 }, uWB: { value: new THREE.Vector3(1, 1, 1) }, uCel: U.uCel, uExp: { value: 1.06 },
     uHeat: U.uHeat, uFlash: U.uFlash, uCamWorldG: { value: new THREE.Matrix4() }, uSmogTexG: U.uSmogTex, uSmogXfG: U.uSmogXf, uWindG: U.uWind,
     uSunScr: { value: new THREE.Vector4(-2, -2, 0, 0) }, uMoonScr: { value: new THREE.Vector4(-2, -2, 0, 0) }, uAsp: { value: 1.5 },
@@ -3555,11 +3577,20 @@ const GRADE = new ShaderPass({
     uMeteorFieldInfo: { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector4()) },
     uMeteorFieldFrame: { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector4()) },
     uMeteorFieldDrift: { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector4()) },
+    uMeteorFieldDir: { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector4(1, 0, 0, 0)) },
     uMeteorFieldAir: { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector2()) },
     uMeteorContactY: { value: new THREE.Vector4() },
     uMeteorEntryPos: { value: new THREE.Vector4() },
     uMeteorEntryDir: { value: new THREE.Vector4(0, -1, 0, 0) },
     uMeteorEntryK: { value: new THREE.Vector4() },
+    uMeteorTrailCount: { value: 0 },
+    uMeteorTrailA: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) },
+    uMeteorTrailB: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) },
+    uMeteorTrailC: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) },
+    uMeteorPlumeCount: { value: 0 },
+    uMeteorPlumeA: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) },
+    uMeteorPlumeB: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) },
+    uSkyHorColG: U.uSkyHorCol,
     uDustBox: { value: Array.from({length:4}, () => new THREE.Vector4()) },
     uDustAge: { value: new THREE.Vector4() },
     uDustFlow: { value: Array.from({length:4}, () => new THREE.Vector4()) },
@@ -3587,6 +3618,7 @@ const GRADE = new ShaderPass({
     uniform vec2 uRes, uFocusUV;
     uniform float uFocus, uBand, uStr, uScrim, uTopH, uMaxPx, uPersp, uBloomStr, uBokehOn, uFxaaOn, uFocusSpan, uBokehDebug;
     uniform vec3 uFocusPos, uFocusNorm;
+    uniform vec4 uAirKeep[4];
     uniform float uNight, uHour, uWet, uAmt, uWarm, uCel, uExp, uAsp, uHeat, uFlash, uRevZ; uniform float uStyl; uniform vec3 uWB;
     uniform vec4 uSunScr, uMoonScr, uSunHeat; uniform float uSunHeatG;
     uniform float uNuclear;
@@ -3597,7 +3629,7 @@ const GRADE = new ShaderPass({
     uniform vec4 uEntryPulse, uAirPulse[2];
     uniform vec2 uAirPower;
     uniform mat4 uInvProj, uCamWorldG; ${CFG.mobileShader ? '' : 'uniform sampler2D uSmogTexG;'} uniform vec4 uSmogXfG; uniform vec3 uWindG;
-    uniform vec3 uSunView, uSunCol, uAmbCol;
+    uniform vec3 uSunView, uSunCol, uAmbCol, uSkyHorColG;
     uniform float uTime;
     uniform float uZoomG;
     varying vec2 vUv;
@@ -3706,15 +3738,12 @@ const GRADE = new ShaderPass({
             outage = max(outage, zone.w * (1.-smoothstep(.7,1.,edge)));
           }
         }
-        // Volumetric refractive shockwave dome: depth-aware optical compression
-        // lens (no sci-fi bubble glow, no bloom). Foreground buildings in front
-        // of the shell stay crisp; buildings behind refract through the leading
-        // edge, pressure shell, trailing turbulence, and ground intersection.
+        // Kinetic oblique impact shockwave shell (distinct from nuclear's tall spherical dome):
+        // flatter, faster, sharper compression front strongly elongated downrange along
+        // uImpactDir (hx, hz, obliqueSkew) and pinched uprange, coupling into the ejecta curtain.
         if (uMeteorShell.y > 0. && uImpactFront.w > 1.) {
-          // Directional oblique shock dome: elongates and sharpens downrange along
-          // the incoming meteor momentum vector uImpactDir (hx, hz, obliqueSkew).
           float sizeK = clamp((uImpactParams.x - 105.) / 435., 0., 1.);
-          float domeHeight = .72 + .12 * sizeK;
+          float domeHeight = .56 + .12 * sizeK;
           vec3 delta = wp - uImpactFront.xyz;
           vec3 pp = delta * vec3(1., 1. / domeHeight, 1.);
           vec3 rr = airRay * vec3(1., 1. / domeHeight, 1.);
@@ -3724,9 +3753,9 @@ const GRADE = new ShaderPass({
           vec3 side = pp - rr * back;
           vec2 dirXZ = side.xz * inversesqrt(.01 + dot(side.xz, side.xz));
           float align = dot(dirXZ, uImpactDir.xy);
-          float dirScale = 1. + .28 * uImpactDir.z * align;
+          float dirScale = 1. + .58 * uImpactDir.z * align;
           float r = uImpactFront.w * dirScale;
-          float rimWidth = (.9 + .034 * r) * (1. + .28 * sizeK);
+          float rimWidth = (.62 + .026 * r) * (1. + .22 * sizeK);
           float sideLen = length(side);
           float gap = (sideLen - r) / rimWidth;
           float disc = max(0., r * r - dot(side, side));
@@ -3739,28 +3768,29 @@ const GRADE = new ShaderPass({
           float frontVis = smoothstep(.2, rimWidth + 1., shellFar) * (1. - smoothstep(camD, camD + rimWidth, shellFar));
           float nearVis = disc > 0. ? smoothstep(.2, rimWidth + 1., shellNear) * (1. - smoothstep(camD, camD + rimWidth, shellNear)) : 0.;
           vec3 cap = (pp - rr * (back + crossing)) * vec3(1., domeHeight, 1.);
-          // Sharp leading compression ridge + rarefaction trough behind front.
-          float crest = 1. - smoothstep(.02, .85, abs(gap));
-          float trough = 1. - smoothstep(.04, 1.45, abs(gap + 1.15));
+          // Razor-sharp kinetic compression spike + deep rarefaction trough behind front.
+          float crest = 1. - smoothstep(.01, .72, abs(gap));
+          float trough = 1. - smoothstep(.04, 1.32, abs(gap + 1.05));
           // Trailing turbulent shimmer inside the shell behind the leading edge.
-          float inShell = smoothstep(-.1, 1.8, -gap) * (1. - smoothstep(1.2, 5.2 + 2.4 * sizeK, -gap));
-          float turbN = sin(dot(cap.xz, vec2(.11, -.08)) + uTime * 9.5) * cos(dot(cap.xz, vec2(.07, .13)) - cap.y * .14 - uTime * 7.2);
-          float trailTurb = inShell * (.35 + .65 * turbN) * (.32 + .55 * sizeK);
-          // Ground intersection collar coupling the pressure dome into the ground sweep.
-          float groundBand = (1. - smoothstep(0., 8. + 18. * sizeK, abs(cap.y))) * (crest + .6 * trough);
+          float inShell = smoothstep(-.1, 1.6, -gap) * (1. - smoothstep(1.0, 4.4 + 2.0 * sizeK, -gap));
+          float turbN = sin(dot(cap.xz, vec2(.13, -.09)) + uTime * 11.5) * cos(dot(cap.xz, vec2(.08, .15)) - cap.y * .16 - uTime * 8.4);
+          float trailTurb = inShell * (.35 + .65 * turbN) * (.34 + .52 * sizeK);
+          // Ground intersection collar coupling the oblique shock into the butterfly sweep.
+          float groundBand = (1. - smoothstep(0., 7. + 16. * sizeK, abs(cap.y))) * (crest + .65 * trough);
           float face = smoothstep(-rimWidth * .35, 1.8 * rimWidth, cap.y);
           float vis = max(frontVis, nearVis * .85);
-          float gain = uMeteorShell.y * vis * max(face, groundBand * .85) * (1. + .35 * uImpactDir.z * max(0., align));
+          float dirGain = clamp(1. + .62 * uImpactDir.z * align, .38, 1.68);
+          float gain = uMeteorShell.y * vis * max(face, groundBand * .92) * dirGain;
           vec2 sidePx = (cap * mat3(uCamWorldG)).xy;
           vec2 axis = sidePx * inversesqrt(.01 + dot(sidePx, sidePx));
           vec2 perp = vec2(-axis.y, axis.x);
-          float bendPower = 1. + .85 * sizeK;
-          airOffset += px * (axis * (13.5 * crest - 6.6 * trough + 5.2 * groundBand) + perp * (4.2 * trailTurb)) * gain * bendPower;
-          domeTap += px * axis * gain * (12.0 * crest + 4.2 * trough + 3.6 * groundBand) * bendPower;
+          float bendPower = 1. + .88 * sizeK;
+          airOffset += px * (axis * (15.0 * crest - 7.4 * trough + 6.4 * groundBand) + perp * (4.6 * trailTurb)) * gain * bendPower;
+          domeTap += px * axis * gain * (13.0 * crest + 4.8 * trough + 4.2 * groundBand) * bendPower;
           // Crisp shadowgraph optical density contrast (bright edge, dark rarefaction),
-          // virtually zero artificial colour tint.
-          shadowgraph += gain * (.18 * crest - .13 * trough + .08 * groundBand) * (.85 + .4 * sizeK);
-          condensate += gain * vec2(.014 * crest * crest, .032 * trough);
+          // zero glowing sci-fi bubble tint.
+          shadowgraph += gain * (.21 * crest - .15 * trough + .10 * groundBand) * (.85 + .42 * sizeK);
+          condensate += gain * vec2(.012 * crest * crest, .026 * trough);
         }
         if (thermalShell) {
           vec3 d = wp - uImpactFront.xyz;
@@ -3843,6 +3873,26 @@ const GRADE = new ShaderPass({
             airOffset += bend * 8.5;
             shockTap += bend * 12.0;
             shadowgraph += ridge * .12;
+            // Option 2: Mach-cone ground-track slap — as the meteor dives low over
+            // Jakarta's skyline (<650m), the supersonic cone physically sweeps a
+            // hyperbolic shock wave across rooftops and avenues BEFORE ground contact!
+            if (isSkyC < .5 && uEntryLight.y < 680.) {
+              float altK = (1. - smoothstep(140., 680., uEntryLight.y)) * smoothstep(-10., 40., uEntryLight.y);
+              float alongG = dot(-delta, axis);
+              if (alongG > 0. && alongG < 720.) {
+                vec3 perpG = -delta - axis * alongG;
+                float rPerp = length(perpG);
+                float coneR = 1.28 * uEntryFlow.w + .44 * alongG;
+                float bandW = max(5., 1.15 * uEntryFlow.w + .055 * alongG);
+                float mEdge = (rPerp - coneR) / bandW;
+                float machGround = altK * (1. - smoothstep(260., 720., alongG))
+                  * ((1. - smoothstep(.02, .85, abs(mEdge))) - .48 * (1. - smoothstep(.05, 1.45, abs(mEdge + 1.1))));
+                vec2 mDir = px * (perpG * mat3(uCamWorldG)).xy * inversesqrt(.01 + dot(perpG, perpG));
+                airOffset += mDir * machGround * 7.8;
+                shockTap += mDir * abs(machGround) * 10.5;
+                shadowgraph += machGround * .14;
+              }
+            }
             // Only the forward half of the moving condensation sleeve bends
             // the background. The projected velocity picks the visible arc.
             if (uMeteorShell.x > 0.) {
@@ -3924,15 +3974,22 @@ const GRADE = new ShaderPass({
       float sunKeep = uSunHeat.z > 1e-4 ? 1.0 - smoothstep(2.2, 4.5, length((vUv - uSunHeat.xy) * vec2(uAsp, 1.0) / uSunHeat.z)) : 0.0;
       float scTilt = scrimAt(vUv) * uScrim * 0.62 * (1.0 - sunKeep);
       float signedCoc = scTilt;
+      float airKeep = 0.0;
       if (uBokehOn > 0.5 && isSkyC < 0.5) {
         vec4 vB = uInvProj * vec4(vUv * 2.0 - 1.0, mix(zC * 2.0 - 1.0, zC, uRevZ), 1.0);
         vec3 wpB = (uCamWorldG * (vB / max(vB.w, 1e-5))).xyz;
+        for (int ai = 0; ai < 4; ai++) {
+          vec4 ak = uAirKeep[ai];
+          if (ak.w <= 0.5) break;
+          airKeep = max(airKeep, 1.0 - smoothstep(ak.w * 0.78, ak.w * 1.18, length(wpB - ak.xyz)));
+        }
+        scTilt *= (1.0 - airKeep);
         float spanB = max(uFocusSpan, 35.0);
         float sdB = dot(wpB - uFocusPos, uFocusNorm);
         float bandMB = max(uBand * spanB * 1.65, 16.0);
         float rampMB = max(spanB * 0.72, 48.0);
         float tB = smoothstep(bandMB, bandMB + rampMB, abs(sdB));
-        float magB = clamp(pow(tB, 1.15) * uStr * (1.0 - sunKeep), 0.0, 1.0);
+        float magB = clamp(pow(tB, 1.15) * uStr * (1.0 - sunKeep) * (1.0 - airKeep), 0.0, 1.0);
         signedCoc = (sdB < 0.0 ? -magB : magB);
         if (scTilt > 0.005 && signedCoc >= -0.05) signedCoc = max(signedCoc, scTilt);
       }
@@ -3940,7 +3997,7 @@ const GRADE = new ShaderPass({
       float bMix = 0.0;
       float cocPx = cocTilt * uMaxPx;
       vec4 bokehSample = uBokehOn > 0.5 ? texture2D(tBokeh, vUv) : vec4(0.0);
-      float fgFeather = uBokehOn > 0.5 ? clamp(bokehSample.a * (1.0 - sunKeep), 0.0, 1.0) : 0.0;
+      float fgFeather = uBokehOn > 0.5 ? clamp(bokehSample.a * (1.0 - sunKeep) * (1.0 - airKeep), 0.0, 1.0) : 0.0;
       /* Debug visualizations for runtime optical verification (0=off, 1=Signed CoC Heatmap, 2=Isolated Bokeh Buffer) */
       if (uBokehDebug > 1.5) {
         vec3 dbgB = max(bokehSample.rgb, vec3(0.0));
@@ -4069,11 +4126,12 @@ const GRADE = new ShaderPass({
         hdr0 = mix(hdr0, vec3(.72,.87,.98), min(.66, condensate.x));
       }
       hdr0 *= 1. - .72 * outage * uNight;
-      if (uMeteorFieldCount > 0 || uDustCount > 0 || uMushCount > 0 || uWilsonK.x > 0. || uNukeShellK.x > 0.) {
+      if (uMeteorFieldCount > 0 || uMeteorTrailCount > 0 || uMeteorPlumeCount > 0 || uDustCount > 0 || uMushCount > 0 || uWilsonK.x > 0. || uNukeShellK.x > 0.) {
         vec3 surface = (uCamWorldG * vec4(gViewPos(vUv),1.)).xyz;
         vec3 line = surface-uCamWorldG[3].xyz;
         vec3 ray = uPersp > .001 ? normalize(line) : -uCamWorldG[2].xyz;
         float reachT = max(0.,dot(line,ray));
+        if ((uMeteorFieldCount > 0 || uMeteorTrailCount > 0 || uMeteorPlumeCount > 0) && isSkyC < .5) hdr0 = meteorShadow(hdr0,surface);
         if (uMeteorFieldCount > 0) hdr0 = meteorField(hdr0,surface,ray,reachT);
         if (uMushCount > 0 && isSkyC < .5) hdr0 = mushShadow(hdr0,surface);
         if (uDustCount > 0) hdr0 = dustWake(hdr0,surface,ray,reachT);
@@ -4259,6 +4317,7 @@ const _sharedTiltU = {
   uMaxPx: GRADE.uniforms.uMaxPx,
   uFocusPos: GRADE.uniforms.uFocusPos,
   uFocusNorm: GRADE.uniforms.uFocusNorm,
+  uAirKeep: GRADE.uniforms.uAirKeep,
   uFocusSpan: GRADE.uniforms.uFocusSpan,
   uInvProj: GRADE.uniforms.uInvProj,
   uCamWorld: GRADE.uniforms.uCamWorldG,

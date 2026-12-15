@@ -1,6 +1,6 @@
 import { phaseClock, pDelay, sDelay, longDelay } from './quake-clock.js';
 import * as THREE from 'three';
-import { aftershockClock, generateQuake, slipAt } from './quake-source.js';
+import { generateQuake, slipAt } from './quake-source.js';
 import { directivity, envelope, eventSpectrum, jakartaSite, liquefaction, mmi, PERIODS,
   ruptureDistance, siteModel, siteMotion } from './quake-motion.js';
 import { demand, fragility, QUAKE_CLASSES, quakeClass, sampleState } from './quake-fragility.js';
@@ -20,24 +20,42 @@ const GN = 64;                  // site grid cells per side
 const WR = 192;                 // water raster cells per side
 const BUILD_BUDGET = 700;       // buildings classified per fixed tick
 const SURFACE_SPEED = 1100;     // m/s, long-period surface waves in the basin
-const AFTER_START = 14;         // s after the main shaking ends
-const AFTER_SPAN = 150;         // s of sim clock for three days of aftershocks
-const BOILS = 360;
+const PATH_DURATION_K = 0.012;  // playable path spread (s/km) so shaking ends crisply
+const SIM_STEP = 1 / 60;
+const BOILS = 420;
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
+// Playable duration & sparse aftershock choreography per source type.
+// Pure seismological spectra (siteMotion) stay physical for fragility; visual
+// shaking compresses onto crisp, tense, distinct playable envelopes instead of
+// multi-minute nonstop marathons.
+export const QUAKE_TIMING = Object.freeze({
+  crustal:    Object.freeze({ tdMin: 11, tdMax: 17, afterMax: 2, afterGap: [12, 16], afterStep: [15, 20], afterDur: [5.5, 8.5], ringExtra: 2.8 }),
+  megathrust: Object.freeze({ tdMin: 34, tdMax: 46, afterMax: 2, afterGap: [14, 18], afterStep: [18, 24], afterDur: [8.5, 12.0], ringExtra: 6.0 }),
+  intraslab:  Object.freeze({ tdMin: 16, tdMax: 23, afterMax: 1, afterGap: [13, 16], afterStep: [16, 20], afterDur: [5.0, 7.5], ringExtra: 2.5 }),
+});
+
+export function playableDuration(q) {
+  const t = QUAKE_TIMING[q.kind] ?? QUAKE_TIMING.crustal;
+  const lo = q.kind === 'megathrust' ? 8.0 : q.kind === 'intraslab' ? 7.0 : 6.2;
+  const span = q.kind === 'megathrust' ? 1.0 : q.kind === 'intraslab' ? 0.9 : 1.0;
+  const u = clamp((q.Mw - lo) / span);
+  return t.tdMin + (t.tdMax - t.tdMin) * u;
+}
+
 // Diorama exaggeration, by source type. Ground motion is metres in reality,
 // far below a pixel at map scale. The ground itself keeps a small fixed gain
-// (see crater-shader.js); the camera and the structure sway grow with the
-// view span so the shaking reads at any zoom (physics, timing and damage
-// stay physical). Each type keeps its own character:
-//   crustal     sudden, violent, directional: sharp jolts, hardest damage
-//   megathrust  prolonged, massive, regional: long rolling, towers sway most
-//   intraslab   deep, broad: strong vertical, even shaking over a wide area
+// (see crater-shader.js); the camera and the per-building 3-mode structure sway
+// grow with the view span so the shaking reads at any zoom (physics and damage
+// stay physical). Each type keeps a distinct mechanical & visual signature:
+//   crustal     sudden, violent, directional: sharp jolts, jagged fault scarp
+//   megathrust  prolonged, colossal, regional: slow basin roll, supertalls whip
+//   intraslab   deep, broad: explosive vertical P-wave punch + city-wide rattle
 export const QUAKE_STYLE = Object.freeze({
-  crustal:    { sway: 1.0, jolt: 1.6, roll: 1.0, heave: .8, severity: 1.7, collapse: 3.2 },
-  megathrust: { sway: 1.5, jolt: .55, roll: 1.6, heave: .7, severity: 2.2, collapse: 2.8 },
-  intraslab:  { sway: .9,  jolt: .9,  roll: .8,  heave: 1.5, severity: 1.9, collapse: 2.6 },
+  crustal:    { sway: 1.05, jolt: 1.85, roll: 1.05, heave: .95, severity: 1.75, collapse: 3.2, mode: [1.42, 1.52, 0.85, 0.95] },
+  megathrust: { sway: 1.60, jolt: .72,  roll: 1.75, heave: .88, severity: 2.20, collapse: 2.8, mode: [0.58, 1.12, 1.98, 0.88] },
+  intraslab:  { sway: .92,  jolt: 1.15, roll: .82,  heave: 1.85, severity: 1.90, collapse: 2.6, mode: [1.58, 1.28, 0.48, 1.88] },
 });
 // Visible block offset across a surface rupture, times the physical slip.
 export const SCARP_GAIN = 4;
@@ -57,6 +75,8 @@ export function createQuake(ctx, sim) {
   // Failure modes seen this event, by grammar tag (bespoke systems included).
   const modes = new Map();
   const camShake = { a: 0, b: 0, roll: 0, pitch: 0 };
+  const collapseJolts = []; // active nearby-collapse shock bursts { at, amp, freq, dir }
+  const _gNow = { x: 0, y: 0, z: 0 }, _gPrev = { x: 0, y: 0, z: 0 };
   let viewSpan = 400, camFelt = 0;
   const right = new THREE.Vector3(), up = new THREE.Vector3();
 
@@ -141,38 +161,84 @@ export function createQuake(ctx, sim) {
     U.uQkBox.value.set([x0, z0, 1 / (ctx.SX1 - ctx.SX0), 1 / (ctx.SZ1 - ctx.SZ0)]);
   }
 
+  function fadeOf(s, tNow) {
+    if (!s || tNow >= s.until) return 0;
+    if (tNow <= s.fadeAt) return 1;
+    const u = clamp(1 - (tNow - s.fadeAt) / Math.max(0.5, s.until - s.fadeAt));
+    // Smooth C2 quintic ring-down: decays organically to exact 0.0000 with zero snap-back!
+    return u * u * u * (10 + u * (-15 + 6 * u));
+  }
+
   // Same ground term as QUAKE_GLSL (crater-shader.js), for the camera,
-  // the listener and tests. Metres east, up, south.
-  function groundMotion(x, z, out) {
+  // the listener and tests. Metres east, up, south. Accepts optional tNow for
+  // continuous sub-tick interpolation on 120Hz+ displays.
+  function groundMotion(x, z, out, tNow = sim.time) {
     out.x = out.y = out.z = 0;
     const s = main?.shaking;
     if (!s) return out;
+    const fade = fadeOf(s, tNow);
+    if (!(fade > 1e-4)) return out;
+    const style = QUAKE_STYLE[main.q.kind] ?? QUAKE_STYLE.crustal;
     const m = main.F.field[(clamp(Math.floor((z - z0) / ch), 0, GN - 1)) * GN + clamp(Math.floor((x - x0) / cw), 0, GN - 1)];
     const dx = x - s.x, dz = z - s.z, e = Math.hypot(dx, dz), R = Math.hypot(e, s.depth);
     const rx = e > 1 ? dx / e : 1, rz = e > 1 ? dz / e : 0, tx = -rz, tz = rx;
-    const age = sim.time - s.time, Td = s.Ts + .05 * R / 1000;
+    const age = tNow - s.time, Td = s.Ts + s.pathK * R / 1000;
     const delay = sDelay(s,R,s.vs);
     const tS = age-delay, tP = age-pDelay(s,R,s.vp), tL = age-longDelay(s,e,delay);
     const aS0 = (m.pgv / 100) / (2 * Math.PI * m.fS), w = 2 * Math.PI * m.fS, wl = 2 * Math.PI * main.F.fL, ph = s.phase;
-    const aS = aS0 * s.scale * envelope(tS, Td), aL = (m.pgd / 100) * (.25 + .75 * main.F.ev.surface) * s.scale * envelope(tL, Td * 1.5 + 4);
-    const eP = aS0 * s.scale * envelope(tP, Math.max(1.5, R / s.vs - R / s.vp));
+    const sc = s.scale * fade;
+    const aS = aS0 * sc * envelope(tS, Td), aL = (m.pgd / 100) * (.25 + .75 * main.F.ev.surface) * sc * envelope(tL, Td * 1.15 + 2.4);
+    const eP = aS0 * sc * envelope(tP, Math.max(1.4, Math.min(4.2, R / s.vs - R / s.vp)));
     const cS = (.55 * Math.sin(w * .62 * tS + ph) + Math.sin(w * tS + 1.7 * ph) + .45 * Math.sin(w * 1.55 * tS + 2.3 * ph)) * .625;
     const cR = Math.sin(w * .8 * tS + 3.1 * ph), lt = Math.sin(wl * tL + ph), lr = Math.cos(wl * .94 * tL + ph);
     const pr = .4 * eP * Math.sin(1.7 * w * tP + 2 * ph);
     out.x = (tx * cS + rx * .45 * cR) * aS + (tx * lt + rx * .55 * lr) * aL + rx * pr;
     out.z = (tz * cS + rz * .45 * cR) * aS + (tz * lt + rz * .55 * lr) * aL + rz * pr;
-    out.y = aL * .62 * Math.sin(wl * .94 * tL + ph) + .3 * eP * Math.sin(2 * w * tP + ph);
+    out.y = aL * .62 * Math.sin(wl * .94 * tL + ph) + .38 * style.mode[3] * eP * Math.sin(2.2 * w * tP + ph)
+      + .28 * style.mode[3] * aS * Math.sin(w * 1.32 * tS + 1.1 * ph);
     return out;
   }
 
-  // ---- shaking state (main shock, then each aftershock) -------------------
-  function shake(source, time, scale, Ts) {
-    source.clock = phaseClock(main.q,source);
-    main.prev = main.prevT = null;
-    main.shaking = { clock:source.clock, x: source.x, z: source.z, depth: source.depth, time, scale, Ts, phase: (source.seed % 997) * .013,
-      vs: main.q.vs, vp: main.q.vp, until: time + 1.3 * (Ts + .05 * main.maxR / 1000) + sDelay(source,main.maxR,main.q.vs) + 18 };
+  // ---- shaking state (main shock, then sparse tense aftershocks) ----------
+  function shake(source, time, scale, tdPlay, isMain = false) {
+    source.clock = phaseClock(main.q, source);
+    const timing = QUAKE_TIMING[main.q.kind] ?? QUAKE_TIMING.crustal;
+    const kind = main.q.kind;
+    const focus = ctx.CAM?.cur ?? main.q.target;
+    const rFocus = Math.hypot(focus.x - source.x, focus.z - source.z, source.depth);
+    const sAtFocus = sDelay(source, rFocus, main.q.vs);
+    const fadeDur = isMain ? (kind === 'megathrust' ? 6.8 : 4.4) : 2.8;
+    const fadeAt = time + sAtFocus + tdPlay * 0.96 + (isMain ? timing.ringExtra * 0.35 : 0.6);
+    const until = fadeAt + fadeDur;
+    // Deterministic impulsive asperity rupture slams spanning the ENTIRE strong phase up to fadeAt
+    // so tactile bursts keep pulsing all the way until ring-down begins.
+    const kRng = rng((source.seed ^ 0x51a7c) >>> 0);
+    const kicks = [];
+    const spanStrong = Math.max(2.0, fadeAt - (time + sAtFocus));
+    let kt = sAtFocus + (kind === 'intraslab' ? 0.12 : 0.25);
+    while (kt < sAtFocus + spanStrong && kicks.length < 48) {
+      const u = (kt - sAtFocus) / Math.max(1, spanStrong);
+      // Keep burst energy alive across the whole plateau (never zeroing out halfway through!).
+      const envK = (0.55 + 0.45 * Math.sin(Math.PI * clamp(u))) * (0.72 + 0.48 * kRng());
+      const ang = kRng() * Math.PI * 2;
+      const vertBias = kind === 'intraslab' ? 1.55 : kind === 'crustal' ? 1.05 : 0.72;
+      kicks.push({
+        t: time + kt,
+        ax: Math.cos(ang) * envK,
+        ay: (kRng() < 0.5 ? -1 : 1) * (0.45 + 0.55 * kRng()) * envK * vertBias,
+        roll: (kRng() < 0.5 ? -1 : 1) * (0.5 + 0.5 * kRng()) * envK,
+        pitch: 0,
+        freq: kind === 'megathrust' ? (10 + 9 * kRng()) : (18 + 18 * kRng()),
+      });
+      kt += kind === 'megathrust' ? (0.85 + 1.15 * kRng()) : (0.40 + 0.75 * kRng());
+    }
+    main.shaking = {
+      clock: source.clock, x: source.x, z: source.z, depth: source.depth, time, scale,
+      Ts: tdPlay, pathK: PATH_DURATION_K, phase: (source.seed % 997) * .013,
+      vs: main.q.vs, vp: main.q.vp, fadeAt, fadeDur, until, kicks,
+    };
   }
-  function writeUniforms() {
+  function writeUniforms(tNow = sim.time) {
     const s = main?.shaking, q = main?.q;
     if (!q) { U.uQk.value[3] = 0; U.uQkL.value[3] = 0; U.uQkF2.value[3] = 0; U.uQkGap.value[2] = U.uQkRiftM.value[0] = 0; return; }
     const live = !!s && sim.time < s.until;
@@ -180,17 +246,22 @@ export function createQuake(ctx, sim) {
       main.shaking = null;
       if (ctx.SH) ctx.SH.needStatic = ctx.SH.localCutDirty = ctx.SH.damageDirty = true;
     }
-    U.uQk.value.set([s?.x ?? q.hypo.x, s?.z ?? q.hypo.z, s ? sim.time - s.time : 0, live || q.surface ? 1 : 0]);
+    const fade = live ? fadeOf(s, tNow) : 0;
+    const style = QUAKE_STYLE[q.kind] ?? QUAKE_STYLE.crustal;
+    U.uQk.value.set([s?.x ?? q.hypo.x, s?.z ?? q.hypo.z, s ? Math.max(0, tNow - s.time) : 0, (live && fade > 1e-4) || q.surface ? 1 : 0]);
     if (s) U.uQkClock.value.set([s.clock.p,s.clock.s,s.clock.l,0]);
     U.uQkP.value.set([s?.depth ?? q.hypo.depth, q.vs, q.vp, SURFACE_SPEED]);
     const gain = quakeGains(q.kind, viewSpan, ctx.REDUCED);
-    U.uQkT.value.set([s?.Ts ?? 1, .05, s?.phase ?? 0, gain.ground]);
-    U.uQkL.value.set([main.F.fL, s?.scale ?? 0, sim.time - q.time, live && !ctx.REDUCED ? 1 : 0]);
+    U.uQkT.value.set([s?.Ts ?? 1, s?.pathK ?? PATH_DURATION_K, s?.phase ?? 0, gain.ground]);
+    U.uQkL.value.set([main.F.fL, (s?.scale ?? 0) * fade, Math.max(0, tNow - q.time), live && fade > 1e-4 && !ctx.REDUCED ? 1 : 0]);
+    U.uQkMode.value.set(style.mode);
     U.uQkF2.value[2] = gain.sway;
     // Cracks and rifts stay after the shaking: the ground is broken.
     U.uQkGap.value.set([0, 0, 1, 0]);
-    const since = sim.time - q.time;
-    U.uQkRiftM.value.set([main.rifts.length, since, 0, 0]);
+    const since = Math.max(0, tNow - q.time);
+    const kindCode = q.kind === 'megathrust' ? 1 : q.kind === 'intraslab' ? 2 : 0;
+    const wetK = q.kind === 'megathrust' ? .85 : q.kind === 'crustal' ? .18 : .08;
+    U.uQkRiftM.value.set([main.rifts.length, since, kindCode, wetK]);
     // The cached city shadow must follow the ground as the rifts open.
     if (since < main.riftsOpen + 1 && sim.time - (main.riftShadowAt ?? -1) > .3 && ctx.SH) {
       main.riftShadowAt = sim.time;
@@ -211,15 +282,18 @@ export function createQuake(ctx, sim) {
 
   // ---- liquefaction sand boils -------------------------------------------
   function buildBoils(q, F) {
-    const geo = new THREE.CircleGeometry(1, 14);
+    const geo = new THREE.CircleGeometry(1, 18);
     geo.rotateX(-Math.PI / 2);
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
-      const r = Math.hypot(p.getX(i), p.getZ(i));
-      p.setY(i, .22 * (1 - r * r) + (r < .25 ? -.05 : 0));
+      const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x, z), a = Math.atan2(z, x);
+      const lobe = 1 + .22 * Math.sin(a * 3 + .7) + .14 * Math.cos(a * 5 - 1.1);
+      p.setX(i, x * lobe); p.setZ(i, z * lobe);
+      p.setY(i, .28 * (1 - r * r) + (r < .24 ? -.09 : 0));
     }
     geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ color: 0x8d8170, roughness: .82, metalness: 0 });
+    const isMega = q.kind === 'megathrust';
+    const mat = new THREE.MeshStandardMaterial({ color: isMega ? 0x6b6050 : 0x857867, roughness: isMega ? .48 : .76, metalness: 0 });
     mat.onBeforeCompile = sh => installCraterShader(ctx, sh);
     const mesh = new THREE.InstancedMesh(geo, mat, BOILS);
     mesh.name = 'disaster:sand-boils';
@@ -227,24 +301,25 @@ export function createQuake(ctx, sim) {
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
     const list = [], random = rng(q.seed ^ 0xb011);
-    const cand = F.field.map((m, k) => [m.liq * (m.pga > .08 ? 1 : 0), k]).filter(v => v[0] > .02).sort((a, b) => b[0] - a[0]);
+    const cand = F.field.map((m, k) => [m.liq * (m.pga > .06 ? 1 : 0) * (site.cells[k].waterKm < .45 ? 1.8 : 1), k]).filter(v => v[0] > .018).sort((a, b) => b[0] - a[0]);
     for (const [liq, k] of cand) {
-      const c = site.cells[k], n = Math.round(liq * 28 * random());
+      const c = site.cells[k], n = Math.round(liq * (isMega ? 36 : 24) * random());
       for (let t = 0; t < n && list.length < BOILS; t++) {
         const x = c.x + (random() - .5) * cw, z = c.z + (random() - .5) * ch;
         if (sim.terrain?.waterAt?.(x, z) || sim.query(x, z, 3).length) continue;
         const m = F.field[k];
-        list.push({ x, z, y: ctx.getGroundY?.(x, z) ?? 0, r: 1.2 + 4.5 * random() * liq, born: m.tS + m.td * (.45 + .5 * random()), grow: 18 + 40 * random() });
+        const tdUse = Math.min(m.td, main.tdPlay || 20);
+        list.push({ x, z, y: ctx.getGroundY?.(x, z) ?? 0, rot: random() * Math.PI * 2, r: 1.4 + 5.2 * random() * Math.min(1.2, liq), born: m.tS + tdUse * (.35 + .45 * random()), grow: 10 + 22 * random() });
       }
     }
     mesh.count = list.length;
-    const mtx = new THREE.Matrix4();
+    const mtx = new THREE.Matrix4(), qRot = new THREE.Quaternion(), vPos = new THREE.Vector3(), vSc = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0);
     for (let i = 0; i < list.length; i++) mesh.setMatrixAt(i, mtx.makeScale(1e-3, 1e-3, 1e-3).setPosition(list[i].x, list[i].y, list[i].z));
     scope.trackObject?.(mesh);
     scope.trackGeometry?.(geo);
     scope.trackMaterial?.(mat);
     ctx.scene.add(mesh);
-    return { mesh, list, mtx, done: false };
+    return { mesh, list, mtx, qRot, vPos, vSc, yAxis, done: false };
   }
   function growBoils() {
     if (!boils || boils.done) return;
@@ -253,7 +328,9 @@ export function createQuake(ctx, sim) {
       const b = boils.list[i], k = clamp((sim.time - b.born) / b.grow);
       if (k < 1) open++;
       const r = b.r * Math.sqrt(k) + 1e-3;
-      boils.mesh.setMatrixAt(i, boils.mtx.makeScale(r, Math.max(1e-3, k), r).setPosition(b.x, b.y, b.z));
+      boils.qRot.setFromAxisAngle(boils.yAxis, b.rot);
+      boils.mtx.compose(boils.vPos.set(b.x, b.y, b.z), boils.qRot, boils.vSc.set(r, Math.max(1e-3, k), r));
+      boils.mesh.setMatrixAt(i, boils.mtx);
     }
     boils.mesh.instanceMatrix.needsUpdate = true;
     if (!open) boils.done = true;
@@ -436,13 +513,15 @@ export function createQuake(ctx, sim) {
     let [dx, dz] = shakeDir(entity, src, random);
     // Lost ground falls into the rift: that side gives way.
     if (rift && (swallowed || onLip)) { dx = rift.dx; dz = rift.dz; if (plan.state >= 3 && !plan.lean && plan.mode !== 'shed') plan.mode = H > 1.6 * Math.sqrt(area) ? 'topple' : plan.mode ?? 'pancake'; }
-    // Damage accumulates through the strong phase: the most fragile go first.
+    // Damage accumulates inside the playable strong phase (never straggling
+    // minutes after shaking ends): the most fragile structures go first.
     const margin = p[Math.max(0, state - 1)] ?? .5;
     const arrive = src.time + sDelay(src,Math.hypot(entity.x-src.x,entity.z-src.z,src.depth),main.q.vs);
-    let t = arrive + motion.td * (.1 + .55 * (1 - margin) * random());
+    const tdCollapse = Math.min(motion.td, (scale === 1 ? main.tdPlay : (main.shaking?.Ts ?? 7)) * .86);
+    let t = arrive + tdCollapse * (.08 + .58 * (1 - margin) * random());
     // A footprint over a rift goes when the ground under it opens.
     if (rift && (swallowed || onLip)) t = Math.max(t, main.q.time + rift.tOpen + (swallowed ? .35 : .9) + .6 * random());
-    const crack = plan.state >= 3 ? Math.max(arrive, t - .3 * motion.td * random() - .6) : t;
+    const crack = plan.state >= 3 ? Math.max(arrive, t - .28 * tdCollapse * random() - .55) : t;
     sim.structures.seismic(entity, { ...plan, cls, arch: { ...arch, splay: plan.splay ?? arch.splay }, profile, dx, dz,
       demand: drift, time: t, crack, seed, intensity: motion.mmi });
   }
@@ -511,20 +590,43 @@ export function createQuake(ctx, sim) {
     const dM = a.Mw - main.q.Mw;
     const k = { short: 10 ** (.5 * dM), mid: 10 ** (.62 * dM), long: 10 ** (.85 * dM), dur: Math.max(.25, 10 ** (.33 * dM)) };
     const src = { x: a.x, z: a.z, depth: a.depth, time: sim.time, seed: a.seed };
-    shake(src, sim.time, k.mid, Math.max(.6, main.F.ev.Ts * 10 ** (.5 * dM)));
+    const timing = QUAKE_TIMING[main.q.kind] ?? QUAKE_TIMING.crustal;
+    const tdA = a.playDur ?? clamp(timing.afterDur[0] + (timing.afterDur[1] - timing.afterDur[0]) * clamp((a.Mw - (main.q.Mw - 2.0)) / 1.4), timing.afterDur[0], timing.afterDur[1]);
+    shake(src, sim.time, Math.max(.36, k.mid), tdA, false);
     main.current = { ...src, Mw: a.Mw, scale: k };
     queueBuildings(src, k, a.seed, false);
     propsAndTraffic(src, k);
-    listen(src, clamp(.35 + .2 * (a.Mw - 4.5)), main.shaking.Ts);
+    listen(src, clamp(.38 + .22 * (a.Mw - 4.5)), tdA);
   }
 
   // The ground under the listener roars from P arrival through the strong phase.
-  function listen(src, level, Ts) {
+  function listen(src, level, tdPlay) {
     const f = ctx.CAM?.cur ?? main.q.target;
     const R = Math.hypot(f.x - src.x, f.z - src.z, src.depth);
-    sim.acoustics?.quake?.({ tP: src.time + pDelay(src,R,main.q.vp), tS: src.time + sDelay(src,R,main.q.vs), td: Ts + .05 * R / 1000, level, seed: src.seed });
+    sim.acoustics?.quake?.({
+      kind: main.q.kind,
+      tP: src.time + pDelay(src, R, main.q.vp),
+      tS: src.time + sDelay(src, R, main.q.vs),
+      td: tdPlay,
+      level,
+      seed: src.seed,
+    });
   }
   const cellIndex = (x, z) => clamp(Math.floor((z - z0) / ch), 0, GN - 1) * GN + clamp(Math.floor((x - x0) / cw), 0, GN - 1);
+
+  // Nearby structural collapses inject a tactile shock thump into the camera!
+  function damage(record) {
+    if (!main || !record?.entity || record.state < 3 || ctx.REDUCED) return;
+    const focus = ctx.CAM?.cur;
+    if (!focus) return;
+    const e = record.entity;
+    const d = Math.hypot(e.x - focus.x, e.z - focus.z);
+    if (d > 480) return;
+    const h = Math.max(4, (e.y1 ?? 10) - (e.y0 ?? 0));
+    const amp = clamp(((1 - d / 480) ** 1.55) * Math.min(1.35, Math.sqrt(h) / 9.5) * (record.state >= 4 ? 1.0 : 0.62), 0.05, 1.25);
+    if (collapseJolts.length >= 6) collapseJolts.shift();
+    collapseJolts.push({ at: sim.time, amp, freq: 115 + (record.seed % 67), dir: (record.seed & 1) ? 1 : -1 });
+  }
 
   // ---- lifecycle -----------------------------------------------------------
   // Not named launch: that is the meteor hook every module receives.
@@ -541,7 +643,17 @@ export function createQuake(ctx, sim) {
     let maxR = 0;
     for (const m of F.field) maxR = Math.max(maxR, m.R);
     reset(true);
-    main = { q, F, maxR, current: null, after: q.aftershocks.list.slice(), ms: { site: Math.round(t1 - t0), field: Math.round(t2 - t1) } };
+    const tdPlay = playableDuration(q);
+    const timing = QUAKE_TIMING[q.kind] ?? QUAKE_TIMING.crustal;
+    const aRng = rng((q.seed ^ 0xa7f3) >>> 0);
+    // Select only the 0..2 strongest felt aftershocks with real quiet tension
+    // between them instead of firing 18 continuous tremors for 5+ minutes!
+    const pickedAfter = q.aftershocks.list
+      .slice()
+      .sort((a, b) => b.Mw - a.Mw)
+      .slice(0, timing.afterMax)
+      .sort((a, b) => a.days - b.days);
+    main = { q, F, maxR, tdPlay, current: null, after: pickedAfter, ms: { site: Math.round(t1 - t0), field: Math.round(t2 - t1) } };
     uploadField(q, F);
     // Where the ground visibly cracks: MMI VIII+ fully, fading out by VI.5.
     let r8 = 0, r65 = 1;
@@ -554,10 +666,14 @@ export function createQuake(ctx, sim) {
     writeFault(q);
     sim.structures?.prepareSeismic?.();
     const src = { x: q.hypo.x, z: q.hypo.z, depth: q.hypo.depth, time, seed: q.seed, main: true };
-    shake(src, time, 1, F.ev.Ts);
+    shake(src, time, 1, tdPlay, true);
     main.current = { ...src, Mw: q.Mw, scale: 1 };
-    const end = main.shaking.until;
-    for (const a of main.after) a.time = aftershockClock(a.days, end + AFTER_START, AFTER_SPAN, q.aftershocks.window);
+    let cursorT = main.shaking.until + timing.afterGap[0] + (timing.afterGap[1] - timing.afterGap[0]) * aRng();
+    for (const a of main.after) {
+      a.time = cursorT;
+      a.playDur = timing.afterDur[0] + (timing.afterDur[1] - timing.afterDur[0]) * aRng();
+      cursorT += a.playDur + timing.afterStep[0] + (timing.afterStep[1] - timing.afterStep[0]) * aRng();
+    }
     quakes.push(q);
     main.rifts = buildRifts(q, { bounds: { x0: ctx.SX0, z0: ctx.SZ0, x1: ctx.SX1, z1: ctx.SZ1 }, cells: site.cells, field: F.field });
     main.riftsOpen = main.rifts.reduce((t, r) => Math.max(t, r.tA, r.tB), 0) + 3;
@@ -568,75 +684,150 @@ export function createQuake(ctx, sim) {
     propsAndTraffic(src, 1);
     blackout(src, 1);
     boils = buildBoils(q, F);
-    listen(src, clamp(.5 + .5 * (F.field[cellIndex(ctx.CAM?.cur?.x ?? q.target.x, ctx.CAM?.cur?.z ?? q.target.z)].mmi - 4) / 5), F.ev.Ts);
+    listen(src, clamp(.52 + .48 * (F.field[cellIndex(ctx.CAM?.cur?.x ?? q.target.x, ctx.CAM?.cur?.z ?? q.target.z)].mmi - 4) / 5), tdPlay);
     if (ctx.SH) ctx.SH.needStatic = true;
-    writeUniforms();
+    writeUniforms(time);
     return q;
   }
 
   function step() {
     if (!main) return;
     runJobs();
-    // Queued aftershocks cannot erase a still-moving main shock.
+    // Queued aftershocks fire cleanly after the quiet gap following the previous shock.
     if ((!main.shaking || sim.time >= main.shaking.until) && main.after[0]?.time <= sim.time)
       aftershock(main.after.shift());
     growBoils();
   }
 
-  function render() {
+  function render(alpha = 0) {
     const cam = ctx.state?.cam, focus = ctx.CAM?.cur;
     if (cam && focus) {
       const v = cam.position;
       viewSpan = cam.isOrthographicCamera ? (cam.top - cam.bottom) / cam.zoom
         : 2 * Math.tan(cam.fov * Math.PI / 360) * Math.hypot(v.x - focus.x, v.y - (ctx.getGroundY?.(focus.x, focus.z) ?? 0), v.z - focus.z);
     }
-    writeUniforms();
+    const tNow = sim.time + clamp(alpha, 0, 1) * SIM_STEP;
+    writeUniforms(tNow);
     camFelt = 0;
-    if (!main?.shaking || ctx.REDUCED || !cam || !focus) return;
-    shakeCamera(cam, focus);
+    if ((!main?.shaking && !collapseJolts.length) || ctx.REDUCED || !cam || !focus) {
+      camShake.a = camShake.b = camShake.roll = camShake.pitch = 0;
+      return;
+    }
+    shakeCamera(cam, focus, tNow);
   }
 
-  // The camera rides the ground under the orbit focus. Motion is normalised
-  // by the local peak (so the waveform's own envelope and carrier drive it)
-  // and scaled by the local intensity and the view span, so MMI VIII is a
-  // violent shake at street level and at city scale alike.
-  function shakeCamera(cam, focus) {
-    const style = QUAKE_STYLE[main.q.kind] ?? QUAKE_STYLE.crustal;
-    const s = main.shaking, m = main.F.field[cellIndex(focus.x, focus.z)];
-    const a = groundMotion(focus.x, focus.z, { x: 0, y: 0, z: 0 });
-    const prev = main.prev ?? a;
-    const dt = Math.max(1 / 240, sim.time - (main.prevT ?? sim.time - 1 / 60));
-    main.prev = a; main.prevT = sim.time;
-    const scale = s.scale === 1 ? 1 : s.scale;
-    const D0 = Math.max(1e-4, ((m.pgv / 100) / (2 * Math.PI * m.fS) + .35 * m.pgd / 100) * scale);
-    const V0 = Math.max(1e-4, (m.pgv / 100) * scale);
-    const mmiNow = s.scale === 1 ? m.mmi : m.mmi + 2 * Math.log10(Math.max(1e-3, s.scale));
-    const felt = camFelt = clamp((mmiNow - 2.8) / 4.6);
-    if (!(felt > 0)) return;
+  // 120Hz-smooth archetype-specific sustained seismic TREMBLE rig:
+  // Keeps the user's exact camera framing 100% locked on target (NEVER calls
+  // cam.rotateX(pitch) on a 6km ortho/dolly ray!). Uses a single linear sustained
+  // wave-packet envelope synced 1:1 with the full earthquake duration (P-wave ->
+  // sustained strong-motion plateau -> C2 quintic ring-down -> aftershocks) so the
+  // camera NEVER dies early while buildings & audio are still violently shaking!
+  function shakeCamera(cam, focus, tNow) {
+    const kind = main?.q?.kind ?? 'crustal';
+    const s = main?.shaking;
     right.set(1, 0, 0).applyQuaternion(cam.quaternion);
     up.set(0, 1, 0).applyQuaternion(cam.quaternion);
-    const nx = clamp(a.x / D0, -1.6, 1.6), nz = clamp(a.z / D0, -1.6, 1.6), ny = clamp(a.y / D0, -1.6, 1.6);
-    const vx = clamp((a.x - prev.x) / dt / V0, -2, 2), vz = clamp((a.z - prev.z) / dt / V0, -2, 2), vy = clamp((a.y - prev.y) / dt / V0, -2, 2);
-    const dr = nx * right.x + nz * right.z, vr = vx * right.x + vz * right.z;
-    const du = ny * style.heave + .3 * (nx * up.x + nz * up.z);
-    // Peak about 6% of the view across and 4% up, up to ~6 degrees of roll:
-    // the frame is thrown around hard, the city still readable between
-    // jolts. A fine rattle (glass, frames, the camera mount) rides on top.
-    const t = sim.time, rattle = felt * felt * (.0035 + .003 * style.jolt);
-    const rx = rattle * (Math.sin(t * 113.1 + 1.3) * .6 + Math.sin(t * 71.7) * .4);
-    const ry = rattle * (Math.sin(t * 97.3 + .4) * .6 + Math.sin(t * 59.9 + 2.1) * .4);
-    camShake.a = clamp((dr * .55 + vr * .45 * style.jolt) * felt * .08, -.06, .06) + rx;
-    camShake.b = clamp((du * .6 + vy * .4 * style.jolt * style.heave) * felt * .05, -.04, .04) + ry;
-    camShake.roll = clamp((dr * .6 + vr * .25 * style.jolt) * felt * .09 * style.roll, -.1, .1) + rx * 2;
-    camShake.pitch = clamp((ny * .5 + vy * .2) * felt * .035 * style.heave, -.05, .05);
+    let ax = 0, ay = 0, roll = 0;
+
+    const fade = s ? fadeOf(s, tNow) : 0;
+    if (s && fade > 1e-4) {
+      const m = main.F.field[cellIndex(focus.x, focus.z)];
+      const dx = focus.x - s.x, dz = focus.z - s.z, e = Math.hypot(dx, dz), R = Math.hypot(e, s.depth);
+      const age = tNow - s.time, Td = s.Ts + s.pathK * R / 1000;
+      const dP = pDelay(s, R, s.vp), dS = sDelay(s, R, s.vs);
+      const tP = age - dP, tS = age - dS;
+      const envP = envelope(tP, Math.max(1.4, Math.min(4.2, R / s.vs - R / s.vp)));
+      const envS = envelope(tS, Td);
+      const envL = envelope(age - longDelay(s, e, dS), Td * 1.15 + 2.4) * (.25 + .75 * main.F.ev.surface);
+      const mmiNow = s.scale === 1 ? m.mmi : m.mmi + 2 * Math.log10(Math.max(1e-3, s.scale));
+      // Sustained seismic drive across the ENTIRE active duration (s.time + dP -> s.fadeAt -> s.until).
+      // Zero envelope-squaring! Undulating wave packets keep shaking visceral until C2 ring-down completes.
+      let drive = 0;
+      if (tP > 0) {
+        const ph = s.phase;
+        const pOnset = clamp(tP / 0.22) * (0.46 + 0.34 * envP);
+        const sRamp = tS > 0 ? clamp(tS / 0.42) : 0;
+        const strongSpan = Math.max(1.5, s.fadeAt - (s.time + dS));
+        const uLife = clamp(tS / strongSpan);
+        const wRate = kind === 'megathrust' ? 1.65 : kind === 'intraslab' ? 3.2 : 2.6;
+        const wavePack = 0.66 + 0.34 * (0.62 * Math.sin(tNow * wRate + ph) + 0.38 * Math.cos(tNow * (wRate * 1.63) + 1.4));
+        const plateau = (1.0 - 0.30 * uLife) * wavePack;
+        const sDrive = sRamp * Math.max(Math.max(envS, envL), plateau);
+        drive = Math.max(pOnset * (kind === 'intraslab' ? 0.90 : 0.56), sDrive);
+      }
+      const mmiScale = clamp((mmiNow - 2.2) / 3.8, 0.24, 1.0) * (s.scale === 1 ? 1.0 : clamp(0.55 + 0.55 * s.scale, 0.48, 0.95));
+      const felt = camFelt = mmiScale * drive * fade;
+
+      if (felt > 1e-4) {
+        const ph = s.phase;
+        // Organic non-periodic modulation (never drops flat or buzzes mechanically).
+        const burst = 0.72 + 0.28 * Math.sin(tNow * 6.3 + ph) * Math.cos(tNow * 10.9 + 1.7);
+
+        // Short crisp micro-impulses during asperity slips across the full strong phase.
+        let kAmpX = 0, kAmpY = 0, kRoll = 0;
+        for (let i = 0; i < s.kicks.length; i++) {
+          const k = s.kicks[i];
+          const dtK = tNow - k.t;
+          if (dtK < 0 || dtK > 0.46) continue;
+          const imp = Math.exp(-dtK * 8.5) * Math.sin(dtK * (k.freq * 2.1));
+          kAmpX += k.ax * imp;
+          kAmpY += k.ay * imp;
+          kRoll += k.roll * imp;
+        }
+
+        if (kind === 'crustal') {
+          // Sharp, violent, snappy horizontal/diagonal fault rattle (12..36 Hz).
+          const tx = Math.sin(tNow * 88.7 + ph) * .38 + Math.sin(tNow * 141.3 + 1.9) * .34 + Math.sin(tNow * 213.1 + 0.6) * .28;
+          const ty = Math.sin(tNow * 97.1 + 2.3) * .38 + Math.sin(tNow * 163.7 + 0.8) * .34 + Math.sin(tNow * 239.3 + 1.4) * .28;
+          ax += (tx * 0.0135 * burst + kAmpX * 0.0080) * felt;
+          ay += (ty * 0.0076 * burst + kAmpY * 0.0046) * felt;
+          roll += (tx * 0.0076 * burst + kRoll * 0.0048) * felt;
+        } else if (kind === 'megathrust') {
+          // Heavy, deep, ominous low-mid ground shudder (3.5..15 Hz) + sustained rhythmic basin roll.
+          const loX = Math.sin(tNow * 24.5 + ph) * .52 + Math.sin(tNow * 43.1 + 1.3) * .30 + Math.sin(tNow * 79.3 + 2.7) * .18;
+          const loY = Math.sin(tNow * 29.3 + 2.1) * .48 + Math.sin(tNow * 51.7 + 0.5) * .32 + Math.sin(tNow * 89.1 + 1.6) * .20;
+          const swell = Math.sin(tNow * 5.6 + ph) * .65 + Math.cos(tNow * 3.7 + 1.1) * .35;
+          ax += (loX * 0.0112 * burst + swell * 0.0066 + kAmpX * 0.0052) * felt;
+          ay += (loY * 0.0066 * burst + Math.cos(tNow * 4.9 + ph) * 0.0036 + kAmpY * 0.0034) * felt;
+          roll += (swell * 0.0102 + loX * 0.0056 * burst + kRoll * 0.0038) * felt;
+        } else {
+          // Intraslab: tight, percussive vertical-dominant hammering tremor from straight underneath (16..42 Hz).
+          const vy = Math.sin(tNow * 114.3 + ph) * .38 + Math.sin(tNow * 179.7 + 1.2) * .34 + Math.sin(tNow * 267.1 + 2.5) * .28;
+          const vx = Math.sin(tNow * 101.9 + 0.9) * .40 + Math.sin(tNow * 167.3 + 2.1) * .35 + Math.sin(tNow * 241.7 + 0.4) * .25;
+          const pBoost = 1 + 0.35 * envP;
+          ax += (vx * 0.0066 * burst + kAmpX * 0.0040) * felt;
+          ay += (vy * 0.0138 * burst * pBoost + kAmpY * 0.0074) * felt;
+          roll += (vx * 0.0038 * burst + kRoll * 0.0026) * felt;
+        }
+      }
+    }
+
+    // Tight nearby-collapse downward tremble thump (never moves view framing).
+    for (let i = collapseJolts.length - 1; i >= 0; i--) {
+      const j = collapseJolts[i];
+      const age = tNow - j.at;
+      if (age < 0) continue;
+      if (age > 0.36) { collapseJolts.splice(i, 1); continue; }
+      const k = j.amp * Math.exp(-age * 11.0) * Math.sin(age * j.freq * 1.4);
+      ay += k * 0.0052;
+      ax += k * 0.0028 * j.dir;
+      roll += k * 0.0032 * j.dir;
+      camFelt = Math.max(camFelt, j.amp * Math.exp(-age * 7.5) * 0.45);
+    }
+
+    // Strict framing-locked tremble clamps (~2.0% viewport max = ~16px on 800p, <= 0.9 deg roll, 0 pitch swing!).
+    camShake.a = clamp(ax, -.022, .022);
+    camShake.b = clamp(ay, -.020, .020);
+    camShake.roll = clamp(roll, -.016, .016);
+    camShake.pitch = 0;
     const span = Math.min(viewSpan, 6000);
     cam.position.addScaledVector(right, camShake.a * span).addScaledVector(up, camShake.b * span);
     cam.rotateZ(camShake.roll);
-    cam.rotateX(camShake.pitch);
   }
 
   function reset(keepSite) {
     jobs.length = 0;
+    collapseJolts.length = 0;
     main = null;
     evaluated = tilted = sheared = 0;
     modes.clear();
@@ -654,7 +845,7 @@ export function createQuake(ctx, sim) {
     if (!s || !main.shaking) return 0;
     const m = main.F.field[clamp(Math.floor((z - z0) / ch), 0, GN - 1) * GN + clamp(Math.floor((x - x0) / cw), 0, GN - 1)];
     const tS = s.time + sDelay(s,Math.hypot(x-s.x,z-s.z,s.depth),main.q.vs);
-    const td = m.td * (s.scale === 1 ? 1 : s.scale.dur);
+    const td = main.shaking.Ts + main.shaking.pathK * m.R / 1000;
     if (sim.time < tS || sim.time > tS + td + 3) return 0;
     return s.scale === 1 ? m.mmi : m.mmi + 2 * Math.log10(s.scale.mid);
   }
@@ -666,7 +857,7 @@ export function createQuake(ctx, sim) {
   }
 
   return {
-    trigger, step, render, reset: () => reset(false), dispose: () => { reset(false); scope.dispose(); },
+    trigger, step, render, damage, reset: () => reset(false), dispose: () => { reset(false); scope.dispose(); },
     // An open rift closes roads and paths across it.
     blocked: (x, z, pad = 0) => {
       if (!main?.rifts?.length) return false;

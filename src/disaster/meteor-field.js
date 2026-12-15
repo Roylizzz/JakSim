@@ -56,7 +56,8 @@ export function createMeteorField(ctx, sim, scope, weather) {
     const hv = Math.hypot(e.vx || 0, e.vz || 0), v3 = Math.hypot(e.vx || 0, e.vy || 0, e.vz || 0);
     const skew = v3 > 0 ? Math.min(1, hv / v3) : 0;
     const f = { e, sheet, slot, order: ++serial, ground, half, bin, floor, source, carry, next, wall,
-      hx: hv > 1e-3 ? e.vx / hv : 0, hz: hv > 1e-3 ? e.vz / hv : 0, skew,
+      hx: hv > 1e-3 ? e.vx / hv : 1, hz: hv > 1e-3 ? e.vz / hv : 0, skew,
+      raySeed: ((e.seed ?? 0) % 360) * 0.0174532925,
       sample: e.time, ping: 0, span: sheet.life * 1.16, scale: sizeOf(e), windX: 0, windZ: 0, rain: 0,
       extent: Math.max(8,e.reach*.10), driftX: 0, driftZ: 0, refreshed: false };
     f.step = 2*half/(n-1);
@@ -136,13 +137,13 @@ export function createMeteorField(ctx, sim, scope, weather) {
     const ambient = .10 + .90 * smooth((age - (.45 + .35 * scale)) / (1.5 + .65 * scale));
     const speed = Math.hypot(windX,windZ);
     const ux = ambient*windX*dt/f.step, uz = ambient*windZ*dt/f.step;
-    // Strong pressure-driven radial velocity field in stages 01-02 pushes BOTH
-    // the outer wall AND the entire inner dust mass outward together from ground zero,
-    // then decays cleanly so ambient wind sweeps the upwind side clear in stage 03.
-    const push = e.reach*(.040 + .012*scale) * Math.exp(-age*(.85 - .22*scale)) * dt/f.step;
-    // Buoyant lofting: dust stays low in stage 01, then thermal buoyancy lifts
-    // fines into the faster wind-shear layer aloft where ambient wind sweeps them away.
-    const loftWindow = smooth((age - (.32 + .35 * scale)) / (1.5 + .85 * scale));
+    // Strong pressure-driven radial velocity field in stages 01-02 violently shoves
+    // BOTH the outer surge front AND the entire inner dust mass outward from ground zero,
+    // then decelerates cleanly so ambient wind takes over and sweeps the upwind side clear!
+    const push = e.reach * (.145 + .048 * scale) * Math.exp(-age * (.72 - .18 * scale)) * dt / f.step;
+    // Buoyant lofting: dust stays low in stage 01 under blast pressure, then thermal buoyancy
+    // lifts fines into upper wind shear where ambient Jakarta wind carries & disperses them.
+    const loftWindow = smooth((age - (.38 + .35 * scale)) / (1.5 + .85 * scale));
     const lift = -Math.expm1(-dt * (.115+.075*scale) * loftWindow * Math.exp(-age/(24+16*scale)) * (1-.57*rain));
     const settle = -Math.expm1(-dt * (.016 + .032 * smooth((age - (8 + 7 * scale)) / (9 + 8 * scale))) * (1 + .8 * rain));
     // Stage 04 turbulent diffusion spreads and thins the drifting cloud cleanly.
@@ -156,11 +157,16 @@ export function createMeteorField(ctx, sim, scope, weather) {
     for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
       const k = j*n+i, dx = i-half, dz = j-half;
       const r2 = .75+dx*dx+dz*dz, invR = 1 / Math.sqrt(r2);
-      // Directional oblique momentum: stronger & further downrange along (hx, hz),
-      // reducing identically to symmetric radial when skew === 0.
+      // Kinetic oblique butterfly momentum + radial crater-ray fingers:
+      // surges aggressively downrange along (hx, hz), pinches uprange, and carves
+      // ballistic ray streaks during stages 01-02 (reduces identically to radial when skew === 0).
       const align = (dx * f.hx + dz * f.hz) * invR;
-      const dirPush = 1 + .40 * f.skew * align;
-      const radial = push * dirPush * invR;
+      const butterfly = Math.max(.42, 1 + .82 * f.skew * align + .18 * f.skew * (1 - 2 * align * align));
+      const rayAng = Math.atan2(dz, dx);
+      const rayFade = Math.exp(-age * .52);
+      const rayFinger = 1 + .26 * rayFade * (.58 * Math.sin(rayAng * (8 + Math.round(4 * scale)) + f.raySeed)
+        + .42 * Math.sin(rayAng * (13 + Math.round(5 * scale)) - f.raySeed * 1.3));
+      const radial = push * butterfly * rayFinger * invR;
       // Urban canyon deflection: tall buildings slow ground flow, channel dust
       // around facades into open streets, and force blocked dust upward.
       const hW = f.wall[k];
@@ -179,7 +185,7 @@ export function createMeteorField(ctx, sim, scope, weather) {
       }
       const stretch = 1.29+.40*clamp(dx*ax+dz*az,-.55,.70);
       const aloft = stretch*(1.40+.16*scale);
-      const momX = f.hx * f.skew * push * .38, momZ = f.hz * f.skew * push * .38;
+      const momX = f.hx * f.skew * push * .62, momZ = f.hz * f.skew * push * .62;
       const sx = i - (ux * stretch + dx * radial + momX) * pass - defX;
       const sz = j - (uz * stretch + dz * radial + momZ) * pass - defZ;
       const hx = i - ux * aloft - (dx * radial + momX) * .32;
@@ -266,6 +272,7 @@ export function createMeteorField(ctx, sim, scope, weather) {
       u.uMeteorFieldInfo.value[nLive].set(f.extent,f.floorScale,age,f.e.crater);
       u.uMeteorFieldFrame.value[nLive].set(i*2+1-f.ping,i*2+f.ping,sat((sim.time-f.sample)/period),slots*2);
       u.uMeteorFieldDrift.value[nLive].set(f.driftX,f.driftZ,ctx.REDUCED ? .58 : 1,(f.e.seed%997)*.019);
+      u.uMeteorFieldDir?.value[nLive].set(f.hx, f.hz, f.skew, f.raySeed);
       u.uMeteorFieldAir?.value[nLive].set(f.windX,f.windZ);
       u.uMeteorContactY?.value.setComponent(nLive, (f.e.y ?? f.ground)-f.ground);
       nLive++;

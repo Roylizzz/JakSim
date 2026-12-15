@@ -147,6 +147,24 @@ export function createVegetation(ctx, sim) {
       fallen, broken: true, drop, time, pressure, dx, dz, seed: hash(`${e.seed}/${id}`) };
     trees.set(id, record);
 
+    // Thermal foliage & trunk ignition: trees inside a meteor/nuclear thermal zone
+    // catch fire (clustered spatially via effects.igniteFuel so Monas park & tree-lined
+    // boulevards erupt into living brush/canopy fires instead of sitting cold & dark).
+    if (!e.water && !front.quake && (!e.secondary || e.nuclear) && sim.effects?.igniteFuel) {
+      const sE = e.nuclear ? (e.regional ? 1 : .65) : Math.min(1, Math.max(0, ((e.crater || 19) - 19) / 83));
+      const thermR = e.nuclear ? e.reach * .68 : Math.max((e.crater || 19) * 2.4, e.reach * (.42 + .30 * sE));
+      if (distance < thermR) {
+        const fluence = 1 - distance / thermR;
+        const roll = ((Math.imul(record.seed ^ 0x5bd1e995, 1597334677) >>> 0) % 1000) / 1000;
+        const chance = (.32 + .52 * fluence) * (.55 + .45 * sE);
+        if (roll < chance) {
+          const fireR = Math.min(8.5, Math.max(2.2, spec.r * scale * 2.8 + height * .16));
+          const fireY = record.y + height * (fallen ? .18 : .42);
+          sim.effects.igniteFuel(x, fireY, z, fireR, (48 + 115 * sE) * (.7 + .6 * roll), roll, 'tree');
+        }
+      }
+    }
+
     // Only trunks weakened by this exact pulse can subsequently give way.
     // The sorted hit list also gives increasing times on the slower crest.
     if (front.roll && broken && !fallen && !drop) {

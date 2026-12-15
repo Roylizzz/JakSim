@@ -452,6 +452,16 @@ export function createMobility(ctx, sim) {
     damaged.push(v);
     wrecks.push(damage);
     thrown.push(damage);
+    // Wrecked vehicles inside a dry thermal blast can suffer fuel-tank ignition
+    // (higher probability on cars/buses/trucks than motorbikes), emitting diesel smoke & fire.
+    if (source && !source.water && !source.quake && power >= .32 && sim.effects?.igniteFuel) {
+      const h = (Math.imul(((x * 73) | 0) ^ ((z * 197) | 0) ^ (source.seed || 0), 2654435761) >>> 0) % 1000 / 1000;
+      const fuelP = type === 'bus' || type === 'tj' || type === 'truck' ? .52 : type === 'moto' || type === 'bike' ? .14 : .34;
+      if (h < fuelP * Math.min(1.2, power * 1.15)) {
+        const rFire = type === 'bus' || type === 'tj' || type === 'truck' ? 4.2 : type === 'moto' ? 1.5 : 2.6;
+        sim.effects.igniteFuel(x, base + .6, z, rFire, 55 + 75 * h, h, 'vehicle');
+      }
+    }
     if (!stationary) {
       v.v = v.acc = v.dwell = v.dwellGlow = 0;
       v.brake = -1;

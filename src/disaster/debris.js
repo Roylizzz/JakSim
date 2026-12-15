@@ -333,23 +333,36 @@ export async function createDebris(ctx, sim) {
     // rigid-body budget, terrain contacts, settled-obstacle index and reset.
     if (!e.secondary && !e.water && e.crater > 0) {
       const random = rng(e.seed ^ 0xa17c);
-      const count = Math.min(48, Math.ceil(16 + e.crater * .32));
+      const isMeteor = !e.nuclear;
+      // Kinetic meteors throw a bolder 45-deg ballistic ejecta curtain of fractured
+      // asphalt/concrete/rock heavily biased downrange along the impact vector.
+      const count = isMeteor
+        ? Math.min(lite ? 36 : 72, Math.ceil(22 + e.crater * (lite ? .28 : .52)))
+        : Math.min(48, Math.ceil(16 + e.crater * .32));
       const launch = Math.sqrt(9.81 * e.crater * (e.energy?.ejecta ?? .65));
+      const hv = Math.hypot(e.vx || 0, e.vz || 0), v3 = Math.hypot(e.vx || 0, e.vy || 0, e.vz || 0);
+      const skew = isMeteor && v3 > 0 ? Math.min(1, hv / v3) : 0;
       const heading = Math.atan2(e.vz || 0, e.vx || 0);
       for (let i = 0; i < count; i++) {
         const a = i * 2.39996 + random() * .38;
-        const dx = Math.cos(a), dz = Math.sin(a), dist = e.crater * (.59 + random() * .34);
+        const dx = Math.cos(a), dz = Math.sin(a), dist = e.crater * (.56 + random() * .38);
         const x = e.x + dx * dist, z = e.z + dz * dist;
         if (sim.terrain?.waterAt?.(x, z)) continue;
         // Small fast gravel fans past the slower, heavier rim blocks.
         const grade = random() ** 3;
         const span = .09 + grade * .36 * Math.sqrt(e.crater);
-        const bias = e.nuclear ? 1 : 1 + .4 * (1 - (e.energy?.steep ?? 1)) * Math.cos(a - heading);
-        const speed = launch * (1.5 - .85 * grade) * (.72 + .6 * random()) * bias;
+        const align = Math.cos(a - heading);
+        const bias = isMeteor
+          ? Math.max(.46, 1 + .85 * skew * align + .16 * skew * (1 - 2 * align * align))
+          : 1;
+        const speed = launch * (isMeteor ? (1.72 - .88 * grade) : (1.5 - .85 * grade)) * (.72 + .6 * random()) * bias;
+        const vy = isMeteor
+          ? speed * (.82 + .36 * random())
+          : launch * (.65 + random() * .95);
         const asphalt = ctx.roadIntel?.isOnGroundCarriageway(x, z, .5);
         if (!spawn({ x, y: ctx.getGroundY(x,z) + span, z, sx: span, sy: span * (asphalt ? .16 : .43),
           sz: span * (.48 + random() * .45), angle: a, vx: dx * speed, vz: dz * speed,
-          vy: launch * (.65 + random() * .95), material: asphalt ? 'asphalt' : 'rock',
+          vy, material: asphalt ? 'asphalt' : 'rock',
           color: asphalt ? 0x414041 : i % 2 ? 0x795241 : 0x534037, seed: random() * 4294967296 >>> 0 })) break;
       }
     }

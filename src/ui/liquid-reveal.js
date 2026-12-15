@@ -192,7 +192,7 @@ const fragmentShader = `
 precision highp float;
 uniform sampler2D panel, city, prev;
 uniform vec2 size, crop, origin, insetPx, prevOffset, prevSize, span;
-uniform float opened, header, reveal, mirror, ratio, hasPrev;
+uniform float opened, header, reveal, mirror, ratio, hasPrev, clipTop;
 uniform vec3 sweepColor;
 out vec4 color;
 ${seamGLSL}
@@ -201,21 +201,32 @@ vec3 sceneAt(vec2 uv) { return texture(city,uv).rgb; }
 void main() {
   vec2 uv=(gl_FragCoord.xy-origin)/crop;
   vec2 p=vec2(uv.x,1.-uv.y)*crop/ratio-insetPx;
+  // Body-only liquid switch: keep header + category icon rail (p.y < clipTop)
+  // rock-solid stationary while ONLY the variant items below clipTop liquefy & sweep!
+  if(clipTop>.5 && p.y<clipTop) {
+    if(p.x<0. || p.x>=size.x || p.y<0.) discard;
+    vec4 topInk=textureLod(panel,clamp(p/size,vec2(0.),vec2(1.)),0.);
+    if(topInk.a<=0.) discard;
+    vec3 bgTop=sceneAt(uv);
+    color=vec4(topInk.rgb+(1.-topInk.a)*bgTop,1.);
+    return;
+  }
   float se=4.*reveal*(1.-reveal);
   float h=mix(header,size.y,opened);
-  float top=p.y-(size.y-h);
-  float ht=clamp(top/max(1.,h),0.,1.);
+  float top=clipTop>.5 ? (p.y-clipTop) : (p.y-(size.y-h));
+  float bodyH=clipTop>.5 ? max(1.,size.y-clipTop) : max(1.,h);
+  float ht=clamp(top/bodyH,0.,1.);
   float edgeFlow=sin(4.9*ht+reveal*4.)*14.+sin(9.4*ht-3.*reveal)*5.;
   float front=mix(span.x-18.,span.y+18.,reveal)+se*(edgeFlow-56.*(ht-.5)*(ht-.5));
   float dx=front-(mirror>0.?p.x:span.x+span.y-p.x);
-  float side=min(top,h-top);
+  float side=min(top,bodyH-top);
   float edge=min(min(p.x,size.x-p.x),side);
   // The dock and minimap share this profile, mirrored around the viewport.
   // Use the derivative of front, not a separate focal animation or inset.
-  float slope=se*(68.6*cos(4.9*ht+reveal*4.)+47.*cos(9.4*ht-3.*reveal)-112.*(ht-.5))/max(h,1.);
+  float slope=se*(68.6*cos(4.9*ht+reveal*4.)+47.*cos(9.4*ht-3.*reveal)-112.*(ht-.5))/bodyH;
   GlassSeam lens=seamAt(dx,vec2(-mirror,slope),se*smoothstep(0.,7.,side),vec2(0.,1.));
   // A switch: whatever was on screen (the dock, or this sheet's previous
-  // page) stays put ahead of the meniscus and is wiped by the same front.
+  // items) stays put ahead of the meniscus and is wiped by the same front.
   vec4 old=vec4(0.);
   if(hasPrev>0.) {
     vec2 q=(p-prevOffset)/prevSize;
@@ -227,12 +238,13 @@ void main() {
   vec3 bg=sceneAt(uv);
   vec4 ink=vec4(0.);
   if(fresh) {
-    vec2 local=vec2(p.x,top)+lens.displacement;
-    vec2 loc=clamp(local/size,vec2(0.),vec2(1.));
+    vec2 local=vec2(p.x,clipTop>.5 ? p.y : top)+lens.displacement;
+    vec2 minUv=vec2(0.,clipTop>.5 ? (clipTop+.5)/size.y : 0.);
+    vec2 loc=clamp(local/size,minUv,vec2(1.));
     ink=texture(panel,loc);
-    ink=focusInk(ink,loc,lens,0.);
+    ink=focusInk(ink,loc,lens,clipTop>.5 ? clipTop : 0.);
     float cut=lens.exposure*smoothstep(-.65,.65,edge);
-    ink=coatGlass(ink,loc,lens,sweepColor,0.)*cut;
+    ink=coatGlass(ink,loc,lens,sweepColor,clipTop>.5 ? clipTop : 0.)*cut;
   }
   vec3 under=old.rgb+(1.-old.a)*bg;
   color=vec4(ink.rgb+(1.-ink.a)*under,1.);
@@ -379,6 +391,8 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
   const reduced = matchMedia('(prefers-reduced-motion:reduce)');
   let show=1, open=Number(!initialFold), goalShow=show, goalOpen=open;
   let rowsOnly=false, rowMaterial, visibilityMaterial, sheet=null, choice=null, choicePoint=null, from=null;
+  let clipTop=0, sweepDir=1, targetCacheKey=null;
+  const snapCache=new Map();
   let version=0, pending=false, failed=false, watchdog=0, panels=[];
   let previousRow, rowMs;
   let start=0, fromShow, fromOpen, duration, ratio, bufW, bufH, tri, uniforms;
@@ -399,6 +413,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     pending=false;
     sheet?.classList.remove('liquid-sheet');
     sheet=choice=choicePoint=from=null;
+    clipTop=0; sweepDir=1; targetCacheKey=null;
     show=goalShow; open=goalOpen;
     if (!scope.disposed) commit();
     document.body.classList.remove('liquid-active','liquid-mini');
@@ -424,12 +439,13 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
   };
   scope.trackListener(dock,'focusin',exposeOnFocus);
   scope.trackListener(mini,'focusin',exposeOnFocus);
-  scope.trackListener(window,'resize',stop);
+  scope.trackListener(window,'resize',()=>{ snapCache.clear(); stop(); });
   scope.trackListener(reduced,'change',stop);
   scope.trackListener(document,'visibilitychange',stop);
   scope.trackListener(renderer?.domElement,'webglcontextlost',stop);
   scope.trackCleanup(() => {
     stop();
+    snapCache.clear();
     ctx.revealHudSheet=ctx.captureHudSheet=undefined;
     tri?.geometry.dispose();
     visibilityMaterial?.dispose();
@@ -441,7 +457,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     geo.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0, 3,-1,0, -1,3,0],3));
     uniforms={};
     for(const k of ['size','crop','origin','insetPx','pulse','prevOffset','prevSize','span']) uniforms[k]={ value:new THREE.Vector2() };
-    for(const k of ['panel','city','prev','header','ratio','opened','mirror','reveal','hasPrev']) uniforms[k]={ value:null };
+    for(const k of ['panel','city','prev','header','ratio','opened','mirror','reveal','hasPrev','clipTop']) uniforms[k]={ value:null };
     uniforms.sweepColor={value:new THREE.Color()};
     visibilityMaterial=new THREE.RawShaderMaterial({
       name:'HudLiquid', vertexShader, fragmentShader, uniforms, glslVersion:THREE.GLSL3,
@@ -460,8 +476,17 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     fromShow=show; fromOpen=open;
     const span=Math.max(Math.abs(goalShow-show),Math.abs(goalOpen-open));
     if (span<.001) return stop();
-    duration=choice ? 410 : sheet ? 430 : (fromShow===goalShow?(goalOpen?820:750):goalShow?845:735)*Math.max(.32,Math.sqrt(span));
+    duration=choice ? 380 : clipTop>.5 ? 320 : sheet ? 410 : (fromShow===goalShow?(goalOpen?820:750):goalShow?845:735)*Math.max(.32,Math.sqrt(span));
     ctx.renderHudLiquid=draw;
+  }
+
+  function cacheKeyFor(node, key, rect, r) {
+    return key ? `${node.id}|${key}|${Math.round(rect.width)}x${Math.round(rect.height)}|${r.toFixed(2)}` : null;
+  }
+  function cachePut(k, bmp) {
+    if (!k || !bmp) return;
+    if (snapCache.size >= 16) snapCache.delete(snapCache.keys().next().value);
+    snapCache.set(k, bmp);
   }
 
   async function prepare(token) {
@@ -477,13 +502,18 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     const outgoing=from;
     const items=(sheet?[sheet]:rowsOnly?[dock]:[dock,mini]).filter(n=>n.offsetWidth).map(node=>{
       const rect=node.getBoundingClientRect();
-      const box=panelCrop(sheetBounds(rect,outgoing?.rect),ratio,bufW,bufH,rowsOnly);
+      const box=panelCrop(sheetBounds(rect,outgoing?.rect),ratio,bufW,bufH,rowsOnly || clipTop>.5);
       if(box) { box.left=rect.left-box.x/ratio; box.top=rect.top-(bufH-box.y-box.h)/ratio; }
       return {node,rect,box};
     });
     if (!items.length || items.some(i=>!i.box)) return stop();
+    const snapRatio=Math.min(1.5,ratio);
     const [old,...images]=await Promise.all([outgoing?.image ?? null,
-      ...items.map(p=>snapshot(p.node,p.rect,css,Math.min(1.5,ratio),!!choice))]);
+      ...items.map(p=>{
+        const ck=p.node===sheet && !choice ? cacheKeyFor(p.node,targetCacheKey,p.rect,snapRatio) : null;
+        if(ck && snapCache.has(ck)) return snapCache.get(ck);
+        return snapshot(p.node,p.rect,css,snapRatio,!!choice).then(bmp=>{ cachePut(ck,bmp); return bmp; });
+      })]);
     if(token!==version) return;
     if(!tri) init();
     // Both gestures composite display-encoded snapshots rather than scene light.
@@ -583,8 +613,9 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
         u.insetPx.value.set(r.left,r.top);
         u.size.value.set(rect.width,rect.height);
         u.header.value=p.header;
+        u.clipTop.value=p.mini ? 0 : clipTop;
         u.opened.value=sheet || p.mini?1:open;
-        u.mirror.value=p.mini?-1:1;
+        u.mirror.value=p.mini?-1:sweepDir;
         renderer.render(tri,camera);
       }
       // Keep the live sheet visible until its first GPU frame succeeds.
@@ -619,15 +650,23 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
   const available=()=>!failed && !reduced.matches && !document.hidden && renderer?.isWebGLRenderer &&
     !renderer.getContext().isContextLost();
   // Freeze what is on screen now, before the caller changes the DOM; pass
-  // the result to revealHudSheet so the new sheet sweeps over it.
-  ctx.captureHudSheet=node=>{
+  // the result to revealHudSheet so the new items sweep over it with zero race.
+  ctx.captureHudSheet=(node, cacheKey=null)=>{
     if(!node?.offsetWidth || !available()) return null;
     const rect=node.getBoundingClientRect();
-    const image=snapshot(node,rect,panelStyles(),Math.min(1.5,renderer.getPixelRatio()));
+    // If a sheet transition is already live on this exact node, reuse its active
+    // decoded canvas synchronously so rapid clicks never capture a hidden/stale DOM!
+    if(panels.length && sheet===node && panels[0]?.panel?.image) {
+      return {rect, image:Promise.resolve(panels[0].panel.image)};
+    }
+    const snapRatio=Math.min(1.5,renderer.getPixelRatio());
+    const ck=cacheKeyFor(node,cacheKey,rect,snapRatio);
+    if(ck && snapCache.has(ck)) return {rect, image:Promise.resolve(snapCache.get(ck))};
+    const image=snapshot(node,rect,panelStyles(),snapRatio).then(bmp=>{ cachePut(ck,bmp); return bmp; });
     image.catch(()=>{});
     return {rect,image};
   };
-  ctx.revealHudSheet=(node,pressed=null,point=null,outgoing=null)=>{
+  ctx.revealHudSheet=(node,pressed=null,point=null,outgoing=null,opts=null)=>{
     if(sheet) stop();
     if(!node || !available()) return;
     if(pending || panels.length) stop();
@@ -635,6 +674,9 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     choice=pressed;
     choicePoint=point;
     from=pressed?null:outgoing;
+    clipTop=pressed?0:Math.max(0,Number(opts?.clipTop)||0);
+    sweepDir=opts?.dir===-1?-1:1;
+    targetCacheKey=opts?.cacheKey||null;
     rowsOnly=!!choice;
     show=0;
     begin();

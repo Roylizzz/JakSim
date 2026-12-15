@@ -535,8 +535,8 @@ vec3 nukeShell(vec3 hdr, vec3 surface, vec3 ray, float limit) {
     if (t <= 0. || t >= limit) continue;
     vec3 p = eye+ray*t;
     if (p.y < C.y-1.) continue;
-    float graze = 1.-abs(dot((p-C)/R,ray));
-    float rim = pow(graze,uNukeShellK.y)*(.35+.65*smoothstep(C.y,C.y+R*.15,p.y));
+    float graze = clamp(1. - abs(dot((p - C) / max(1e-4, R), ray)), 0., 1.);
+    float rim = (graze > 1e-4 ? pow(graze, uNukeShellK.y) : 0.) * (.35 + .65 * smoothstep(C.y, C.y + R * .15, p.y));
     hdr += lit*uNukeShellK.x*rim;
   }
   return hdr;

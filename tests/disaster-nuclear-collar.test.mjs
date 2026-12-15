@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { seedThermal, advanceColumn, circulate } from '../src/disaster/nuclear-cloud.js';
 import { DISASTERS } from '../src/disaster/simulation.js';
 
@@ -78,4 +79,12 @@ test('humid/rainy air sustains the condensation collar longer than dry air befor
   const dryEnd = dry.samples.find(s => s.t > 12 && s.mass < .02)?.t ?? 999;
   const wetEnd = wet.samples.find(s => s.t > 12 && s.mass < .02)?.t ?? 999;
   assert.ok(wetEnd > dryEnd + 6, `humid air must sustain condensation longer (dry=${dryEnd}s, wet=${wetEnd}s)`);
+});
+
+test('nukeShell clamps graze >= 0 before pow() so pole-on center pixels never emit GLSL NaN', () => {
+  const src = fs.readFileSync(new URL('../src/post/dust-wake.js', import.meta.url), 'utf8');
+  const idx = src.indexOf('vec3 nukeShell(');
+  const body = src.slice(idx, src.indexOf('\n}', idx) + 2);
+  assert.match(body, /float\s+graze\s*=\s*clamp\(\s*1\.\s*-\s*abs\(/, 'nukeShell must clamp graze into [0, 1]');
+  assert.match(body, /graze\s*>\s*1e-4\s*\?\s*pow\(graze/, 'nukeShell must guard pow() against zero/negative graze');
 });

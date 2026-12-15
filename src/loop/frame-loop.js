@@ -1216,6 +1216,43 @@ function tickBody(rafNow) {
     focus.lockTimer -= dt;
     if (focus.lockTimer <= 0) { focus.lockTimer = 0; focus.lockF = -1; focus.lockWorld = null; focus.lockY = null; }
   }
+  /* Track airborne commercial jets & patrol helicopters in 3D world space into uAirKeep[4] so zooming in on aircraft
+     keeps them 100% razor-sharp WITHOUT ever hijacking uFocusPos off the city below! */
+  const airKeepArr = GRADE.uniforms.uAirKeep?.value;
+  let airKeepCount = 0;
+  if (airKeepArr) {
+    for (let ai = 0; ai < 4; ai++) airKeepArr[ai].set(0, 0, 0, 0);
+    const camNow = ctx.state.cam;
+    const camP = camNow.position;
+    const fwdX = -U.uCamBack.value.x, fwdY = -U.uCamBack.value.y, fwdZ = -U.uCamBack.value.z;
+    const considerAir = (ax, ay, az, keepR) => {
+      /* Must be genuinely in front of the camera plane (works identically for Ortho & Reversed-Z Perspective!) */
+      if ((ax - camP.x) * fwdX + (ay - camP.y) * fwdY + (az - camP.z) * fwdZ <= 1.0) return;
+      _tgtV.set(ax, ay, az).project(camNow);
+      if (Math.abs(_tgtV.x) > 1.28 || Math.abs(_tgtV.y) > 1.28) return;
+      const ndcD = Math.hypot(_tgtV.x, _tgtV.y);
+      if (airKeepCount < 4) {
+        airKeepArr[airKeepCount++].set(ax, ay, az, keepR);
+      } else {
+        let worst = -1, worstD = ndcD;
+        for (let si = 0; si < 4; si++) {
+          const s = airKeepArr[si];
+          _tgtV.set(s.x, s.y, s.z).project(camNow);
+          const sd = Math.hypot(_tgtV.x, _tgtV.y);
+          if (sd > worstD) { worstD = sd; worst = si; }
+        }
+        if (worst >= 0) airKeepArr[worst].set(ax, ay, az, keepR);
+      }
+    };
+    if (AIR_JETS) for (let ji = 0; ji < AIR_JETS.length; ji++) {
+      const j = AIR_JETS[ji];
+      if ((j.visFade ?? j.fade ?? 1) > 0.04) considerAir(j.x, j.yCur ?? j.y, j.z, 62.0);
+    }
+    if (AIR_HELIS) for (let hi = 0; hi < AIR_HELIS.length; hi++) {
+      const h = AIR_HELIS[hi];
+      if (Number.isFinite(h.x) && Number.isFinite(h.z)) considerAir(h.x, h.yCur ?? h.y, h.z, 26.0);
+    }
+  }
   const focusF = active >= 0 ? active : ctx.state.rawHoverF;
   const fk = focusF >= 0 ? FT[focusF].kind : '';
   const hasLock = ctx.state.pinnedF >= 0 || focus.lockF >= 0 || !!focus.lockWorld || focus.lockY !== null;
@@ -1319,7 +1356,7 @@ function tickBody(rafNow) {
       tx = Math.max(12, Math.min(tx, vpW - tipW - 12)); ty = Math.max(110, Math.min(ty, vpH - tipH - 12));
     }
     ctx.state.tipPos[0] += (tx - ctx.state.tipPos[0]) * (REDUCED ? 1 : 0.35); ctx.state.tipPos[1] += (ty - ctx.state.tipPos[1]) * (REDUCED ? 1 : 0.35); tipwrap.style.transform = `translate(${ctx.state.tipPos[0].toFixed(1)}px,${ctx.state.tipPos[1].toFixed(1)}px)`; }
-  pm('hover/outline/focus'); if (ctx.state.frame % 2 === 0) updateLabels(); if (ctx.state.frame % 4 === 0) updateHUD();
+  pm('hover/outline/focus'); updateLabels(); if (ctx.state.frame % 4 === 0) updateHUD();
   if (ctx.state.frame % 12 === 0 || Math.hypot(CAM.cur.x - _lastMiniX, CAM.cur.z - _lastMiniZ) > 15) {
     _lastMiniX = CAM.cur.x; _lastMiniZ = CAM.cur.z; drawMini();
   }
