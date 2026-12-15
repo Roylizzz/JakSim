@@ -7,12 +7,13 @@ export const CRATER_CUT_EDGE = 1.04;
 // Absolute height of the excavated column, above Jakarta's highest DEM ground
 // and below the aviation layer.
 export const CRATER_COLUMN_TOP = 180;
-// Fallen deck spans: one oriented box per span chunk, at the deck's own level.
+// Fallen deck spans: normally one sloped box per complete span, at its own level.
 export const DECK_MAX = 32;
 export function craterUniforms(ctx) {
   return ctx.craterUniforms ??= {
     uDeckCount: { value: 0 },
     uDeckCut: { value: new Float32Array(DECK_MAX*8) },
+    uDeckBounds: { value: new Float32Array([Infinity, Infinity, -Infinity, -Infinity]) },
     uCraterCount: { value: 0 },
     uCraterCeiling: { value: 2.2 },
     uCraterBox: { value: new Float32Array(4) },
@@ -220,6 +221,63 @@ const SEISMIC_VERT = `
       gl_Position = projectionMatrix * mvPosition;
     }
   }
+  #ifdef QK_SWAY_CLASS
+  if (uDamageBlastN > 0) {
+    vec4 bw = vec4(transformed, 1.0);
+    #ifdef USE_BATCHING
+      bw = batchingMatrix * bw;
+    #endif
+    #ifdef USE_INSTANCING
+      bw = instanceMatrix * bw;
+    #endif
+    bw = modelMatrix * bw;
+    float bh = max(0.0, bw.y - uSeisQ.y);
+    float bStand = smoothstep(2.0, 6.0, bh);
+    if (bStand > 0.0) {
+      vec4 bDmg = qkDamageV(bw.xz);
+      float bState = bDmg.b;
+      float bSeed = fract(mod(bDmg.a, 64.0) * 0.1731 + 0.13);
+      float bCut = bState > 0.5 ? (bDmg.r + 256.0 * bDmg.g) / 64.0 - 128.0 : 1e4;
+      vec3 bOff = vec3(0.0);
+      for (int bi = 0; bi < 4; bi++) {
+        if (bi >= uDamageBlastN) break;
+        vec4 B = uDamageBlast[bi], Fr = uDamageFront[bi], Bd = uBlastDir[bi];
+        if (Fr.z < 0.05 || Fr.x <= 1.0) continue;
+        vec2 bd = bw.xz - B.xy;
+        float br = length(bd);
+        vec2 rDir = bd / max(br, 1.0);
+        float align = dot(rDir, Bd.xy);
+        float dirBoost = 1.0 + (0.34 + 0.42 * Bd.z) * align;
+        float span = max(1.0, B.z * 1.2 * dirBoost);
+        if (br <= 1.0 || br >= span || br > Fr.x) continue;
+        // True combined force vector: radial blast + downrange oblique entry momentum.
+        vec2 bDir = normalize(rDir + Bd.xy * (0.30 * Bd.z * smoothstep(-0.25, 0.85, align)));
+        float behind = (Fr.x - br) / max(18.0, B.z * 0.14);
+        float atten = pow(clamp(1.0 - br / span, 0.0, 1.0), 1.32) * min(1.42, Fr.z * (1.0 + 0.28 * Bd.z * max(0.0, align)));
+        // 1) Dynamic directional blast shove + elastic whiplash as the shock front hits.
+        float shove = (1.0 - exp(-behind * 3.8)) * exp(-behind * 0.36);
+        float whip = shove * (1.0 + 0.38 * sin(behind * 6.8 - bh * 0.045));
+        float flex = bh / (bh + 28.0);
+        float dynAngle = clamp(atten * whip * (0.055 + 0.13 * flex), -0.18, 0.27);
+        // 2) Permanent plastic lean (state 2) and directional topple-collapse (state 3, 4, 6).
+        float plastAngle = 0.0;
+        if (bState >= 1.5 && bState < 2.5) {
+          plastAngle = (0.025 + 0.065 * bSeed) * atten * smoothstep(0.0, 0.55, behind);
+        } else if (bState >= 2.5) {
+          float fallProg = smoothstep(0.0, 1.35, behind);
+          float fallMag = (bState > 3.5 ? 0.58 : 0.30) * (0.65 + 0.6 * bSeed) * clamp(0.45 + atten * 0.88, 0.35, 1.3);
+          float aboveCut = smoothstep(-2.0, 6.0, bw.y - bCut);
+          plastAngle = fallMag * fallProg * mix(0.42, 1.0, aboveCut);
+        }
+        float theta = clamp((dynAngle + plastAngle) * bStand, -0.18, 1.12);
+        float cT = cos(theta), sT = sin(theta);
+        bOff += vec3(bDir.x * bh * sT, -bh * (1.0 - cT), bDir.y * bh * sT);
+      }
+      mvPosition.xyz += (viewMatrix * vec4(bOff, 0.0)).xyz;
+      gl_Position = projectionMatrix * mvPosition;
+    }
+  }
+  #endif
   if (uQk.w > 0.0) {
     vec4 qw = vec4(transformed, 1.0);
     #ifdef USE_BATCHING
@@ -271,14 +329,14 @@ export const CRATER_POWER_GLSL = `
     }
 `;
 
-export function installCraterShader(ctx, sh, { power = true } = {}) {
+export function installCraterShader(ctx, sh, { power = true, debris = false } = {}) {
   if (sh.fragmentShader.includes('uniform int uCraterCount;')) return;
   Object.assign(sh.uniforms, craterUniforms(ctx));
   const world = sh.fragmentShader.includes('varying vec3 vWPos;');
   const above = sh.vertexShader.includes('#include <project_vertex>');
   if (above) {
     sh.vertexShader = 'uniform vec4 uSeis, uSeisP; uniform vec3 uSeisQ;\n' + QUAKE_GLSL + QUAKE_ABOVE_DECL + '\n' +
-      sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>' + SEISMIC_VERT + QUAKE_ABOVE_VERT);
+      sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n#ifndef DISASTER_GHOST\n' + SEISMIC_VERT + '\n#endif\n' + QUAKE_ABOVE_VERT);
   }
   if (!world) {
     // MeshDepthMaterial has no world varying. Match the colour pass even for
@@ -296,6 +354,7 @@ export function installCraterShader(ctx, sh, { power = true } = {}) {
   }
   sh.fragmentShader = `
     ${above ? '#define QUAKE_ABOVE' : ''}
+    ${debris ? '#define CRATER_DEBRIS' : ''}
     ${world ? '' : 'varying vec3 vCutWorld;'}
     uniform int uCraterCount;
     uniform float uCraterCeiling;
@@ -303,6 +362,7 @@ export function installCraterShader(ctx, sh, { power = true } = {}) {
     uniform vec4 uCraterCuts[${MAX_CRATERS}];
     uniform int uDeckCount;
     uniform vec4 uDeckCut[${DECK_MAX * 2}];
+    uniform vec4 uDeckBounds;
     #define JAKSIM_CRATER_CUT
     uniform int uScarCount;
     uniform vec4 uScars[4];
@@ -316,25 +376,52 @@ export function installCraterShader(ctx, sh, { power = true } = {}) {
     }
     // Everything the burst swept: vegetation scorched brown, the inner zone
     // charred, the whole reach buried under settled dust as it comes down.
+    // How much settled dust coats this surface: dust is matte, so polished
+    // stone, glass and paint lose their gloss under it (no sky-blue sheen).
+    float gScarCover = 0.0;
     vec3 scarAlbedo(vec3 c, vec3 p) {
       for (int si = 0; si < uScarCount; si++) {
         vec4 s = uScars[si];
         float r = length(p.xz - s.xy) * s.z;
         if (r > 1.2) continue;
         float n = scarNoise(p.xz * .021 + s.xy * .001), m = scarNoise(p.xz * .19);
+        #ifdef CRATER_DEBRIS
+        // Rubble came down after the flash: it was never scorched or
+        // charred, only buried under the same settling dust as the ground.
+        float settle = (1.0 - smoothstep(.62, 1.15 + .08 * n, r)) * smoothstep(.5, 14.0, s.w);
+        c = mix(c, mix(vec3(.36,.31,.25), vec3(.47,.41,.33), m), settle * (.45 + .3 * n));
+        gScarCover = max(gScarCover, settle);
+        continue;
+        #endif
         float green = clamp((c.g - max(c.r, c.b)) * 7.0, 0.0, 1.0);
         float scorch = (1.0 - smoothstep(.55, 1.05 + .1 * n, r)) * smoothstep(0.0, .35, s.w);
         c = mix(c, vec3(dot(c, vec3(.45,.4,.15))) * vec3(1.3, 1.0, .62), green * scorch);
+        // Inner ground zero stays deeply carbonized and soot-blackened; settled
+        // pale dust only dominates further out so the crater rim never washes out.
+        float az = atan(p.z - s.y, p.x - s.x);
+        float streak = 0.5 + 0.5 * sin(az * 13.0 + n * 5.0) * cos(az * 7.0 - m * 3.0);
+        float charZone = (1.0 - smoothstep(.18, .58 + .14 * n + .06 * streak, r)) * smoothstep(0.0, .2, s.w);
+        c = mix(c, mix(vec3(.018,.016,.015), vec3(.068,.058,.050), m), charZone * (.82 + .18 * n));
+        float outerFade = smoothstep(.16, .52, r);
         float dust = (1.0 - smoothstep(.62, 1.15 + .08 * n, r)) * smoothstep(.5, 14.0, s.w);
-        c = mix(c, mix(vec3(.30,.255,.205), vec3(.43,.37,.30), m), dust * (.55 + .3 * n));
+        gScarCover = max(gScarCover, max(charZone * .65, dust * (.55 + .3 * n)));
+        vec3 ashTone = mix(vec3(.085,.075,.068), mix(vec3(.28,.24,.195), vec3(.40,.35,.28), m), outerFade);
+        c = mix(c, ashTone, dust * (.45 + .3 * n) * mix(.42, 1.0, outerFade));
         // Inner blast-swept zone: turf stripped to bare earth, paving
         // fractured into a crack network, all of it soiled dark.
         float swept = (1.0 - smoothstep(.35, .62 + .1 * n, r)) * smoothstep(0.0, .4, s.w);
-        c = mix(c, mix(vec3(.16,.12,.09), vec3(.24,.19,.14), m), green * swept);
+        c = mix(c, mix(vec3(.09,.072,.058), vec3(.17,.135,.10), m), green * swept);
         float cell = scarNoise(p.xz * .09), crack = 1.0 - smoothstep(.0, .045, abs(cell - .5));
         c *= 1.0 - .65 * crack * swept * (.5 + .5 * n);
-        float char = (1.0 - smoothstep(.22, .55 + .12 * n, r)) * smoothstep(0.0, .2, s.w);
-        c = mix(c, mix(vec3(.05,.045,.042), vec3(.15,.13,.115), m), char * (.7 + .3 * n));
+        // Debris thrown off the flattened blocks lies across streets and
+        // yards in drifts and scattered chunks: dark soot-coated near ground
+        // zero, pulverized masonry further out.
+        float drift = scarNoise(p.xz * .055 + 3.7) * .65 + scarNoise(p.xz * .23 + 1.3) * .35;
+        float strewn = 1.0 - smoothstep(.55, .88 + .08 * n, r);
+        float spill = smoothstep(.46, .7, drift) * strewn * smoothstep(0.0, 2.0, s.w);
+        float chunk = step(.82, scarNoise(p.xz * 1.9)) * strewn * smoothstep(0.0, 2.0, s.w);
+        vec3 debrisTone = mix(vec3(.095,.085,.078), mix(vec3(.36,.33,.29), vec3(.31,.21,.15), scarNoise(p.xz * .4)), outerFade);
+        c = mix(c, debrisTone, max(spill * .82, chunk * .6));
       }
       return c;
     }
@@ -403,6 +490,8 @@ export function installCraterShader(ctx, sh, { power = true } = {}) {
   ` + sh.fragmentShader.replace(/(vec3 outgoingLight = [^;]*?)totalEmissiveRadiance;/,
       power ? `$1totalEmissiveRadiance * craterPower(${world ? 'vWPos' : 'vCutWorld'});` : '$&')
     .replace('#include <lights_physical_fragment>', `diffuseColor.rgb = quakeCracks(scarAlbedo(diffuseColor.rgb, ${world ? 'vWPos' : 'vCutWorld'}), ${world ? 'vWPos' : 'vCutWorld'});
+    roughnessFactor = mix(roughnessFactor, 1.0, gScarCover);
+    metalnessFactor *= 1.0 - gScarCover;
     #include <lights_physical_fragment>`)
     .replace('#include <lights_lambert_fragment>', `diffuseColor.rgb = quakeCracks(scarAlbedo(diffuseColor.rgb, ${world ? 'vWPos' : 'vCutWorld'}), ${world ? 'vWPos' : 'vCutWorld'});
     #include <lights_lambert_fragment>`)
@@ -410,15 +499,22 @@ export function installCraterShader(ctx, sh, { power = true } = {}) {
     float craterEdge = 2.0;
     vec2 craterDelta = vec2(0.0);
     vec3 cutPos = ${world ? 'vWPos' : 'vCutWorld'};
+    // Terrain cuts act on the original world, not on a released facade.
+    #ifndef DISASTER_GHOST
     // Clip the deck at its own elevation. Keep the road below open.
-    for (int j=0;j<uDeckCount;j++) {
-      vec4 deck = uDeckCut[2*j];
-      vec3 delta = cutPos-deck.xyz;
-      if (delta.y < -1.15 || delta.y > 1.6) continue;
-      vec4 axis = uDeckCut[2*j+1];
-      if (abs(dot(delta.xz,axis.xy)) < axis.z &&
-          abs(dot(delta.xz,vec2(-axis.y,axis.x))) < deck.w) discard;
+    if (uDeckCount > 0 && all(greaterThanEqual(cutPos.xz,uDeckBounds.xy))
+        && all(lessThanEqual(cutPos.xz,uDeckBounds.zw))) {
+      for (int j=0;j<uDeckCount;j++) {
+        vec4 deck = uDeckCut[2*j];
+        vec3 delta = cutPos-deck.xyz;
+        vec4 axis = uDeckCut[2*j+1];
+        float u = dot(delta.xz,axis.xy);
+        float h = delta.y - u * axis.w;
+        if (h < -1.15 || h > 1.6) continue;
+        if (abs(u) < axis.z && abs(dot(delta.xz,vec2(-axis.y,axis.x))) < deck.w) discard;
+      }
     }
+    #endif
     #if !defined(DISASTER_GHOST) && !defined(QUAKE_RIFT_WALL)
     if (inQuakeRift(cutPos)) discard;
     #endif

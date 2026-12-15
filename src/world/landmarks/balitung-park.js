@@ -1,4 +1,5 @@
 import { PLINTH_EMBED_Y as base } from '../arch/tectonic-kernel.js';
+import { parkVehicle } from '../../sim/parked-cars.js';
 import { registerParcelExclusion } from '../arch/parcel-ledger.js';
 
 // Daksa V × Gunawarman. See docs/research/balitung-park.md for confidence,
@@ -22,6 +23,17 @@ export function buildBalitungPark(ctx, LMK, LK, addDet, m, { id }) {
       }
     }
 
+    // Only the three exposed sides of each recessed jamb are visible.
+    // Ends die inside their slabs; the rear is buried in the glazing.
+    function jamb(mat,f,u,y0,width,depth) {
+      const a=u-width/2, b=u+width/2;
+      const p=(x,d,y)=>f.P3(x,d,y);
+      const face=(x,v,z,w)=>quad(p(x,v,y0),p(z,w,y0),p(z,w,9.84),p(x,v,9.84));
+      put(mat,tris([...face(a,-.50,a,depth),...face(a,depth,b,depth),...face(b,depth,b,-.50)]));
+    }
+    const inset=(mat,f,u,v,y,w,d)=>put(mat,tris(quad(
+      f.P3(u-w/2,v-d/2,y),f.P3(u-w/2,v+d/2,y),
+      f.P3(u+w/2,v+d/2,y),f.P3(u+w/2,v-d/2,y))));
     // A continuous, mitred hip over the two arms. Start at the EAST edge
     // regardless of which vertex the atlas emits first. No roof over the yard.
     const east = edges(ring,40).find(e => e.n[0]>.96);
@@ -57,10 +69,10 @@ export function buildBalitungPark(ctx, LMK, LK, addDet, m, { id }) {
         const u = step*(i-count*.5);
         const doorway=entry && Math.abs(f.P(u,0)[1]-5294.1)<2.19;
         const bottom=doorway?3.54:.55;
-        part(m.cream,f,u,-.27,bottom,inner ? .53 : .88,9.84-bottom,.61);
+        jamb(m.cream,f,u,bottom,inner ? .53 : .88,-.008);
         if (i<count) {
           const barHeight = entry && Math.abs(f.P(u+step*.5,0)[1]-5294.1)<1.6 ? 3.54 : .58;
-          part(m.wood,f,u+step*.5,-.35,barHeight,.091,9.84-barHeight,.31);
+          jamb(m.wood,f,u+step*.5,barHeight,.091,-.195);
         }
       }
       for (const y of [3.78,6.93]) part(m.cream,f,0,-.24,y,e.l-.18,.79,.56);
@@ -106,12 +118,10 @@ export function buildBalitungPark(ctx, LMK, LK, addDet, m, { id }) {
     slab(m.stone,bay,base,.38);
     const left=axis(bay[0],bay[1]), right=axis(bay[3],bay[4]);
     for (const [f,u] of [[left,-3.4],[left,3.05],[right,2.4]]) {
-      part(m.sand,f,u,1.37,.379,.075,.031,2.4);
+      inset(m.sand,f,u,1.37,.405,.095,2.4);
     }
     const [cx,cz]=left.P(-.14,1.395);
-    if (ctx.WORLD_ANCHORS) (ctx.WORLD_ANCHORS.parkedVehicles ||= []).push({
-      x:cx,z:cz,y:.38,yaw:left.ry,kind:'car',r:.15,g:.175,b:.21,
-    });
+    parkVehicle(ctx,cx,cz,left.ry,.38,'car',[.15,.175,.21]);
     slab(m.paver,[bay[9],bay[8],bay[7],bay[6],bay[5],[-2231.81,5259.28],
       [-2239.34,5259.64],[-2239.27,5257.98],[-2246.16,5256.57]],base,.46);
 
@@ -135,19 +145,25 @@ export function buildBalitungPark(ctx, LMK, LK, addDet, m, { id }) {
       part(m.stone,yard,u,0,.35,13.45,.075,28.22);
     }
     for (const sign of [-1,1]) {
-      part(m.slate,yard,5.48*sign,0,.423,.084,.039,23.7);
-      for (const v of [6.4,11.86]) part(m.slate,yard,0,v*sign,.423,10.88,.039,.086);
+      inset(m.concrete,yard,5.48*sign,0,.451,.092,23.8);
+      inset(m.concrete,yard,4.12*sign,0,.451,.071,23.62);
+      inset(m.concrete,yard,0,sign*11.86,.451,10.86,.098);
+      inset(m.concrete,yard,0,sign*6.4,.451,8.15,.078);
+      // The drab eastern return is still paved. Maintain the visual break
+      // at the walk, without falsely restoring another net or bleachers.
+      inset(m.slate,yard,16.02+sign*6.41,0,.449,.18,27.9);
     }
-    part(m.slate,yard,0,0,.423,.081,.039,12.69);
+    inset(m.concrete,yard,0,0,.451,.081,12.69);
 
     // A single paved spine from the parking return to the inside corner.
-    // Leave private service w1034390689 open, including its western throat.
+    // The service spur w1034390689 terminates at (24.61,21.52) in this
+    // frame. The whole 2m run must clear its round end, not just its corners.
     const P=yard.P;
     const deckEdge=(pool.cx-yard.cx)*yard.u[0]+(pool.cz-yard.cz)*yard.u[1]+13.55;
     slab(m.paver,[P(deckEdge,-16.7),P(29.9,-16.7),bay[9],[-2246.16,5256.57],
-      P(32.03,-14.37),P(26.92,-14.37),P(26.92,24.46),P(55.5,24.46),
-      P(55.5,27.11),P(4.6,26.97),P(4.6,24.46),P(24.92,24.46),
-      P(24.92,-14.37),P(9.03,-14.37),P(9.03,14.37),P(6.99,14.37),
+      P(32.03,-14.37),P(29.55,-14.37),P(29.55,24.46),P(55.5,24.46),
+      P(55.5,27.11),P(4.6,26.97),P(4.6,24.46),P(27.55,24.46),
+      P(27.55,-14.37),P(9.03,-14.37),P(9.03,14.37),P(6.99,14.37),
       P(6.99,-14.37),P(-14.82,-14.37),P(-14.82,1.39),P(deckEdge,1.39)],base,.48);
     const gallery = frame(-2235.75,5283.75,Math.atan2(48.5,1.5));
     part(m.stone,gallery,0,1.28,base,48.46,.67,2.78);
@@ -156,8 +172,42 @@ export function buildBalitungPark(ctx, LMK, LK, addDet, m, { id }) {
     planting(yard,1.02,15.5,9.02);
     planting(yard,16.6,15.5,9.62);
     planting(yard,33,23.31,8.59);
-    planting(yard,28.7,-2.7,2.48);
+    planting(yard,31.4,-2.7,2.48);
     planting(yard,-29.8,-10.64,13.53);
+    // The unroofed south and east setbacks read as a planted verge in
+    // the aerial. Use short terraced beds behind the wall, clear of the
+    // walk. The timber seats face the court, not the service lane.
+    for (const u of [-28,-16,16.5,27]) planting(front,u,7.91,8.54);
+    for (const u of [11,29,51,64]) planting(yard,u,50.34,10.61);
+    for (const u of [1,16.5]) {
+      for(const dx of [-1.29,1.29]) part(m.stone,yard,u+dx,14.75,base,.23,1.02,.48);
+      part(m.teak,yard,u,14.75,.87,3.48,.105,.54);
+      part(m.wood,yard,u,15.01,.95,3.48,.38,.082);
+      part(m.paver,yard,u,14.73,base,4.2,.63,.72);
+    }
+    // Turn the covered gallery into the inner court, stopping short of
+    // the open-air footpath from the two car bays. All supports are on
+    // the inside of the paving, not on the neighbouring service lane.
+    // Intersect the return canopy with the outer edge of the first arm.
+    const meetArm=v=>{
+      const [x,z]=P(0,v);
+      return (2.82-(x-gallery.cx)*gallery.v[0]-(z-gallery.cz)*gallery.v[1])/
+        (yard.u[0]*gallery.v[0]+yard.u[1]*gallery.v[1]);
+    };
+    const beamEnd=meetArm(24.31);
+    slab(m.teak,[P(4.65,24.265),P(meetArm(24.265),24.265),
+      P(meetArm(27.06),27.06),P(4.65,27.06)],3.25,3.4);
+    part(m.bronze,yard,(beamEnd+4.65)/2,24.31,3.09,beamEnd-4.65,.22,.12);
+    for (const u of [5.1,10,15,20,24.8,31.7,36.6,41.5,46.4,51.3])
+      part(m.bronze,yard,u,24.62,base,.16,3.42,.16);
+    // Paving joints lead to the recessed entrance. The posts and back
+    // fins are on the sides, leaving the gate-to-door route unobstructed.
+    for (const v of [1.4,3.4,5.4,7.4,9.4]) inset(m.stone,front,0,v,.583,2.92,.063);
+    for (const side of [-1,1]) {
+      part(m.teak,front,side*1.83,9.18,1.9,.49,.11,.68);
+      part(m.bronze,front,side*1.78,1.17,3.04,.13,.23,2.86);
+      part(m.wood,front,side*1.99,.4,.53,.18,2.6,.83);
+    }
     ctx.streetStreamer?.enqueueShrubs?.('balitung-daksa-courts',hedge);
 
     // Reject stray stage-0 crowns over water, the two courts and the three
@@ -176,9 +226,11 @@ export function buildBalitungPark(ctx, LMK, LK, addDet, m, { id }) {
     for (const [u,v,s,sc] of [[35,-9,'mahoni',.79],[36,1,'angsana',.94],
       [32.7,11,'ketapang_tier',.9],[42.6,15,'mahoni',.85],[48.8,21,'palem',.64],
       [-49,0,'angsana',.79],[-50,-12,'ketapang_tier',.81]]) tree(...P(u,v),s,sc);
-    for (const u of [-34,-23,-13,13,24,32]) tree(...front.P(u,5.15),
-      u%2 ? 'mahoni':'ketapang_tier',.62);
-    for (const u of [3,12,23,34,44,54]) tree(...P(u,44+(u%3)),
-      u%2 ? 'ketapang_tier':'angsana',.8);
+    for (const u of [-34,-27,-20,-13,-6.5,7,14,21,28,33]) tree(...front.P(u,5+(u%3)*.48),
+      u%2 ? 'mahoni':'ketapang_tier',.74);
+    for (const u of [3,12,20,27,34,41,49,56,64,72]) tree(...P(u,44+(u%3)),
+      u%2 ? 'ketapang_tier':'angsana',.85);
+    for (const u of [7,16,23,33,44,57,68]) tree(...P(u,48+(u%3)*.48),
+      u%2 ? 'mahoni':'tabebuya_yel',.74);
   });
 }

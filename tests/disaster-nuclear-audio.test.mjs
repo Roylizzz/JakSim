@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { peakPressure } from '../src/disaster/energy.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { DISASTERS } from '../src/disaster/simulation.js';
@@ -142,7 +143,7 @@ test('the score follows physics at the listener: ground wave, shock with the vis
     assert.ok(s.rumble > s.shock && s.afterwind > 0);
     assert.equal(s.blast != null, d < e.reach);
     if (s.blast != null) assert.ok(s.negative > s.blast);
-    assert.equal(s.deafen > 0, d < e.reach * .8, `threshold shift at ${d}`);
+    assert.equal(s.deafen > 0, peakPressure(e, d, 0) > .15, `threshold shift follows overpressure at ${d}`);
   }
   assert.equal(shockArrival(e, 300), arrival(e, 300));
   assert.ok(shockArrival(e, 2000) - shockArrival(e, 1000) > 2.8, 'beyond the reach it travels at sound speed');

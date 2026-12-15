@@ -226,3 +226,35 @@ test('rapid overlapping cuts rebuild shared tiles and retire satellite pits firs
   api.flush();
   assert.ok(sim.ledger.craters.every(c=>c.pending===0));
 });
+
+test('a nuclear crater over a river or pond is boiled dry: no flood sheet, no lake in the bowl', t => {
+  const riverGrid = new Map([['0,0', [[0, 20, 46, 20, 4]]]]);
+  const pond = { x0: 50, z0: 0, x1: 75, z1: 50, y: -.58, rings: [[[50,0],[75,0],[75,50],[50,50]]] };
+  const { api, sim } = fixture(t, { riverGrid }, [pond]);
+  api.impact({ ...small, x: 30, z: 20, water: true, nuclear: true, crater: 60, depth: 12 });
+  sim.time = 30;
+  api.render();
+  assert.equal(api.stats().wetTiles, 0);
+  for (const [x, z] of [[30, 20], [18, 20], [60, 25], [45, 20]]) assert.equal(api.waterAt(x, z), false, `${x},${z}`);
+});
+
+test('nuclear crater bowl opens before outer ejecta completes and carries dark scorched soil colours', t => {
+  const { api, ctx, sim } = fixture(t, { mode: 'flat' });
+  const e = { ...small, nuclear: true, crater: 150, depth: 38, x: 0, z: 0 };
+  api.impact(e);
+  const c = sim.ledger.craters[0];
+  assert.ok(c.pending > c.cutPending && c.cutPending > 0, 'bowl tiles are tracked ahead of outer blanket');
+  api.flush();
+  let sumLum = 0, count = 0;
+  ctx.scene.traverse(o => {
+    if (!o.isMesh || !o.geometry.attributes.color) return;
+    const pos = o.geometry.attributes.position, col = o.geometry.attributes.color;
+    for (let i = 0; i < pos.count; i++) {
+      if (Math.hypot(pos.getX(i), pos.getZ(i)) < 75) {
+        sumLum += (col.getX(i) + col.getY(i) + col.getZ(i)) / 3;
+        count++;
+      }
+    }
+  });
+  assert.ok(count > 100 && sumLum / count < 0.06, `nuclear floor stays dark scorched linear albedo: ${(sumLum / count).toFixed(4)}`);
+});

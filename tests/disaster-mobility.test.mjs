@@ -47,23 +47,24 @@ function city() {
 
 test('a fixed-clock wave reaches cars, a bus and parked bikes progressively, with one wreck per vehicle and a repeatable reset', () => {
   const { ctx, sim, m, road, launch, releases } = city();
-  const bus = { e: road, type: 'bus', s: 210, lane: 0, uid: 1, dwell: 8 };
+  const bus = { e: road, type: 'bus', s: 222, lane: 0, uid: 1, dwell: 8 };
   const car = { e: road, type: 'car', s: 228, lane: 0, uid: 2 };
-  const bike = { kind: 'moto', x: -24, z: 0, y: 0.1 };
+  const bike = { kind: 'moto', x: -26, z: 0, y: 0.1 };
   ctx.WORLD_ANCHORS.parkedVehicles.push(bike);
   ctx.VEH.push(bus, car);
   for (let i = 0; i < 2; i++) {
     const e = launch();
     assert.ok(road._cut);
     assert.ok(!bus._wreck && !car._wreck && !bike._wreck);
-    // The decelerating front reaches the bus (10 m) before the car (28 m).
+    // Both are outside the excavated support. The front reaches the bus
+    // (22 m) before the car (28 m); support loss itself is not on this clock.
     for (let k = 0; k < 120 && !bus._wreck; k++) sim.advanceFrame(STEP);
     assert.ok(bus._wreck && !car._wreck && !bike._wreck);
-    assert.ok(sim.time - e.time < sim.arrival(e, 24));
+    assert.ok(sim.time - e.time < sim.arrival(e, Math.hypot(bike.x - e.x, e.z)));
     assert.equal(bus.dwell, 0);
     sim.advanceFrame(2);
     assert.ok(car._wreck && bike._wreck);
-    assert.ok(bus._wreck.time - e.time >= sim.arrival(e, Math.hypot(10 - e.x, e.z)) - 1e-9);
+    assert.ok(bus._wreck.time - e.time >= sim.arrival(e, Math.hypot(22 - e.x, e.z)) - 1e-9);
     assert.equal(m.stats().wrecks, 3);
     assert.equal(m.stats().closedRoads, 1);
     assert.equal(releases.length, 2 * (i + 1));
@@ -309,11 +310,12 @@ test('a bridge loses its deck and traffic route together only after local shakin
   sim.time = 5;
   m.step();
   assert.equal(sim.ledger.roads.get(road.i).reason,'bridge');
-  // The whole bay between two piers falls, one slab per cut chunk, and
-  // the cut boxes together cover it: no deck left hanging over the gap.
+  // One continuous cut for a straight bay. Physical slabs can be smaller,
+  // but the cut must cover the entire space they used to support.
   const cuts = ctx.craterUniforms.uDeckCount.value;
   assert.ok(cuts >= 1);
-  assert.equal(slabs.length, cuts);
+  assert.equal(cuts, 1);
+  assert.ok(slabs.length >= cuts);
   let covered = 0;
   for (let k = 0; k < cuts; k++) covered += 2 * ctx.craterUniforms.uDeckCut.value[k * 8 + 6];
   assert.ok(covered >= Math.min(road.pl.L, 30) - 1, `cut covers ${covered} m of the bay`);
@@ -333,7 +335,7 @@ test('a crater under a viaduct drops every span that stood on it: no cantilever 
   sim.advanceFrame(3);
   const cuts = ctx.craterUniforms.uDeckCount.value, d = ctx.craterUniforms.uDeckCut.value;
   assert.ok(cuts >= 1, 'spans over the crater came down');
-  assert.equal(slabs.length, cuts);
+  assert.ok(slabs.length >= cuts);
   // Every deck point inside the hole is inside some fallen span's box.
   const at = [0,0,0,0];
   for (let s = 0; s <= road.pl.L; s += 1) {
@@ -349,6 +351,72 @@ test('a crater under a viaduct drops every span that stood on it: no cantilever 
   sim.reset();
   assert.equal(ctx.craterUniforms.uDeckCount.value, 0);
   sim.dispose();
+});
+
+test('overlapping game events damage separate bays; paired directions share cuts while the lower layer stays open', () => {
+  const { ctx, sim, m, road } = city();
+  road.r = { id: 'shared-way', w: 8, y: 1 };
+  road.yat = s => 7 + .035 * s;
+  road.sStart = 0;
+  road.sEnd = road.pl.L;
+  const revPL = road.pl.reversed();
+  const reverse = { ...road, i: 8, rev: true, pl: revPL, lanes: [revPL], veh: [[]], yat: s => road.yat(road.sEnd - s) };
+  const lower = { ...road, i: 9, r: { id: 'route-below', w: 8 }, veh: [[]], yat: () => 0 };
+  ctx.EDGE_TILES[0].edges.push(reverse, lower);
+  // This fixture isolates elevated deck damage from crater carves / rubble.
+  sim.terrain.blocked = () => false;
+  const slabs = [];
+  sim.debris.spawn = p => slabs.push(p);
+  const hit = x => {
+    assert.ok(sim.launch('kecil', { x, z: 0, y: 0 }, 81));
+    sim.advanceFrame(12);
+  };
+  hit(-132);
+  const first = ctx.craterUniforms.uDeckCount.value;
+  const count = slabs.length;
+  assert.ok(first > 0 && count > first);
+  assert.equal(m.supportLost(road, 68, -132, road.yat(68), 0), true);
+  assert.equal(m.supportLost(reverse, 332, -132, reverse.yat(332), 0), true);
+  assert.equal(m.supportLost(lower, 68, -132, 0, 0), false);
+  assert.equal(m.supportLost(road, 332, 132, road.yat(332), 0), false);
+  // A car already in that edge brakes at the exposed bay, not the next node.
+  const v = { e: road, s: 0, v: 19, lane: 0 };
+  const stop = m.roadGap(v, 2, () => null);
+  assert.ok(stop > 0 && stop < 40);
+  assert.equal(m.roadGap({ ...v, e: lower }, 2, () => null), Infinity);
+  hit(132);
+  assert.equal(slabs.length, 2 * count, 'no duplicate falls for the reverse lane');
+  assert.equal(ctx.craterUniforms.uDeckCount.value, 2 * first);
+  assert.equal(m.supportLost(road, 332, 132, road.yat(332), 0), true);
+  const [, , , , , , , slope] = ctx.craterUniforms.uDeckCut.value;
+  assert.ok(Math.abs(Math.abs(slope) - .035) < 1e-5, 'color/depth masks follow the slope');
+  sim.reset();
+  assert.equal(ctx.craterUniforms.uDeckCount.value, 0);
+  assert.equal(m.roadGap(v, 2, () => null), Infinity);
+  assert.equal(m.supportLost(road, 68, -132, road.yat(68), 0), false);
+});
+
+test('straight bays consume one mask each and never publish invisible support loss when the GPU is full', () => {
+  const { ctx, sim, m, road } = city();
+  const slabs = [];
+  sim.debris.spawn = p => slabs.push(p);
+  ctx.EDGE_TILES[0].edges = Array.from({ length: 34 }, (_, i) => {
+    const pl = new ctx.PL([[-200, 50 * i], [200, 50 * i]]);
+    return { ...road, i, r: { id: 'deck-' + i, w: 8, y: 1 }, midZ: 50 * i, pl, lanes: [pl], veh: [[]], yat: () => 8 };
+  });
+  m.quake({vp:6000,surface:false},{time:0,main:true,depth:0,seed:19},
+    () => ({mmi:9,pga:2,pgv:90,liq:.1,tS:1,td:1}));
+  sim.time = 3;
+  m.step();
+  assert.deepEqual(m.stats().bridgeCuts, { masks: 32, rejected: 2, capacity: 32 });
+  assert.equal(sim.ledger.roads.size, 32);
+  assert.equal(slabs.length, 64);
+  for (const e of ctx.EDGE_TILES[0].edges) {
+    assert.equal(!!e._cut, m.supportLost(e, 200, 0, 8, e.midZ));
+  }
+  sim.reset();
+  assert.equal(m.stats().bridgeCuts.masks, 0);
+  assert.equal(sim.ledger.roads.size, 0);
 });
 
 test('one meteor roll catches the displaced car and parked bike, never the old anchor or a second wreck', () => {
@@ -382,4 +450,36 @@ test('one meteor roll catches the displaced car and parked bike, never the old a
   sim.reset();
   assert.equal(car._wreck, null);
   assert.equal(bike._wreck, null);
+});
+
+test('a nuclear front throws people bodily: off the ground and tens of metres, not a seated shuffle', () => {
+  const { ctx, sim, m } = city();
+  assert.ok(sim.launch('localized', { x: 0, y: 0, z: 0 }, 81));
+  const e = sim.ledger.impacts.at(-1);
+  sim.advanceFrame(.05);
+  const x0 = Math.max(e.crater * 1.6, 120);
+  const p = { x: x0, z: 0, y: 0, seg: { pl: new ctx.PL([[x0 - 10, 0], [x0 + 200, 0]]), out: [[], []] }, d: 1, s: 10, v: 1.4, lat: 0 };
+  const power = sim.pressure(e, x0, 0);
+  assert.ok(power > .5, `heavy zone ${power}`);
+  while (sim.wave(e) < x0) sim.advanceFrame(.05);
+  let peak = 0;
+  for (let i = 0; i < 200; i++) { m.flee(p, 0.05, e, () => 0); peak = Math.max(peak, p.y + .34); }
+  assert.ok(peak > .5, `airborne ${peak.toFixed(2)} m`);
+  assert.ok(p.x - x0 > 12, `thrown ${(p.x - x0).toFixed(1)} m outward`);
+  assert.ok(Math.abs(p.y + .34) < .05, 'lands on the ground, never left floating');
+  sim.reset();
+});
+
+test('a nuclear blast wind carries parked cars and motorbikes tens of metres, the bike furthest', () => {
+  const { ctx, sim } = city();
+  const car = { x: 190, z: 0, y: 0, kind: 'car' }, bike = { x: -195, z: 0, y: 0, kind: 'moto' };
+  ctx.WORLD_ANCHORS.parkedVehicles.push(car, bike);
+  assert.ok(sim.launch('localized', { x: 0, y: 0, z: 0 }, 81));
+  const e = sim.ledger.impacts.at(-1);
+  assert.ok(e.nuclear && sim.pressure(e, 190, 0) > .5);
+  for (let i = 0; i < 60 * 12; i++) sim.advanceFrame(STEP);
+  assert.ok(car._wreck && bike._wreck);
+  assert.ok(car._wreck.ox > 15, `car carried ${car._wreck.ox.toFixed(1)} m`);
+  assert.ok(-bike._wreck.ox > car._wreck.ox, `bike ${(-bike._wreck.ox).toFixed(1)} m`);
+  sim.reset();
 });

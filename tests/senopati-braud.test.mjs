@@ -63,7 +63,7 @@ for(const mode of ['','-canonical'])test('Senopati #34, #36 and junction: models
   assert.ok(minRoad>1.8,'nearest emitted vertex to asphalt: '+minRoad);
   assert.equal(parts.filter(a=>a.fid===1&&a.role==='sign').length,6);
   assert.equal(parts.filter(a=>a.fid===2&&a.role==='sign').length,0);
-  assert.equal(ctx.WORLD_ANCHORS.parkedVehicles.length,3);
+  assert.deepEqual(ctx.WORLD_ANCHORS.parkedVehicles.map(v=>v.kind),['car','moto','moto','car']);
   assert.ok(plants.length>=40);
   for(const [x,,z] of plants)for(const b of nearby)assert.ok(!inPoly(x,z,b.ring),'plant in solid footprint');
   const bakery=parts.filter(a=>a.fid===1).map(a=>a.mesh);

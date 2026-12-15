@@ -3,17 +3,34 @@ import assert from 'node:assert/strict';
 import { peakPressure } from '../src/disaster/energy.js';
 import { DISASTERS } from '../src/disaster/simulation.js';
 
-test('a nuclear surface burst flattens its inner third and still grades out to the reach', () => {
+test('a nuclear surface burst flattens its inner third, then decays with no edge out to its light-damage tail', () => {
   for (const size of ['localized', 'regional']) {
     const e = { ...DISASTERS[size], x: 0, z: 0, strength: 1 };
     const p = f => peakPressure(e, f * e.reach, 0);
+    const F = e.outer / e.reach;
+    assert.ok(F >= 2.5, 'the light-damage radius is several times the heavy one');
     assert.ok(p(.3) >= 1, `${size}: inner third ${p(.3)}`);
-    assert.ok(p(.5) > .7 && p(.5) < 1, `${size}: half reach ${p(.5)}`);
-    for (let f = 0; f < 1; f += .05) assert.ok(p(f + .05) <= p(f) + 1e-9);
-    assert.equal(p(1), 0);
+    assert.ok(p(.5) > .7 && p(.5) < (size === 'regional' ? 1.2 : 1), `${size}: half reach ${p(.5)}`);
+    for (let f = 0; f < F; f += .05) assert.ok(p(f + .05) <= p(f) + 1e-9, `monotonic at ${f}`);
+    // No cliff at the heavy zone's edge: still enough to collapse weak
+    // frames there, glazing and roofs well beyond, nothing past outer.
+    assert.ok(p(1) > .15 && p(1) < .45, `${size}: at the reach ${p(1)}`);
+    assert.ok(Math.abs(p(.999) - p(1.001)) < .01, 'continuous across the reach');
+    assert.ok(p(2) > .06, `${size}: tail at twice the reach ${p(2)}`);
+    assert.equal(p(F), 0);
     const meteor = { crater: 102, depth: 30, reach: e.reach, x: 0, z: 0, vx: 0, vy: -1, vz: 0, strength: 1 };
     assert.ok(p(.3) > peakPressure(meteor, .3 * e.reach, 0), 'not a meteor front with a longer radius');
   }
+});
+
+test('Class II is deadlier than Class I, not the same blast drawn bigger', () => {
+  const at = (size, f) => { const e = { ...DISASTERS[size], x: 0, z: 0, strength: 1 }; return peakPressure(e, f * e.reach, 0); };
+  for (const f of [.3, .5, .8, 1, 1.5, 2]) assert.ok(at('regional', f) > at('localized', f) * 1.1, `relative distance ${f}`);
+  const L = DISASTERS.localized, R = DISASTERS.regional;
+  assert.ok(R.reach >= 2 * L.reach && R.outer >= 2 * L.outer, 'a much larger heavy and light zone');
+  // Absolute: where Class I has faded to its tail, Class II still flattens.
+  const abs = (size, d) => peakPressure({ ...DISASTERS[size], x: 0, z: 0, strength: 1 }, d, 0);
+  assert.ok(abs('regional', L.reach) > .8 && abs('localized', L.reach) < .45);
 });
 
 test('the crater is wider than the fireball and deep', () => {
@@ -81,4 +98,28 @@ test('passing front and sustained plume lift cloud footprints without corrupting
   displaceCloud(c,u,30);
   assert.ok(c.plumeLift<.001 && c.plumeX<.001);
   assert.deepEqual([c.x,c.z,c.baseY],[100,0,418]);
+});
+
+test('the nuclear shell shoves cloud puffs outward and keeps them displaced while the event lives', () => {
+  const clear = { x:0, y:0, z:0, w:0 }, clearP = { x:2300, y:1, z:1, w:0 };
+  const u = { uAirPulse:{value:[]}, uAirPower:{value:{getComponent:()=>0}}, uPlume:{value:[]}, uPlumeTop:{value:[]},
+    uAirClear:{value:clear}, uAirClearP:{value:clearP} };
+  const near = { x:700, z:300, baseY:520, effR:160 }, far = { x:6000, z:0, baseY:520, effR:160 };
+  displaceCloud(near,u,.1);
+  assert.equal(near.plumeX||0, 0, 'nothing before the shell arrives');
+  let peak = 0;
+  for (const R of [400, 700, 900, 1300, 1800, 2300]) {
+    clear.w = R;
+    for (let k = 0; k < 10; k++) { displaceCloud(near,u,.1); displaceCloud(far,u,.1); }
+    peak = Math.max(peak, Math.hypot(near.plumeX, near.plumeZ));
+  }
+  const away = (near.plumeX*near.x + near.plumeZ*near.z) / Math.hypot(near.x, near.z);
+  assert.ok(away > 100, `pushed radially outward ${away}`);
+  assert.ok(Math.hypot(near.plumeX, near.plumeZ) > .4 * peak, 'stays displaced behind the shell');
+  assert.ok(near.plumeLift > 0, 'and lifted');
+  assert.equal(far.plumeX||0, 0, 'beyond the shell nothing moves');
+  clearP.z = 0;
+  for (let k = 0; k < 300; k++) displaceCloud(near,u,.1);
+  assert.ok(Math.hypot(near.plumeX, near.plumeZ) < 5, 'relaxes once the event is over');
+  assert.deepEqual([near.x, near.z, near.baseY], [700, 300, 520], 'weather position untouched');
 });

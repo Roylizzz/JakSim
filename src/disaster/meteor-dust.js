@@ -47,32 +47,56 @@ export function advanceLastWave(wave, time) {
   wave.done = t === 1;
 }
 
-// Several uneven spokes of material behind the first pressure front. Sample
-// the interior, not another circumference. All times share the contact clock.
-export function meteorDustPlan(e, lite) {
-  const rand = rng(e.seed ^ 0x39d9e7);
-  const energy = e.energy ?? impactEnergy(e);
-  const heading = Math.atan2(e.vz || 0, e.vx || 0);
-  const skirt = Math.min(.09, .19 * (1 - energy.steep));
-  const spokes = (lite ? 12 : 18) + Math.round(energy.s * (lite ? 4 : 8));
-  const samples = [];
-  for (let i = 0; i < spokes; i++) {
-    const bearing = heading + TAU * (i + .68 * rand()) / spokes;
-    for (let j = 0; j < 4; j++) {
-      const a = bearing + (rand() - .5) * .32;
-      const fraction = .055 + .168 * (j + .23 + .64 * rand());
-      const d = e.reach * fraction * (1 + skirt * Math.cos(a - heading));
-      const x = e.x + Math.cos(a) * d, z = e.z + Math.sin(a) * d;
-      const strength = peakPressure(e, x, z);
-      samples.push({ x, z, time: e.time + arrival(e, d) + .068 + .12 * rand() + .12 * fraction,
-        radius: (2.7 + .024 * e.reach) * (.65 + .7 * rand()) * (1 + fraction * .45),
-        life: (10 + 12 * energy.s) * (.87 + .26 * rand()), strength, rough: rand() });
-    }
-  }
-  return { samples: samples.sort((a, b) => a.time - b.time), cursor: 0 };
+// One parcel of air per impact. The early skirt gathers material, then its
+// footprint diffuses. Opacity falls with surface density *before* the pool
+// reclaims the sheet, independent of the staggered births of individual grains.
+export function createDustSheet(e) {
+  const { s } = e.energy ?? impactEnergy(e);
+  return { start: e.time, life: 22 + 24 * s, time: -1, phase: 0, scale: .74, density: 1 };
 }
 
-// Same contact/pressure timing as sim.field, evaluated for this packet's
+export function advanceDustSheet(sheet, time) {
+  const age = Math.max(0, time - sheet.start);
+  sheet.time = time;
+  sheet.phase = clamp(age / sheet.life);
+  const area = .55 + 3.2 * (1 - Math.exp(-.6 * age)) + 6.5 * sheet.phase;
+  sheet.scale = Math.sqrt(area);
+  sheet.density = Math.min(1, 4.2 / area) * (1 - smooth((sheet.phase - .38) / .62));
+}
+
+// The dusty wake starts inside the contact volume and expands continuously
+// under radial blast pressure (stratified smoothly from ground zero out to
+// the rolling front — never discrete concentric rings).
+export function meteorDustPlan(e, lite) {
+  const rand = rng(e.seed ^ 0x39d9e7);
+  const { s, steep, travel } = e.energy ?? impactEnergy(e);
+  const heading = Math.atan2(e.vz || 0, e.vx || 0);
+  const spokes = (lite ? 12 : 18) + Math.round(s * (lite ? 4 : 8));
+  const samples = [];
+  const total = spokes * 4;
+  for (let i = 0; i < spokes; i++) {
+    const bearing = heading + TAU * (i + .45 * rand()) / spokes;
+    for (let j = 0; j < 4; j++) {
+      const idx = i * 4 + j;
+      const a = bearing + (rand() - .5) * .22;
+      // Continuous radial fill from near-rim (0.12) to outer wall (0.72) so the
+      // inner dust mass stays dense and connected without a hollow core or rings.
+      const u = (j + ((idx * 0.61803398875) % 1) * 0.85 + 0.08) / 4;
+      const fraction = .12 + .60 * u;
+      const d = e.reach * fraction * (1 + .16 * (1 - steep) * Math.cos(a - heading));
+      // Faster initial launch directly coupled to shock travel time (Sedov-like pressure sweep).
+      const span = travel * (.42 + .52 * fraction) + .18 + rand() * .25;
+      samples.push({ dx: Math.cos(a) * d, dz: Math.sin(a) * d,
+        span,
+        radius: (3.4 + .034 * e.reach) * (.82 + .42 * rand()),
+        height: 1.0 + rand() * 1.9 + e.crater * .032,
+        heat: .12 + .06 * rand() + .05 * s, density: .36 + .28 * rand() });
+    }
+  }
+  return samples;
+}
+
+// Same contact
 // own impact. Other impacts cannot silently become its source.
 export function meteorDustWind(e, x, z, t, out, wave) {
   out.x = out.z = out.roll = 0;

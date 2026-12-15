@@ -163,10 +163,10 @@ export function createProps(ctx, sim) {
       if (!spec) return;
       const o = i * 10, q = entry.qBuf, x = q[o], z = q[o + 2];
       const pressure = sim.pressure(e, x, z);
-      if (pressure < spec[1] * (e.nuclear ? .62 : .78)) return;
+      if (pressure < spec[1] * (e.nuclear ? .62 : wave ? .52 : .78)) return;
       const id = `${entry.bm.name}:${entry.cx}:${entry.cz}:${i}`;
       const seed = hash(id);
-      const resistance = spec[1] * (.85 + (seed & 255) / 850) * Math.max(.92, Math.cbrt(Math.abs(q[o + 4] * q[o + 6])));
+      const resistance = spec[1] * (.85 + (seed & 255) / 850) * Math.max(.92, Math.cbrt(Math.abs(q[o + 4] * q[o + 6]))) * (wave ? .74 : 1);
       if (records.has(id)) return;
       let delay = sim.arrival(e,distance), demand = pressure;
       if (e.nuclear) {
@@ -274,7 +274,14 @@ export function createProps(ctx, sim) {
     const { id, entry, unit, offset, o, x, z, pressure, resistance, distance, time } = hit;
     const previous = records.get(id);
     if (hit.release ? previous?.releaseAt !== time : previous) return;
-    const dx = distance ? (x - e.x) / distance : 1, dz = distance ? (z - e.z) / distance : 0;
+    const rx = distance ? (x - e.x) / distance : 1, rz = distance ? (z - e.z) / distance : 0;
+    const hv = !e.nuclear && !e.quake ? Math.hypot(e.vx || 0, e.vz || 0) : 0;
+    const v3 = hv > 0 ? Math.hypot(e.vx || 0, e.vy || 0, e.vz || 0) : 0;
+    const skew = v3 > 0 ? Math.min(1, hv / v3) : 0;
+    const bx = rx + (hv > 1e-3 ? (e.vx / hv) * skew * .34 : 0);
+    const bz = rz + (hv > 1e-3 ? (e.vz / hv) * skew * .34 : 0);
+    const bl = Math.hypot(bx, bz) || 1;
+    const dx = bx / bl, dz = bz / bl;
     const angle = hit.releaseAt ? .16 * pressure / resistance : Math.min(1.56, .38 + 2.6 * (pressure / resistance - 1));
     const { lift, end } = support(unit, entry.qBuf, o, dx, dz, angle);
     const record = Object.assign(previous ?? {}, { id, kind: unit.kind, material: bases[unit.kind][0], x, z, dx, dz, angle, pressure,

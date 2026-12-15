@@ -138,7 +138,7 @@ export function packRifts(segs, out) {
 
 // Mirrors qkRiftGap in crater-shader.js. t: seconds since the main shock
 // (Infinity: the final shape). gap < 0 inside; (dx, dz) points at the rift.
-export function riftAt(segs, x, z, t = Infinity) {
+export function riftAt(segs, x, z, t = Infinity, openOnly = false) {
   let best = null;
   for (let i = 0; i < segs.length; i++) {
     const s = segs[i], ex = s.bx - s.ax, ez = s.bz - s.az, L = Math.max(1, Math.hypot(ex, ez));
@@ -150,6 +150,7 @@ export function riftAt(segs, x, z, t = Infinity) {
     const open = t === Infinity ? 1 : smooth(tOpen, tOpen + RIFT_OPEN, t);
     const taper = s.taper ? Math.sqrt(Math.max(0, Math.sin(Math.PI * uc))) : 1;
     const hw = s.hw * open * taper * riftJit(along, side, i * 1.7);
+    if (openOnly && !(hw > 0)) continue;
     const gap = Math.abs(lat) - hw;
     if (!best || gap < best.gap) best = { gap, hw, tOpen, dx: -nx * side, dz: -nz * side, seg: i };
   }

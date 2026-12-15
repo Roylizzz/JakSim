@@ -167,12 +167,12 @@ export function skylineCorner(ctx,site,m) {
   hedge(24.7,3.22,8);
 }
 
-export function jayaPub(ctx,site,m) {
+export function jayaPub(ctx,site,m,plants=[]) {
   const {ring,fid}=site;
   const east=ring.filter(([x])=>x> -590).sort((a,b)=>b[1]-a[1]);
   const [[x,z],[nx,nz]]=east;
   const f=ctx.LK.frame(x,z,Math.atan2(nz-z,nx-x));
-  const {box,letters,stair,hedge}=frontage(ctx,fid,m,f);
+  const {box,letters,post}=frontage(ctx,fid,m,f);
   const put=(mat,g)=>ctx.LMK.put(mat,g,fid);
   put(m.stone,ctx.ext([ring],-.15,.78));
   put(m.white,ctx.ext([ring],.78,9.86));
@@ -197,28 +197,77 @@ export function jayaPub(ctx,site,m) {
       box(m.stone,u,v,y+1.74,2.16,.16,1.02);
     }
   }
-  // The pub is a tenant at the northern end, not the entire office block.
-  box(m.red,31,.14,.25,10.7,3.48,.64);
-  box(m.stone,30.9,1.95,-.15,11.05,.31,3.9);
-  // Inferred walk to the existing apron through the gap between outbuildings.
-  // The parking planter starts at z=312.18; end the walk north of it.
-  const near=f.P(35.25,3.9), far=f.P(33.27,3.9);
-  put(m.stone,ctx.ext([[near,[-574,309.77],[-574,311.86],far]],-.15,.15));
-  for(const u of [26.65,31.74,36.04]) {
-    box(m.dark,u,3.56,.16,.13,.81,.13);
-    box(m.light,u,3.56,.97,.14,.14,.14);
+
+  // Service elevation faces the western loop. Maintain a separate walk at
+  // the foot of the wall, instead of a blank band below the upper floors.
+  const west=ring.filter(([x])=>x< -590).sort((a,b)=>b[1]-a[1]);
+  const wf=ctx.LK.frame(...west[0],Math.atan2(west[1][1]-west[0][1],west[1][0]-west[0][0]));
+  const westBox=(mat,...dims)=>put(mat,ctx.box(wf,...dims));
+  westBox(m.dark,18.17,-.05,3.32,36.5,.19,.71);
+  for(const u of [3,9,15,21,27,33]) {
+    const door=u===9||u===33;
+    westBox(m.stone,u,-.06,door?.2:1.33,4.4,door?2.95:1.82,.24);
+    westBox(m.glass,u,-.19,door?.23:1.43,4.06,door?2.76:1.52,.08);
+    for(const a of [-1.05,0,1.05]) westBox(m.metal,u+a,-.26,door?.22:1.4,.062,door?2.8:1.6,.1);
+    if(door) westBox(m.dark,u,-.78,3.17,4.61,.18,1.74);
+    else for(let i=0;i<4;i++) westBox(m.metal,u,-.3,2.44+i*.147,4.13,.055,.23);
   }
-  for(const u of [26.74,29.84]) {
-    const [tx,tz]=f.P(u,5.72);
-    ctx.state.EXTRA_TREES.push([tx,tz,'ketapang_tier',.84,1.15,2]);
-    box(m.stone,u,5.72,-.15,2.48,.47,1.98);
-    box(m.leaf,u,5.72,.32,2.32,.46,1.79);
-  }
-  box(m.glass,34.26,.51,.99,2.48,2.65,.24);
-  stair(34.26,2.72,2.43,.83,5);
-  box(m.dark,31,1,3.62,10.91,.26,2.48);
-  box(m.light,31,2.12,3.54,10.41,.08,.09);
-  letters(m.gold,'The Jaya Pub',29.56,.54,1.86,.58);
-  hedge(29.1,1.38,5.96);
   for(const u of [4,10,16,22]) box(m.dark,u,0,.6,3.9,2.7,.5);
+  // The Jaya Pub occupies the north end, not the whole block. The photo
+  // shows a raised LEFT door, steps descending ACROSS the mural and a steel
+  // awning; the remaining apron must meet the break between parked cars.
+  const clay=m.clay??m.red;
+  box(clay,31,.13,.215,10.7,3.5,.58);
+  box(m.stone,30.88,1.93,-.15,11.11,.374,3.86);
+  box(m.dark,27.45,.48,1.17,2.34,2.19,.2);
+  for(const u of [26.94,27.96]) {
+    box(m.glass,u,.58,1.25,.9,1.98,.11);
+    box(m.metal,u+(u<27.45?.33:-.33),.66,1.86,.052,.5,.06);
+  }
+  box(m.dark,27.27,1.37,.224,3.05,.95,2);
+  for(let i=0;i<6;i++) {
+    const u=28.99+i*.36, h=(6-i)*.154;
+    box(m.stone,u,1.37,.224,.36,h,1.99);
+    box(clay,u,1.37,.224+h,.357,.026,1.97);
+  }
+  const brace=(a,b,r)=>put(m.dark,tubeBetween(a,b,r,6));
+  const xyz=(u,v,y)=>{const [px,pz]=f.P(u,v);return [px,y,pz];};
+  for(const [u,rise] of [[25.86,1.16],[28.72,1.16],[30.9,.23]]) post(m.dark,u,2.34,rise,.92,.045,.045,6);
+  for(const y of [.35,.92]) {
+    brace(xyz(25.86,2.34,1.16+y),xyz(28.72,2.34,1.16+y),.044);
+    brace(xyz(28.72,2.34,1.16+y),xyz(30.9,2.34,.23+y),.044);
+  }
+  for(let i=0;i<8;i++) box(m.dark,31,.56+i*.28,3.6,10.85,.11,.228);
+  for(const u of [25.82,28.42,31.02,33.62,36.22]) {
+    box(m.dark,u,1.51,3.46,.106,.14,2.3);
+    brace(xyz(u,.38,2.95),xyz(u,2.31,3.5),.042);
+    post(m.light,u,1.98,3.395,.08,.105,.09,8);
+  }
+  // Low relief: hat, gold disc, eyes, bow and black two-line lettering.
+  function disc(mat,u,v,y,r) {
+    const [px,pz]=f.P(u,v);
+    put(mat,new THREE.CylinderGeometry(r,r,.07,18).rotateX(Math.PI/2).rotateY(f.ry).translate(px,y,pz));
+  }
+  disc(m.dark,31.24,.445,1.95,.456);
+  disc(m.gold,31.24,.499,1.95,.429);
+  for (const s of [-1,1]) {
+    disc(m.dark,31.24+s*.17,.56,2.02,.044);
+    disc(m.red,31.24+s*.106,.495,1.403,.115);
+  }
+  for(let i=-3;i<=3;i++) disc(m.dark,31.24+i*.063,.557,1.772+i*i*.009,.034);
+  box(m.dark,31.24,.488,2.236,.98,.088,.16);
+  box(m.dark,31.24,.474,2.318,.72,.395,.15);
+  box(m.white,31.24,.554,2.338,.72,.091,.035);
+  letters(m.dark,'The',32.26,.431,2.36,.235);
+  letters(m.dark,'Jaya Pub',33.71,.431,1.71,.55);
+  for(const u of [26.1,27.45,28.62,30.38]) {
+    post(m.dark,u,2.79,.224,.39,.195,.255,7);
+    post(m.wood,u,2.79,.6,.44,.03,.03,6);
+    const [px,pz]=f.P(u,2.77);
+    plants.push([px,.81,pz,u*.12,.62,.64,.59,.23,.46,.16,'shrubPucuk']);
+  }
+  for(const u of [34.94,35.61]) box(m.wood,u,.94,.224,.055,1.34,.063);
+  box(m.wood,35.275,.94,.51,.82,1.1,.09);
+  box(m.dark,35.275,1,.56,.74,1,.045);
+  for(let i=0;i<4;i++) box(m.white,35.275,1.03,1.43-i*.143,.48-.036*i,.018,.023);
 }

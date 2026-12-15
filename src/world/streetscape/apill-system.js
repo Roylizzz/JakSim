@@ -25,6 +25,8 @@ import * as THREE from 'three';
 import { instanceCells } from '../spatial-split.js';
 import { indexStaticTriangles } from '../index-static-triangles.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { installCraterShader } from '../../disaster/crater-shader.js';
+import { installDamageShader } from '../../disaster/damage-gpu.js';
 
 function prepNonIndexed(geo) {
   const g = geo.index ? geo.toNonIndexed() : geo;
@@ -202,6 +204,13 @@ export function buildUnifiedApillSystem({
   const steelMat = new THREE.MeshStandardMaterial({ color: 0x9aa2aa, roughness: 0.38, metalness: 0.68 });
   const darkMat  = new THREE.MeshStandardMaterial({ color: 0x1e2226, roughness: 0.56, metalness: 0.22 });
   const accMat   = new THREE.MeshStandardMaterial({ color: 0xe6b81c, roughness: 0.44, metalness: 0.12 });
+  // Poles and cabinets stand on the road, outside every building footprint:
+  // they break with the spatial damage cells (a stump where a nuclear front
+  // flattened the block) and drop with the crater floor, like any city part.
+  for (const m of [steelMat, darkMat, accMat]) {
+    m.userData.damage = true;
+    m.onBeforeCompile = sh => { installCraterShader(ctx, sh); installDamageShader(ctx, sh); };
+  }
 
   /* Single shared `'sig'` shader patch (ZERO new patch() keys!) driving all active R/Y/G lenses citywide */
   const lensMat = patch(new THREE.MeshStandardMaterial({ color: 0x16181a, roughness: 0.22, metalness: 0.08 }), 'sig', sh => {
@@ -461,6 +470,33 @@ export function buildUnifiedApillSystem({
     scene.add(cabMesh);
   }
 
+  // A signal is one supported object, not four independently clipped
+  // surfaces. A cantilever head may be outside the hole even though its
+  // foot is gone. Keep the live controller and slot order, so a reset or
+  // a retired cut restores exactly the original pose and current aspect.
+  let groundCut = null;
+  function syncFootings(list, meshes, start = 0) {
+    let dirty = false;
+    for (let i = start; i < list.length; i++) {
+      const p = list[i], cut = !!groundCut?.(p.x, p.z);
+      if (cut === !!p.cut) continue;
+      p.cut = cut;
+      if (cut) _M.makeScale(0, 0, 0).setPosition(p.x, p.y, p.z);
+      else _M.compose(_P.set(p.x, p.y, p.z), _Q.setFromAxisAngle(_UP, p.yaw), _S);
+      for (const m of meshes) m.setMatrixAt(i, _M);
+      dirty = true;
+    }
+    if (dirty) for (const m of meshes) m.instanceMatrix.needsUpdate = true;
+  }
+  function syncGroundCuts(test) {
+    if (!groundCut && !test) return;
+    groundCut = test;
+    for (const type of [cantGroup, strGroup, pedGroup]) {
+      for (const g of type.cells) syncFootings(g.list, [g.mSteel, g.mDark, g.mAccent, g.mLens]);
+    }
+    if (cabMesh) syncFootings(cabinetSpots, [cabMesh]);
+  }
+
   let landmarkAttachedCount = 0;
 
   /**
@@ -520,6 +556,7 @@ export function buildUnifiedApillSystem({
     grp.mAccent.instanceMatrix.needsUpdate = true;
     grp.mLens.instanceMatrix.needsUpdate = true;
     if (grp.mLens.instanceColor) grp.mLens.instanceColor.needsUpdate = true;
+    if (groundCut) syncFootings(grp.list, [grp.mSteel, grp.mDark, grp.mAccent, grp.mLens], idx);
     landmarkAttachedCount++;
     return true;
   }
@@ -586,6 +623,7 @@ export function buildUnifiedApillSystem({
 
   const registry = {
     attachLandmarkApill,
+    syncGroundCuts,
     updateSignals,
     getAudit,
     groups: { cantGroup, strGroup, pedGroup, cabMesh },

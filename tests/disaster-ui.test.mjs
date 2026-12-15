@@ -68,7 +68,7 @@ function fixture(t) {
       return x === 0 ? null : { x: x - 400, y: 129, z: y - 300, fid: 7 };
     },
     launch(size, target) { launches.push([size, target]); return true; },
-    reset() { sim.resetCalled = true; ui.reset(); },
+    reset(opt) { sim.resetCalled = true; if (opt?.keepOpen) ui.onCityReset(); else ui.reset(); },
   };
   bindHudPanels(ctx, { collapsed: false, saveFold() {}, isTyping: () => false });
   const ui = createDisasterUI(ctx, sim);
@@ -144,7 +144,7 @@ test('Disasters uses the existing dock slot, previews every profile on the picke
 });
 
 test('Only the active preparation can arm Launch; a miss or rejected launch is recoverable', async t => {
-  const { $, ctx, sim, choices, key, launches, open } = fixture(t);
+  const { $, ctx, sim, choices, key, launches, panel, open } = fixture(t);
   const queue = [];
   sim.prepare = () => new Promise((resolve, reject) => queue.push({ resolve, reject }));
   open();
@@ -174,7 +174,7 @@ test('Only the active preparation can arm Launch; a miss or rejected launch is r
   assert.ok(key('Enter'));
   assert.match($('#disaster-status').textContent, /unavailable/);
   $('#disaster-reset').click();
-  assert.ok(sim.resetCalled && !ctx.disasterTap);
+  assert.ok(sim.resetCalled && !panel.hidden && $('#dock').classes.has('disaster-open'), 'reset button keeps disaster panel open instead of returning to main menu');
 });
 
 test('Arrow placement supports fine adjustment; fold, hide, reset and disposal release the camera', async t => {

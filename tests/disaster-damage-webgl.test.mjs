@@ -57,14 +57,14 @@ test('damage cuts match colour/depth pixels and fit WebGL2 sampler floor', {
       const depth = ctx.patchRiseDepthMaterial(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
       const plain = ctx.patch(new THREE.MeshStandardMaterial(), 'plainMatteM');
       const pixels = new Uint8Array(64 * 64 * 4);
-      function mask(mat) {
-        mesh.material = mat;
+      function capture() {
         renderer.render(scene, cam);
         renderer.readRenderTargetPixels(target, 0, 0, 64, 64, pixels);
         let bits = '';
         for (let i = 0; i < pixels.length; i += 4) bits += (pixels[i] || pixels[i+1] || pixels[i+2] || pixels[i+3]) ? '1' : '0';
         return bits;
       }
+      function mask(mat) { mesh.material = mat; return capture(); }
       const baseline = mask(bld);
       // No orbit/camera updates. The displacement itself must move pixels
       // in both passes, and the original silhouette must return on reset.
@@ -156,10 +156,69 @@ test('damage cuts match colour/depth pixels and fit WebGL2 sampler floor', {
         }
         return names;
       });
+      scene.remove(instance);
+      damage.reset();
+      geo.setAttribute('aDamageId', new THREE.Uint8BufferAttribute([1, 1, 1, 1], 1));
+      mesh.material = bld;
+      scene.add(mesh);
+      const { createGhostFalls } = await import('/src/disaster/ghost-fall.js');
+      const ghosts = createGhostFalls(ctx);
+      const bounds = { fid: 0, x0: -8, x1: 8, z0: -1, z1: 1 };
+      const score = { state: 3, fid: 0, cutY: 9.137, seed: 119 };
+      damage.damage(score);
+      damage.render();
+      const body = { cut: score.cutY, top: 16, edgeLower: score };
+      ghosts.attach(body, bounds);
+      const { mesh: section } = body.ghosts[0];
+      const paint = section.material;
+      section.visible = false;
+      const stump = capture();
+      mesh.visible = false;
+      section.visible = true;
+      const upper = capture();
+      let exclusivity = true;
+      for (let i = 0; i < baseline.length; i++) {
+        exclusivity &&= (Number(stump[i]) + Number(upper[i]) === Number(baseline[i]));
+      }
+      // Hold the released body while the main scene still shakes.
+      body.pose.makeTranslation(2, -2, 0);
+      ghosts.update();
+      craters.uSeis.value.set([2, -3, 1, 1]);
+      craters.uSeisP.value.set([2, 3, 10, 4]);
+      craters.uSeisQ.value.set([100, 0, 0]);
+      const shown = capture();
+      section.material = section.customDepthMaterial;
+      const shownDepth = capture();
+      section.material = paint;
+      const fallDepthMatch = shown.includes('1') && shown !== upper && shown === shownDepth;
+      ghosts.reset();
+
+      // All index residues on this owned triangle are 0, 1, 0: the
+      // former pseudo-triangle marker produced no fragment for its owner.
+      const probeGeo = new THREE.BufferGeometry();
+      probeGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+        0, 0, 0, 1, 0, 0, 0, 5, 1, 0, 5, 0,
+      ], 3));
+      probeGeo.setAttribute('aDamageId', new THREE.Uint8BufferAttribute([8, 8, 8, 8], 1));
+      probeGeo.setIndex([0, 1, 3]);
+      probeGeo.computeBoundingSphere();
+      const candidate = new THREE.Mesh(probeGeo, new THREE.MeshBasicMaterial());
+      scene.add(candidate);
+      scene.remove(mesh);
+      renderer.setClearColor(0x175030, .7);
+      const prior = renderer.getClearColor(new THREE.Color()).getHex();
+      const owner = { ...bounds, fid: 7 }, absent = { ...bounds, fid: 9 };
+      const probed = ghosts.probe([owner, absent]);
+      for (let i = 0; i < 120 && ghosts.probing(); i++) await new Promise(resolve => setTimeout(resolve, 20));
+      const indexedProbe = probed && !ghosts.probing() &&
+        ghosts.attach({ cut: 0, top: 3 }, owner) &&
+        !ghosts.attach({ cut: 0, top: 3 }, absent) &&
+        renderer.getClearColor(new THREE.Color()).getHex() === prior && renderer.getClearAlpha() === .7;
+      ghosts.reset();
       return { baseline: !baseline.includes('0'), remaining: cut.split('1').length - 1,
         quakeMatch, depthMatch, lmkMatch, gone, propBefore: propBefore === baseline,
         prop: propCut.includes('0') && propCut.includes('1'), propMatch, restored,
-        craterMatch, beaconMatch, propFall, propFlex, samplers, error: gl.getError() };
+        craterMatch, beaconMatch, propFall, propFlex, exclusivity, fallDepthMatch, indexedProbe, samplers, error: gl.getError() };
     }, mobile);
     t.diagnostic(JSON.stringify({ mobile, ...result }));
     assert.deepEqual(errors, []);

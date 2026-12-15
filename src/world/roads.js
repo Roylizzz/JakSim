@@ -1,3 +1,5 @@
+import { GAMBIR_PJ_ID, gambirPejambonLanding, isGambirPejambonXw } from './streetscape/gambir-public-plan.js';
+import { prepareMelatiSections } from './streetscape/melati-edges.js';
 import { GBK_SOUTH_PLAZA } from './landmarks/gbk-south-plaza-plan.js';
 import { prepareScbdGateways, idxY, idxCheeks, scbdFinish } from './streetscape/scbd-gateways.js';
 import { prepareSudirmanFrontage } from './streetscape/sudirman-frontage.js';
@@ -15,8 +17,10 @@ import { createRoadCorridorIndex, filletRoadPolyline, buildJunctionApronPolygon,
 import { sudirmanBridgeElevation } from './arch/rail-station-frame.js';
 import { prepareThamrinFrontage } from './streetscape/thamrin-frontage.js';
 import { prepareCidengSections, cidengSection, cidengWalk, cidengNoPaint, prepareCidengEdges } from './streetscape/cideng-network.js';
-import { SARINAH_JPO, sarinahBridge } from './streetscape/sarinah-jpo.js';
+import { SARINAH_JPO, sarinahBridge, normalizeSarinahBusway } from './streetscape/sarinah-jpo.js';
 import { trackBand, trackNeighbours } from './rail-pairs.js';
+import { RAIL_SPAN } from '../disaster/rail-damage.js';
+import { createRailCutView } from '../disaster/rail-damage-view.js';
 import { solveCorridorLateralDedupe, getCorridorOwnership, registerRoadCorridorSurfaces } from './arch/corridor-ownership.js';
 
 // The legacy 0.5 m extract cuts two OSM ways at X=-1185. The two halves
@@ -266,6 +270,7 @@ const semanggiMainY = (x, z, y0) => {
 };
 repairPetojoRoadSeams(REC.r, Qd);
 prepareCidengSections(REC.r, Qd);
+prepareMelatiSections(REC.r, Qd);
 /* Harmonisasi lebar Tol Jakarta–Merak & frontage roads Jl. Arjuna Utara (w30177600) + Jl. Arjuna Selatan (w509530226) SEBELUM solver jembatan & trafik! */
 for (const r of REC.r) {
   if (TA_DEMOTE_GROUND_IDS.has(r.id)) { r.y = 0; r.ly = 0; }
@@ -286,6 +291,7 @@ for (const r of REC.r) {
   /* Simpang Semanggi Koridor 1 Busway (w449670342 NB & w1214084111 SB): OSM tagged bogus w=7.4m/ln=2 on 1-way bus lanes,
      burying ~3.3 m of flanking Jl. Jenderal Sudirman arterial asphalt under terracotta red paint! Lock to authentic 1-lane 3.6 m! */
   if (r.id === 'w449670342' || r.id === 'w1214084111') { r.w = 3.6; r.ln = 1; }
+  if (r.c === 'busway') normalizeSarinahBusway(r);
   /* Jl. M.H. Thamrin southbound below Sarinah: 2.5 m lanes in the tag, 3.3 m on the ground */
   if (r.id === 'w453439711' || r.id === 'w453439713') { r.w = 9.9; r.ln = 3; }
   if (r.id === 'w453439710') { r.w = 13; r.ln = 4; }
@@ -2630,8 +2636,13 @@ const DRIVE_ANY = c => /^(primary|secondary|tertiary|residential|unclassified|bu
   const pacificEdges = ctx.pacificRoadEdges = preparePacificRoadEdges(Qd, ROADS);
   const xwCands = [], cidengCands = [];
   const scbdXw = [];
+  const gambirPejambon = ROADS.find(rd=>rd.r.id===GAMBIR_PJ_ID);
+  const gambirRoads = gambirPejambon && ROADS.filter(({r,pl})=>DRIVE_ANY(r.c)&&!r.y&&!r.underpass&&
+    pl.p.some(([x,z])=>x>374&&x<450&&z>-850&&z< -757));
+  const gambirRamp = ctx.gambirPejambon = gambirRoads && gambirPejambonLanding(gambirPejambon,createRoadCorridorIndex(gambirRoads));
   for (const a of crossingLines) {
-    const rawPts = pts2(a);
+    const fitGambir = gambirRamp && isGambirPejambonXw(a,Qd) ? gambirRamp : null;
+    const rawPts = fitGambir ? [fitGambir.start,fitGambir.end] : pts2(a);
     const arm = thamrin?.arms.get(a);
     const plRaw = new PL(rawPts); if (plRaw.L < 2.6 || (!arm && plRaw.L > 42)) continue;
     const m = plRaw.at(plRaw.L * 0.5);
@@ -2646,7 +2657,7 @@ const DRIVE_ANY = c => /^(primary|secondary|tertiary|residential|unclassified|bu
       scbdXw.push({ rawPts, plRaw, m, paintY: ctx.scbdParkCrossing.y0 + 0.018 });
     } else if (loop.added.has(a)) {
       scbdXw.push({ rawPts, plRaw, m, paintY: loop.added.get(a).paintY });
-    } else xwCands.push({ rawPts, plRaw, m, arm });
+    } else xwCands.push({ rawPts, plRaw, m, arm, ...(fitGambir && {paintY: 0.613}) });
   }
   xwCands.sort((u, v) => v.plRaw.L - u.plRaw.L || u.m[0] - v.m[0] || u.m[1] - v.m[1]);
   xwCands.push(...scbdXw, ...cidengCands);
@@ -3239,6 +3250,13 @@ const RAILPL = [];
   for (const st of railStitches) REC.l.push(st);
 
   const gb = new GB(), BbGnd = new Buckets(), BbElev = new Buckets();
+  let nextRailSlot = 1;
+  const railSlot = pl => {
+    const first = nextRailSlot;
+    // Guard the last vertex when a track ends exactly on a span boundary.
+    nextRailSlot += Math.floor(pl.L / RAIL_SPAN) + 1;
+    return first;
+  };
   const STEEL_BR = patch(new THREE.MeshStandardMaterial({ color: 0x3b424a, roughness: 0.48, metalness: 0.58 }), 'railSteelBr');
   const BUF_RED = patch(new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.55, metalness: 0.18 }), 'railBufRed');
   const BUF_WHT = patch(new THREE.MeshStandardMaterial({ color: 0xe6e4dc, roughness: 0.65, metalness: 0.1 }), 'railBufWht');
@@ -3353,7 +3371,8 @@ const RAILPL = [];
         return 0.25 + (11.5 - 0.25) * (t * t * (3 - 2 * t));
       };
       const yfnMrt = s => yOfZ(sub.at(s)[1]) + 0.30;
-      BbElev.add(roadChunkKey(...sub.p[0]), ribbon(sub, rw, 11.8, [rw, 1, 0], [sub.L, 0], id, yfnMrt));
+      const damageSlot = railSlot(sub);
+      BbElev.add(roadChunkKey(...sub.p[0]), ribbon(sub, rw, 11.8, [rw, 1, 0], [sub.L, damageSlot], id, yfnMrt));
       /* Emit SATU viaduk beton monolitik berlebar variabel mengikuti koridor penuh w898547116 (Barat) <-> w898547118 (Timur):
          - z=5610..6450: kembar 10 m mulus menyambung U-trough portal Sisingamangaraja & Stasiun MRT ASEAN
          - z=6480..6980: melebar mulus 10 m -> 30 m -> 10 m menopang penuh 3 jalur Blok M BCA + 4 wesel pocket
@@ -3410,14 +3429,15 @@ const RAILPL = [];
           }
         }
       }
-      RAILPL.push({ pl: sub, y, yfn: yfnMrt, isMrt: true, r });
+      RAILPL.push({ pl: sub, y, yfn: yfnMrt, isMrt: true, r, damageSlot });
       continue;
     }
     if (isLrt) {
       /* Koridor Layang LRT Jabodebek (11.8 km): Dukuh Atas BSI -> Setiabudi -> Rasuna Said -> Kuningan -> Jembatan Lengkung Bentang Panjang Kuningan (+15.8 m di atas Tol!) */
       const sub = subdividePL(pl, 10);
       const yfnLrt = s => { const p = sub.at(Math.max(0, Math.min(sub.L, s))); return yOfLrt(p[0], p[1]) + 0.30; };
-      BbElev.add(roadChunkKey(...sub.p[0]), ribbon(sub, isLrtXover ? 3.2 : rw, 10.8, [rw, 1, 0], [sub.L, 0], id, yfnLrt));
+      const damageSlot = railSlot(sub);
+      BbElev.add(roadChunkKey(...sub.p[0]), ribbon(sub, isLrtXover ? 3.2 : rw, 10.8, [rw, 1, 0], [sub.L, damageSlot], id, yfnLrt));
       /* 4 segmen wesel pendek (LRT_XOVER_IDS) menempel rata di dek bersama -> NOL U-girder ganda & NOL pilar melayang menabrak jalur utama! */
       if (!isLrtXover) {
         emitRailUGirder(sub, (_s, p) => yOfLrt(p[0], p[1]), 2.42, (_s, p, ym) => {
@@ -3436,13 +3456,14 @@ const RAILPL = [];
           }
         }
       }
-      RAILPL.push({ pl: sub, y: 10.5, yfn: yfnLrt, isLrt: true, isXover: isLrtXover, r });
+      RAILPL.push({ pl: sub, y: 10.5, yfn: yfnLrt, isLrt: true, isXover: isLrtXover, r, damageSlot });
       continue;
     }
     /* Naikkan yRib rel permukaan ke 0.275+ m (di atas permukaan air 0.175 m & bank 0.155 m -> NOL rel tenggelam terputus di perlintasan kanal Tomang!) */
     const elevTwin = y >= 8.5 && (() => { const [x, z, tx, tz] = pl.at(pl.L / 2); return elevTracks(x, z, -tz, tx, 5).length > 0; })();
     const yRib = y >= 8.5 ? (y + (isMrtPocket ? 0.308 : 0.30)) : (isLowCanalBr ? 0.30 : 0.275 + (ri++ % 5) * 0.004);
-    (y >= 8.5 ? BbElev : BbGnd).add(roadChunkKey(...pl.p[0]), ribbon(pl, (isGambirXover || isMrtPocket) ? 3.2 : elevTwin ? 3.7 : rw, yRib, [rw, 1, 0], [pl.L, 0], id));
+    const damageSlot = railSlot(pl);
+    (y >= 8.5 ? BbElev : BbGnd).add(roadChunkKey(...pl.p[0]), ribbon(pl, (isGambirXover || isMrtPocket) ? 3.2 : elevTwin ? 3.7 : rw, yRib, [rw, 1, 0], [pl.L, damageSlot], id));
     /* MRT Blok M pocket & switch tracks (MRT_POCKET_IDS) sudah ditopang penuh di atas viaduk beton monolitik variabel -> NOL U-girder ganda di tengah stasiun/wesel! */
     if (y >= 8.5 && !isGambirXover && !isMrtPocket) {
       const subElev = subdividePL(pl, 12);
@@ -3490,7 +3511,7 @@ const RAILPL = [];
       }
       if (inSpan) emitRailBridge(s0, pl.L);
     }
-    RAILPL.push({ pl, y, r });
+    RAILPL.push({ pl, y, r, damageSlot });
   }
   /* Sepur badug (buffer stop merah-putih KAI) di ujung buntu Depo Tanah Abang & overrun barat terminus LRT Dukuh Atas BSI! */
   const BADUG_ENDS = [
@@ -3599,8 +3620,14 @@ const RAILPL = [];
   ctx.yOfLrt = yOfLrt;
   /* Rel permukaan datar castShadow = false; dek viaduk KRL layang tetap castShadow = true agar matahari TIDAK tembus viaduk! */
   const railMat = groundMat(4);
+  ctx.railCutView = createRailCutView(ctx, RAIL_SPAN, nextRailSlot);
+  ctx.railCutView.patch(railMat);
+  const railDepth = ctx.railCutView.depth();
   BbGnd.flush(railMat, { cast: false, keepForPicking: true }).forEach(m => PICK.push(m));
-  BbElev.flush(railMat, { cast: true, keepForPicking: true }).forEach(m => PICK.push(m));
+  BbElev.flush(railMat, { cast: true, keepForPicking: true }).forEach(m => {
+    m.customDepthMaterial = railDepth;
+    PICK.push(m);
+  });
   if (rcP.length) {
     const rcg = new THREE.BufferGeometry();
     rcg.setAttribute('position', new THREE.Float32BufferAttribute(rcP, 3));

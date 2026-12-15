@@ -36,14 +36,26 @@ const energyOf = e => e.energy ??= impactEnergy(e);
 // Events without a crater size (bare fronts) keep a constant speed.
 const sized = e => Number.isFinite(e.crater) && !e.chainDepth;
 
+// Past the heavy zone (outer only) the shock has weakened toward an acoustic
+// wave: it stops decelerating and runs on at the speed it reached the zone's
+// edge, never below SHOCK_FLOOR, so the tail is reached seconds later, not
+// minutes.
+const SHOCK_FLOOR = 140;
+const tailSpeed = e => Math.max(SHOCK_FLOOR, e.reach / (2 * energyOf(e).travel));
 export function frontRadius(e, age) {
   if (!(age > 0)) return 0;
-  return sized(e) ? e.reach * Math.sqrt(age / energyOf(e).travel) : age * e.speed;
+  if (!sized(e)) return age * e.speed;
+  const T = energyOf(e).travel;
+  if (!e.outer || age <= T) return e.reach * Math.sqrt(age / T);
+  return e.reach + (age - T) * tailSpeed(e);
 }
 
 // Seconds after contact at which the pressure front reaches distance d.
 export function arrival(e, d) {
-  return sized(e) ? energyOf(e).travel * (d / e.reach) ** 2 : d / e.speed;
+  if (!sized(e)) return d / e.speed;
+  const T = energyOf(e).travel;
+  if (!e.outer || d <= e.reach) return T * (d / e.reach) ** 2;
+  return T + (d - e.reach) / tailSpeed(e);
 }
 
 // Animation clocks share the same expanding front. The wind trails the
@@ -60,9 +72,22 @@ export function dustArrival(e, d) {
 }
 
 // Peak overpressure (normalised; >1 only for the heaviest strikes) at x,z.
+// Nuclear overpressure: the near-field shape inside TAIL_F of reach, then a
+// power-law decay (~r^-1.5, the regime between the strong shock and the
+// acoustic limit) that tapers to zero only at outer.
+const TAIL_F = .6, TAIL_N = 1.5;
+const nearNuclear = f => (1 - f) ** .75 * (1 + .9 * (1 - f) ** 3);
+export function nuclearProfile(e, d) {
+  const f = d / e.reach, F = (e.outer ?? e.reach) / e.reach;
+  if (f >= F) return 0;
+  if (f <= TAIL_F || !e.outer) return f >= 1 ? 0 : nearNuclear(f);
+  const taper = 1 - clamp01((f - .78 * F) / (.22 * F)) ** 2;
+  return nearNuclear(TAIL_F) * (TAIL_F / f) ** TAIL_N * taper;
+}
+
 export function peakPressure(e, x, z) {
   const dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz);
-  if (d >= e.reach) return 0;
+  if (d >= (e.nuclear && e.outer ? e.outer : e.reach)) return 0;
   const E = energyOf(e);
   const vx = e.vx || 0, vz = e.vz || 0;
   const alignment = (dx * vx + dz * vz) / Math.max(1, d * Math.hypot(vx, vz));
@@ -73,7 +98,9 @@ export function peakPressure(e, x, z) {
     const phase = ((e.seed ?? 0) % 997)*.061;
     const variation = Math.sin(phase+3*Math.atan2(dz,dx));
     const weight = e.regional ? 1.09+.065*variation : 1;
-    return Math.min(1.4, E.peak*weight*(1-f)**.75*(1+.9*(1-f)**3));
+    // Class II is a larger yield, not the same blast drawn bigger: higher
+    // overpressure at the same relative distance, a longer heavy zone.
+    return Math.min(1.4, E.peak*weight*nuclearProfile(e, d)*(e.regional ? 1.15 : 1));
   }
   return Math.min(1.4, E.peak * (1 - f) ** E.decay * (1 + (.24 + .3 * (1 - E.steep)) * f * alignment));
 }

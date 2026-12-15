@@ -11,6 +11,7 @@ import { createLateShrubIntake } from '../src/world/vegetation/late-shrub-intake
 import { SENOPATI_NORTH_SHOPS as sites, SCBD_OUTER_DISTRICT_CURATION as hosts }
   from '../src/world/landmarks/scbd-outer-district.js';
 import { buildSenopatiNorthShops } from '../src/world/landmarks/senopati-north-shops.js';
+import { senopatiCuts } from '../src/world/streetscape/senopati-verges.js';
 import { PLACE_PINS } from '../src/data/place-pins.js';
 
 const materials=Object.fromEntries(('trim concrete cream stone dark charcoal glass wood brick '+
@@ -38,6 +39,10 @@ for(const atlas of ['world','world-canonical']) test('north Senopati and Tulodon
   const roads=data.filter(r=>r.k==='r'&&!r.y&&near(xy(r.p)))
     .map(r=>({r,pl:new ctx.PL(filletGroundRoad(r,xy(r.p),false))}));
   const intel=createRoadCorridorIndex(roads);
+  const plans=[], paths=[], obstacles=[];
+  ctx.ROADS=roads;
+  ctx.roadIntel=intel;
+  ctx.onGunawarmanContext=plan=>plans.push(plan);
   const gap=(x,z)=>intel.minGroundEdgeClearance(x,z,{maxDist:30});
   const buildings=new Map(data.filter(r=>r.k==='b'&&near(xy(r.r[0]))).map(r=>[r.id,ctx.orient(r.r.map(xy))[0]]));
   const original=structuredClone(buildings);
@@ -72,9 +77,13 @@ for(const atlas of ['world','world-canonical']) test('north Senopati and Tulodon
       triangles+=(g.index?.count??p.count)/3;
       const glyph=g.type==='ExtrudeGeometry' && Math.abs(g.parameters?.options?.depth-.109)<1e-6;
       if(glyph) labels.add(shop);
+      if(mat==='trim' && g.type==='ExtrudeGeometry') {
+        paths.push([id,g.parameters.shapes.getPoints().map(p=>[p.x,-p.y])]);
+      }
       if(mat==='concrete') aprons.push([id,g.parameters.shapes.getPoints().map(p=>[p.x,-p.y])]);
       for(let i=0;i<p.count;i++) {
         const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+        if(y>.63 && y<2.36) obstacles.push([id,x,z]);
         high=Math.max(high,y); low=Math.min(low,y);
         if(glyph) assert.ok((x-f.cx)*f.v[0]+(z-f.cz)*f.v[1]>.04,shop+' backward/inside lettering');
         clear=Math.min(clear,gap(x,z));
@@ -99,6 +108,40 @@ for(const atlas of ['world','world-canonical']) test('north Senopati and Tulodon
   assert.equal(groups,1);
   assert.ok(intake.stats().curatedShrubs>=31);
   assert.deepEqual([...labels].sort(),['anomali','bluebell','f45','flip','giora','jiwa','pantja','rr']);
+  assert.equal(plans.length,7);
+  assert.deepEqual(plans.flatMap(p=>p.rejected),[]);
+  assert.deepEqual(plans.flatMap(p=>p.items.map(i=>i.kind)).sort(),
+    ['garden','garden','garden','garden','garden','garden','host','menu','menu','menu','menu']);
+  const parks=ctx.WORLD_ANCHORS.parkedVehicles;
+  assert.deepEqual(parks.map(p=>p.kind).sort(),['hatch','hatch','moto','moto','moto']);
+  const landings=[
+    ['jiwa',3.20],['jiwa',7.73],['anomali',20.4],['studio',34.8],['rr',46.7],
+    ['giora',59.7],['f45',73.2],['flip',87.1],
+    ['anomali',23.13,2],['giora',62.47,1],['f45',76.35,1],['flip',84.26,1],
+  ];
+  for (const [shop,s,expected] of landings) {
+    const id=sites.find(([,name])=>name===shop)[0];
+    const rd=roads.find(({r})=>r.id===(shop==='jiwa'?'w650564071':'w650428282'));
+    const cuts=senopatiCuts(rd,1,!expected);
+    const half=expected?(expected===2||shop==='giora'?1.07:1.22):.71;
+    assert.ok(cuts.some(([lo,hi])=>s-half>=lo && s+half<=hi),shop+' blocked curb');
+    const regions=expected?aprons:paths;
+    for(const at of [s-half,s,s+half]) {
+      const [x,z,tx,tz]=rd.pl.at(at);
+      assert.ok(regions.some(([owner,ring])=>id===owner &&
+        pointInRing(x+tz*6.11,z-tx*6.11,ring)),shop+' lip '+at);
+    }
+    const [x,z,tx,tz]=rd.pl.at(s);
+    const atMouth=(X,Z)=>Math.abs((X-x)*tx+(Z-z)*tz)<=half &&
+      (X-x)*tz-(Z-z)*tx>6 && (X-x)*tz-(Z-z)*tx<9.9;
+    assert.equal(parks.filter(p=>atMouth(p.x,p.z)).length,expected||0,shop+' access');
+    if(!expected) assert.ok(!obstacles.some(([owner,X,Z])=>id===owner && atMouth(X,Z)),shop+' obstructed path');
+  }
+  const jiwa=plans.find(p=>aliases.get(p.id)==='jiwa');
+  for(const [u,v] of [[-4.58,.3],[-4.58,3.3],[-2.5,3.3],[0,3.3],[4.58,.3]]) {
+    assert.ok(paths.some(([owner,r])=>owner===jiwa.id && pointInRing(...jiwa.frame.P(u,v),r)));
+  }
+  assert.equal(intake.stats().curatedShrubs,73);
   assert.ok(triangles<20000, String(triangles));
   t.diagnostic(triangles+' triangles; narrowest sample '+tightest.toFixed(2)+' m; '+intake.stats().curatedShrubs+' plants');
 });

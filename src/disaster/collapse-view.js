@@ -290,9 +290,10 @@ export function createCollapses(ctx, sim) {
       far = w / 2;
     }
     const crushBase = record.graph?.failedAt === 0 && !arch.snap;
-    // Lateral failure can rotate a slender released section even after
-    // its base has failed. Broad podiums still crush vertically.
-    const lateral = event?.nuclear && radial && L > 1.65*w && record.pressure > .38 && record.state >= 3;
+    // Lateral failure rotates released sections radially away from ground zero
+    // under both nuclear and meteor blast waves. Broad low podiums still crush vertically.
+    const blastPush = !!(event && !event.quake && !event.secondary && !event.water);
+    const lateral = blastPush && radial && L > (event.nuclear ? 1.25 : 1.35) * w && record.pressure > .32 && record.state >= 3;
     const mode = lateral && !record.excavated && !arch.root && !arch.ground ? 'topple' :
       arch.mode && record.state >= 2 ? arch.mode :
       crushBase ? 'pancake' : collapseMode(record, L, w);
@@ -312,7 +313,8 @@ export function createCollapses(ctx, sim) {
     if (arch.crush) b.duration /= arch.crush;
     // Blast impulse grows with the face (~L) but inertia with L^3, so the
     // kick a tall mass gets falls off as 1/L; gravity does the rest.
-    b.omega = Math.min(1.1, (0.15 + record.pressure * 0.9) * (mode === 'pancake' ? 0.15 : 1) * Math.min(1, 14 / L));
+    const blastKick = blastPush && mode === 'topple' ? 1.38 : 1;
+    b.omega = Math.min(1.45, (0.18 + record.pressure * 0.98) * blastKick * (mode === 'pancake' ? 0.15 : 1) * Math.min(1, 16 / L));
     if (record.state === 4 && entity.y0 > record.cutY + 1) {
       b.sink += entity.y0 - record.cutY;
       b.duration += Math.sqrt(2 * (entity.y0 - record.cutY) / (G * CRUSH));
@@ -343,7 +345,10 @@ export function createCollapses(ctx, sim) {
       }
       resting++;
     }
-    if (!leans && arch.persist && mode === 'topple' && resting < MAX_RESTING) {
+    // Inside a nuclear flattened zone nothing survives whole to lie on the
+    // ground: a toppled monument breaks up into the rubble like the rest.
+    const flattened = !!event?.nuclear && !event.secondary && Math.hypot(cx - event.x, cz - event.z) < event.reach * .7;
+    if (!leans && !flattened && arch.persist && mode === 'topple' && resting < MAX_RESTING) {
       const ground = ctx.getGroundY?.(b.px + dx * L * 0.5, b.pz + dz * L * 0.5) ?? entity.y0;
       b.persist = true;
       b.maxTheta = Math.PI / 2;
@@ -354,6 +359,11 @@ export function createCollapses(ctx, sim) {
     // Every owned building falls as its own geometry (facade, windows, roof,
     // signage): the batch is drawn again for that owner only. The banded
     // prism remains only for a body no resident batch draws.
+    const previous = sim.ledger?.entities?.get(record.id);
+    b.edgeLower = { state: record.state, seed: record.seed, cutY: record.cutY };
+    if (previous && previous.cutY === top) {
+      b.edgeUpper = { state: previous.state, seed: previous.seed, cutY: previous.cutY };
+    }
     if (ghosts.attach(b, entity)) {
       b.ghost = true;
     } else {
@@ -405,6 +415,7 @@ export function createCollapses(ctx, sim) {
       caps.set(record.id, c);
     }
     c.cut = record.cutY;
+    c.edgeLower = { state: record.state, seed: record.seed, cutY: record.cutY };
     ghosts.update();
   }
 

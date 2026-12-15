@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mk3DChannelMat, put3DText, put3DStackedText } from './text-3d.js';
+import { mk3DChannelMat, put3DText } from './text-3d.js';
 import { createGroundGrammar } from './ground-grammar.js';
 import { registerParcelExclusion } from '../arch/parcel-ledger.js';
+import { buildHyattArrival } from './grand-hyatt-arrival.js';
+import { buildHyattTower, hyattWingFrames } from './grand-hyatt-jakarta.js';
 import { buildClubOlympus, olympusPoolHoles } from './club-olympus-deck.js';
 import { buildPlazaNeRoof } from './plaza-ne-roof.js';
 import { put3DPlazaIndonesiaLogo, put3DSerifCaps, measureSerifCaps } from './plaza-indonesia-mark.js';
@@ -21,7 +23,7 @@ import {
 export function initKatedralIstiqlalHI(ctx) {
   const {
     frame, hollowParapet, hip, offR, safeInset, recessedBayGrid, tectonicCanopy,
-    profiledParapet, tectonicVideotronHousing, curvedCornerHousing,
+    profiledParapet, tectonicVideotronHousing,
   } = ctx.LK;
   const {
     BID, FT, ISQ, KAT_LATTICE, LATTICE, LENGGANG, LMK, LMSKIP, OCC, ORN, REC, ROADS, WATER_MESHES,
@@ -1561,7 +1563,7 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
         }
       };
       addPorteCochere(-630.0, 1217.5, 0.17, -0.99, 18.0, 5.4, 7.6); // East Mall North Entrance
-      addPorteCochere(-527.0, 1424.2, 1.0, 0.09, 22.0, 5.6, 7.8);  // East Mall Thamrin Main Drop-Off
+      // The continuous east drop-off is owned by w1376348439 (menara-bca.js).
       addPorteCochere(-686.0, 1334.0, -0.88, 0.47, 20.0, 5.2, 7.6); // East Mall Teluk Betung Lobby
 
       /* ===== 2) GRAND INDONESIA WEST MALL (w120691365) ===== */
@@ -1730,10 +1732,9 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
      Unified 7-Tier Complex Hierarchy (Single-Owner Parcel Spatial Graph):
        Tier 1: Road-snapped curved Bundaran HI / Thamrin / Saleh Ishak / Kebon Kacang public realm
                + CUSTOM_STERILE_RECTS lock (zero blind 78x66 slabs, zero culvert/prop collisions)
-       Tier 2: Forecourt & entrance sequence (curved Bundaran HI hedge arc, 3-tier fountain,
-               sunken dark-granite reflecting pond, Saleh Ishak valet driveway + stepped terraces +
-               guard booth/boom gates, Thamrin drop-off slip bay + LV flagship, Kebon Kacang parking ramp)
-       Tier 3: Commercial podium (w538319726, y=0..27.5m) with recessed vitrines, warm bronze-granite
+       Tier 2: Forecourt & entrance sequence (curved double hedge, dark-granite reflecting pond,
+               Saleh Ishak valet bays, elevated HI forecourt, Thamrin slip bay, Kebon Kacang parking ramp)
+       Tier 3: Commercial podium (w538319726, y=0..27.5m) with recessed vitrines, fluted travertine
                8-column Grand Hyatt drum, projecting PLAZA INDONESIA architrave, City Vision The Ribbon
                + 2025 twin shoulder LED billboards, South tripartite DIOR/Loggia/The Dancers elevation
        Tier 4: Elevated terraces & recreation (Level 5 pitched conservatory skylight + terraced lawn
@@ -1769,6 +1770,13 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
         [-918, -522, 1212, 1445], // Grand Indonesia West/East/Skybridge forecourt perimeter
       );
 
+      // Exclude unsited vegetation from the slope, pond and clear tactile
+      // route. Deliberate planters have their own soil Y above these surfaces.
+      (ctx.CUSTOM_NO_TREE_RECTS ||= []).push(
+        [-537, -518.2, 1119, 1158.3], [-602.5, -561, 1174, 1190.2],
+        [-561, -539, 1175, 1192.4], [-540, -522, 1158, 1175],
+      );
+
       /* ---- Shared World-Space PBR Material Palette (ZERO flat plastic materials, ZERO new shader bloat!) ---- */
       const _piS = { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -1 };
       const _piM = { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 };
@@ -1778,7 +1786,7 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
       const piLimestone   = patch(new THREE.MeshStandardMaterial({ color: 0xe9e0ca, roughness: 0.46, metalness: 0.04, ..._piS }), 'piLime', sh => { hoverable(sh);
         sh.fragmentShader = rep(sh.fragmentShader, '#include <color_fragment>', `#include <color_fragment>
           { vec4 wp = texture2D(uWallPBR, vec2(vWPos.x + vWPos.z, vWPos.y) * 0.24);
-            float fC = vWPos.y / 3.45, fFw = max(fwidth(fC), 1e-4);
+            float fC = vWPos.y / 4.05, fFw = max(fwidth(fC), 1e-4);
             float fl = mix(0.94, smoothstep(0.0, 0.045 + fFw, abs(fract(fC) - 0.5)), 1.0 - smoothstep(0.14, 0.36, fFw));
             float ghRose = step(23.5, vWPos.y) * (1.0 - smoothstep(0.0, 0.065 + fFw, abs(fract(fC) - 0.5))) * (1.0 - smoothstep(0.16, 0.38, fFw));
             diffuseColor.rgb *= (0.93 + 0.11 * wp.b) * (0.94 + 0.06 * fl) * (1.0 - 0.16 * wetAt(vWPos.xz));
@@ -1858,7 +1866,7 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
       const piShop       = mkWinGrid(0x2d3742, [0.84, 0.66, 0.42], 0.72, 0.24, 0.16);
       const piGlass      = mkWinGrid(0x263d52, [0.70, 0.56, 0.36], 0.52, 0.32, 0.24);
       const piSkyGlass   = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x20384c, roughness: 0.05, metalness: 0.26, ...w1PO }), 'piTpG', { floorH: 4.0, bayW: 2.2, envBoost: 2.15, nightLit: 1.38 });
-      const piWarmGlass  = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x26313c, roughness: 0.06, metalness: 0.18, ...w1PO }), 'piGhG', { floorH: 3.45, bayW: 2.4, envBoost: 1.85, nightLit: 1.92, warmTint: true });
+      const piWarmGlass  = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x435457, roughness: 0.11, metalness: 0.16, ...w1PO }), 'piGhG', { floorH: 4.05, bayW: 3.125, envBoost: 1.52, nightLit: 1.22 });
       const piKerGlass   = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x343d46, roughness: 0.06, metalness: 0.20, ...w1PO }), 'piKrG', { floorH: 3.6, bayW: 2.0, envBoost: 1.92, nightLit: 1.72, warmTint: true });
       const piSkylight   = patch(new THREE.MeshStandardMaterial({ color: 0x4c7c88, roughness: 0.08, metalness: 0.14, transparent: true, opacity: 0.82, depthWrite: false, side: THREE.DoubleSide }), 'piSkyL', sh => { hoverable(sh);
         sh.fragmentShader = rep(sh.fragmentShader, '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(0.76, 0.58, 0.36) * uNight * 0.72;'); });
@@ -1868,7 +1876,7 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
         sh.fragmentShader = rep(sh.fragmentShader, '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(0.82, 1.12, 1.48) * (0.04 + 1.25 * uNight);'); });
 
       const pi3dGold    = mk3DChannelMat(patch, rep, 't3dGold',  0xe8c474, 'vec3(1.32, 1.00, 0.42)', { dayGlow: 0.22, nightGlow: 1.98, metalness: 0.56 });
-      const pi3dBronze  = mk3DChannelMat(patch, rep, 'pi3dBrz',  0xd4b678, 'vec3(1.28, 0.98, 0.50)', { dayGlow: 0.18, nightGlow: 1.85, metalness: 0.58 });
+      const piHyattMark = mk3DChannelMat(patch, rep, 'pi3dBrz',  0x761e2a, 'vec3(1.22, 1.08, 0.86)', { dayGlow: 0.01, nightGlow: 1.65, metalness: 0.36 });
       const pi3dWhite   = mk3DChannelMat(patch, rep, 'pi3dWht',  0xf8f9fc, 'vec3(1.42, 1.44, 1.50)', { dayGlow: 0.28, nightGlow: 2.15, metalness: 0.18 });
       /* Logo script reads rich royal teal-blue in daylight photos (Shutterstock 2613888599, Apr 2025 SV); corner band letters are brushed silver. */
       const piPlazaTeal = mk3DChannelMat(patch, rep, 'piPlzTeal', 0x0c5c96, 'vec3(0.24, 0.78, 1.28)', { dayGlow: 0.14, nightGlow: 1.68, metalness: 0.34 });
@@ -1890,14 +1898,20 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
         return out;
       })();
       const PIH = 27.5;
-      const fGH = frame(-565.0, 1147.0, -Math.PI * 0.25); // Bundaran HI diagonal axis shared by drum, forecourt, fountain & conservatory!
-      const GHT = 125.0; // Grand Hyatt central chamfered core crown height
+      const fGH = frame(-565.0, 1147.0, -Math.PI * 0.25); // Bundaran HI diagonal axis shared by drum, forecourt and conservatory!
+      const piPureWhite = piTravLight; // Travertine of the fluted drum and PI nameplate
+      const hyattMaterials = {
+        stone: piLimestone, light: piPureWhite, jamb: piKeratonBrz, bronze: piBronzePat, dark: piDark,
+        silver: piSilver, brass: piChamp, cushion: piCushion, teak: piTeak, soil: gg.matSoilMulch,
+        glass: piGlass, rooms: piWarmGlass, skylight: piSkylight, shop: piShop, roof: piRoofMint,
+        paving: piDeckPaver, concrete: gg.matConcreteSlab, pool: piPool, glow: piGlow, beacon: piBeaconRed,
+        crown: piHyattMark, lettering: pi3dDior, red: piFlagRed, lawn: piLawn, drive: gg.matDriveAsphalt,
+      };
 
       /* ======================================================================
          TIER 1 & TIER 2: ROAD-SNAPPED PUBLIC REALM, FORECOURT & ACCESS SEQUENCE
          ====================================================================== */
       {
-        const piWaterJet  = patch(new THREE.MeshStandardMaterial({ color: 0xe6f8ff, roughness: 0.14, transparent: true, opacity: 0.78, depthWrite: false }), 'piWJet', hoverable);
         const piOpalGlobe = patch(new THREE.MeshStandardMaterial({ color: 0xfff8ea, roughness: 0.18, emissive: 0xffd890, emissiveIntensity: 0.14 }), 'piOpalG', sh => { hoverable(sh);
           sh.fragmentShader = rep(sh.fragmentShader, '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(1.25, 0.98, 0.58) * (0.12 + 1.65 * smoothstep(0.04, 0.62, uNight));'); });
 
@@ -1930,56 +1944,52 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
           LMK.put(gg.matGraniteCurb, box(fC, l * 0.5, 0, -0.05, l + 0.14, 0.34, 0.42), piFid);
         }
 
-        /* 1B) Curved Bundaran HI Landscaped Garden Berm & Manicured Hedge Ribbon (1:1 z18_hi_gi.jpg!) */
-        const hiBermPts = [
-          [-523.5, 1158.0], [-526.2, 1166.5], [-532.8, 1175.0],
-          [-540.5, 1182.8], [-548.5, 1189.2], [-558.2, 1191.2],
-        ];
-        for (let i = 0; i < hiBermPts.length - 1; i++) {
-          const a = hiBermPts[i], b = hiBermPts[i + 1];
-          const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-          const fB = frame(a[0], a[1], Math.atan2(b[1] - a[1], b[0] - a[0]));
-          LMK.put(gg.matGraniteCurb, box(fB, l * 0.5, 0, 0.16, l + 0.28, 0.44, 3.85), piFid);
-          LMK.put(piLawn,            box(fB, l * 0.5, 0, 0.56, l + 0.04, 0.24, 3.25), piFid);
-          const nSh = Math.max(2, Math.round(l / 2.2));
-          for (let k = 0; k < nSh; k++) {
-            const [sx, sz] = fB.P(((k + 0.5) / nSh) * l, (k % 2 ? 0.45 : -0.45));
-            window.__EXTRA_SHRUBS.push([sx, 0.72, sz, sx * 0.3, 1.38, 1.05, 1.35, 0.14, 0.46, 0.16]);
+        /* 1B) The public path wraps around the landscaping, not through the drive.
+           Align the tactile trace and dark border with the same polyline as the kerb. */
+        for (let i=4;i<piForecourtRing.length-1;i++) {
+          const [x,z]=piForecourtRing[i], [xx,zz]=piForecourtRing[i+1];
+          const f=frame(x,z,Math.atan2(zz-z,xx-x)), len=Math.hypot(xx-x,zz-z);
+          const spans=i === 4 ? [[5.5,60.4],[68,len]] : i === 11 ? [[0,18.8],[22.4,len]] : [[0,len]];
+          for (const [start,end] of spans) {
+            for (const [mat,v,w] of [[piPathStone,0.81,0.59],[piChamp,1.47,0.34]]) {
+              LMK.put(mat,box(f,(start+end)/2,v,0.238,end-start,0.154,w),piFid);
+            }
+            for (let u=start+0.94;u<end-0.6;u+=2.15) {
+              LMK.put(piTravLight,box(f,u,0.81,0.389,0.56,0.032,0.5),piFid);
+            }
           }
-          // Warm low bollard uplight facing roundabout promenade
-          const [bx, bz] = fB.P(l * 0.5, 2.25);
-          gg.emitBollard(bx, bz, 0.24, piFid, false);
         }
 
-        /* 1C) 3-Tier Cascading Forecourt Fountain directly facing Bundaran HI (animated sharedPoolWater!) */
-        for (let tier = 0; tier < 3; tier++) {
-          const tv = 24.8 + tier * 1.48, th = 1.42 - tier * 0.40, tw = 27.6 + tier * 3.0;
-          LMK.put(piDark, box(fGH, 0, tv, 0.16, tw, th, 1.42), piFid);
-          LMK.put(piTravLight, box(fGH, 0, tv + 0.66, 0.16 + th - 0.04, tw + 0.18, 0.12, 0.18), piFid);
-          LMK.put(piPool, box(fGH, 0, tv + 0.04, 0.16 + th - 0.04, tw - 0.85, 0.12, 1.04), piFid);
-        }
-        for (let du = -12.0; du <= 12.0; du += 2.4) {
-          const [jx, jz] = fGH.P(du, 27.2);
-          LMK.put(piWaterJet, cyl(jx, jz, 0.72, 1.48, 0.045, 0.13, 6), piFid);
-        }
-        // Stepped flowering shrub planter plinths flanking the front pedestrian court
-        for (const [du0, du1] of [[-15.5, -5.0], [-3.6, 3.6], [5.0, 15.5]]) {
-          const midU = (du0 + du1) * 0.5, span = du1 - du0;
-          LMK.put(gg.matGraniteCurb, box(fGH, midU, 29.4, 0.18, span, 0.44, 2.15), piFid);
-          LMK.put(gg.matSoilMulch,   box(fGH, midU, 29.4, 0.58, span - 0.48, 0.14, 1.65), piFid);
-          for (let u = du0 + 0.75; u <= du1 - 0.75; u += 1.55) {
-            const [fx, fz] = fGH.P(u, 29.4);
-            const isRed = (Math.abs(Math.round(u)) % 2 === 1);
-            window.__EXTRA_SHRUBS.push([fx, 0.66, fz, u * 0.4, 1.02, 0.74, 1.02, isRed ? 0.78 : 0.16, isRed ? 0.18 : 0.52, isRed ? 0.24 : 0.18]);
+        /* 1C) HI garden crescent. The outer retaining wall, two levels of
+           hedging and inner terrace use the same arc, behind the walkway. */
+        const arc = (u,d) => fGH.P(u,36.45-0.0081*u*u + d);
+        const bed = (a,b) => {
+          const front=[], rear=[];
+          for (let u=-21;u<=17;u+=2) { front.push(arc(u,b)); rear.push(arc(u,a)); }
+          return [...rear,...front.reverse()];
+        };
+        LMK.put(gg.matGraniteCurb,ext([bed(-2.24,1.36)],0.23,0.77),piFid);
+        LMK.put(piLawn,ext([bed(-2.05,1.17)],0.77,1.05),piFid);
+        LMK.put(gg.matSoilMulch,ext([bed(-1.99,-0.22)],1.05,1.94),piFid);
+        for (let u=-20.6;u<=16.8;u+=0.88) {
+          for (const [d,y,h,r,g] of [[0.57,1.01,1.81,0.11,0.34],[-1.00,1.9,2.35,0.28,0.49]]) {
+            const [x,z]=arc(u,d);
+            window.__EXTRA_SHRUBS.push([x,y,z,u*0.7,2.18,h,1.95,r,g+0.05*Math.sin(u),0.12]);
           }
+        }
+        for (const [u,v,scale] of [[-24,23,1.21],[-18.4,26.4,1.31],[-13.2,30.2,1.16],[12,31.1,1.19],[16.1,30.35,1.06]]) {
+          const [x,z]=fGH.P(u,v);
+          LMK.put(gg.matGraniteCurb,cyl(x,z,0.24,0.72,1.32,1.32,12),piFid);
+          LMK.put(gg.matSoilMulch,cyl(x,z,0.96,0.1,1.19,1.19,12),piFid);
+          ctx.state.EXTRA_TREES.push([x,z,3,scale,u,3,1.035]);
         }
 
         /* 1D) Sunken Dark-Granite Architectural Reflecting Pond + Pedestrian Security Pavilion (SW corner, 1:1 z18_hi_gi.jpg!) */
         {
-          const fPond = frame(-584.5, 1181.5, -0.14);
-          LMK.put(gg.matGraniteCurb, box(fPond, 0, 0, 0.14, 28.5, 0.48, 12.8), piFid);
-          LMK.put(piPoolBasin,       box(fPond, 0, 0, 0.28, 26.8, 0.18, 11.1), piFid);
-          LMK.put(piPool,            box(fPond, 0, 0, 0.46, 26.6, 0.12, 10.9), piFid);
+          const fPond = frame(-584.5, 1183.5, 0.074);
+          LMK.put(gg.matGraniteCurb, box(fPond, 0, 0, 0.14, 28.5, 0.32, 8.6), piFid);
+          LMK.put(piPoolBasin,       box(fPond, 0, 0, 0.28, 26.8, 0.18, 7.2), piFid);
+          LMK.put(piPool,            box(fPond, 0, 0, 0.46, 26.6, 0.12, 7.0), piFid);
           // Stepped pedestrian entry terrace & modern security guard pavilion between pond and Bundaran HI curve
           const fGateHI = frame(-565.0, 1188.0, -0.14);
           LMK.put(gg.matPedGranite, box(fGateHI, 0, 0, 0.14, 8.2, 0.24, 9.5), piFid);
@@ -1988,44 +1998,23 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
           LMK.put(piChamp,          box(fGateHI, 0, 1.4, 3.04, 5.4, 0.28, 3.6), piFid);
         }
 
-        /* 1E) South Jl. H.M. Saleh Ishak Valet Arrival Driveway, Stepped Planter Terraces & Boom Gates (1:1 z19_saleh_ishak_south.jpg!) */
+        /* 1E) Follow w203858742 → w1506349642. The previous reversed
+           bearing and 86 m strip bridged over the mapped south access roads. */
         {
-          const fSouth = frame(-656.5, 1173.8, -0.132); // Parallel to South Plaza Indonesia elevation & Jl. H.M. Saleh Ishak!
-          // Continuous asphalt valet drop-off slip driveway + granite sidewalk transition
-          LMK.put(gg.matDriveAsphalt, box(fSouth, 0, 0.2, 0.02, 86.0, 0.16, 10.5), piFid);
-          LMK.put(gg.matPedGranite,   box(fSouth, 0, -6.2, 0.04, 88.0, 0.24, 3.6), piFid); // Lobby promenade
-          // Painted valet drop-off bay markings & zebra pedestrian crossing into South Lobby
-          for (let du = -26; du <= 14; du += 5.2) {
-            LMK.put(piTravLight, box(fSouth, du, -3.5, 0.185, 0.18, 0.02, 2.4), piFid);
-          }
-          for (let s = -2; s <= 2; s++) {
-            LMK.put(piTravLight, box(fSouth, -2.0 + s * 0.95, -2.2, 0.185, 0.48, 0.02, 3.4), piFid);
-          }
-          // Curved stepped granite planter terraces separating Jl. H.M. Saleh Ishak from valet lane (visible in z19_saleh_ishak_south!)
-          for (let step = 0; step < 3; step++) {
-            const stW = 34.0 - step * 4.5, stV = 6.2 + step * 1.15, stH = 0.36 + step * 0.22;
-            LMK.put(gg.matGraniteCurb, box(fSouth, 18.0, stV, 0.04, stW, stH, 1.25), piFid);
-            LMK.put(gg.matSoilMulch,   box(fSouth, 18.0, stV, 0.04 + stH - 0.04, stW - 0.5, 0.10, 0.82), piFid);
-            for (let pu = 18 - stW * 0.42; pu <= 18 + stW * 0.42; pu += 2.6) {
-              const [sx, sz] = fSouth.P(pu, stV);
-              window.__EXTRA_SHRUBS.push([sx, 0.08 + stH, sz, pu * 0.4, 1.12, 0.72, 1.05, 0.15, 0.50, 0.18]);
+          const fSouth=frame(-687.5,1162,Math.atan2(8,58.5));
+          LMK.put(gg.matPedGranite,box(fSouth,29.5,-1.91,0.02,59,0.24,0.67),piFid);
+          // Leave gaps to both transverse drives and w1506349638 footway.
+          for (const [a,b] of [[0,20],[22,38],[39.5,44],[49.6,50.8]]) {
+            LMK.put(gg.matGraniteCurb,box(fSouth,(a+b)/2,3.3,0.08,b-a,0.55,2.4),piFid);
+            LMK.put(gg.matSoilMulch,box(fSouth,(a+b)/2,3.3,0.63,b-a-0.16,0.08,2.05),piFid);
+            for (let u=a+0.58;u<b;u+=1.34) {
+              const [x,z]=fSouth.P(u,3.3);
+              window.__EXTRA_SHRUBS.push([x,0.67,z,u*0.5,1.56,1.16,1.45,0.16,0.46,0.17]);
             }
           }
-          // Security inspection guard booth + cantilevered roof + striped red-white boom barriers!
-          const fSec = frame(...fSouth.P(34.5, 1.2), -0.132);
-          LMK.put(gg.matGraniteCurb, box(fSec, 0, 0, -0.10, 6.2, 0.36, 3.2), piFid);
-          LMK.put(piTravLight,       box(fSec, 0, 0, 0.24, 5.2, 2.65, 2.35), piFid);
-          LMK.put(piShop,            box(fSec, 0, 0, 1.22, 5.32, 1.08, 2.48), piFid);
-          LMK.put(piChamp,           box(fSec, 0, 0, 2.88, 6.6, 0.32, 3.6), piFid);
-          // Boom gate pedestal & striped barrier arm spanning drop-off lane
-          LMK.put(piDark,      box(fSec, -3.4, -1.6, 0.16, 0.45, 1.05, 0.45), piFid);
-          LMK.put(piTravLight, box(fSec, -3.4, -3.6, 0.94, 0.10, 0.12, 3.8), piFid);
-          LMK.put(piFlagRed,   box(fSec, -3.4, -2.8, 0.95, 0.12, 0.13, 0.85), piFid);
-          LMK.put(piFlagRed,   box(fSec, -3.4, -4.4, 0.95, 0.12, 0.13, 0.85), piFid);
-          // Safety bollards lining lobby promenade
-          for (let bu = -34; bu <= 26; bu += 4.2) {
-            const [bx, bz] = fSouth.P(bu, -4.5);
-            gg.emitBollard(bx, bz, 0.24, piFid, false);
+          for (const u of [17.7,27.3,34.1,39.5]) {
+            const [x,z]=fSouth.P(u,-1.95);
+            gg.emitBollard(x,z,0.26,piFid,false);
           }
         }
 
@@ -2033,14 +2022,14 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
         {
           const fEast = frame(-521.8, 1048.0, Math.PI * 0.5); // +u = South (+Z), +v = West (-X toward building)
           gg.emitCurbAndDrains(fEast, -54, 102, -2.0, 0.04, {
-            style: 'granite', fid: piFid, cuts: [[-18, 12], [24, 38]],
+            style: 'granite', fid: piFid, cuts: [[-20, 16], [24, 38], [69, 79]],
           });
           // Drop-off vehicular slip lane directly under Plaza Indonesia East Lobby & The Plaza porte-cochere
-          LMK.put(gg.matDriveAsphalt, box(fEast, -2.0, 1.4, 0.08, 34.0, 0.12, 5.2), piFid);
-          LMK.put(gg.matPavingBlock,  box(fEast, -2.0, 5.6, 0.14, 34.0, 0.14, 3.2), piFid);
+          LMK.put(gg.matDriveAsphalt, box(fEast, -2.0, 0.72, 0.13, 34.0, 0.16, 4.46), piFid);
+          LMK.put(gg.matPavingBlock,  box(fEast, -2.0, 4.22, 0.14, 34.0, 0.19, 2.52), piFid);
           // Framed landscaped planter islands framing the East Thamrin entrance promenade
-          gg.emitFramedPlanter(fEast, -34.0, 0.8, 0.16, 16.0, 2.8, { fid: piFid, fill: 'lawn', flowers: true });
-          gg.emitFramedPlanter(fEast,  52.0, 0.8, 0.16, 18.0, 2.8, { fid: piFid, fill: 'lawn', flowers: true });
+          gg.emitFramedPlanter(fEast, -34.0, 2.1, 0.2, 16.0, 2.8, { fid: piFid, fill: 'lawn', flowers: true });
+          gg.emitFramedPlanter(fEast,  55.0, 2.1, 0.2, 16.0, 2.8, { fid: piFid, fill: 'lawn', flowers: true });
           for (let bu = -16; bu <= 12; bu += 3.5) {
             const [bx, bz] = fEast.P(bu, 4.2);
             gg.emitBollard(bx, bz, 0.24, piFid, false);
@@ -2062,10 +2051,7 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
         }
 
         // Classic 3-globe Victorian-modern lampposts around Bundaran HI forecourt & Thamrin promenade
-        for (const [lu, lv] of [[-22.0, 26.4], [-11.2, 29.0], [0.0, 29.0], [11.2, 29.0], [22.0, 26.4], [-29.5, 21.2], [29.5, 21.2]]) {
-          addPi3GlobeLamp(...fGH.P(lu, lv), 0.24);
-        }
-        for (const [lx, lz] of [[-520.2, 1006.0], [-520.0, 1034.0], [-519.8, 1068.0], [-519.8, 1102.0], [-520.5, 1138.0], [-624.0, 1170.5], [-654.0, 1167.5], [-684.0, 1164.0]]) {
+        for (const [lx, lz] of [[-521.6,1002],[-522.8,1068],[-522.6,1093],[-521.88,1128],[-524.7,1162.9],[-548.7,1190.9],[-574.6,1189.3],[-658.1,1172.9],[-683,1168]]) {
           addPi3GlobeLamp(lx, lz, 0.22);
         }
       }
@@ -2123,7 +2109,7 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
               window.__EXTRA_SHRUBS.push([sx, ly, sz, pu * 0.3, 1.15, 0.72, 0.95, 0.16, 0.48, 0.18]);
             }
           }
-          LMK.put(piShop, box(frP, 36.0, outDir * -0.45, 0.2, 26.5, 5.8, 0.32), piFid);
+          LMK.put(piShop, box(frP, 36.0, outDir * 0.14, 0.2, 26.5, 5.8, 0.32), piFid);
           tectonicCanopy(LMK, frP, {
             uMid: 36.0, vWall: outDir * 0.30, outDir, yCanopy: 5.8, width: 23.5, depth: 5.2, thick: 0.46,
             support: 'tie-rods', yAnchor: 9.8, nSupports: 4, wallEmbed: 0.42,
@@ -2136,8 +2122,8 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
           LMK.put(piTravLight, box(frP, 67.5, outDir * 0.34,  8.05, 7.6, PIH - 9.4, 0.68), piFid);
           LMK.put(piChamp,     box(frP, 67.5, outDir * 0.74,  8.00, 7.8, 0.28, 0.26), piFid);
           LMK.put(piChamp,     box(frP, 57.0, outDir * 0.82,  5.80, 14.2, 0.28, 0.24), piFid);
-          LMK.put(piShop,      box(frP, 57.0, outDir * 0.55,  0.30, 11.2, 5.4, 0.32), piFid);
-          LMK.put(piShop,      box(frP, 67.5, outDir * 0.62,  0.30, 5.6, 5.2, 0.28), piFid);
+          LMK.put(piShop,      box(frP, 57.0, outDir * 0.84,  0.30, 11.2, 5.4, 0.32), piFid);
+          LMK.put(piShop,      box(frP, 67.5, outDir * 0.81,  0.30, 5.6, 5.2, 0.28), piFid);
           const [drX, drZ] = frP.P(57.0, outDir * 0.80);
           put3DText(LMK, pi3dDior, 'DIOR', drX, 15.2, drZ, nx, nz, 1.48, 0.24, piFid, 0.18, 0.20);
           continue;
@@ -2145,9 +2131,9 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
 
         // Edge 29: East Jl. M.H. Thamrin Main Lobby Entrance (tie-rod porte-cochere + `PLAZA INDONESIA`)
         if (Math.hypot(mx + 528.8, mz - 1046.3) < 4.0) {
-          LMK.put(piShop, box(frP, l * 0.5, outDir * -0.35, 0.2, l - 2.0, 6.4, 0.32), piFid);
+          LMK.put(piShop, box(frP, l * 0.5, outDir * 0.14, 0.2, l - 2.0, 6.4, 0.32), piFid);
           recessedBayGrid(LMK, frP, {
-            u0: 1.5, u1: l - 1.5, y0: 8.6, y1: 19.6, vFace: outDir * 0.28, outDir,
+            u0: 1.5, u1: l - 1.5, y0: 8.6, y1: 19.6, vFace: outDir * 0.94, outDir,
             cols: 5, floors: 2, pierW: 0.68, spandrelH: 0.88, recessD: 0.85, sillD: 0.16,
             wallMat: piLimestone, glassMat: piGlass, sillMat: piChamp, fid: piFid,
           });
@@ -2165,11 +2151,11 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
         // North & Mid Thamrin City Vision Flush Videotron Facades
         if (Math.hypot(mx + 537.0, mz - 1012.5) < 4.5) {
           recessedBayGrid(LMK, frP, {
-            u0: 1.2, u1: l - 1.2, y0: 7.8, y1: PIH - 1.2, vFace: outDir * 0.22, outDir,
+            u0: 1.2, u1: l - 1.2, y0: 7.8, y1: PIH - 1.2, vFace: outDir * 0.58, outDir,
             cols: 6, floors: 4, pierW: 0.62, spandrelH: 0.82, recessD: 0.52,
             wallMat: piLimestone, glassMat: piGlass, sillMat: piChamp, fid: piFid,
           });
-          LMK.put(piShop, box(frP, l * 0.5, outDir * -0.22, 0.2, l - 1.8, 7.2, 0.26), piFid);
+          LMK.put(piShop, box(frP, l * 0.5, outDir * 0.11, 0.2, l - 1.8, 7.2, 0.26), piFid);
           const vt = tectonicVideotronHousing(LMK, frP, {
             uMid: l * 0.5, vWall: outDir * 0.28, outDir, y0: 12.2, w: 17.5, h: 9.2,
             embed: 0.35, protrude: 0.55, chassisMat: piDark, browMat: piChamp, fid: piFid,
@@ -2179,11 +2165,11 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
         }
         if (Math.hypot(mx + 525.0, mz - 1076.5) < 4.5) {
           recessedBayGrid(LMK, frP, {
-            u0: 1.2, u1: l - 1.2, y0: 7.8, y1: PIH - 1.2, vFace: outDir * 0.22, outDir,
+            u0: 1.2, u1: l - 1.2, y0: 7.8, y1: PIH - 1.2, vFace: outDir * 0.58, outDir,
             cols: 5, floors: 4, pierW: 0.62, spandrelH: 0.82, recessD: 0.52,
             wallMat: piLimestone, glassMat: piGlass, sillMat: piChamp, fid: piFid,
           });
-          LMK.put(piShop, box(frP, l * 0.5, outDir * -0.22, 0.2, l - 1.8, 7.2, 0.26), piFid);
+          LMK.put(piShop, box(frP, l * 0.5, outDir * 0.11, 0.2, l - 1.8, 7.2, 0.26), piFid);
           const vt = tectonicVideotronHousing(LMK, frP, {
             uMid: l * 0.5, vWall: outDir * 0.28, outDir, y0: 17.6, w: 17.0, h: 5.0,
             embed: 0.35, protrude: 0.55, chassisMat: piDark, browMat: piChamp, fid: piFid,
@@ -2196,9 +2182,9 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
         if (l >= 7.5) {
           const isWestWall = mx < -695;
           LMK.put(gg.matGraniteCurb, box(frP, l * 0.5, outDir * 0.22, -0.15, l + 0.12, 1.25, 0.48), piFid);
-          LMK.put(piShop, box(frP, l * 0.5, outDir * -0.24, 0.4, l - 1.4, 6.8, 0.24), piFid);
+          LMK.put(piShop, box(frP, l * 0.5, outDir * 0.10, 0.4, l - 1.4, 6.8, 0.24), piFid);
           recessedBayGrid(LMK, frP, {
-            u0: 0.8, u1: l - 0.8, y0: 7.6, y1: PIH - 1.2, vFace: outDir * 0.32, outDir,
+            u0: 0.8, u1: l - 0.8, y0: 7.6, y1: PIH - 1.2, vFace: outDir * 0.68, outDir,
             cols: Math.max(2, Math.round(l / 5.2)), floors: 4, pierW: 0.72, spandrelH: 0.92, recessD: 0.62, sillD: 0.16,
             wallMat: isWestWall ? piTravLight : piLimestone, glassMat: isWestWall ? piDark : piGlass, sillMat: piChamp, fid: piFid,
           });
@@ -2220,169 +2206,8 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
         }
       }
 
-      /* ---- Bundaran HI Lower Architrave + Projecting PLAZA INDONESIA Pediment + 8-Column Warm Bronze-Granite Grand Hyatt Drum ---- */
-      {
-        // Grounded wing podium cores connecting tower shafts continuously to y = -0.20 m
-        const fBaseL = frame(-602.0, 1138.0, Math.PI * 0.5);
-        LMK.put(piLimestone, box(fBaseL, 0, 0, -0.20, 42.0, 24.20, 19.6), ghFid);
-        LMK.put(piShop,      box(fBaseL, 0, -9.88, 0.40, 40.0, 4.70, 0.16), piFid);
-        LMK.put(piLimestone, box(fBaseL, 0, -10.08, 5.12, 42.5, 2.24, 1.15), piFid);
-
-        const fBaseR = frame(-566.5, 1110.0, 0.0);
-        LMK.put(piLimestone, box(fBaseR, 0, 0, -0.20, 56.0, 24.20, 19.6), ghFid);
-        LMK.put(piShop,      box(fBaseR, 0, 9.88, 0.40, 52.0, 4.70, 0.16), piFid);
-        LMK.put(piLimestone, box(fBaseR, 0, 10.08, 5.12, 56.6, 2.24, 1.15), piFid);
-
-        const fCoreBase = frame(-599.5, 1112.5, -Math.PI * 0.25);
-        LMK.put(piLimestone, box(fCoreBase, 0, 0, -0.20, 22.0, 24.20, 22.0), ghFid);
-
-        // Lower Bundaran HI podium backing + 3-facet entrance colonnade
-        LMK.put(piLimestone, box(fGH, 0, -18.0, 0.20, 66, 13.85, 30), piFid);
-        const fEntC = frame(...fGH.P(0, 22.2), -Math.PI * 0.25);
-        const fEntL = frame(...fGH.P(-24.8, 16.0), -Math.PI * 0.25 + 0.46);
-        const fEntR = frame(...fGH.P( 24.8, 16.0), -Math.PI * 0.25 - 0.46);
-
-        for (const [fe, spanW] of [[fEntC, 36.5], [fEntL, 23.0], [fEntR, 23.0]]) {
-          LMK.put(piShop, box(fe, 0, -1.6, 0.24, spanW - 1.2, 5.15, 3.6), piFid);
-          const nCols = Math.max(3, Math.round(spanW / 6.4));
-          for (let k = 0; k <= nCols; k++) {
-            const u = -spanW * 0.46 + (k / nCols) * (spanW * 0.92);
-            LMK.put(gg.matGraniteCurb, box(fe, u, 0.65, 0.10, 1.15, 0.42, 1.15), piFid);
-            LMK.put(piLimestone,       box(fe, u, 0.65, 0.48, 0.95, 4.92, 0.95), piFid);
-          }
-          LMK.put(piLimestone, box(fe, 0, 0.2, 5.38, spanW + 1.2, 4.35, 5.2), piFid);
-          LMK.put(piDark,      box(fe, 0, 0.2, 5.26, spanW + 0.4, 0.12, 4.8), piFid);
-          LMK.put(piSilver,    box(fe, 0, 0.2, 9.74, spanW + 1.4, 0.16, 5.35), piFid);
-        }
-
-        // Center Projecting Travertine Architrave Pediment carrying `PLAZA INDONESIA`
-        LMK.put(piTravLight, box(fEntC, 0, 2.75, 5.32, 22.0, 4.65, 1.55), piFid);
-        LMK.put(piLimestone, box(fEntC, 0, 3.25, 9.95, 22.6, 0.36, 1.75), piFid);
-        {
-          const [piTxtX, piTxtZ] = fEntC.P(0, 3.55);
-          const capH = Math.min(1.24, 18.2 / measureSerifCaps('PLAZA INDONESIA', 1, 0.16));
-          put3DSerifCaps(LMK, pi3dSilver, 'PLAZA INDONESIA', piTxtX, 7.65 - capH / 2, piTxtZ, fEntC.v[0], fEntC.v[1], capH, 0.3, piFid, 0.16, 0.24);
-        }
-
-        // City Vision "The Ribbon" Faceted Panoramic LEDs cleanly flanking Left & Right
-        const vtRibL = tectonicVideotronHousing(LMK, fEntL, {
-          uMid: 0, vWall: 2.82, outDir: 1, y0: 5.75, w: 20.5, h: 3.65,
-          embed: 0.35, protrude: 0.48, frameT: 0.28, chassisMat: piDark, browMat: piChamp, fid: piFid,
-        });
-        vtronsPI.push({ ...vtRibL, sd: 2.6, fid: piFid, nm: 'PI-Ribbon-Left' });
-
-        const vtRibR = tectonicVideotronHousing(LMK, fEntR, {
-          uMid: 0, vWall: 2.82, outDir: 1, y0: 5.75, w: 20.5, h: 3.65,
-          embed: 0.35, protrude: 0.48, frameT: 0.28, chassisMat: piDark, browMat: piChamp, fid: piFid,
-        });
-        vtronsPI.push({ ...vtRibR, sd: 5.4, fid: piFid, nm: 'PI-Ribbon-Right' });
-
-        // 2025 Photo VERIFIED (`plaza_indonesia_1.jpg`): Twin architectural corner LED billboards on SW & NE podium shoulders!
-        const vtCurved = curvedCornerHousing(LMK, -606.5, 1169.5, 10.2, 5.2, 0.30, 1.50, 10.6, {
-          radialDepth: 1.85, segs: 12, chassisMat: piDark, browMat: piChamp, fid: piFid,
-        });
-        vtronsPI.push({ ...vtCurved, sd: 7.2, fid: piFid, nm: 'PI-The-Curved' });
-        const fShR = frame(-536.5, 1126.0, Math.PI * 0.5);
-        const vtShR = tectonicVideotronHousing(LMK, fShR, {
-          uMid: 0, vWall: -0.35, outDir: -1, y0: 11.2, w: 12.6, h: 9.8,
-          embed: 0.40, protrude: 0.55, frameT: 0.34, chassisMat: piDark, browMat: piTravLight, fid: piFid,
-        });
-        vtronsPI.push({ ...vtShR, sd: 8.1, fid: piFid, nm: 'PI-Shoulder-NE' });
-
-        /* Upper 8-Column Bundaran HI Drum (`grand_hyatt_1.jpg` & `plaza_indonesia_1.jpg` VERIFIED!):
-           Warm dark-brown bronze granite fascia + 8 fluted white travertine columns + recessed double-height
-           Fountain Lounge glazing + symmetrical `GRAND | HYATT` on BOTH 25-deg chamfers + 7 ceremonial flagpoles! */
-        LMK.put(piWarmGlass, box(fGH, 0, -1.5, 9.85, 52.0, 4.65, 22.0), ghFid);
-        const ghColPos = [
-          [-26.5, 5.2], [-20.5, 9.8], [-12.2, 13.0], [-4.2, 13.4],
-          [  4.2, 13.4], [ 12.2, 13.0], [ 20.5, 9.8], [ 26.5, 5.2],
-        ];
-        for (const [cu, cv] of ghColPos) {
-          const [cxC, czC] = fGH.P(cu, cv);
-          LMK.put(piTravLight, cyl(cxC, czC, 9.85, 0.38, 1.08, 1.04, 16), ghFid);
-          LMK.put(piTravLight, cyl(cxC, czC, 10.23, 4.08, 0.85, 0.89, 16), ghFid);
-          LMK.put(piTravLight, cyl(cxC, czC, 14.31, 0.36, 1.04, 1.08, 16), ghFid);
-        }
-        const fChC = frame(...fGH.P(0, 11.4), -Math.PI * 0.25);
-        const fChL = frame(...fGH.P(-19.2, 6.8), -Math.PI * 0.25 + 0.44);
-        const fChR = frame(...fGH.P( 19.2, 6.8), -Math.PI * 0.25 - 0.44);
-        /* VERIFIED Apr 2025 Street View (Halte Bundaran HI Astra): Grand Hyatt drum fascia is light fluted travertine limestone
-           matching the tower, with crisp dark-bronze 3D GRAND HYATT signage and dense cascading greenery crowning the top rim! */
-        for (const [frC, len, dep] of [[fChC, 25.0, 5.4], [fChL, 18.6, 5.2], [fChR, 18.6, 5.2]]) {
-          LMK.put(piTravLight,   box(frC, 0, 0, 14.65, len, 6.45, dep), ghFid);
-          /* Sculpted vertical stone architectural flutes along front travertine frieze */
-          for (let fu = -len * 0.46; fu <= len * 0.46; fu += 1.25) {
-            LMK.put(piLimestone, box(frC, fu, dep * 0.5 + 0.04, 15.10, 0.24, 5.55, 0.12), ghFid);
-          }
-          LMK.put(piDark,        box(frC, 0, 0, 14.52, len + 0.2, 0.14, dep - 0.2), ghFid);
-          LMK.put(piGlow,        box(frC, 0, dep * 0.46, 14.56, len - 1.2, 0.14, 0.24), ghFid);
-          LMK.put(piChamp,       box(frC, 0, dep * 0.48, 21.02, len + 0.24, 0.24, 0.52), ghFid); // Crisp top coping cap
-          LMK.put(gg.matSoilMulch, box(frC, 0, dep * 0.26, 21.14, len - 0.4, 0.48, 2.2), ghFid);
-          const nH = Math.max(7, Math.round(len / 1.9));
-          for (let k = 0; k <= nH; k++) {
-            const u = -len * 0.46 + (k / nH) * (len * 0.92);
-            const [hx, hz] = frC.P(u, dep * 0.36);
-            window.__EXTRA_SHRUBS.push([hx, 21.52, hz, u * 0.3, 1.58, 1.32, 1.48, 0.14, 0.46, 0.16]);
-          }
-        }
-        /* Unobstructed crisp dark-bronze 3D GRAND HYATT signage on both flanking drum chamfers (1:1 Apr 2025 SV, zero flagpole overlap!) */
-        for (const [fCh, uShift] of [[fChL, -0.35], [fChR, +0.35]]) {
-          const [gx, gz] = fCh.P(uShift, 2.68);
-          put3DStackedText(LMK, [
-            { text: 'GRAND HYATT', mat: pi3dDior, charH: 1.06, depth: 0.28, track: 0.14 },
-          ], gx, 17.90, gz, fCh.v[0], fCh.v[1], ghFid, { maxWidth: 11.4, embed: 0.24 });
-        }
-        // 7 Ceremonial Flagpoles seated cleanly on Level 3 terrace balustrade
-        const piPureWhite = piTravLight;
-        for (let k = -3; k <= 3; k++) {
-          const du = k * 4.4, dv = 19.6 - Math.abs(k) * 0.32;
-          const [fx, fz] = fGH.P(du, dv);
-          const isRI = (k === 0);
-          const poleH = isRI ? 13.8 : 11.8;
-          LMK.put(piSilver, cyl(fx, fz, 9.85, poleH, 0.08, 0.11, 8), ghFid);
-          LMK.put(piChamp,  new THREE.SphereGeometry(0.15, 8, 6).translate(fx, 9.85 + poleH + 0.10, fz), ghFid);
-          if (isRI) {
-            LMK.put(piFlagRed,   box(fGH, du + 1.0, dv, 9.85 + poleH - 0.65, 1.95, 0.66, 0.07), ghFid);
-            LMK.put(piPureWhite, box(fGH, du + 1.0, dv, 9.85 + poleH - 1.31, 1.95, 0.66, 0.07), ghFid);
-          } else {
-            LMK.put(piFlagRed,   box(fGH, du + 0.85, dv, 9.85 + poleH - 1.05, 1.65, 0.98, 0.07), ghFid);
-          }
-        }
-      }
-
-      /* ======================================================================
-         TIER 4: ELEVATED TERRACES & CLUB OLYMPUS TROPICAL RESORT SANCTUARY
-         ====================================================================== */
-      /* 4A) Level 5 Grand Hyatt Front Conservatory Terrace (y = 21.1 m, behind Bundaran HI drum — 1:1 sat_hi_forecourt.jpg!) */
-      {
-        const ghTerrRing = [
-          [-26.8, -26.0], [26.8, -26.0], [26.8, 2.2],
-          [ 11.8,  10.4], [-11.8,  10.4], [-26.8, 2.2],
-        ].map(([du, dv]) => fGH.P(du, dv));
-        // Solid stone roof deck behind drum + world-space terracotta/granite courtyard paving (ZERO dead uniform green pancake!)
-        LMK.put(piLimestone,      ext([ghTerrRing], 14.65, 21.10), ghFid);
-        LMK.put(gg.matPedGranite, ext([ghTerrRing], 21.10, 21.32), ghFid);
-        // Sculpted chamfered raised green lawn & hedge crescent hugging the front drum parapet (1:1 sat_hi_forecourt.jpg!)
-        const ghCrescentOuter = [
-          [-16.5, -1.2], [16.5, -1.2], [16.5, 2.6],
-          [ 10.4,  8.6], [-10.4,  8.6], [-16.5, 2.6],
-        ].map(([du, dv]) => fGH.P(du, dv));
-        LMK.put(gg.matGraniteCurb, hollowParapet(ghCrescentOuter, 21.24, 21.76, 0.0, 0.55), ghFid);
-        LMK.put(piLawn,            ext([ghCrescentOuter], 21.30, 21.68), ghFid);
-        // White-framed pitched glass skylight conservatory (`Fountain Lounge Atrium`, 24m x 7.6m at -45 deg, 1:1 sat_hi_forecourt.jpg!)
-        const [conX, conZ] = fGH.P(0, -10.2);
-        buildSpaceframeSkylight(LMK, ctx.LK, {
-          kind: 'pitched', cx: conX, cz: conZ, yRoof: 21.30, ang: -Math.PI * 0.25,
-          len: 23.5, span: 7.6, rise: 2.35, curbH: 0.92, nRibs: 8,
-        }, { curb: piTravLight, frame: piTravLight, glass: piSkylight, glow: piGlow }, ghFid);
-        // Slatted timber lounge pergolas & terrace seating flanking conservatory
-        buildResortPoolDeckFurniture(LMK, ctx.LK, fGH, { kind: 'pergola', u: -19.2, v: -8.5, yDeck: 21.32, w: 6.2, d: 4.8, h: 2.9 }, { wood: piTeak, stone: piTravLight }, ghFid);
-        buildResortPoolDeckFurniture(LMK, ctx.LK, fGH, { kind: 'pergola', u:  19.2, v: -8.5, yDeck: 21.32, w: 6.2, d: 4.8, h: 2.9 }, { wood: piTeak, stone: piTravLight }, ghFid);
-        for (const [du, dv] of [[-12.5, 3.5], [0, 5.2], [12.5, 3.5], [-21.5, -1.5], [21.5, -1.5]]) {
-          const [px, pz] = fGH.P(du, dv);
-          ctx.state.EXTRA_TREES.push([px, pz, 3, 0.64, 0.0, 3, 21.55]);
-        }
-      }
+      /* 4A) Grand Hyatt lobby, Plaza Indonesia corner and landscaped garden roof */
+      buildHyattArrival(ctx, hyattMaterials, fGH, ghFid, piFid, vtronsPI);
 
       /* 4B) Level 5 Club Olympus Resort Sanctuary, Tennis Courts & Mall Atrium Skylights (y = 27.5 m, 1:1 z18/z19 satellite!) */
       {
@@ -2577,94 +2402,9 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
          TIER 5, 6 & 7: PODIUM-INTEGRATED TOWERS + FUNCTIONAL ROOFTOPS + CROWNS
          ====================================================================== */
 
-      /* 5A) GRAND HYATT JAKARTA (w538319724 — True 3-Tier Stepped HOK V-Wing + Octagonal Core Dome + Barrel Skylights, 1:1 2025 Photos & z18 Satellite!) */
-      {
-        const buildSteppedWingModule = (tx, tz, ang, len, dep, topH, roofFeature = 'none', outerCapSide = 0) => {
-          const ft = frame(tx, tz, ang);
-          const nFl = Math.max(18, Math.round((topH - 24.0) / 3.55));
-          LMK.put(piLimestone, box(ft, 0, 0, 24.0, len, topH - 24.0, dep), ghFid);
-          for (const sv of [-1, 1]) {
-            recessedBayGrid(LMK, ft, {
-              u0: -len * 0.48, u1: len * 0.48, y0: 24.5, y1: topH - 1.4,
-              vFace: sv * (dep * 0.5 + 0.05), outDir: sv,
-              cols: Math.max(4, Math.round(len / 3.0)), floors: nFl,
-              pierW: 0.76, spandrelH: 1.12, recessD: 0.68, sillD: 0.12,
-              wallMat: piLimestone, glassMat: piWarmGlass, sillMat: piTravLight, fid: ghFid,
-            });
-          }
-          if (outerCapSide !== 0) {
-            const su = outerCapSide;
-            LMK.put(piLimestone, box(ft, su * (len * 0.5 + 1.4), 0, 24.0, 3.2, topH - 24.0, dep + 0.4), ghFid);
-            LMK.put(piGlass,     box(ft, su * (len * 0.5 + 3.04), 0, 24.6, 0.34, topH - 27.5, dep * 0.58), ghFid);
-            LMK.put(piGlass,     box(ft, su * (len * 0.5 + 1.4),  dep * 0.5 + 0.24, 24.6, 2.4, topH - 27.5, 0.24), ghFid);
-            LMK.put(piGlass,     box(ft, su * (len * 0.5 + 1.4), -dep * 0.5 - 0.24, 24.6, 2.4, topH - 27.5, 0.24), ghFid);
-          }
-          // Hollow recessed parapet wall + coping cap + waterproof mint roof well (1:1 z18_pi_full.jpg!)
-          const modRing = [
-            ft.P(-len * 0.5, -dep * 0.5), ft.P(len * 0.5, -dep * 0.5),
-            ft.P( len * 0.5,  dep * 0.5), ft.P(-len * 0.5,  dep * 0.5),
-          ];
-          LMK.put(piRoofMint,  box(ft, 0, 0, topH - 0.12, len - 0.6, 0.24, dep - 0.6), ghFid);
-          LMK.put(piTravLight, hollowParapet(modRing, topH - 0.15, topH + 1.45, 0.20, 0.75), ghFid);
-          LMK.put(piSilver,    hollowParapet(modRing, topH + 1.45, topH + 2.05, 0.05, 0.12), ghFid);
-
-          if (roofFeature === 'barrel') {
-            // Verified `z18_pi_full.jpg` & `plaza_indonesia_1.jpg`: dark-glass ribbed barrel skylight vault sitting cleanly inside deep parapet court!
-            buildSpaceframeSkylight(LMK, ctx.LK, {
-              kind: 'barrel', cx: tx, cz: tz, yRoof: topH + 0.10, ang: ang + Math.PI * 0.5,
-              len: dep * 0.72, span: len * 0.68, rise: 3.1, curbH: 0.75, nRibs: 6,
-            }, { curb: piTravLight, frame: piDark, glass: piSkylight }, ghFid);
-          } else if (roofFeature === 'mep') {
-            // Verified `z18_pi_full.jpg`: inner wing recessed mint roof well with louvered AHU/mechanical units!
-            buildLouveredMepYard(LMK, ctx.LK, ft, {
-              u: 0, v: 0, yRoof: topH + 0.10, w: len * 0.68, d: dep * 0.58, h: 2.35, nFans: 2, withDucts: true,
-            }, { pad: gg.matConcreteSlab, screen: piTravLight, dark: piDark, pipe: piSilver }, ghFid);
-          } else if (roofFeature === 'outer') {
-            // Outer lower wing terrace: BMU cradle track + corner safety rail + ventilation bulkhead
-            buildBmuAndRoofSafety(LMK, ctx.LK, modRing, topH + 0.12, { inset: 1.8, withCrane: false, withBeacons: true, beaconH: 2.6 }, { steel: piSilver, dark: piDark, beacon: piBeaconRed }, ghFid);
-            LMK.put(piTravLight, box(ft, -outerCapSide * 2.5, 0, topH + 0.10, 6.2, 2.2, 5.2), ghFid);
-          }
-        };
-
-        // True 3-Tier Stepped Left Wing (SW: Inner 119.5 m -> Mid 113.5 m w/ barrel skylight -> Outer 107.5 m!)
-        buildSteppedWingModule(-601.5, 1126.0, Math.PI * 0.5, 17.5, 19.6, 119.5, 'mep', 0);
-        buildSteppedWingModule(-602.5, 1143.5, Math.PI * 0.5, 17.5, 18.2, 113.5, 'barrel', 0);
-        buildSteppedWingModule(-603.5, 1160.5, Math.PI * 0.5, 16.5, 16.8, 107.5, 'outer', 1);
-
-        // True 3-Tier Stepped Right Wing (NE: Inner 119.5 m -> Mid 113.5 m w/ barrel skylight -> Outer 107.5 m!)
-        buildSteppedWingModule(-586.5, 1110.5, 0.0, 17.5, 19.6, 119.5, 'mep', 0);
-        buildSteppedWingModule(-569.0, 1110.0, 0.0, 17.5, 18.2, 113.5, 'barrel', 0);
-        buildSteppedWingModule(-552.0, 1109.5, 0.0, 16.5, 16.8, 107.5, 'outer', 1);
-
-        // Center 45-degree Chamfered Core Spine (125.0 m) + Recessed Atrium Slit + Octagonal Ribbed Dome (`z18_pi_full.jpg` 1:1!)
-        const fCore = frame(-599.5, 1112.5, -Math.PI * 0.25);
-        LMK.put(piLimestone, box(fCore, 0, 0, 24.0, 22.0, GHT - 24.0, 22.0), ghFid);
-        LMK.put(piGlass,     box(fCore, 0, 10.65, 25.0, 4.4, GHT - 37.5, 0.55), ghFid);
-        for (let y = 27.5; y < GHT - 13.0; y += 3.35) LMK.put(piLimestone, box(fCore, 0, 10.95, y, 4.8, 0.42, 0.36), ghFid);
-        const coreRing = [fCore.P(-11.0, -11.0), fCore.P(11.0, -11.0), fCore.P(11.0, 11.0), fCore.P(-11.0, 11.0)];
-        LMK.put(piRoofMint,  box(fCore, 0, 0, GHT - 0.10, 21.4, 0.24, 21.4), ghFid);
-        LMK.put(piTravLight, hollowParapet(coreRing, GHT - 0.15, GHT + 1.55, 0.25, 0.85), ghFid);
-        LMK.put(piGlow,      box(fCore, 0, 11.1, GHT - 0.25, 22.0, 0.28, 0.28), ghFid);
-        // Signature Octagonal Ribbed Skylight Dome on Grand Hyatt's central core roof (1:1 z18_pi_full.jpg!)
-        buildSpaceframeSkylight(LMK, ctx.LK, {
-          kind: 'octagonal', cx: -599.5, cz: 1112.5, yRoof: GHT + 0.10, ang: Math.PI / 8,
-          radius: 7.4, rise: 2.2, curbH: 0.75,
-        }, { curb: piTravLight, frame: piSilver, glass: piSkylight, glow: piGlow }, ghFid);
-        // Twin communication masts & red aviation obstruction beacons
-        for (const du of [-7.8, 7.8]) {
-          const [mx, mz] = fCore.P(du, -7.8);
-          LMK.put(piSilver, cyl(mx, mz, GHT + 0.10, 7.2, 0.06, 0.14, 6), ghFid);
-          LMK.put(piBeaconRed, new THREE.SphereGeometry(0.20, 8, 6).translate(mx, GHT + 7.40, mz), ghFid);
-        }
-        {
-          const [htX, htZ] = fCore.P(0, 11.12);
-          put3DStackedText(LMK, [
-            { text: 'GRAND', mat: pi3dBronze, charH: 1.52, depth: 0.36, track: 0.16 },
-            { text: 'HYATT', mat: pi3dBronze, charH: 1.52, depth: 0.36, track: 0.16 },
-          ], htX, GHT - 2.6, htZ, fCore.v[0], fCore.v[1], ghFid, { maxWidth: 15.8, lineGap: 0.92, embed: 0.24 });
-        }
-        Object.assign(FT[ghFid], { top: GHT + 8, hTxt: '125 m (28 lantai)', hSrc: 'Grand Hyatt Jakarta (HOK): menara V-wing travertine bertingkat 3 undakan (107.5/113.5/119.5/125 m), kubah oktagonal & skylight barrel atap, drum granit cokelat 8 kolom, & teras konservatori Level 5.' });
-      }
+      /* 5A) Grand Hyatt guest wings, stepped terraces and atrium */
+      const [fBaseL, fBaseR] = hyattWingFrames(frame);
+      buildHyattTower(ctx, hyattMaterials, ghFid, fBaseL, fBaseR);
 
       /* 5B) THE PLAZA OFFICE TOWER (w483368939: 46 lantai, 208 m — 1:1 `keraton_1.jpg`, `grand_hyatt_1.jpg`, & `z19_the_plaza_north.jpg`!) */
       if (tpRec) {
@@ -2894,13 +2634,8 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
           return true;
         };
         const piFramingTrees = [
-          // Bundaran HI Royal Palms framing BOTH shoulders & north edge of reflecting pond (`plaza_indonesia_1.jpg` & `z18_hi_gi.jpg`!)
-          [...fGH.P(-29.5, 25.5), 3, 1.12], [...fGH.P(-34.5, 22.0), 3, 1.06],
-          [...fGH.P( 29.5, 25.5), 3, 1.12], [...fGH.P( 34.5, 22.0), 3, 1.06],
-          [-576.0, 1173.5, 3, 1.08], [-585.5, 1173.0, 3, 1.06], [-594.5, 1174.0, 11, 0.98],
-          // East Thamrin promenade trees
-          [-521.0, 1004.0, 3, 1.06], [-520.2, 1020.0, 11, 0.95], [-519.6, 1062.0, 3, 1.04],
-          [-519.5, 1084.0, 7, 0.94], [-519.8, 1106.0, 3, 1.06], [-520.2, 1128.0, 11, 0.95], [-521.5, 1150.0, 3, 1.05],
+          // The SE and arrival deck palms live on their own planter datums.
+          [-524.3,1009,3,1.04],[-524,1019,3,1],[-524,1099,3,1.06],[-524,1107,3,1.03],
           // South Saleh Ishak landscaped border & West Kebon Kacang screening grove
           [-622.0, 1184.0, 3, 1.02], [-648.0, 1182.0, 7, 0.95], [-674.0, 1179.0, 11, 0.96], [-696.0, 1175.0, 3, 1.04],
           [-721.5, 1138.0, 11, 0.98], [-722.0, 1118.0, 7, 1.00], [-721.0, 1096.0, 11, 0.96],
@@ -2914,7 +2649,7 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
       }
 
       window.__PI_VTRONS = vtronsPI;
-      if (piFid >= 0) Object.assign(FT[piFid], { top: PIH + 10, hTxt: '27.5 m (Mal 6 lt) · Grand Hyatt 125 m · The Plaza 208 m · Keraton 226 m', hSrc: 'Kompleks Plaza Indonesia (Rekonstruksi 7-Tier terverifikasi satelit z19 & foto 2025): pelataran Bundaran HI melengkung, kolam refleksi, valet Saleh Ishak, Club Olympus (kolam laguna organik, 3 paviliun Bali, 2 lapangan tenis berpagar), & 3 menara terintegrasi.', note: 'Rekonstruksi 7-tier penuh Kompleks Plaza Indonesia, Grand Hyatt Jakarta, The Plaza Office Tower, & Keraton at The Plaza.' });
+      if (piFid >= 0) Object.assign(FT[piFid], { top: PIH + 10, hTxt: '27.5 m (Mal 6 lt) · Grand Hyatt 125 m · The Plaza 208 m · Keraton 226 m', hSrc: 'Kompleks Plaza Indonesia (Rekonstruksi dari peta dan foto 2025, dimensi perkiraan): pelataran Bundaran HI melengkung, kolam refleksi, valet Saleh Ishak, Club Olympus (kolam laguna organik, 3 paviliun Bali, 2 lapangan tenis berpagar), & 3 menara terintegrasi.', note: 'Rekonstruksi 7-tier penuh Kompleks Plaza Indonesia, Grand Hyatt Jakarta, The Plaza Office Tower, & Keraton at The Plaza.' });
     }
   }
 

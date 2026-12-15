@@ -10,6 +10,8 @@ import { contact, solve } from '../src/disaster/fracture-support.js';
 import { classify, ARCHETYPES } from '../src/disaster/archetype.js';
 import { createCollapses } from '../src/disaster/collapse-view.js';
 import { createGhostFalls, ghostMaterial, isOwnedBatch } from '../src/disaster/ghost-fall.js';
+import { installCraterShader } from '../src/disaster/crater-shader.js';
+import { installDamageShader } from '../src/disaster/damage-gpu.js';
 
 const rect = (x, z, w, l) => [[x, z], [x + w, z], [x + w, z + l], [x, z + l]];
 // The picker reads a monument's height from FT.top (Monas: 140), not rec.h.
@@ -128,11 +130,86 @@ test('ghost falls share the batch buffers, filter by owner and release without d
   assert.equal(scene.children.filter(o => /disaster-ghost/.test(o.name)).length, 0);
 });
 
+test('a visible falling section keeps the same pose over ten LOD and residency swaps', () => {
+  const scene = new Scene(), ctx = { scene, resources: createResourceRegistry() };
+  const first = ownedBatch(7);
+  scene.add(first);
+  const ghosts = createGhostFalls(ctx);
+  const b = { cut: 1, top: 15 };
+  const entity = { fid: 7, x0: -2, x1: 2, z0: -2, z1: 2 };
+  assert.equal(ghosts.attach(b, entity), true);
+  b.pose.makeTranslation(2, -3.5, 1);
+  ghosts.update();
+  const row = b.row, matrix = [...b.pose.elements];
+  const visible = () => scene.children.filter(o => o.userData.disasterGhost && o.visible);
+  let old = first;
+  for (let i = 0; i < 10; i++) {
+    const next = ownedBatch(7);
+    scene.add(next);
+    old.visible = false;
+    assert.equal(ctx.syncDisasterGhostSources(true), true);
+    assert.equal(visible().length, 1);
+    assert.equal(visible()[0].geometry.attributes.position, next.geometry.attributes.position);
+    assert.equal(b.row, row);
+    assert.deepEqual(b.pose.elements, matrix);
+    scene.remove(old);
+    old.visible = true;
+    ctx.syncDisasterGhostSources();
+    assert.equal(visible().length, 1, 'detached geometry cannot cast or draw a ghost');
+    assert.equal(scene.children.filter(o => o.userData.disasterGhost).length, 1);
+    old = next;
+  }
+  // Mutating a streamed chunk's source geometry in place invalidates its wrapper too.
+  const replacement = ownedBatch(7).geometry;
+  old.geometry = replacement;
+  ctx.syncDisasterGhostSources();
+  assert.equal(visible().length, 1);
+  assert.equal(visible()[0].geometry.attributes.position, replacement.attributes.position);
+  ghosts.reset();
+  assert.equal(ctx.syncDisasterGhostSources, undefined);
+});
+
+test('standing and falling use the same ragged cut, and shadow uses the same released pose', () => {
+  const scene = new Scene(), ctx = { scene, resources: createResourceRegistry() };
+  const source = ownedBatch(7);
+  source.material.onBeforeCompile = s => { installCraterShader(ctx, s); installDamageShader(ctx, s); };
+  scene.add(source);
+  const ghosts = createGhostFalls(ctx);
+  const b = { cut: 2.134, top: 8.137, edgeLower: { cutY: 2.134, seed: 124, state: 3 }, edgeUpper: { cutY: 8.137, seed: 73, state: 2 } };
+  ghosts.attach(b, { fid: 7, x0: -2, x1: 2, z0: -2, z1: 2 });
+  const shader = () => ({
+    uniforms: {}, vertexShader: 'void main() {\n#include <project_vertex>\n}',
+    fragmentShader: 'void main() {\n#include <clipping_planes_fragment>\n#include <opaque_fragment>\n}',
+  });
+  const [standing, fall, depth] = [shader(), shader(), shader()];
+  source.material.onBeforeCompile(standing);
+  const [g] = b.ghosts;
+  g.mesh.material.onBeforeCompile(fall);
+  g.mesh.customDepthMaterial.onBeforeCompile(depth);
+  const testCut = /if \(\(fLower > 0\.5.+vFallFloor\) discard;/;
+  assert.equal(fall.fragmentShader.match(testCut)?.[0], depth.fragmentShader.match(testCut)?.[0]);
+  assert.ok(fall.fragmentShader.match(testCut));
+  const kernel = /float fractureLift\([^}]+}/;
+  assert.equal(fall.fragmentShader.match(kernel)?.[0], standing.fragmentShader.match(kernel)?.[0]);
+  assert.equal(fall.fragmentShader.match(kernel)?.[0], depth.fragmentShader.match(kernel)?.[0]);
+  assert.equal(fall.fragmentShader.match(/float fractureLift\(/g).length, 1, 'inherited shader does not redeclare the helper');
+  assert.match(fall.vertexShader, /#ifndef DISASTER_GHOST\s+if \(uSeis\.w/);
+  assert.doesNotMatch(depth.vertexShader, /quakeOffset/);
+  const pose = /vFallY = f\.y;\s+mvPosition = viewMatrix \* f;\s+gl_Position = projectionMatrix \* mvPosition;/;
+  assert.equal(fall.vertexShader.match(pose)?.[0], depth.vertexShader.match(pose)?.[0]);
+  assert.ok(depth.vertexShader.match(pose));
+  const d = fall.uniforms.uFallBodies.value.image.data, off = b.row * 24;
+  assert.equal(d[off + 16], Math.round(b.cut * 64) / 64);
+  assert.equal(d[off + 20], Math.round(b.top * 64) / 64);
+  assert.equal(d[off + 23], (3 * 64 + (124 & 63)) + (2 * 64 + (73 & 63)) * 512);
+  ghosts.reset();
+});
+
 test('the cap draws only the stump below the cut, behind the real faces', () => {
   const { material, uniforms } = ghostMaterial(new MeshStandardMaterial(), 'cap');
   const sh = { uniforms: {}, vertexShader: 'void main() {\n#include <project_vertex>\n}', fragmentShader: 'void main() {\n#include <opaque_fragment>\n}' };
   material.onBeforeCompile(sh);
-  assert.match(sh.fragmentShader, /vFallOrigY > vFallCut\) discard/);
+  assert.match(sh.fragmentShader, /vFallOrigY > fallEdge\(vFallCut,/);
   assert.equal(material.side, 1, 'back faces');
   assert.equal(material.polygonOffset, true);
   assert.ok(uniforms.uFracture.value);

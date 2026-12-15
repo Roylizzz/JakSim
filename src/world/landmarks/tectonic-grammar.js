@@ -894,11 +894,11 @@ export function buildSlopedCurvedDrum(LMK, fr, spec, mats, fid = -1) {
   }
 
   LMK.put(mats.glass, _makeGeoFromPos(glassPos), fid);
-  LMK.put(mats.roof || mats.metal, _makeGeoFromPos(roofPos), fid);
+  if (!spec.openTop) LMK.put(mats.roof || mats.metal, _makeGeoFromPos(roofPos), fid);
   LMK.put(mats.metal, _makeGeoFromPos(copPos), fid);
 
   /* Articulated Structural Skylight Purlins, Glass Oculus & Radial Roof Ribs riding flush on sloped elliptical crown! */
-  if (spec.articulateRoof !== false) {
+  if (!spec.openTop && spec.articulateRoof !== false) {
     const ribPos = [];
     const skyGlassPos = [];
     const nRad = Math.min(12, Math.max(6, Math.round(segs / 3)));

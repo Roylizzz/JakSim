@@ -89,7 +89,7 @@ export const SCBD_OUTER_DISTRICT_CURATION = {
 
   /* ---- E) JL. SENOPATI & JL. GUNAWARMAN PHOTO-VERIFIED OUTDOOR CAFE & BISTRO STRIP (13 named + 11 surrounding blocks!) ---- */
   w124080224: { n: 'Resto Bumbu Satu', h: 7.8, st: 2, t: 'restaurant', own: true, note: 'Pin Google Maps (dicek 2026-12-11): Resto Bumbu Satu. Overture masih menempel Yellowfin ke gedung ini; pin Google Yellow Fin ada di w124080230.' },
-  w124080230: { n: 'Yellow Fin Senopati', h: 7.8, st: 2, t: 'restaurant', own: true, note: 'Pin Google Maps (dicek 2026-12-11): Yellow Fin (Jl. Senopati 46), GOKUNIKU, Per GRAMS & SOIRÉE Bar satu gedung. Label 3 Wise Monkeys lama salah: 3 Wise Monkeys sekarang di Jl. Teuku Umar.' },
+  w124080230: { n: 'GOKUNIKU Senopati', h: 7.8, st: 2, t: 'restaurant', own: true, note: 'GOKUNIKU, Jl. Senopati No. 46 (pembukaan Agustus 2026). Papan depan dimodelkan; penyewa lain tidak diklaim.' },
   w124080236: { n: 'Bangunan Jl. Gunawarman', h: 8.2, st: 2, t: 'restaurant', own: true, note: 'Penghuni belum terverifikasi: tidak ada pin Google Maps di footprint ini (dicek 2026-12-11). Overture masih menyebut Sookdal Premium Korean BBQ, tapi Google hanya punya cabang Sookdal di Pondok Indah; pin terdekat A Jima Umroh & Haji.' },
   w124080246: { n: 'Pantja Senopati', h: 8.4, st: 2, t: 'restaurant', own: true, note: 'Jl. Senopati 37. Portal bata melengkung sesuai foto. Dough Lab mencatat gerai di Pantja, bukan penyewa mandiri di no. 39.' },
   w124080190: { n: 'PIERRE Senopati', h: 7.4, st: 2, t: 'commercial', own: true, note: 'Pin Google Maps (dicek 2026-12-11): PIERRE (Jl. Senopati 39) & The Cocktail Club. Dough Lab kini terdaftar di Pantja No. 37.' },

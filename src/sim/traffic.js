@@ -8,6 +8,7 @@ import { buildVehicleGeometries } from './traffic-models.js';
 import { createTransJakartaLiverySystem, TJ_FLEET_PALETTE } from './transjakarta-livery.js';
 import { createContainerLiverySystem, CONTAINER_PALETTE, TRACTOR_CAB_PALETTE } from './container-livery.js';
 import { createParkedGrid, CAR_HEX } from './parked-cars.js';
+import { wreckRearPose } from '../disaster/vehicle-wreck.js';
 import { createFleetLiverySystem, FLEET_BODY_COL } from './fleet-livery.js';
 import { attachCpuDropOnUpload, wrapSharedGeometry } from '../world/tile-stream-manager.js';
 import {
@@ -831,7 +832,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
   /* Exact physical lateral conflict check between two vehicles sharing a lane:
      NEVER trust boolean `split` intent alone, AND check swept lateral envelope during active lane changes! */
   const _sameLaneBlocks = (a, b) => {
-    if (b._wreck) return true;
+    if (b._wreck) return false;
     const latA = (a.lat || 0) + (a.laneSlide || 0);
     const latB = (b.lat || 0) + (b.laneSlide || 0);
     const lim = VT[a.type].hw + VT[b.type].hw + 0.22;
@@ -997,13 +998,13 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
         float _vSkyOcc = skyOccAt(vWPos.xz);
         float _lowSunV = (1.0 - smoothstep(0.16, 0.56, uSunDir.y)) * smoothstep(0.01, 0.08, uSunDir.y) * (1.0 - uMoonK) * (1.0 - _vOv * 0.85) * _sunTrans;
         float _vWetS = wetAt(vWPos.xz);
-        float _coat = (pow(_ndHv, 86.0) * (1.05 + 0.65 * _lowSunV) + _fresV * (0.20 + 0.18 * _lowSunV)) * _vSurf * _litV * (1.0 - uCel);
-        vec3 _glintV = mix(uSunCol * (1.15 + 0.45 * _lowSunV), uSunCol * 0.95 + uSkyHorCol * 0.18, uMoonK);
-        reflectedLight.directSpecular = min(reflectedLight.directSpecular + _glintV * _coat * (1.0 - uNight * 0.62), vec3(1.55));
-        /* Konservasi energi IBL kendaraan basah: diredam oleh _vSkyOcc & _vOv agar atap mobil tidak jadi bercak putih menyilaukan saat badai! */
-        vec3 _skyRefV = mix(uSkyZenCol, uSkyHorCol, 0.52 + 0.26 * _fresV) * _vSkyOcc * (1.0 - _vOv * 0.50);
-        reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * clamp(1.0 + _fresV * 0.28 * _vSurf * _vSkyOcc * (1.0 - uCel), 1.0, 1.45)
-          + _skyRefV * _fresV * _vSurf * (0.14 + 0.22 * _lowSunV + 0.09 * _vWetS) * (1.0 - uNight * 0.72) * (1.0 - uCel);
+        float _coat = (pow(_ndHv, 92.0) * (1.35 + 0.85 * _lowSunV) + _fresV * (0.28 + 0.24 * _lowSunV)) * _vSurf * _litV * (1.0 - uCel);
+        vec3 _glintV = mix(uSunCol * (1.38 + 0.55 * _lowSunV), uSunCol * 1.15 + uSkyHorCol * 0.22, uMoonK);
+        reflectedLight.directSpecular = min(reflectedLight.directSpecular + _glintV * _coat * (1.0 - uNight * 0.55), vec3(2.85));
+        /* Material-aware lacquer, glass & chrome reflections (still sky-occluded under storms so wet cars gleam cleanly without flat white patches!) */
+        vec3 _skyRefV = mix(uSkyZenCol, uSkyHorCol, 0.52 + 0.28 * _fresV) * _vSkyOcc * (1.0 - _vOv * 0.42);
+        reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * clamp(1.0 + _fresV * 0.46 * _vSurf * _vSkyOcc * (1.0 - uCel), 1.0, 1.92)
+          + _skyRefV * _fresV * _vSurf * (0.22 + 0.30 * _lowSunV + 0.14 * _vWetS) * (1.0 - uNight * 0.64) * (1.0 - uCel);
         float _vLampW = max(uNight, _vOv * smoothstep(15.8, 17.8, uHour) * 0.45);
         if (_vLampW > 0.01) {
           vec2 _vpju = pjuCircuitState(vWPos.xz, uHour, 0.5);
@@ -1963,6 +1964,45 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
     if (--e._vehCnt <= 0) { e._vehCnt = 0; _tileRemOcc(e); }
     return true;
   };
+  // A wreck keeps its actor ID and render asset, but its previous lane/queue no
+  // longer owns the pose or traffic occupancy. Called after disaster scans.
+  const detachBody = v => {
+    if (v.spbu) {
+      const { ln } = v.spbu;
+      const i = ln.queue.indexOf(v);
+      if (i < 0) return;
+      ln.queue.splice(i, 1);
+      if (ln.fuelingVeh === v) ln.fuelingVeh = null;
+      _spbuVehRemove(v);
+      v._bodyDetached = true;
+    } else v._bodyDetached = _edgeDetach(v.e, v.lane, v);
+  };
+  function restoreBody(v) {
+    if (!v._bodyDetached) return;
+    v._bodyDetached = false;
+    if (v.spbu) {
+      // The petrol queue may have continued while the vehicle was disabled.
+      // Rejoin the approach instead of inserting into an occupied pump lane.
+      v.spbu = null;
+      v.lat = v.laneSlide = 0;
+    }
+    const { e, lane } = v, p = VT[v.type], list = e.veh[lane];
+    if (!list) return _vehRemove(v);
+    let any = Infinity, pos = v.s;
+    for (let i = 0, min = 0; i <= list.length; i++) {
+      const next = list[i], max = next ? next.s - VT[next.type].rear - p.front - p.s0 : e.pl.L;
+      if (max >= min) {
+        const candidate = Math.max(min, Math.min(max, v.s));
+        if (Math.abs(candidate - v.s) < any) { any = Math.abs(candidate - v.s); pos = candidate; }
+      }
+      if (next) min = next.s + VT[next.type].front + p.rear + p.s0;
+    }
+    if (!Number.isFinite(any)) return _vehRemove(v);
+    v.s = pos;
+    v.nx = null;
+    v._noExit = true; // mobility Reset will choose a valid exit after all cuts clear.
+    _edgeAttach(e, lane, v);
+  }
   const _vehByUid = new Map();
   const _vehAdd = v => {
     v._vehIdx = VEH.length;
@@ -2438,6 +2478,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
   const _trCounts = Object.fromEntries(VMESH_KEYS.map(k => [k, 0]));
   const _trM = new THREE.Matrix4(), _trQ = new THREE.Quaternion(), _trY = new THREE.Vector3(0, 1, 0), _trP = new THREE.Vector3(), _trS = new THREE.Vector3();
   const _visEdges = [], _offEdges = [], _transQ = [], _visVehs = [];
+  const _rearWreck = { x: 0, y: 0, z: 0, yaw: 0 };
   let _trTick = 0;
 
   function stepTraffic(dt) {
@@ -3456,9 +3497,9 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
             if (!sp) { ln.queue.splice(qi, 1); qi--; continue; }
             if (v._wreck) continue;
             if (hazard) {
-              evalSpbuPathInto(dock, ln, sp.s, _trAt);
-              evalSpbuPathInto(dock, ln, Math.min(p.Ltot, sp.s + Pv.front + 2), _trAt2);
-              if (hazard.shocked(v) || dock.exitE._cut || !hazard.clearPath(_trAt[0], _trAt[1], _trAt2[0], _trAt2[1], 1)) {
+              const y0 = evalSpbuPathInto(dock, ln, sp.s, _trAt);
+              const y1 = evalSpbuPathInto(dock, ln, Math.min(p.Ltot, sp.s + Pv.front + 2), _trAt2);
+              if (hazard.shocked(v) || dock.exitE._cut || !hazard.clearPath(_trAt[0], _trAt[1], _trAt2[0], _trAt2[1], 1, y0, y1)) {
                 sp.spd = v.v = 0;
                 v.brake = 1;
                 continue;
@@ -3599,10 +3640,11 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
 
         /* Pastikan lajur tujuan di nx benar-benar kosong secara fisik (pakai lebar bodi nyata, bukan boolean split!) */
         const laneFree = (lIdx) => {
-          if (hazard && (nx._hazard || v.e._hazard)) {
-            plAtExtInto(v.e.lanes[v.lane], v.e.pl.L, _trAt);
-            nx.lanes[lIdx].atInto(Math.min(nx.pl.L, v.s - v.e.pl.L + P.front), _trAt2);
-            if (!hazard.clearPath(_trAt[0], _trAt[1], _trAt2[0], _trAt2[1], 1)) return false;
+          if (hazard && (nx._hazard || v.e._hazard || ctx.disaster?.ledger.wrecks.length)) {
+            const end = v.e.pl.L, enter = Math.max(0, Math.min(nx.pl.L, v.s - end + P.front));
+            plAtExtInto(v.e.lanes[v.lane], end, _trAt);
+            nx.lanes[lIdx].atInto(enter, _trAt2);
+            if (!hazard.clearPath(_trAt[0], _trAt[1], _trAt2[0], _trAt2[1], 1, v.e.yat(end), nx.yat(enter))) return false;
           }
           const arr = nx.veh[lIdx];
           for (let k = 0; k < arr.length; k++) {
@@ -3726,6 +3768,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       }
     }
     for (let si = 0; si < SPBU_VEH.length; si++) _visVehs.push(SPBU_VEH[si]);
+    for (const v of ctx.disaster?.vehicleWrecks?.traffic || []) _visVehs.push(v);
 
     _trPool.reset();
     for (let vi = 0; vi < _visVehs.length; vi++) {
@@ -3762,8 +3805,12 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
         if (statLatV > 0.05) _kinTelemetry.stationarySlipEvents++;
         if (statLatV > _kinTelemetry.maxStationaryLatSpeed) _kinTelemetry.maxStationaryLatSpeed = statLatV;
       }
+      const wreck = v._wreck;
       let x, z, tx, tz, fySpbu = 0;
-      if (v.spbu) {
+      if (wreck) {
+        x = wreck.x + wreck.ox; z = wreck.z + wreck.oz;
+        tx = Math.cos(wreck.heading); tz = -Math.sin(wreck.heading);
+      } else if (v.spbu) {
         fySpbu = evalSpbuPathInto(v.spbu.dock, v.spbu.ln, v.spbu.s, _trAt);
         x = _trAt[0]; z = _trAt[1]; tx = _trAt[2]; tz = _trAt[3];
       } else {
@@ -3777,16 +3824,15 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       if (!inView(x, z, 70)) { v._renF = -1; v.hasRp = false; v.ry = null; v.ox = v.oz = 0; v.jump = 0; v._hasSnap = false; continue; }
 
       const yaw = Math.atan2(-tz, tx);
-      const latTot = v.spbu ? 0 : (v.lat + (v.laneSlide || 0));
+      const latTot = wreck || v.spbu ? 0 : (v.lat + (v.laneSlide || 0));
       let px = x + tz * latTot, pz = z - tx * latTot;
-      if (v._wreck) { px += v._wreck.ox || 0; pz += v._wreck.oz || 0; }
-      if (v.jump && v.hasRp) {
+      if (!wreck && v.jump && v.hasRp) {
         v.ox = v.rpx - px;
         v.oz = v.rpz - pz;
         if (Math.hypot(v.ox, v.oz) > 2.2) v.ox = v.oz = 0;
       }
       v.jump = 0;
-      if (v.ox || v.oz) {
+      if (!wreck && (v.ox || v.oz)) {
         /* Strictly velocity-gated stitch decay so stopped vehicles NEVER drift sideways! */
         if (v.v > 0.15) {
           const kd = Math.exp(-(v.v * 1.35) * dt);
@@ -3846,13 +3892,12 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       const slot = _trPool.count;
       if (slot >= _trPool.cap) continue;
 
-      const wreck = v._wreck;
       const meshKey = wreck && isMotoV ? 'motoParked' : v.type === 'container' ? 'semiCab' : ((v.carryingPax && v.sub === 'motoOjol') ? 'motoPillion' : (v.sub || v.type));
       const mIdx = VMESH_IDX.get(meshKey);
       if (mIdx === undefined) continue;
 
       const sClamp = v.spbu ? 0 : Math.max(0, Math.min(v.e.pl.L, v.s));
-      const roadSlope = (!v.spbu && v.e.rd.yfn) ? THREE.MathUtils.clamp(Math.atan2(v.e.yat(Math.min(v.e.pl.L, sClamp + 1.5)) - v.e.yat(Math.max(0, sClamp - 1.5)), 3.0), -0.22, 0.22) : 0;
+      const roadSlope = (!wreck && !v.spbu && v.e.rd.yfn) ? THREE.MathUtils.clamp(Math.atan2(v.e.yat(Math.min(v.e.pl.L, sClamp + 1.5)) - v.e.yat(Math.max(0, sClamp - 1.5)), 3.0), -0.22, 0.22) : 0;
       const fy = wreck ? wreck.y : v.spbu ? fySpbu : v.e.yat(sClamp);
       const vLocR = hasAnyRain ? rainAtSafe(px, pz) : 0;
       const drawCol = (v.type === 'moto' && vLocR > 0.16 && v.rainCol) ? v.rainCol : v.col;
@@ -3860,7 +3905,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       const isMoto = v.type === 'moto';
       const isBajaj = meshKey === 'bajajOrg' || meshKey === 'bajaj';
       const typeCode = isMoto ? 1 : v.type === 'bus' ? 2 : v.type === 'container' ? 3 : (v.type === 'coach' || v.type === 'truck') ? 4 : v.type === 'boxvan' ? 5 : isBajaj ? 6 : 0;
-      const pitTot = v.pit + roadSlope;
+      const pitTot = wreck ? 0 : v.pit + roadSlope;
 
       const jumped = !v._hasSnap || Math.hypot(px - v._sX, pz - v._sZ) > 12.0;
       _trPool.pX[slot] = jumped ? px : v._sX;
@@ -3876,7 +3921,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       _trPool.cYaw[slot] = v.ry; _trPool.cPit[slot] = pitTot; _trPool.cRol[slot] = v.rol; _trPool.cBrk[slot] = v.brake;
       _trPool.cWheel[slot] = v.wheelPh || 0;
       if (wreck) {
-        _trPool.cYaw[slot] += wreck.yaw;
+        _trPool.cYaw[slot] = wreck.heading + wreck.yaw;
         _trPool.cRol[slot] = wreck.roll;
       }
 
@@ -3887,10 +3932,15 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
         rearKind = v.type === 'bus' ? 1 : 2;
         const hitchL = v.type === 'bus' ? 9.8 : 8.35;
         const cabHitchOff = v.type === 'bus' ? 4.62 : 1.58;
-        ry2 = sampleArticulated(v, hitchL, _trAt2);
-        stepArticulatedTrailer(jumped ? Math.atan2(-_trAt2[3], _trAt2[2]) : v._trYaw, px, pz, v.ry, v.v, Math.max(0.001, dt), hitchL, _trArtOut, cabHitchOff);
-        v._trYaw = _trArtOut.yaw;
-        rx = _trArtOut.x; rz = _trArtOut.z; rYaw = _trArtOut.yaw;
+        if (wreck) {
+          wreckRearPose(wreck, px, fy, pz, wreck.heading + wreck.yaw, wreck.roll, _rearWreck);
+          rx = _rearWreck.x; ry2 = _rearWreck.y; rz = _rearWreck.z; rYaw = _rearWreck.yaw;
+        } else {
+          ry2 = sampleArticulated(v, hitchL, _trAt2);
+          stepArticulatedTrailer(jumped ? Math.atan2(-_trAt2[3], _trAt2[2]) : v._trYaw, px, pz, v.ry, v.v, Math.max(0.001, dt), hitchL, _trArtOut, cabHitchOff);
+          v._trYaw = _trArtOut.yaw;
+          rx = _trArtOut.x; rz = _trArtOut.z; rYaw = _trArtOut.yaw;
+        }
       }
       _trPool.hasRear[slot] = rearKind;
       if (rearKind > 0) {
@@ -3911,9 +3961,13 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       const trC = v.trailerCol || CONTAINER_PALETTE[0];
       _trPool.trColR[slot] = trC.r; _trPool.trColG[slot] = trC.g; _trPool.trColB[slot] = trC.b;
       if (wreck) {
-        _trPool.colR[slot] = _trPool.trColR[slot] = 0.094;
-        _trPool.colG[slot] = _trPool.trColG[slot] = 0.063;
-        _trPool.colB[slot] = _trPool.trColB[slot] = 0.048;
+        const soot = Math.min(.62, .1 + wreck.power * .45);
+        _trPool.colR[slot] = drawCol.r * (1 - soot) + .094 * soot;
+        _trPool.colG[slot] = drawCol.g * (1 - soot) + .063 * soot;
+        _trPool.colB[slot] = drawCol.b * (1 - soot) + .048 * soot;
+        _trPool.trColR[slot] = trC.r * (1 - soot) + .094 * soot;
+        _trPool.trColG[slot] = trC.g * (1 - soot) + .063 * soot;
+        _trPool.trColB[slot] = trC.b * (1 - soot) + .048 * soot;
       }
       _trPool.speed[slot] = v.v;
       _trPool.roadSlope[slot] = roadSlope;
@@ -3932,7 +3986,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       const wantTrail = trailsOn && v.v > 2.0;
       const leadGap = v._leadGap != null ? v._leadGap : 99;
       const isHighBeam = !isMoto && !isBajaj && (headEnvOn || inUnderpass) && leadGap > 42 && v.v > 9.5 && hId > 0.55;
-      _trPool.flags[slot] = (wantHead ? 1 : 0) | (wantSpray ? 2 : 0) | (wantTrail ? 4 : 0) | (wantTail ? 8 : 0) | (isHighBeam ? 16 : 0) | (inUnderpass ? 32 : 0);
+      _trPool.flags[slot] = (wantHead ? 1 : 0) | (wantSpray ? 2 : 0) | (wantTrail ? 4 : 0) | (wantTail ? 8 : 0) | (isHighBeam ? 16 : 0) | (inUnderpass ? 32 : 0) | (wreck ? 64 : 0);
 
       if (wantHead || wantTail) {
         const baseLen = isHeavyV ? 20.5 : isMoto ? 10.8 : isBajaj ? 12.0 : 17.5;
@@ -3962,6 +4016,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
         _trPool.turnSig[slot] = turnSig;
         _trPool.emFlag[slot] = meshKey === 'patwal' ? 1.0 : meshKey === 'truckFire' ? 1.5 : meshKey === 'ambulance' ? 2.0 : (turnSig > 1.5 ? 0.80 : turnSig * 0.4);
       }
+      if (wreck) _trPool.headSlope[slot] = wreck.base;
       _trPool.count = slot + 1;
     }
 
@@ -3995,6 +4050,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
     for (let i = 0; i < n; i++) {
       _trPool.sampleFrontInto(i, alpha, fS);
       const flags = _trPool.flags[i];
+      const wrecked = (flags & 64) !== 0;
       const needHead = beamsOn && (flags & 1) !== 0 && nbH < beamCap;
       const needTail = beamsOn && (flags & 8) !== 0 && nbT < beamCap;
       const needSpray = sprayOn && (flags & 2) !== 0 && nsp < SPRAY_MAX;
@@ -4023,7 +4079,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
         im.setMatrixAt(k, M);
         _trDrawCol.setRGB(_trPool.colR[i], _trPool.colG[i], _trPool.colB[i]);
         im.setColorAt(k, _trDrawCol);
-        im.geometry.attributes.aBrake.array[k] = fS.brk;
+        im.geometry.attributes.aBrake.array[k] = wrecked ? -1.0 : fS.brk;
         im.geometry.attributes.aVehId.array[k] = vHid;
         im.geometry.attributes.aWheel.array[k] = fS.wheel || 0;
         if (isBus && showBusDecals) tjLivery.updateBusFront(k, M, _trPool.busRow[i], _trPool.dwellGlow[i]);
@@ -4031,7 +4087,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
         if (nsh < VEH_SH_MAX) {
           const sd = VEH_SH_DIM[meshKey] || VEH_SH_DIM.car;
           _qa.setFromAxisAngle(Y, fS.yaw); _qa.multiply(_qb);
-          BP.set(fS.x + shOffUX * sd[2] * 0.45, fS.y + 0.032, fS.z + shOffUZ * sd[2] * 0.45);
+          BP.set(fS.x + shOffUX * sd[2] * 0.45, (wrecked ? _trPool.headSlope[i] : fS.y) + 0.032, fS.z + shOffUZ * sd[2] * 0.45);
           BS.set(sd[0] * (1 + shDay * 0.10), 1, sd[1] * (1 + shDay * 0.10));
           BM.compose(BP, _qa, BS); vehShadowMesh.setMatrixAt(nsh++, BM);
         }
@@ -4047,17 +4103,17 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
         if (writeReal) {
           if (rearKind === 1 && counts.busR < VMESH.busR.instanceMatrix.count) {
             const kr = counts.busR++, imR = VMESH.busR;
-            _qa.setFromAxisAngle(Y, rS.yaw); _qa.multiply(_qb);
+            _qa.setFromAxisAngle(Y, rS.yaw); _qa.multiply(_qb); if (wrecked) _qa.multiply(_qc);
             Pv.set(rS.x, rS.y, rS.z); S.setScalar(1); M.compose(Pv, _qa, S);
             _trDrawCol.setRGB(_trPool.colR[i], _trPool.colG[i], _trPool.colB[i]);
             imR.setMatrixAt(kr, M); imR.setColorAt(kr, _trDrawCol);
-            imR.geometry.attributes.aBrake.array[kr] = fS.brk;
+            imR.geometry.attributes.aBrake.array[kr] = wrecked ? -1.0 : fS.brk;
             imR.geometry.attributes.aVehId.array[kr] = vHid;
             imR.geometry.attributes.aWheel.array[kr] = fS.wheel || 0;
             if (showBusDecals) tjLivery.updateBusRear(kr, M, _trPool.busRow[i], _trPool.dwellGlow[i]);
             if (nsh < VEH_SH_MAX) {
               const sd = VEH_SH_DIM.busR;
-              BP.set(rS.x + shOffUX * sd[2] * 0.45, rS.y + 0.032, rS.z + shOffUZ * sd[2] * 0.45);
+              BP.set(rS.x + shOffUX * sd[2] * 0.45, (wrecked ? _trPool.headSlope[i] : rS.y) + 0.032, rS.z + shOffUZ * sd[2] * 0.45);
               BS.set(sd[0] * (1 + shDay * 0.10), 1, sd[1] * (1 + shDay * 0.10));
               BM.compose(BP, _qa, BS); vehShadowMesh.setMatrixAt(nsh++, BM);
             }
@@ -4067,27 +4123,27 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
               const rFrontX = rS.x + tailTx * 4.48, rFrontZ = rS.z + tailTz * 4.48;
               const jdx = fRearX - rFrontX, jdz = fRearZ - rFrontZ;
               const jLen = Math.hypot(jdx, jdz);
-              _qa.setFromAxisAngle(Y, jLen > 0.05 ? Math.atan2(-jdz, jdx) : fS.yaw); _qa.multiply(_qb);
+              _qa.setFromAxisAngle(Y, jLen > 0.05 ? Math.atan2(-jdz, jdx) : fS.yaw); _qa.multiply(_qb); if (wrecked) _qa.multiply(_qc);
               Pv.set((fRearX + rFrontX) * 0.5, (fS.y + rS.y) * 0.5, (fRearZ + rFrontZ) * 0.5);
               S.set(Math.max(0.36, Math.min(2.2, jLen + 0.30)), 1, 1);
               M.compose(Pv, _qa, S);
               imJ.setMatrixAt(kj, M); imJ.setColorAt(kj, _trDrawCol);
-              imJ.geometry.attributes.aBrake.array[kj] = 0;
+              imJ.geometry.attributes.aBrake.array[kj] = wrecked ? -1 : 0;
               imJ.geometry.attributes.aVehId.array[kj] = vHid;
             }
           } else if (rearKind === 2 && counts.semiTrailer < VMESH.semiTrailer.instanceMatrix.count) {
             const kr = counts.semiTrailer++, imR = VMESH.semiTrailer;
-            _qa.setFromAxisAngle(Y, rS.yaw); _qa.multiply(_qb);
+            _qa.setFromAxisAngle(Y, rS.yaw); _qa.multiply(_qb); if (wrecked) _qa.multiply(_qc);
             Pv.set(rS.x, rS.y, rS.z); S.setScalar(1); M.compose(Pv, _qa, S);
             _trTrailCol.setRGB(_trPool.trColR[i], _trPool.trColG[i], _trPool.trColB[i]);
             imR.setMatrixAt(kr, M); imR.setColorAt(kr, _trTrailCol);
-            imR.geometry.attributes.aBrake.array[kr] = fS.brk;
+            imR.geometry.attributes.aBrake.array[kr] = wrecked ? -1.0 : fS.brk;
             imR.geometry.attributes.aVehId.array[kr] = vHid;
             imR.geometry.attributes.aWheel.array[kr] = fS.wheel || 0;
             if (showContDecals) contLivery.updateTrailer(kr, M, _trPool.contRow[i]);
             if (nsh < VEH_SH_MAX) {
               const sd = VEH_SH_DIM.semiTrailer;
-              BP.set(rS.x + shOffUX * sd[2] * 0.45, rS.y + 0.032, rS.z + shOffUZ * sd[2] * 0.45);
+              BP.set(rS.x + shOffUX * sd[2] * 0.45, (wrecked ? _trPool.headSlope[i] : rS.y) + 0.032, rS.z + shOffUZ * sd[2] * 0.45);
               BS.set(sd[0] * (1 + shDay * 0.10), 1, sd[1] * (1 + shDay * 0.10));
               BM.compose(BP, _qa, BS); vehShadowMesh.setMatrixAt(nsh++, BM);
             }
@@ -4158,6 +4214,29 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
     vehShadowMesh.visible = writeReal && nsh > 0; vehShadowMesh.count = writeReal ? nsh : 0; if (vehShadowMesh.visible) _uploadRange(vehShadowMesh.instanceMatrix, nsh);
     animeTrails.visible = trailsOn && nt > 0; animeTrails.count = trailsOn ? nt : 0; if (animeTrails.visible) _uploadRange(animeTrails.instanceMatrix, nt);
     if (writeReal) {
+      function drawParked(p, w = null) {
+        const vKey = p.kind?.startsWith('moto') ? 'motoParked' : VMESH[p.kind] ? p.kind : 'car';
+        const im = VMESH[vKey], idx = counts[vKey] || 0;
+        if (!im || idx >= im.instanceMatrix.count) return;
+        const x = w ? w.x + w.ox : p.x, z = w ? w.z + w.oz : p.z;
+        Q.setFromAxisAngle(Y, w ? w.heading + w.yaw : p.yaw || 0);
+        if (w) Q.multiply(_qc.setFromAxisAngle(_xA, w.roll));
+        S.setScalar(1);
+        M.compose(Pv.set(x, w?.y ?? p.y ?? 0.12, z), Q, S);
+        const soot = w ? Math.min(.62, .1 + w.power * .45) : 0;
+        _parkCol.setRGB((p.r ?? .75) * (1 - soot) + .094 * soot,
+          (p.g ?? .76) * (1 - soot) + .063 * soot, (p.b ?? .78) * (1 - soot) + .048 * soot);
+        im.setMatrixAt(idx, M); im.setColorAt(idx, _parkCol);
+        im.geometry.attributes.aBrake.array[idx] = -1.0; // ignition off
+        im.geometry.attributes.aVehId.array[idx] = Math.abs(Math.sin(p.x * 12.9898 + p.z * 78.233)) % 1;
+        im.geometry.attributes.aWheel.array[idx] = 0;
+        if (showFleetDecals && p.fleet >= 0) fleetLivery.push(vKey, M, p.fleet);
+        counts[vKey] = idx + 1;
+      }
+      if (CAM.cur.zoom >= .9) for (const p of ctx.disaster?.vehicleWrecks?.parked || []) {
+        const w = p._wreck;
+        if (w && inView(w.x + w.ox, w.z + w.oz, 8)) drawParked(p, w);
+      }
       const _parkGrid = syncParkedGrid(ctx.WORLD_ANCHORS?.parkedVehicles);
       if (_parkGrid.size && CAM.cur.zoom >= 0.9) {
         const px0 = Math.floor((VIEW.x0 - 20) / 240), px1 = Math.floor((VIEW.x1 + 20) / 240);
@@ -4171,23 +4250,8 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
             for (let ci = 0; ci < cell.length; ci++) {
               const p = cell[ci];
               if (p.x < VIEW.x0 - 8 || p.x > VIEW.x1 + 8 || p.z < VIEW.z0 - 8 || p.z > VIEW.z1 + 8) continue;
-              if (!p._wreck && p.isOjolStand && ((ci * 0.6180339) % 1) > ojolFrac) continue;
-              // Parking anchors only. A bike stopped in traffic still has its rider.
-              const vKey = p.kind?.startsWith('moto') ? 'motoParked' : VMESH[p.kind] ? p.kind : 'car';
-              const im = VMESH[vKey];
-              const idx = counts[vKey] || 0;
-              if (!im || idx >= im.instanceMatrix.count) continue;
-              Q.setFromAxisAngle(Y, (p.yaw || 0) + (p._wreck?.yaw || 0));
-              if (p._wreck) Q.multiply(_qc.setFromAxisAngle(_xA, p._wreck.roll));
-              M.compose(Pv.set(p.x + (p._wreck?.ox || 0), p._wreck?.y ?? p.y ?? 0.12, p.z + (p._wreck?.oz || 0)), Q, S);
-              im.setMatrixAt(idx, M);
-              im.setColorAt(idx, p._wreck ? _parkCol.setRGB(0.094, 0.063, 0.048) : _parkCol.setRGB(p.r ?? 0.75, p.g ?? 0.76, p.b ?? 0.78));
-              /* Parked vehicles use aBrake = -1.0 sentinel -> ignition-off (ZERO glowing headlights/taillights all night!) */
-              im.geometry.attributes.aBrake.array[idx] = -1.0;
-              im.geometry.attributes.aVehId.array[idx] = Math.abs(Math.sin(p.x * 12.9898 + p.z * 78.233)) % 1;
-              im.geometry.attributes.aWheel.array[idx] = 0.0;
-              if (showFleetDecals && p.fleet >= 0) fleetLivery.push(vKey, M, p.fleet);
-              counts[vKey] = idx + 1;
+              if (p._wreck || (p.isOjolStand && ((ci * 0.6180339) % 1) > ojolFrac)) continue;
+              drawParked(p);
             }
           }
         }
@@ -4377,6 +4441,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
 
   Object.assign(ctx, {
     trafficHazards: { release: releaseVehicleLocks, forecourt: SPBU_VEH, sample: evalSpbuPathInto,
+      detachBody, restoreBody,
       parkedGrid: syncParkedGrid, byUid: _vehByUid, chooseNext },
     BUS_E, CFD_EDGES, CITY_SCHED, DRIVE, DRIVE_E, EDGES, EDGE_TILES, EDGE_TILE_SZ, OJOL, SIGNALS, SIGP, SLAB_CLIP, VEH, VGEO, VIEW, VMESH, _isThamrinSudirman, _xA, beamGeo, canUseEdge, inView, interpolateTraffic, junctionController, junctionTopology, nkey, rainAtSafe, sigState, sprayMesh, stepTraffic, updView, vehMat
   });

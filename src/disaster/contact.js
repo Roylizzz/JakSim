@@ -1,4 +1,5 @@
 import { Raycaster, Vector2, Vector3 } from 'three';
+import { standingHeight } from './world-damage.js';
 
 // Sweep a vertical cylinder against the footprint, including the courtyard edges.
 // On each edge the possible contacts are with its side strip or either end cap.
@@ -81,9 +82,9 @@ export function createContacts(ctx, sim) {
     let hit = Infinity, fid = -1, top = Infinity, struck;
     picker.buildingsInBox(Math.min(a.x,b.x)-r, Math.min(a.z,b.z)-r, Math.max(a.x,b.x)+r, Math.max(a.z,b.z)+r, yMin, body => {
       const record = sim.ledger.entities.get(body.id);
-      if (record?.state === 4 || (piece && (body.id === piece.entityId ||
-          (piece.hostFid >= 0 && body.fid === piece.hostFid)))) return;
-      const h = record?.cutY ?? body.y1;
+      if (piece && (body.id === piece.entityId || (piece.hostFid >= 0 && body.fid === piece.hostFid))) return;
+      const h = standingHeight(record) ?? body.y1;
+      if (h <= body.y0) return;
       const t = sweepPrism(a, b, r, body, h, ctx.inRing);
       if (t < hit && (!piece || t > 0)) { hit = t; fid = body.fid; top = h; struck = body; }
     });

@@ -1,6 +1,7 @@
 import { createAnimeWorld } from './anime-world.js';
 import { createCelWorldGeo } from './cel-world-geo.js';
 import { createWorldBArch } from './world-b-arch.js';
+import { craterUniforms } from '../disaster/crater-shader.js';
 
 const _activeByCtx = new WeakMap();
 
@@ -75,6 +76,7 @@ export function initWorldB(ctx) {
         VEH: ctx.VEH,
         CLOUDS: ctx.CLOUDS,
         JET_SPEC: ctx.JET_SPEC,
+        fountainCuts: craterUniforms(ctx),
         MODB: ctx.MODB,
         GREEN: ctx.GREEN,
         GPU: ctx.GPU,

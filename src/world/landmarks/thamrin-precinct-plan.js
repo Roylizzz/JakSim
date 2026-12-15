@@ -8,12 +8,12 @@
  */
 
 export const THAMRIN_PRECINCT_NO_TREE_RECTS = Object.freeze([
-  // 1) Thamrin 10 Food & Creative Park open-air container culinary courtyard + East Valet Lot
-  [-458, -304, 117, 172],
-  // 2) Hotel Sari Pacific Jakarta arrival valet forecourt & circular fountain island
-  [-456, -422, 212, 268],
+  // 1) Thamrin 10 construction frontage and retained food-court garden
+  [-464, -350, 116, 173],
+  // 2) Hotel Sari Pacific Jakarta paved arrival terrace and forecourt
+  [-459.5, -422, 184, 277],
   // 3) Gedung Jaya west parking and adjacent canal
-  [-574, -540, 285, 346],
+  [-624, -540, 278, 354],
   // 4) Air Mancur Thamrin & Patung Kuda Arjuna Wijaya monument pools & plaza
   [-542, -488, -424, -304],
   // 5) Bank Indonesia South Botanical Park (real OSM lawns w655649081 & w655649079)
@@ -26,13 +26,13 @@ export const THAMRIN_PRECINCT_NO_TREE_RECTS = Object.freeze([
 ]);
 
 export const THAMRIN_PLAZA_ANCHORS = Object.freeze([
-  { label: 'Thamrin 10 3D Monument Sign', x: -451.0, z: 142.0, minClr: 5.0 },
-  { label: 'Thamrin 10 West Container Row', x: -435.0, z: 142.0, minClr: 8.0 },
-  { label: 'Thamrin 10 Center Culinary Plaza', x: -410.0, z: 142.0, minClr: 8.0 },
-  { label: 'Thamrin 10 East Container Row', x: -380.0, z: 142.0, minClr: 8.0 },
-  { label: 'Thamrin 10 Live-Music Stage', x: -410.0, z: 161.0, minClr: 6.0 },
-  { label: 'Thamrin 10 East Rear Valet Lot', x: -330.0, z: 148.0, minClr: 12.0 },
-  { label: 'Sari Pacific Valet Fountain Island', x: -443.0, z: 238.0, minClr: 4.0 },
+  { label: 'Thamrin 10 Entrance 4 Worksite', x: -451.0, z: 142.0, minClr: 5.0 },
+  { label: 'Thamrin 10 Worksite Boundary', x: -435.0, z: 142.0, minClr: 8.0 },
+  { label: 'Thamrin 10 Interior Garden', x: -410.0, z: 142.0, minClr: 8.0 },
+  { label: 'Thamrin 10 Retained Shelter Zone', x: -380.0, z: 142.0, minClr: 8.0 },
+  { label: 'Thamrin 10 South Garden', x: -410.0, z: 161.0, minClr: 6.0 },
+  { label: 'Thamrin 10 Rear Context Check', x: -330.0, z: 148.0, minClr: 12.0 },
+  { label: 'Sari Pacific Arrival Terrace', x: -443.0, z: 238.0, minClr: 4.0 },
   { label: 'Gedung Jaya West Parking', x: -560.6, z: 314.0, minClr: 5.0 },
   { label: 'Bank Indonesia South Botanical Park East Lawn', x: -575.0, z: -112.0, minClr: 12.0 },
   { label: 'Bank Indonesia South Botanical Park West Lawn', x: -645.0, z: -100.0, minClr: 14.0 },

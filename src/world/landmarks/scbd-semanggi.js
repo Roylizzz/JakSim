@@ -13,6 +13,8 @@ import { buildLanghamTower } from './langham-tower.js';
 import { D8_OUTDOOR_DECKS } from './scbd-outer-district-plan.js';
 import { buildLanghamArrival } from './langham-court.js';
 import * as THREE from 'three';
+import { installCraterShader } from '../../disaster/crater-shader.js';
+import { DAMAGE_ROLE, installDamageShader } from '../../disaster/damage-gpu.js';
 import {
   PLINTH_EMBED_Y, createEdgeFrame, dominantWallAngle, offR,
   safeInset as tkSafeInset, safeRoofBox, strutBetween, tubeBetween, ringCentroid,
@@ -1443,12 +1445,15 @@ export async function initScbdSemanggi(ctx) {
     lobbyGlass:new THREE.MeshStandardMaterial({
       color:0x345059, roughness:.23, metalness:.33, envMapIntensity:1.25, ...w1PO,
     }),
+    // Kept off archGlassPBR (no room grid), so it takes the blast hooks itself.
     glass:archGlassPBR(new THREE.MeshStandardMaterial({color:0x356361, roughness:.095, metalness:.22, ...w1PO}),
       'pcpLot10',{floorH:4.5,bayW:1.8,envBoost:1.93,nightLit:1.12}),
     dark:matScbdDark, silver:matScbdSilver, stone:matScbdCream, metal:matRoofMech, white:mat3DWhite,
     red:mat3DRed, orange:matD8GoldCrown, light:matScbdRimWarm, deck:matScbdCream,
     coping:matScbdWhite, liner:matScbdRimCool, water:w1Pool, soil:matGreenTer, timber:matRoofMech,
   };
+  pcpMaterials.lobbyGlass.userData.damage=true;
+  pcpMaterials.lobbyGlass.onBeforeCompile=sh=>{ installCraterShader(ctx,sh); installDamageShader(ctx,sh,DAMAGE_ROLE.glass); };
   addDet('w1244589742',site=>buildPcpBase(southwayBeds.ctx,site,pcpMaterials,putFrame3DText));
   addDet('w943484447',site=>buildPcpWestCanopy(southwayBeds.ctx,site));
   addDet('w498714773',site=>buildPcpShaft(southwayBeds.ctx,site,pcpMaterials));

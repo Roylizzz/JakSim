@@ -84,7 +84,7 @@ test('Monas & Medan Merdeka Night Illumination & Non-Coplanar Ground Contracts',
   assert.doesNotMatch(corr, /Math\.atan2\(-\((z1 - z0|zS1 - zS0|zN1 - zN0)\)/, 'Merdeka Barat & Selatan sidewalk frames must use positive dz so sidewalks do not slice diagonally across roads');
 });
 
-test('Monas Outer Ring Superblocks: all 50 curated OSM IDs exist, own: true, zero patch()/Math.random(), zero blinding white roofs', () => {
+test('Monas Outer Ring Superblocks: all 48 curated OSM IDs exist, own: true, zero patch()/Math.random(), zero blinding white roofs', () => {
   const src = read('src/world/landmarks/monas-ring-outer-blocks.js');
   const codeOnly = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   assert.doesNotMatch(codeOnly, /\bMath\.random\s*\(/, 'Determinism violated: Math.random() in monas-ring-outer-blocks.js');
@@ -96,7 +96,7 @@ test('Monas Outer Ring Superblocks: all 50 curated OSM IDs exist, own: true, zer
   const curationBlock = src.match(/export const MONAS_RING_OUTER_BLOCKS_CURATION = \{([\s\S]*?)\n\};/);
   assert.ok(curationBlock, 'MONAS_RING_OUTER_BLOCKS_CURATION block missing');
   const keys = [...curationBlock[1].matchAll(/^\s+([wr]\d+):\s*\{[^}]*own:\s*true/gm)].map(m => m[1]);
-  assert.equal(keys.length, 46, `Expected 46 outer-ring curated IDs, got ${keys.length}`);
+  assert.equal(keys.length, 48, `Expected 48 outer-ring curated IDs, got ${keys.length}`);
   for (const id of keys) {
     assert.ok(osmIds.has(id), `Outer-ring ID ${id} missing from jakpus.json.gz`);
     assert.match(codeOnly, new RegExp(`['"]${id}['"]`), `Missing builder registration for ${id}`);

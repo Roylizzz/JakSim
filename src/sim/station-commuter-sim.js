@@ -90,7 +90,7 @@ export function initStationCommuterSim(ctx) {
         if (Number.isFinite(T._headX) && Number.isFinite(T._headZ)) {
           _trainPosById.set(T.id, { x: T._headX, y: T._headY ?? 1.35, z: T._headZ, mode: T.kind || 'krl' });
         }
-        if (T.doorOpen > 0.35 && T.doorSpots && T.doorSpots.length > 0 && !T._braking) {
+        if (T.doorOpen > 0.35 && T.doorSpots && T.doorSpots.length > 0 && !T._braking && !T._wreck) {
           openCnt++;
           const sp0 = T.doorSpots[0];
           let bestSt = null, bestD = 120;
@@ -225,7 +225,9 @@ export function initStationCommuterSim(ctx) {
     }
 
     if (st === 'riding_rail') {
-      p.stT -= dt;
+      const train = ctx.TRAINS?.[p.railTrainId];
+      const heldByDamage = !!(train?._wreck || train?._braking || hazard?.shocked?.(train || {}));
+      if (!heldByDamage) p.stT -= dt;
       /* Track live train world position while riding so agent identity stays physically inside its train! */
       const livePos = _trainPosById.get(p.railTrainId);
       if (livePos) { p.x = livePos.x; p.y = livePos.y; p.z = livePos.z; }
@@ -233,7 +235,7 @@ export function initStationCommuterSim(ctx) {
       let dest = null;
       if (open && open.station.id !== p.railOriginId) {
         dest = open;
-      } else if (p.stT <= -24.0 && !(hazard && ctx.TRAINS[p.railTrainId]?._braking)) {
+      } else if (p.stT <= -24.0 && !heldByDamage) {
         /* Safe fallback only on the same transit mode if boarded train left the map slab */
         for (const info of _openByStation.values()) {
           if (info.station.id !== p.railOriginId && info.station.mode === rSt.mode) { dest = info; break; }

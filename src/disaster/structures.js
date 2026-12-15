@@ -6,6 +6,7 @@ import { createCollapses } from './collapse-view.js';
 import { rng } from './random.js';
 import { isBespokeEntity } from './archetype.js';
 import { hash } from './random.js';
+import { reconcileStructure } from './world-damage.js';
 
 const colors = { glass: 0x8db2bd, timber: 0x785542, masonry: 0xa76b55, steel: 0x515458, concrete: 0xb1a99d };
 const TICK_WORK = 48;
@@ -150,6 +151,7 @@ export function createStructures(ctx, sim) {
     while (seismicQ.length && seismicQ[0].due <= sim.time && spent < budget) {
       if (spent >= QUAKE_WORK && performance.now() - start > QUAKE_MS) break;
       const { record, hit, wave, due } = qpop();
+      reconcileStructure(record);
       if (record.lean) leansQueued--;
       const old = sim.ledger.entities.get(record.id);
       if (old?.state === 4) continue;
@@ -168,7 +170,7 @@ export function createStructures(ctx, sim) {
 
   function impact(event) {
     const hits = [];
-    for (const entity of sim.query(event.x, event.z, event.reach)) {
+    for (const entity of sim.query(event.x, event.z, event.nuclear && event.outer ? event.outer : event.reach)) {
       if (entity.id === event.sourceId || (event.targetId != null && entity.id !== event.targetId)) continue;
       const hit = contact(entity, event);
       if (!hit) continue;
@@ -184,6 +186,26 @@ export function createStructures(ctx, sim) {
       const roll = meteor ? { event, wave: createLastWave(event) } : null;
       enqueueSweeps(waves, { event, hits: hits.sort(compare), cursor: 0, pieces: event.secondary ? 22 : 192, roll });
     }
+  }
+
+  // Pre-impact airburst overpressure (besar/raksasa): when the overhead shock
+  // reaches ground (t + y/343), it shatters exposed glass (state 1 only)
+  // without collapsing floors or creating a ground impact ledger entry.
+  function airburst(p) {
+    if (p.secondary || (p.size !== 'besar' && p.size !== 'raksasa') || !(p.y < 1100)) return;
+    const reach = p.size === 'raksasa' ? 380 : 210;
+    const pressure = p.size === 'raksasa' ? .26 : .15;
+    const e = { id: `airburst:${p.id}:${p.bursts}`, seed: p.seed ^ (p.bursts * 0x9e37), size: p.size,
+      x: p.x, y: p.y, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz,
+      crater: 0, reach, speed: 343, strength: pressure, time: sim.time + Math.max(0, p.y) / 343,
+      secondary: true, airburst: true, fid: -1 };
+    const hits = [];
+    for (const entity of sim.query(p.x, p.z, reach)) {
+      if (sim.ledger.entities.get(entity.id)) continue;
+      const hit = contact(entity, e);
+      if (hit) hits.push(hit);
+    }
+    if (hits.length) waves.push({ event: e, hits: hits.sort(compare), cursor: 0, pieces: 18, maxState: 1 });
   }
 
   // Only explicit parent links transfer support failure. Independent towers
@@ -210,6 +232,8 @@ export function createStructures(ctx, sim) {
   }
 
   function commit(record, hit, wave, top) {
+    // Normalize before choosing either static cuts or moving floor ranges.
+    reconcileStructure(record);
     record.time = sim.time;
     // Running out of decorative rubble cannot restore a failed support.
     // Intact roofs already have geometry. Never draw a second roof or
@@ -247,6 +271,10 @@ export function createStructures(ctx, sim) {
     const queued = pending.get(hit.entity.id);
     const result = solve(sim, wave.event, hit, queued?.result ?? old, wave.gain);
     if (!result) return 1;
+    if (wave.maxState && result.state > wave.maxState) {
+      result.state = wave.maxState;
+      result.cutY = hit.entity.y1;
+    }
     stageMeteor(result, hit, wave);
     const top = old?.cutY ?? hit.entity.y1;
     if (queued && result.state <= queued.result.state && result.cutY >= queued.result.cutY) {
@@ -310,6 +338,18 @@ export function createStructures(ctx, sim) {
       commit(f.result, f.hit, f.wave, f.first.cutY);
       work -= 6;
     }
+    // A nuclear front sweeps tens of thousands of contacts within seconds,
+    // most of them cheap (glazing, or nothing at all). Grow the budget with
+    // the backlog behind the front so the tail does not break panes half a
+    // minute after the shock passed.
+    let behind = 0;
+    for (const wave of waves) {
+      const radius = radiusAt(sim, wave), hits = wave.hits, end = wave.end ?? hits.length;
+      let lo = wave.cursor, hi = end;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (hits[mid].distance <= radius) lo = mid + 1; else hi = mid; }
+      behind += lo - wave.cursor;
+    }
+    if (behind > 200) work += Math.min(TICK_WORK * 9, behind * .12) | 0;
     for (let i = 0; i < waves.length && work > 0;) {
       const wave = waves[i], radius = radiusAt(sim, wave);
       while (work > 0 && wave.cursor < (wave.end ?? wave.hits.length) && wave.hits[wave.cursor].distance <= radius) {
@@ -328,7 +368,7 @@ export function createStructures(ctx, sim) {
   }
 
   return {
-    impact, step, reset, dispose: reset, render: falls.render, bodies: falls.bodies,
+    impact, airburst, step, reset, dispose: reset, render: falls.render, bodies: falls.bodies,
     seismic, prepareSeismic: falls.rescan, canLean: () => falls.canLean(leansQueued),
     stats: () => ({ waves: waves.length, pendingFailures: failures.length, seismicQueued: seismicQ.length, seismicLate: +seismicLate.toFixed(2), transitions, skipped, sinked, ...view.stats(), ...falls.stats() }),
   };

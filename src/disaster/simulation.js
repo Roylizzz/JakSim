@@ -1,15 +1,21 @@
 import { createContacts } from './contact.js';
 import { advance, entryHeading, meteor, PROFILES, STEP } from './meteor.js';
 import { hash } from './random.js';
+import { createWorldDamage, standingHeight } from './world-damage.js';
 
 import { arrival, gustLag, frontRadius, impactEnergy, peakPressure } from './energy.js';
 
 // Fictional diorama scales. Nuclear events start at the surface with no flight.
 export const DISASTERS = Object.freeze({
   ...PROFILES,
-  localized: Object.freeze({ nuclear: true, radius: 24, crater: 150, depth: 38, reach: 590, speed: 138,
+  // reach: the heavy-damage zone the front, surge and audio are scaled to.
+  // outer: where overpressure has decayed to the light-damage tail (roofs,
+  // glazing, infill). Blast overpressure falls smoothly with distance; it
+  // has no edge at the zone it flattened (Glasstone and Dolan 1977: the
+  // light-damage radius is several times the heavy-damage radius).
+  localized: Object.freeze({ nuclear: true, radius: 24, crater: 150, depth: 38, reach: 590, outer: 1650, speed: 138,
     fragments: 0, altitude: 520, lifetime: 180 }),
-  regional: Object.freeze({ nuclear: true, regional: true, radius: 44, crater: 190, depth: 52, reach: 1020, speed: 160,
+  regional: Object.freeze({ nuclear: true, regional: true, radius: 44, crater: 190, depth: 52, reach: 1300, outer: 3600, speed: 160,
     fragments: 0, altitude: 940, lifetime: 420 }),
   // Earthquakes (quake.js). reach only sizes the aiming ring; the source
   // model decides where the energy goes. A crustal fault runs through the
@@ -23,7 +29,7 @@ export const DISASTERS = Object.freeze({
 const pressure = peakPressure;
 
 // Index only settled obstructions. Never walk the whole rubble pool per pedestrian.
-function obstacles(ledger) {
+function obstacles(ledger, groundAt) {
   const cells = new Map();
   let indexed = 0, last;
   function reset() { cells.clear(); indexed = 0; last = null; }
@@ -47,12 +53,17 @@ function obstacles(ledger) {
     }
     while (indexed < items.length) add(last = items[indexed++]);
   }
-  function blocked(x, z, pad) {
+  function blocked(x, z, pad, deckY) {
     for (let i = Math.floor((x - pad) / 16); i <= Math.floor((x + pad) / 16); i++) {
       for (let j = Math.floor((z - pad) / 16); j <= Math.floor((z + pad) / 16); j++) {
         const list = cells.get(i * 65536 + j);
         if (!list) continue;
         for (const d of list) {
+          if (Number.isFinite(deckY)) {
+            const half = Math.max(.1, (d.sy || .5) * .5);
+            const y = Number.isFinite(d.y) ? d.y : groundAt(d.x, d.z) + half;
+            if (y + half < deckY - .18 || y - half > deckY + 1.5) continue;
+          }
           const dx = x - d.x, dz = z - d.z;
           if (d.half) {
             const along = Math.max(-d.half, Math.min(d.half, dx * d.dx + dz * d.dz));
@@ -71,15 +82,16 @@ export function createSimulation(ctx) {
     zones: [], launches: [], impacts: [], entities: new Map(), craters: [], trees: new Map(),
     debris: [], fires: [], wrecks: [], smoke: [], roads: new Map(), props: new Map(),
   };
-  const projectiles = [], fronts = [], modules = new Map(), cuts = new Map();
-  const rubble = obstacles(ledger);
+  const projectiles = [], fronts = [], modules = new Map(), worldDamage = createWorldDamage(ledger.entities);
+  const rubble = obstacles(ledger, ctx.getGroundY);
   let ticks = 0, remainder = 0, ready = false;
-  const sim = { time: 0, ledger, projectiles, profiles: DISASTERS,
+  const sim = { time: 0, ledger, worldDamage, projectiles, profiles: DISASTERS,
     contaminated(x, z) {
       return ledger.zones.some(({ event, radius, until, quake }) => !quake && sim.time < until &&
         (x-event.x)**2 + (z-event.z)**2 <= Math.min(radius, sim.wave(event))**2);
     }, pressure, field, advanceFrame,
     launch, reset, stats, damage, landing, fragmentContact, dispose, install, airburst, landed, obstruct: rubble.add, wave: e => frontRadius(e, sim.time - e.time), arrival,
+    rubbleBlocked: (x, y, z, pad = 0) => rubble.blocked(x, z, pad, y),
     blocked: (x, z, pad = 0) => !!sim.terrain?.blocked(x, z, pad) || rubble.blocked(x, z, pad) || !!sim.quake?.blocked?.(x, z, pad) };
   Object.assign(sim, createContacts(ctx, sim));
 
@@ -94,7 +106,8 @@ export function createSimulation(ctx) {
     out.x = out.z = out.p = out.wind = out.wx = out.wz = 0;
     for (let i = 0; i < fronts.length; i++) {
       const e = fronts[i], dx = x - e.x, dz = z - e.z;
-      if (Math.abs(dx) > e.reach || Math.abs(dz) > e.reach) continue;
+      const span = e.outer ?? e.reach;
+      if (Math.abs(dx) > span || Math.abs(dz) > span) continue;
       const dist = Math.hypot(dx, dz), E = e.energy ??= impactEnergy(e);
       // Pressure holds for the positive phase; the blast wind it drives keeps
       // pushing for longer, weaker, behind it.
@@ -216,8 +229,7 @@ export function createSimulation(ctx) {
       const zone = ledger.zones.find(z => z.event.id === event.id);
       if (zone) zone.outage = true;
     }
-    ledger.entities.set(record.id, record);
-    cuts.set(record.fid, record.state === 4 ? -Infinity : record.cutY);
+    worldDamage.commitBuilding(record);
     for (const mod of modules.values()) mod.damage?.(record, event);
   }
   function advanceFrame(dt) {
@@ -229,25 +241,26 @@ export function createSimulation(ctx) {
       if (projectiles.length) advance(sim, publish);
       for (let i = fronts.length - 1; i >= 0; i--) {
         const e = fronts[i];
-        if (sim.time - e.time > arrival(e, e.reach) + (e.energy ??= impactEnergy(e)).duration * 3) fronts.splice(i, 1);
+        if (sim.time - e.time > arrival(e, e.outer ?? e.reach) + (e.energy ??= impactEnergy(e)).duration * 3) fronts.splice(i, 1);
       }
       for (const mod of modules.values()) mod.step?.(STEP);
       rubble.sync();
     }
     for (const mod of modules.values()) mod.render?.(Math.max(0, remainder / STEP));
   }
-  function reset() {
+  function reset(opt) {
     for (const mod of [...modules.values()].reverse()) mod.reset?.();
     for (const value of Object.values(ledger)) {
       if (Array.isArray(value)) value.length = 0;
       else value.clear();
     }
-    cuts.clear();
+    worldDamage.reset();
     rubble.reset();
     ticks = remainder = sim.time = projectiles.length = fronts.length = 0;
     if (ctx.SH) ctx.SH.needStatic = ctx.SH._forceImmediate = true;
     if (ctx.taa) ctx.taa.valid = false;
-    sim.ui?.reset?.();
+    if (opt?.keepOpen) sim.ui?.onCityReset?.();
+    else sim.ui?.reset?.();
   }
   function dispose() {
     reset();
@@ -267,6 +280,6 @@ export function createSimulation(ctx) {
     for (const [name, mod] of modules) out[name] = mod.stats?.();
     return out;
   }
-  ctx.analyticalPicker.setSupportedHeight(fid => cuts.get(fid));
+  ctx.analyticalPicker.setSupportedHeight((fid, owner) => standingHeight(worldDamage.building(owner ?? ctx.FT?.[fid]?.rec?.id)));
   return sim;
 }

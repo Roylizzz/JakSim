@@ -20,7 +20,6 @@ export const MIDRISE = {
   w483591603: {n: 'Kantor Jl. H. Agus Salim', H: 31.5, fl: 9, style: 'ribbon', wall: 'grey', trim: 'white', accent: 'slate', roof: 'plant', face: [0.99, -0.11]},
   w495324462: {n: 'Bank UOB Wahid Hasyim', H: 17.5, fl: 5, style: 'curtain', wall: 'white', trim: 'blue', accent: 'red', roof: 'plant', face: [0.01, -1], logo: 'uob'},
   w485813376: {n: 'Kantor Wahid Hasyim Dalam', H: 35, fl: 10, style: 'ribbon', wall: 'cream', trim: 'sand', accent: 'clay', roof: 'plant', face: [-0.04, 1]},
-  w658653978: {n: 'Menara Sunda Thamrin', H: 35, fl: 10, style: 'curtain', wall: 'slate', trim: 'white', accent: 'blue', roof: 'plant', face: [-0.03, -1], glass: 'teal'},
   w442715120: {n: 'Gedung Parkir BPPT', H: 10.5, fl: 4, style: 'deck', wall: 'grey', trim: 'white', accent: 'grey', roof: 'park', face: [0.06, 1]},
   w481723454: {n: 'Penang Bistro Kebon Sirih', H: 10.5, fl: 3, style: 'balcony', wall: 'cream', trim: 'wood', accent: 'green', roof: 'terra', face: [1, 0.02], sign: 'PENANG BISTRO', t: 'gold'},
   w487370361: {n: 'Equal Park', H: 10.5, fl: 3, style: 'grid', wall: 'slate', trim: 'wood', accent: 'orange', roof: 'deck', face: [-0.19, 0.98], sign: 'EQUAL PARK'},
@@ -163,8 +162,8 @@ export const SABANG_CURATION = Object.fromEntries([
   ...Object.entries(SHOPS).map(([id, d]) => [id, row(d.n, d.H, 'commercial', NOTE)]),
 ]);
 export const ZONES = [{ x: [-335, 380], z: [-55, 680] }, { x: [-1000, -560], z: [-40, 680] }, { x: [-20, 380], z: [-115, -55] }];
-/* Thamrin median, with the crossings, halte and clock tower left clear */
-const MEDIAN = [[-205, -80], [-5, 345], [395, 430], [530, 640]];
+/* Thamrin median, reserve both the halte AND its north access (w816222063) */
+const MEDIAN = [[-205, -80], [-5, 345], [540, 640]];
 const r2 = v => +v.toFixed(2);
 /* Street rows, block greenery and alley life; everything is checked against carriageways and walls */
 export function planSabang(roads, blds, lots) {

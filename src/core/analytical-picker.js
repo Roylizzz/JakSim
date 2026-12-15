@@ -322,6 +322,10 @@ export function createAnalyticalPicker(opts = {}) {
     return Math.max(built, e.y1, e.rec.hp && Number.isFinite(top) ? top - 6 : e.y1);
   }
 
+  // Shared by candidate queries and picking, including a stable synthetic
+  // key for OSM node landmarks which have no source ID.
+  const structureId = e => String(e.rec.id || `${e.kind}:${e.x0}:${e.z0}:${e.y1}`);
+
   function buildingsInBox(x0, z0, x1, z1, minY, visit) {
     sync();
     curStamp++;
@@ -340,7 +344,7 @@ export function createAnalyticalPicker(opts = {}) {
           const f = FT[e.id];
 
           // Node monuments carry an empty OSM id: never let them share one.
-          visit({ id: String(rec.id || `${e.kind}:${e.x0}:${e.z0}:${e.y1}`), fid: e.id, kind: e.kind, rec, rings,
+          visit({ id: structureId(e), fid: e.id, kind: e.kind, rec, rings,
             x: f.c?.[0] ?? (e.x0 + e.x1) * .5, z: f.c?.[1] ?? (e.z0 + e.z1) * .5,
             x0: e.x0, x1: e.x1, z0: e.z0, z1: e.z1, y0: e.y0, y1: top });
         }
@@ -349,7 +353,8 @@ export function createAnalyticalPicker(opts = {}) {
   }
 
   function testEntry(e, ox, oy, oz, dx, dy, dz, hits) {
-    const top = supportedHeight?.(e.id) ?? intactTop(e);
+    const structure = e.kind === 'b' || e.kind === 'm' || e.kind === 'hi';
+    const top = (structure ? supportedHeight?.(e.id, structureId(e)) : undefined) ?? intactTop(e);
     if (top <= e.y0) return;
     const tBox = rayAABB(ox, oy, oz, dx, dy, dz, e.x0, e.y0, e.z0, e.x1, top, e.z1);
     if (tBox < 0) return;

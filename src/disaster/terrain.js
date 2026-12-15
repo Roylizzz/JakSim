@@ -37,7 +37,9 @@ function soilMaterial(ctx, clock) {
       float grain = fract((grit.x+grit.y)*grit.z);
       float detail = 1.0-smoothstep(0.1,0.7,length(fwidth(vRock)));
       if (vCrust.x < 0.35 + grain*0.2) discard;
-      diffuseColor.rgb *= 0.94 + 0.13*sin(strata) + detail*(grain-0.5)*0.46;
+      float broad = 0.5 + 0.5 * sin(vRock.x * 0.08 + cos(vRock.z * 0.07)) * cos(vRock.z * 0.09 - sin(vRock.x * 0.06));
+      float scorchTex = 0.72 + 0.28 * sin(strata * 0.7 + broad * 4.2) + detail * (grain - 0.5) * 0.52;
+      diffuseColor.rgb *= clamp(scorchTex, 0.35, 1.32);
       if (vCrust.y > 0.1) {
         vec2 block = mat2(.85,.53,-.53,.85) * vRock.xz * .62 + .09*sin(vRock.zx*3.8);
         vec2 seam = abs(fract(block)-.5);
@@ -51,9 +53,12 @@ function soilMaterial(ctx, clock) {
       float age = max(0., uSoilTime - vCrust.z);
       float fault = abs(sin(strata * .57 + 1.4*sin(vRock.z*.39) + .32*sin(vRock.x*1.7)));
       float line = 1. - smoothstep(.025, .085 + min(.2,fwidth(fault)), fault);
-      diffuseColor.rgb *= 1. - .52 * line * detail;
-      totalEmissiveRadiance += vec3(3.8,.47,.045) * vCrust.w * exp(-age*.093)
-        * (.08 + line * (.25 + .75*detail)) * (.7 + .3*grain);`);
+      diffuseColor.rgb *= 1. - .62 * line * (0.4 + 0.6 * detail);
+      // Dark carbonized slag mottling on intensely scorched crater interiors.
+      float charMottle = smoothstep(0.25, 0.85, vCrust.w) * (0.45 + 0.55 * broad);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.32, 0.29, 0.27), charMottle * 0.65);
+      totalEmissiveRadiance += vec3(3.8,.47,.045) * vCrust.w * exp(-age*.085)
+        * (.08 + line * (.28 + .72*detail)) * (.7 + .3*grain);`);
   };
   return m;
 }
@@ -183,13 +188,19 @@ function relief(c, d, noise, dx, dz) {
 // Jakarta alluvium: dark topsoil over grey-brown clay and silt, a scorched
 // breccia floor, and pale pulverised fill (concrete, sand, ash) as ejecta.
 const SOIL = {
-  floor: [.075, .062, .055], top: [.17, .12, .085], clay: [.29, .26, .21], silt: [.36, .33, .27],
-  ejecta: [.42, .39, .34], bitumen: [.06, .058, .055],
+  floor: [.038, .032, .028], top: [.14, .10, .072], clay: [.25, .22, .18], silt: [.32, .29, .24],
+  ejecta: [.36, .33, .29], bitumen: [.04, .038, .036],
+  // Nuclear: carbonized black obsidian-trinitite glass floor, dark scorched
+  // vitrified basaltic walls, and soot-blackened pulverized lip.
+  glass: [.016, .018, .015], vitrified: [.046, .039, .034], lip: [.105, .092, .080],
+  nukeEjecta: [.17, .15, .13],
 };
 function soilColor(out, n, edge, y, grain, bitumen, c) {
   let col;
   if (bitumen) col = SOIL.bitumen;
-  else if (c.nuclear) col = mix3(SOIL.floor, SOIL.silt, smooth((edge-.48)/.75)*.7);
+  else if (c.nuclear) col = edge < .58 ? mix3(SOIL.glass, SOIL.vitrified, smooth((edge - .26) / .32))
+    : edge < 1.04 ? mix3(SOIL.vitrified, SOIL.lip, smooth((edge - .66) / .38))
+    : mix3(SOIL.lip, SOIL.nukeEjecta, smooth((edge - 1.04) / .38));
   else if (edge < .3) col = SOIL.floor;
   else if (edge < 1) {
     // Wall strata by depth below the original surface.
@@ -425,7 +436,8 @@ export function createTerrain(ctx, sim) {
       soilColor(color, n, edge, y, grain, bitumen, owner);
       // An excavated fountain is a broken container. Only open water can
       // feed a lasting replacement sheet at its pre-impact elevation.
-      level = (wetCandidate ? baseWater(x, z, !owner.nuclear) : null) ?? (edge < .88 ? level : null);
+      // A nuclear fireball boils off any water it excavates: the bowl stays dry.
+      level = owner.nuclear ? null : (wetCandidate ? baseWater(x, z, true) : null) ?? (edge < .88 ? level : null);
       crust[k * 4 + 2] = owner.time;
       crust[k * 4 + 3] = level == null ? (1 - smooth((edge - .32) / .59)) * (owner.secondary ? .36 : 1) : 0;
       if (level == null) continue;
@@ -473,7 +485,7 @@ export function createTerrain(ctx, sim) {
     const cuts = uniforms.uCraterCuts.value, box = uniforms.uCraterBox.value;
     cuts.fill(0);
     box.fill(0);
-    const ready = craters.filter(c => !c.pending);
+    const ready = craters.filter(c => !(c.cutPending ?? c.pending));
     uniforms.uCraterCount.value = ready.length;
     ctx.apillRegistry?.syncGroundCuts?.(ready.length ? (x, z) => blocked(x, z, 0, ready) : null);
     if (ctx.SH) ctx.SH.damageDirty = ctx.SH.localCutDirty = true;
@@ -522,7 +534,16 @@ export function createTerrain(ctx, sim) {
       }
     }
     const isBasinHit = !e.nuclear && baseWater(x, z, false, true) != null;
-    const level = baseWater(x, z, !e.nuclear) ?? (e.water && !isBasinHit ? engine.getWaterY() : null);
+    let level = e.nuclear ? null : baseWater(x, z, true) ?? (e.water && !isBasinHit ? engine.getWaterY() : null);
+    // A bowl that cuts a canal or river off-centre is fed by it: the water
+    // pours in and stands across the whole crater at the channel's level,
+    // instead of a strip of channel left hanging over the excavation.
+    if (level == null && !isBasinHit && !e.nuclear) {
+      for (const f of [.25, .5, .72]) for (let a = 0; a < 16; a++) {
+        const t = a * Math.PI / 8, y = baseWater(x + Math.cos(t) * radius * f, z + Math.sin(t) * radius * f, !e.nuclear);
+        if (y != null) level = level == null ? y : Math.min(level, y);
+      }
+    }
     const c = { id: e.id, seed: e.seed, nuclear: !!e.nuclear, x, z, radius, depth, level, water: level != null,
       impactY: e.y, bearing: Math.atan2(e.vz || 0, e.vx || 0), time: e.time ?? sim.time, phase: rng(e.seed)() * Math.PI * 2, secondary: !!e.secondary };
     let debrisBudget = 18;
@@ -562,9 +583,16 @@ export function createTerrain(ctx, sim) {
         else if (!queued.has(tileKey(i, j))) enqueue(null, i, j);
       }
     } else if (list.length > DEFER_TILES) {
+      // Prioritize bowl tiles (meetsCut) at the top of the LIFO queue so the
+      // excavated crater opens within a few frames instead of waiting for
+      // outer ejecta tiles, while keeping the impact frame fast.
       const mid = (a, b) => Math.hypot((a + .5) * SIDE - x, (b + .5) * SIDE - z);
-      list.sort((a, b) => mid(b[0], b[1]) - mid(a[0], a[1]));
+      list.sort((a, b) => {
+        const ca = meetsCut(a[0], a[1], c) ? 1 : 0, cb = meetsCut(b[0], b[1], c) ? 1 : 0;
+        return ca - cb || mid(b[0], b[1]) - mid(a[0], a[1]);
+      });
       c.pending = list.length;
+      c.cutPending = list.reduce((acc, [i, j]) => acc + (meetsCut(i, j, c) ? 1 : 0), 0);
       for (const [i, j] of list) enqueue(c,i,j);
     } else for (const [i, j] of list) buildQueued(i, j);
     engine.setDeformation(field);
@@ -588,7 +616,11 @@ export function createTerrain(ctx, sim) {
     rebuild(key, i, j);
     if (!waiting) return false;
     let ready = false;
-    for (const c of waiting) if (--c.pending === 0) ready = true;
+    for (const c of waiting) {
+      const wasCut = (c.cutPending ?? 0) > 0;
+      if (wasCut && meetsCut(i, j, c) && --c.cutPending === 0) ready = true;
+      if (--c.pending === 0) ready = true;
+    }
     queued.delete(key);
     return ready;
   }
@@ -623,7 +655,11 @@ export function createTerrain(ctx, sim) {
   }
   return { impact, blocked, waterAt, waterY, containedWaterAt, heightAt, reset, dispose: scope.dispose, stats,
     flush: () => drain(Infinity),
-    render() { syncWaterSurfaces(); clock.value = sim.time; if (queue.length) drain(4); } };
+    render() {
+      syncWaterSurfaces();
+      clock.value = sim.time;
+      if (queue.length) drain(craters.some(c => c.cutPending > 0) ? 10 : 4);
+    } };
 }
 
 function gridStep(x, dx) {

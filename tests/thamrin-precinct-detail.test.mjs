@@ -195,7 +195,9 @@ function buildMockCtx({ blds, recB, recM, pts2 }, session) {
     return inside;
   };
   const ctx = {
-    LK: { frame, hollowParapet, polyLimasan, safeInset, obbOf },
+    LK: { frame, box, cyl, ext, edges, hollowParapet, polyLimasan, safeInset, obbOf,
+      tris: p=>new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(p.flat(),3)),
+      offR: (r,d) => safeInset(r,-d) },
     LMK, FT, REC: { b: recB, m: recM }, ROADS: [],
     WORLD_ANCHORS: { seats: [] },
     addFeat: () => -1, inRing,

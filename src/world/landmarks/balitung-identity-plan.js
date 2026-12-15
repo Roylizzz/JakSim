@@ -4,7 +4,7 @@ export const BALITUNG_IDENTITY_CURATION = {
   w124080241: { n: 'Bangunan Jl. Senopati', h: 7.9, st: 2, t: 'commercial', own: true, note: 'Pelataran barat dekat Belitung. Tidak ada identitas usaha yang terkonfirmasi.' },
   w124080249: { n: 'Roger’s Salon Senopati', h: 8.2, st: 2, t: 'commercial', own: true, note: 'Jl. Senopati 48–50. Pin dan foto cabang resmi: fasad bilah gelap dan tulisan terang.' },
   w538876289: { n: 'Bangunan Jl. Senopati', h: 5.5, st: 1, t: 'commercial', own: true, note: 'Kios sempit di samping SALIRA. Tidak menyalin merek dari seberang jalan.' },
-  w538876290: { n: 'SALIRA', h: 5.5, st: 1, t: 'commercial', own: true, note: 'Pin Google Maps SALIRA, di sisi barat Mo-Mo. Identitas lama Overture tidak dipakai.' },
+  w538876290: { n: 'SALIRA', h: 8.05, st: 2, t: 'restaurant', own: true, note: 'Jl. Senopati 52, lantai 1–2 menurut operator; ketinggian dimodelkan, bukan hasil survei.' },
   w124080198: { n: 'Momo Paradise Senopati', h: 9.4, st: 2, t: 'restaurant', own: true, note: 'Jl. Senopati 54. Foto jalan dan pin 0,1 m dari tepi mendukung restoran berpapan putih dengan layar logam di atasnya.' },
   w124080274: { n: 'Bangunan Jl. Senopati', h: 7.4, st: 2, t: 'commercial', own: true, note: 'Ruko antara restoran dan apotek, tanpa merek yang terkonfirmasi.' },
   w124080196: { n: 'Apotek Potenza / Baso aHa', h: 8.6, st: 2, t: 'commercial', own: true, note: 'Jl. Senopati 58. Apotek dan restoran berbagi alamat; akses samping dan posisi papan adalah interpretasi.' },

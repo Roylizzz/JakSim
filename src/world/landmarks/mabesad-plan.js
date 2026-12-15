@@ -1,3 +1,4 @@
+import { veteranWalkGuard } from './veteran-i-plan.js';
 import { clearance, inPoly } from './grogol-campus-plan.js';
 import { planMallStreets } from './satrio-malls-plan.js';
 
@@ -8,7 +9,7 @@ export const MABESAD_CURATION = {
   w292266501: { n: 'Markas Besar TNI Angkatan Darat (Mabesad) · Sayap Depan', h: 13, st: 3, t: 'government_office', own: true, note: 'Markas Besar TNI AD (Jl. Veteran No. 5 / Jl. Medan Merdeka Utara): bangunan bergaya kolonial-klasik batu pasir hangat ber-lengkung masuk agung & atap limasan gelap.' },
   w28756545: { n: 'Markas Besar TNI Angkatan Darat (Mabesad) · Gedung Utama', h: 15.0, st: 3, t: 'government_office', own: true, note: 'Gedung Utama Markas Besar TNI AD ber-selasar kolonade krem-batu pasir & atap limasan gelap.' },
   w493611539: { n: 'Markas Besar TNI AD · Gedung Utama', h: 30, st: 3, t: 'government_office', own: true, note: 'Blok kantor panjang berpita putih di sisi lapangan Mabes TNI AD.' },
-  w493611559: { n: 'Deret Ruko Jl. Veteran I · Pondok Wong Palembang', h: 9, st: 3, t: 'commercial', own: true, note: 'Deret ruko dan rumah makan Jl. Veteran I.' },
+  w493611559: { n: '21 Factory · Pondok Wong Palembang · Jl. Veteran I', h: 9, st: 3, t: 'commercial', own: true, note: 'Deret ruko dan rumah makan Jl. Veteran I.' },
   w493611561: { n: 'Hotel Sriwijaya', h: 12, st: 3, t: 'hotel', own: true, note: 'Hotel Sriwijaya, Jl. Veteran; batas bangunan belum terverifikasi.' },
   w153748551: { n: 'Kantor Sekretariat Pengendalian Operasional Pembangunan', h: 36, st: 3, t: 'government_office', own: true, note: 'Gedung kantor pemerintah 8 lantai koridor Veteran–Bina Graha ber-pita jendela tersembunyi & parapet rongga.' },
   w493611549: { n: 'Kopi Konnichiwa · Jl. Veteran I', h: 9, st: 2, t: 'commercial', own: true, note: 'Ruko Jl. Veteran I.' },
@@ -38,15 +39,12 @@ export function fenceRun(line, K, step = 4) {
   for (let i = 1; i < line.length; i++) { const [a, b] = [line[i - 1], line[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]); let t = left; for (; t < L; t += step) { const x = a[0] + (b[0] - a[0]) * t / L, z = a[1] + (b[1] - a[1]) * t / L; out.push({ x: r2(x), z: r2(z), a: Math.atan2(b[1] - a[1], b[0] - a[0]), ok: K.road(x, z) > 1.6 && K.bld(x, z) > 1 }); } left = t - L; }
   return out;
 }
-/* Part of a polygon with lo <= u <= hi along direction d */
-export function band(W, d, lo, hi) {
-  const cut = (P, s, k) => { const o = []; P.forEach((p, i) => { const q = P[(i + 1) % P.length], a = s * (p[0] * d[0] + p[1] * d[1]) - s * k, b = s * (q[0] * d[0] + q[1] * d[1]) - s * k; if (a >= 0) o.push(p); if ((a > 0 && b < 0) || (a < 0 && b > 0)) { const t = a / (a - b); o.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } }); return o; };
-  return cut(cut(W, 1, lo), -1, hi);
-}
+export { band } from './veteran-i-plan.js';
 export function planMabesad(roads, blds, lots, oval) {
   const K = clearance(roads, blds, ZONE), stop = [grow(oval, 12), COURT, PARADE, NORTH_LOT], streets = planMallStreets(roads, blds, [...lots, ...stop], [ZONE]);
   const fences = Object.values(FENCE).map(l => fenceRun(l, K)), onFence = (x, z, d) => fences.some(f => f.some(p => Math.hypot(p.x - x, p.z - z) < d)), free = (x, z, d = 2.4) => !onFence(x, z, d) && !stop.some(W => inPoly(W, x, z));
-  for (const k of Object.keys(streets)) streets[k] = streets[k].filter(([x, z]) => !onFence(x, z, 3));
+  const onVeteranWalk = veteranWalkGuard(roads);
+  for (const k of Object.keys(streets)) streets[k] = streets[k].filter(([x, z]) => !onVeteranWalk(x, z) && !onFence(x, z, 3));
   const trees = [], beds = [], lamps = [];
   fences.forEach((f, k) => f.forEach((p, i) => { const s = k ? 1 : -1, nx = -Math.sin(p.a) * s, nz = Math.cos(p.a) * s, x = p.x + nx * 3.4, z = p.z + nz * 3.4; if (!p.ok || K.road(x, z) < 2.4 || K.bld(x, z) < 2.6) return; if (i % 3 === 1) { if (K.bld(x, z) > 5) trees.push([r2(x), r2(z), i % 2 ? 'tabebuya' : 'palem', 0.8]); } else beds.push([r2(x), r2(z), p.a, i]); }));
   /* shade round the running track apron */

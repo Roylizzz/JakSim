@@ -555,8 +555,8 @@ function fitShadow(L) {
     sc._reversedDepth = REV_Z;
     sc.updateProjectionMatrix();
     const depthSpan = Math.max(400, sc.far - sc.near);
-    sun.shadow.bias = (REV_Z ? 1 : -1) * Math.min(0.00042, Math.max(0.000022, (tex * 0.24) / depthSpan));
-    sun.shadow.normalBias = Math.min(0.68, Math.max(0.016, tex * 0.22));
+    sun.shadow.bias = (REV_Z ? 1 : -1) * Math.min(0.00034, Math.max(0.000018, (tex * 0.19) / depthSpan));
+    sun.shadow.normalBias = Math.min(0.46, Math.max(0.012, tex * 0.16));
     U.uShadowBias.value = sun.shadow.bias;
     U.uShadowDepthSpan.value = depthSpan;
     SH.sig = sig;
@@ -567,8 +567,8 @@ function fitShadow(L) {
     SH._lastCamZoom = CAM.cur.zoom;
     SH._lastCamYaw = CAM.cur.yaw;
   }
-  /* Radius filter halus spatiotemporal Vogel PCSS (1.25..2.00 tx -> penumbra creamy tanpa tangga atau pasir!) */
-  sun.shadow.radius = THREE.MathUtils.lerp(THREE.MathUtils.clamp(1.25 + (1 - THREE.MathUtils.smoothstep(ppmS, 0.18, 1.25)) * 0.75, 1.25, 2.00), 0.35, CEL.cur);
+  /* Crisp contact + silky penumbra filter radius matched to 5-tap center-anchored bilinear PCSS */
+  sun.shadow.radius = THREE.MathUtils.lerp(THREE.MathUtils.clamp(1.15 + (1 - THREE.MathUtils.smoothstep(ppmS, 0.18, 1.25)) * 0.70, 1.15, 1.85), 0.35, CEL.cur);
 }
 /* ---------- ALIRAN ANGIN ARSITEKTURAL JAKSIM (Silky Micro-Streamlines, bukan pita tebal kartun!):
    Garis arus udara gossamer halus yang mengalir mengikuti koridor menara CBD, menangkap cahaya matahari/hujan secara subtil,
@@ -1046,10 +1046,14 @@ function applyQ(l) {
   /* Progressive GPU shedding across L0..L3: shed heavy raymarch/bokeh passes BEFORE touching DPR, never kill godrays! */
   CFG.vol = AQ.base.vol;
   CFG.ao = l >= 3 ? false : AQ.base.ao;
-  CFG.volN = l >= 3 ? Math.max(8, AQ.base.volN - 8)
-    : l >= 2 ? Math.min(AQ.base.volN, Math.max(10, AQ.base.volN - 4))
-    : l >= 1 ? Math.min(AQ.base.volN, Math.max(8, AQ.base.volN - 2))
+  const vFloor = CFG.mobileLite ? 0 : Math.min(AQ.base.volN, 12);
+  CFG.volN = l >= 3 ? Math.max(vFloor, AQ.base.volN - 4)
+    : l >= 2 ? Math.min(AQ.base.volN, Math.max(vFloor, AQ.base.volN - 3))
+    : l >= 1 ? Math.min(AQ.base.volN, Math.max(vFloor, AQ.base.volN - 2))
     : AQ.base.volN;
+  /* Adaptive optical DoF aperture tap count: 16-tap full (L0..L1) -> 8-tap lite (L2..L3 / mobileLite), zero popping! */
+  const bq = (CFG.mobileLite || l >= 2) ? 0.5 : 1.0;
+  TILTS.forEach(p => { if (p?.uniforms?.uBokehQuality) p.uniforms.uBokehQuality.value = bq; });
   CFG.dynEvery = AQ.base.dynEvery + Math.max(l >= 2 ? 2 : l >= 1 ? 1 : 0, AQ.cpuLvl || 0);
   /* Keep cloud march steps >= 24 on desktop (or >= 14 on mobileLite) and NEVER clamp above AQ.base.cloudSteps! */
   const clFloor = CFG.mobileLite ? 14 : 24;

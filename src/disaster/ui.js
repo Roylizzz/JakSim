@@ -142,6 +142,18 @@ export function createDisasterUI(ctx, sim) {
     for (const b of choices) b.setAttribute('aria-pressed', 'false');
     queued = false;
   }
+  function onCityReset() {
+    shot = null;
+    queued = false;
+    if (panel.hidden) return;
+    if (size) {
+      pinned = false;
+      pick(sx || innerWidth / 2, sy || innerHeight / 2, false);
+      sync('City restored · Click or tap map to launch');
+    } else {
+      sync('City restored');
+    }
+  }
   function reset() {
     generation++;
     if (panel.hidden) return;
@@ -273,7 +285,7 @@ export function createDisasterUI(ctx, sim) {
   listen(quake, 'click', () => { tick(); family = 'quake'; showSizes(true); });
   listen(back, 'click', () => { tick(); showSizes(false); });
   listen($('#disaster-cancel'), 'click', () => { tick(); reset(); });
-  listen(resetCity, 'click', () => { tick(); sim.reset(); });
+  listen(resetCity, 'click', () => { tick(); sim.reset({ keepOpen: true }); });
   for (const button of choices) {
     const profile = sim.profiles[button.dataset.size];
     if (profile.quake) button.setAttribute('aria-label', button.getAttribute('aria-label') + ' earthquake');
@@ -327,5 +339,5 @@ export function createDisasterUI(ctx, sim) {
     reset();
     ctx.closeDisasters = undefined;
   });
-  return { render, reset, dispose: scope.dispose };
+  return { render, reset, onCityReset, dispose: scope.dispose };
 }

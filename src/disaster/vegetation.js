@@ -120,6 +120,15 @@ export function createVegetation(ctx, sim) {
     const radial = distance || Math.hypot(e.vx || 0, e.vz || 0);
     let dx = distance ? (x - e.x) / distance : radial ? e.vx / radial : 1;
     let dz = distance ? (z - e.z) / distance : radial ? e.vz / radial : 0;
+    if (front.roll) {
+      const hv = Math.hypot(e.vx || 0, e.vz || 0), v3 = Math.hypot(e.vx || 0, e.vy || 0, e.vz || 0);
+      if (hv > 1e-3 && v3 > 0) {
+        const skew = Math.min(1, hv / v3);
+        const bx = dx + (e.vx / hv) * skew * .32, bz = dz + (e.vz / hv) * skew * .32;
+        const bl = Math.hypot(bx, bz) || 1;
+        dx = bx / bl; dz = bz / bl;
+      }
+    }
     if (front.quake) [dx,dz] = [-dz,dx];
     const time = front.gain || front.quake ? sim.time : e.time + sim.arrival(e, distance);
     if (!fallen && !broken && sim.time - time >= 4.2) return;
@@ -142,7 +151,7 @@ export function createVegetation(ctx, sim) {
     // The sorted hit list also gives increasing times on the slower crest.
     if (front.roll && broken && !fallen && !drop) {
       const { wave, candidates } = front.roll;
-      const roll = .58 * lastWaveGain(distance / wave.reach);
+      const roll = .74 * lastWaveGain(distance / wave.reach);
       if (roll > .05 && treeResponse(spec, Math.hypot(pressure, pressure * roll),
           scale, roof, ctx.hj(x + 3, z), true).fallen) {
         candidates.push({ record, batch, slot, force, at: lastWaveTime(wave, distance) });
@@ -211,8 +220,32 @@ export function createVegetation(ctx, sim) {
     wind.onGrowth = null;
     reset();
   });
+  // Airburst pre-impact atmospheric gust: reversible canopy ripple under the
+  // breakup point for besar/raksasa without allocating premature damage records.
+  function airburst(p) {
+    if (p.secondary || (p.size !== 'besar' && p.size !== 'raksasa')) return;
+    const r = p.size === 'raksasa' ? 420 : 240;
+    const arrivalBase = sim.time + Math.max(0, p.y) / 343;
+    for (const tile of ctx.TREE_TILES) {
+      if (tile.minX > p.x + r || tile.maxX < p.x - r || tile.minZ > p.z + r || tile.maxZ < p.z - r) continue;
+      for (const batch of tile.wind.values()) {
+        const slots = batch.slots;
+        for (let i = 0; i < slots.length; i += 2) {
+          const index = slots[i], tree = ctx.TREES[index];
+          if (wind.culled.has(tree) || trees.has(`tree:${index}`)) continue;
+          const dx = tree[0] - p.x, dz = tree[1] - p.z, d = Math.hypot(dx, dz);
+          if (d >= r || d < 1) continue;
+          const k = (1 - d / r) * (p.size === 'raksasa' ? .46 : .28);
+          const at = arrivalBase + d / 343;
+          wind.pulse(batch, i / 2, (dx / d) * k, (dz / d) * k, at, 1);
+          recoverAt = Math.max(recoverAt, at + 4.2);
+        }
+      }
+    }
+  }
+
   return {
-    impact, shake, step, reset,
+    impact, airburst, shake, step, reset,
     render(alpha = 0) { wind.clock.value = sim.time + alpha * STEP; },
     stats() {
       let fallen = 0;

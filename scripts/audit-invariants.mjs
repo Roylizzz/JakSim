@@ -159,12 +159,11 @@ findings.push(...checkWorldDeterminism(fileMap));
   const rt = width => ({width, height: 1, texture: {}});
   const rows = [];
   const probe = { volPass: {rtM:rt(1)}, bloom:{mips:[rt(2),rt(3)]},
-    BOKEH_PASS:{rt:rt(4),rtA:rt(5)}, cloudOvlPass:{rtCloudPrev:rt(6),rtCirrusPrev:rt(7)} };
+    BOKEH_PASS:{rt:rt(4),rtHalf:rt(5),rtQtr:rt(8)}, cloudOvlPass:{rtCloudPrev:rt(6),rtCirrusPrev:rt(7)} };
   measureTargets(probe, {}, {}, {}, rows);
-  const widths = rows.map(r => r.w).sort().join(',');
-  if (!invBody.includes('measureTargets(ctx, CITYSH, DYN, SH, rts)') || widths !== '1,2,3,4,6,7'
-      || invBody.includes('BOKEH_PASS?.rtA')) {
-    findings.push('[TELEMETRY-RT] Verify shared inventory for rtM, both bloom mips, bokeh.rt (exclude rtA) and cloud histories');
+  const widths = rows.map(r => r.w).sort((a, b) => a - b).join(',');
+  if (!invBody.includes('measureTargets(ctx, CITYSH, DYN, SH, rts)') || widths !== '1,2,3,4,5,6,7,8') {
+    findings.push('[TELEMETRY-RT] Verify shared inventory for rtM, bloom mips, bokeh pyramid RTs (rt/rtHalf/rtQtr), and cloud histories');
   }
   if (!fs.existsSync('src/core/resource-registry.js')) {
     findings.push(`[OWNERSHIP] Missing src/core/resource-registry.js`);
@@ -234,8 +233,8 @@ findings.push(...checkWorldDeterminism(fileMap));
   }
   const bkIdx = pip.indexOf('class BokehPass');
   const bkBody = bkIdx >= 0 ? pip.slice(bkIdx, pip.indexOf('const bokehPass', bkIdx)) : '';
-  if (!bkBody || bkBody.includes('rtA') || bkBody.includes('preMat')) {
-    findings.push(`[BOKEH-SINGLE-PASS] src/post/pipeline.js BokehPass reintroduced 2-pass preMat/rtA preroll (must stay 1-pass Vogel disc)`);
+  if (!bkBody || !bkBody.includes('signedCocAt') || !bkBody.includes('absCoc < 0.012 && nearCoc < 0.012') || !bkBody.includes('_releaseRTs')) {
+    findings.push(`[BOKEH-OPTICAL-DOF] src/post/pipeline.js BokehPass must use world-space signedCoC, sharp-region early-out bypass, low-res pyramid RTs, and lazy _releaseRTs()`);
   }
   const aq = fs.readFileSync('src/loop/shadows-wind-aq.js', 'utf8');
   if (!aq.includes('applyCpuQ') || !aq.includes('AQ.cpuLvl')) {
@@ -367,10 +366,12 @@ findings.push(...checkWorldDeterminism(fileMap));
   const ap = fs.readFileSync('src/world/buildings/arch-primitives.js', 'utf8');
   const ck = fs.readFileSync('src/world/buildings/commercial-kits.js', 'utf8');
   const fl = fs.readFileSync('src/loop/frame-loop.js', 'utf8');
-  if (!cfd.includes('buildBowedFinFacade') || !cfd.includes('buildSlopedCurvedDrum') || !cfd.includes('put3DBcaLogo') || !cfd.includes('buildSteppedArchitecturalMast')) {
+  const bca = fs.readFileSync('src/world/landmarks/menara-bca.js', 'utf8');
+  const bcaBuilders = ['buildBowedFinFacade', 'buildSlopedCurvedDrum', 'put3DBcaLogo', 'buildSteppedArchitecturalMast', 'buildSkyeRooftop'];
+  if (!cfd.includes('buildBca(') || !cfd.includes('buildBcaArrival(') || !bcaBuilders.every(name => bca.includes(name + '('))) {
     findings.push(`[BCA-TECTONIC] Menara BCA must use 4-volume tectonic grammar (bowed fin-wall, sloped vertical SKYE drum, stepped mast, authentic 3D BCA emblem)`);
   }
-  if (cfd.includes('gCrossV') || cfd.includes('CylinderGeometry(sailW * 0.54')) {
+  if ([cfd,bca].some(code => code.includes('gCrossV') || code.includes('CylinderGeometry(sailW * 0.54'))) {
     findings.push(`[BCA-LEGACY] Menara BCA must keep legacy cross-ring placeholder and sideways barrel-vault tunnel removed`);
   }
   if (!tg.includes('export function buildSlopedCurvedDrum') || !t3.includes('export function put3DBcaLogo')) {

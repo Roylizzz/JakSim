@@ -11,6 +11,8 @@ import {filletGroundRoad} from '../src/world/roads.js';
 import {prepareScbdGateways} from '../src/world/streetscape/scbd-gateways.js';
 import {gunawarmanSection,gunawarmanCuts} from '../src/world/streetscape/gunawarman-verges.js';
 import {senopatiSection,senopatiCuts} from '../src/world/streetscape/senopati-verges.js';
+import {pointInRing,distToRingBoundary} from '../src/world/arch/tectonic-kernel.js';
+import {gunawarmanFurniture} from '../src/world/streetscape/gunawarman-furniture.js';
 import {balitungLane,parkWalk} from '../src/world/streetscape/balitung-verges.js';
 
 const palette=Object.fromEntries('stone concrete dark rib paving tactile bike cream teak soil gold glow'
@@ -47,6 +49,18 @@ async function run(t,atlas) {
       y0:(levels[r.c]||.4)+(Number(r.id.slice(1))%17)*.014/17}));
     ctx.roadIntel=createRoadCorridorIndex(ctx.ROADS);
     ctx.scbdLoop=prepareScbdLoop({},q,ctx.ROADS);
+    const checks={inBld:(x,z,d)=>occ.some(([ring,x0,x1,z0,z1])=>x>=x0-d && x<=x1+d && z>=z0-d && z<=z1+d &&
+      (pointInRing(x,z,ring) || distToRingBoundary(x,z,ring)<d))};
+    const {plates,lamps}=gunawarmanFurniture(ctx.ROADS,ctx.roadIntel,checks,lite?[]:ctx.ROADS);
+    const bendPlates=plates.filter(p=>p.id==='w650428282'||p.id==='w28191706');
+    assert.deepEqual(bendPlates.map(p=>p.label).sort(),lite ? [] : ['Jalan Senopati','Jalan Tulodong Atas']);
+    ctx.gunawarmanPosts=new Map();
+    if (!lite) for(const {id,s,side} of [...plates,...lamps]) {
+      if (!ctx.gunawarmanPosts.has(id)) ctx.gunawarmanPosts.set(id,[]);
+      ctx.gunawarmanPosts.get(id).push([side,s]);
+    }
+    // Production uses the raw city occupancy lookup and untagged rings.
+    ctx.inBld=checks.inBld;
     const faces=[];
     ctx.LMK.put=(mat,g)=>{
       if(!['paving','concrete','tactile'].includes(mat)) return;
@@ -58,12 +72,14 @@ async function run(t,atlas) {
         if (bx*cz-cx*bz<-.0001) faces.push([mat,ax,az,bx,bz,cx,cz,ay,p.getY(b)-ay,p.getY(c)-ay]);
       }
     };
-    buildSouthStreet(ctx,palette,()=>{},occ);
+    buildSouthStreet(ctx,palette,()=>{},occ.map(e=>e.slice(0,5)));
+    for (const p of bendPlates)
+      assert.ok(sample(faces,p.x,p.z).some(([m])=>m!=='tactile'),'post is on a continuous public verge');
     let drives=0,walks=0;
     const missing=[];
     for (const rd of ctx.ROADS) {
       const {r,pl}=rd;
-      if (!balitungLane(r) && !['w650428282','w652042270'].includes(r.id)) continue;
+      if (!balitungLane(r) && !['w650428282','w652042270','w650564071','w28197757','w651967814','w27989892'].includes(r.id)) continue;
       assert.ok(!(gunawarmanSection(r)&&senopatiSection(r)),r.id+' has two verge owners');
       const cuts=senopatiSection(r)?senopatiCuts:gunawarmanCuts;
       for(const side of [-1,1]) for(const [a,b] of cuts(rd,side,true)||[]) {
@@ -72,13 +88,14 @@ async function run(t,atlas) {
         const drive=!!cuts(rd,side)?.some(([u,v])=>u===a&&v===b);
         if(drive)drives++;else walks++;
         const oldRow=r.id==='w652015785' && s<125;
-        const depth=!balitungLane(r) ? 2.1 : oldRow ? 1.12 : drive ? .77 : parkWalk(r.id,side,s)||.90;
-        const top=!balitungLane(r) ? .56 : oldRow ? .48 : drive ? .38 : .46;
+        const moto=r.id==='w1047091107' && side===1;
+        const depth=r.id==='w27989892' ? 1.61 : !balitungLane(r) ? 2.1 : oldRow ? 1.12 : drive ? (moto ? .90 : .77) : parkWalk(r.id,side,s)||.90;
+        const top=drive && ['w28197757','w651967814','w27989892'].includes(r.id) ? .46 : !balitungLane(r) ? .56 : oldRow ? .48 : drive ? .38 : .46;
         for(const t of [s,a+.18,b-.18]) for(const d of [drive ? .06 : .32,depth-.04]) {
           const [x,z,tx,tz]=pl.at(t), u=side*(r.w*.5+d);
           const hits=sample(faces,x+tz*u,z-tx*u);
           const h0=rd.y0+.008, y=drive ? h0+(top-h0)*(d-.04)/(depth-.04) : top;
-          // A north door shares the edge of the mapped zebra's lowered slab.
+          // A north door shares the edge of the mapped unmarked crossing's lowered slab.
           if(r.id==='w650428282' && Math.abs(t-ctx.scbdLoop.accessCuts.get(r.id))<2) {
             assert.ok(hits.some(([m,h])=>m==='concrete'&&Math.abs(h-rd.y0)<.02));
             continue;
@@ -88,7 +105,7 @@ async function run(t,atlas) {
         }
       }
     }
-    assert.deepEqual([drives,walks],[31,48]);
+    assert.deepEqual([drives,walks],[40,55]);
     for(const [x,z] of [[-2131.1,5340.1],[-2094.5,5347.84]]) {
       const support=sample(faces,x,z);
       assert.ok(support.some(([m,h])=>m==='paving' && Math.abs(h-.46)<.001),'park landing');
@@ -100,6 +117,9 @@ async function run(t,atlas) {
       ['w756604723',-1,1.12,53.74,64],['w28207717',1,1.12,3.23,41],
       ['w756604723',1,.56,47.12,54],['w28207656',-1,.56,56.14,62],
       ['w650428282',-1,1.12,161.08,161.84],
+      ['w650564071',1,1.46,.36,10.16],['w650428282',1,1.46,.54,86],
+      ['w651967814',1,1.46,12.37,77],['w457855456',-1,1.46,10.37,48],
+      ['w760603601',-1,.68,.47,8.35],['w652015785',1,.68,.47,13.14],
     ]) {
       const {r,pl}=ctx.ROADS.find(rd=>rd.r.id===id);
       for(let s=from;s<to;s+=.243) {
@@ -109,6 +129,12 @@ async function run(t,atlas) {
       }
     }
     const carrier=ctx.ROADS.find(rd=>rd.r.id==='w650428282');
+    const cross=ctx.scbdLoop.accessCuts.get(carrier.r.id);
+    for (const side of [-1,1]) for (const s of [cross-.43,cross+.43]) {
+      const [x,z,tx,tz]=carrier.pl.at(s), u=side*(carrier.r.w/2+.61);
+      const pad=sample(faces,x+u*tz,z-u*tx);
+      assert.ok(pad.some(([m])=>m==='tactile') && pad.some(([m])=>m==='concrete'),'warning pad at crossing');
+    }
     const reverse={r:carrier.r,pl:new ctx.PL([...carrier.pl.p].reverse())};
     assert.equal(senopatiCuts(reverse,-1,true),undefined,'never project chainages onto the wrong end');
     t.diagnostic(JSON.stringify({lite,drives,walks,missing:missing.length}));

@@ -1,12 +1,15 @@
-import { buildSarinahAnjungan } from './sarinah-anjungan.js';
+import { buildThamrinRuko } from './thamrin-ruko.js';
+import { buildMelatiStreet } from "./melati-street.js";
+import { buildDukuhPinggir } from './dukuh-pinggir.js';
+import { buildThamrinPodium, buildThamrinTower } from './thamrin-residences.js';
+import { buildExecutiveBase, buildExecutiveTower } from './thamrin-executive.js';
+import { buildGrhaNiagaFrontage } from './grha-niaga-frontage.js';
 import * as THREE from 'three';
 import { pointInRing, distToRingBoundary } from '../arch/tectonic-kernel.js';
 import { pickEdgeFacing } from './official-logos.js';
-import { buildSkyeRooftop } from './skye-rooftop.js';
-import { put3DText, put3DTextOnRing, put3DStandingSign, put3DTextOnArc, put3DBcaLogo, mk3DChannelMat } from './text-3d.js';
+import { buildBca, buildBcaArrival } from './menara-bca.js';
+import { put3DText, put3DTextOnRing, put3DStandingSign, put3DTextOnArc, mk3DChannelMat } from './text-3d.js';
 import {
-  buildSlopedCurvedDrum, buildBowedFinFacade, buildAnchoredPorteCochere,
-  buildSteppedArchitecturalMast, buildCorporateMonolithTotem,
   putMiteredBasePlinth, putMiteredParapetCrown, putRecessedFacadeRing,
   putTectonicColumn, putTectonicCanopy,
   putTectonicCosmoTownhouse, putTectonicGazebo,
@@ -29,16 +32,18 @@ export const THAMRIN_CFD_SHOWCASE_CURATION = {
   w849812058: { n: 'Cosmo Mansion · Thamrin City', h: 138, st: 3, t: 'apartments', own: true, note: 'Cosmo Mansion Thamrin City (138 m): menara hunian putih ber-balkon cekung dengan sabuk kaca mahkota & rangka baja piramida belah-ketupat putih 3D.' },
   w849812057: { n: 'Cosmo Residence · Thamrin City', h: 101, st: 3, t: 'apartments', own: true, note: 'Cosmo Residence Thamrin City (101 m): menara hunian L-shape krem-putih di sisi timur-selatan dengan penthouse louver tengah & 2 menara piramida sudut kembar.' },
   w121706082: { n: 'Hotel Ascott Jakarta', h: 87.5, st: 3, t: 'hotel', own: true, note: 'Ascott Jakarta (Jl. Kebon Kacang Raya No. 2): menara kembar U-shape batu abu-krem berbingkai jendela terakota oranye ikonik, mahkota portal terbuka putih, bundaran air mancur, paviliun piramida terakota, & huruf timbul 3D ASCOTT.' },
-  w498751669: { n: 'Thamrin Residences · Podium & Lagoon Deck', h: 24.5, st: 3, t: 'apartments', own: true, note: 'Thamrin Residences (Jl. Thamrin Boulevard): podium parkir & dek resor tropis berisi kolam renang laguna, dek kayu, bar kolam, & 2 lapangan tenis.' },
-  w849812136: { n: 'Thamrin Executive Residence · Podium', h: 31.5, st: 3, t: 'apartments', own: true, note: 'Podium Thamrin Executive Residence dengan dek kolam renang lap & dek kayu jati tepi Jl. Kebon Kacang.' },
-  w849812135: { n: 'Thamrin Executive Residence Tower', h: 183, st: 3, t: 'apartments', own: true, note: 'Menara Thamrin Executive Residence (183 m): menara apartemen eksekutif putih-perak dengan sky-garden tengah & mahkota portal kembar.' },
-  w122152146: { n: 'Grha Niaga Thamrin', h: 16, st: 3, t: 'office', own: true, note: 'Grha Niaga Thamrin (Jl. Kebon Melati / barat Thamrin Residences): gedung perkantoran & komersial modern krem-kaca.' },
+  w498751669: { n: 'Thamrin Residences · Podium & Lagoon Deck', h: 24.5, st: 3, t: 'apartments', own: true, note: 'Thamrin Residences (Jl. Thamrin Boulevard): podium parkir, dua sayap kolam laguna, jembatan kayu, taman palem, dan dua lapangan tenis.' },
+  w849812136: { n: 'Thamrin Executive Residence · Podium', h: 31.5, st: 3, t: 'apartments', own: true, note: 'Podium parkir terbuka, teras kolam di sudut barat laut dan taman menghadap Thamrin Residences.' },
+  w849812135: { n: 'Thamrin Executive Residence Tower', h: 183, st: 3, t: 'apartments', own: true, note: 'Menara Thamrin Executive Residence (183 m), denah L dengan balkon ceruk dan galeri di atas podium.' },
+  w122152146: { n: 'Grha Niaga Thamrin · Jakarta Creative Hub', h: 21.4, st: 6, t: 'office', own: true, note: 'Gedung perkantoran enam lantai menurut studi tapak; Jakarta Creative Hub di lantai 1. Tinggi 21,4 m dimodelkan, bukan survei.' },
   w849812138: { n: 'Alamanda Tower · Thamrin Residences', h: 146, st: 3, t: 'apartments', own: true, note: 'Alamanda Tower Thamrin Residences (42 lantai, 146 m).' },
   w849812142: { n: 'Edelweiss Tower · Thamrin Residences', h: 146, st: 3, t: 'apartments', own: true, note: 'Edelweiss Tower Thamrin Residences (42 lantai, 146 m).' },
   w849812140: { n: 'Bougenville Tower · Thamrin Residences', h: 146, st: 3, t: 'apartments', own: true, note: 'Bougenville Tower Thamrin Residences (42 lantai, 146 m).' },
   w849812141: { n: 'Daisy Tower · Thamrin Residences', h: 146, st: 3, t: 'apartments', own: true, note: 'Daisy Tower Thamrin Residences (42 lantai, 146 m).' },
   w849812139: { n: 'Crysant Tower · Thamrin Residences', h: 146, st: 3, t: 'apartments', own: true, note: 'Crysant Tower Thamrin Residences (42 lantai, 146 m).' },
-  w492250605: { n: 'Menara BCA (Grand Indonesia)', h: 230, st: 3, t: 'office', own: true, note: 'Menara BCA (RTKL, 230 m, 56 lantai, Jl. M.H. Thamrin No. 1): menara kaca biru-toska chamfer ber-sirip perak, paviliun kubah kaca SKYE lantai 56 + spire, & huruf timbul 3D BCA.' },
+  w492250605: { n: 'Menara BCA (Grand Indonesia)', h: 230, st: 3, t: 'office', own: true, note: 'Menara BCA, sirip vertikal dan teras SKYE lantai 56. Interpretasi bentuk dari foto.' },
+  w1376348439: { n: 'Kanopi Grand Indonesia · East Mall', h: 7.85, st: 6, t: 'roof', own: true, note: 'Kanopi kaca sisi timur di atas jalan akses, dimensi perkiraan.' },
+  w1374482408: { n: 'Kanopi akses Grand Indonesia', h: 4.3, st: 6, t: 'roof', own: true, note: 'Kanopi pendek jalur masuk, w1374482408.' },
   w851599145: { n: 'Indonesia-1 North Tower', h: 303, st: 3, t: 'office', own: true, note: 'Indonesia-1 North Tower (Mercurio Design Lab, 303 m): menara kembar supertall kaca sampanye-perak, skybridge kantilever bertingkat di tengah, & kubus mahkota kaca berisi atrium pahatan emas melayang.' },
   w851599144: { n: 'Indonesia-1 South Tower', h: 280, st: 3, t: 'office', own: true, note: 'Indonesia-1 South Tower (Mercurio Design Lab, 280 m): menara kembar supertall kaca sampanye-perak dengan mahkota kisi diagrid 3D & skybridge kantilever penghubung.' },
   w884084448: { n: 'Fifty Seven Promenade · Sky57 Tower', h: 201.6, st: 3, t: 'apartments', own: true, note: 'Sky57 Fifty Seven Promenade (Broadway Malyan, 201,6 m): menara residensial kaca sampanye dengan skybridge kolam renang 82 m.' },
@@ -120,10 +125,9 @@ export function initThamrinCfdShowcase(ctx) {
   const matChurchG    = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x3b4f78, roughness: 0.10, metalness: 0.12, ...w1PO }), 'tcChG',  { floorH: 4.5, bayW: 1.6, envBoost: 1.50, nightLit: 1.85, warmTint: true });
 
   /* ---- True 3D Extruded Illuminated Channel Letter Materials ---- */
-  const mat3dRed   = mk3DChannelMat(patch, rep, 'tc3dRed', 0xd81f24, 'vec3(1.52, 0.22, 0.18)', { dayGlow: 0.26, nightGlow: 2.05 });
+  const mat3dRed   = ctx.thamrinRedChannel ??= mk3DChannelMat(patch, rep, 'tc3dRed', 0xd81f24, 'vec3(1.52, 0.22, 0.18)', { dayGlow: 0.26, nightGlow: 2.05 });
   const mat3dWhite = mk3DChannelMat(patch, rep, 'tc3dWht', 0xf6f7fa, 'vec3(1.22, 1.20, 1.16)', { dayGlow: 0.22, nightGlow: 1.90 });
   const mat3dGold  = mk3DChannelMat(patch, rep, 'tc3dGld', 0xe6be54, 'vec3(1.36, 1.06, 0.40)', { dayGlow: 0.24, nightGlow: 1.95, metalness: 0.54 });
-  const mat3dBca   = mk3DChannelMat(patch, rep, 'tc3dBca', 0x1668d4, 'vec3(0.45, 0.92, 1.75)', { dayGlow: 0.26, nightGlow: 2.15 });
 
   const matWarmLed = patch(new THREE.MeshStandardMaterial({ color: 0xfff0cc, roughness: 0.20, emissive: 0xffce72, emissiveIntensity: 0.08 }), 'tcShWLd', sh => {
     hoverable(sh);
@@ -1154,405 +1158,57 @@ export function initThamrinCfdShowcase(ctx) {
   });
 
   /* ============================================================================
-     1F) THAMRIN RESIDENCES (w498751669 + 5 TOWERS w849812138..142 — 1:1 thamrin_res_real2.jpg!)
-         + THAMRIN EXECUTIVE RESIDENCE (w849812136 + w849812135 ASYMMETRIC 3-MASS STEPPED 183 m — 1:1 thamrin_exec_real.jpg!)
-         + GRHA NIAGA THAMRIN (w122152146)
+     1F) THAMRIN RESIDENCES, THAMRIN EXECUTIVE RESIDENCE & GRHA NIAGA
      ============================================================================ */
-  addDet('w498751669', ({ r, fid, ring, cx, cz, scaleR }) => {
-    const POD = 24.5;
-    putMiteredBasePlinth(LMK, ctx.LK, { plinth: matAndesite, coping: matTcCream }, ring, 0, 1.8, fid);
-    putRecessedFacadeRing(LMK, ctx.LK, {
-      wall: matTcWhite, slab: matTcCream, trim: matTcWhite, glass: matTcDark,
-    }, ring, cx, cz, 1.8, POD - 0.8, fid, {
-      floorH: 3.55, bayW: 6.4, recess: 0.60, spandrelH: 1.35, pierW: 0.82, cornerPierW: 1.35, minEdge: 8.0, openingMode: 'none',
-    });
-    putMiteredParapetCrown(LMK, ctx.LK, { parapet: matTcWhite, coping: matTcCream, roof: matTcLawn }, ring, POD, 1.15, fid, { wallThick: 0.68, corniceOut: 0.28 });
-
-    /* Dark Andesite Promenade + Teak Sun Deck + Emerald Lap & Lagoon Pools + Tectonic Cabana Bar (1:1 thamrin_res_real2.jpg!) */
-    const fTr = frame(-1179.0, 1513.0, 0.0);
-    LMK.put(matAndesite,  box(fTr, 0, 0, POD + 0.04, 32.0, 0.22, 66.0), fid);
-    LMK.put(matTcWood,    box(fTr, 0, 0, POD + 0.24, 25.0, 0.18, 56.0), fid);
-    LMK.put(w1Pool,       box(fTr, 0, -8.0, POD + 0.38, 13.5, 0.18, 34.0), fid);
-    LMK.put(w1Pool,       cyl(-1179.0, 1532.0, POD + 0.38, 0.18, 9.2, 9.2, 20), fid);
-    /* Tectonic Poolside Bar & Shaded Cabana Pavilion */
-    LMK.put(matTcDark,  box(fTr, 8.2, 6.0, POD + 0.42, 5.0, 3.1, 7.6), fid);
-    LMK.put(matTcWhite, box(fTr, 8.2, 6.0, POD + 3.52, 6.8, 0.38, 9.6), fid);
-    LMK.put(matWarmLed, box(fTr, 8.2, 6.0, POD + 3.44, 6.0, 0.10, 8.6), fid);
-    for (const sv of [2.0, 10.0]) {
-      putTectonicColumn(LMK, ctx.LK, { plinth: matAndesite, shaft: matTcWhite, capital: matTcDark }, ...fTr.P(5.2, sv), POD + 0.42, POD + 3.52, 0.18, fid);
-    }
-    for (let zL = -24; zL <= 24; zL += 6.0) {
-      LMK.put(matTcWhite, box(fTr, -9.8, zL, POD + 0.46, 2.2, 0.32, 0.95), fid);
-      if (Math.abs(zL) % 12 === 0) {
-        const [ux, uz] = fTr.P(-9.8, zL + 2.2);
-        LMK.put(matTcWood,  cyl(ux, uz, POD + 0.44, 2.2, 0.05, 0.05, 5), fid);
-        LMK.put(matTcWhite, new THREE.ConeGeometry(1.5, 0.52, 8).translate(ux, POD + 2.78, uz), fid);
-      }
-      addPalm(...fTr.P(11.8, zL), POD + 0.36, 6.4, fid);
-    }
-
-    /* 2 Exact OSM Fenced Tennis Courts + Tectonic Resort Gazebos */
-    addTennisCourt(-1132.0, 1527.8, POD + 0.12, Math.PI * 0.5, 31.0, 17.5, fid);
-    addTennisCourt(-1131.0, 1494.0, POD + 0.12, Math.PI * 0.5, 31.0, 17.5, fid);
-    LMK.put(matTcGranite, box(frame(-1152.0, 1564.0, 0), 0, 0, POD + 0.12, 48.0, 0.16, 4.2), fid);
-    for (const [gx, gz] of [[-1132, 1566], [-1172, 1566]]) {
-      putTectonicGazebo(LMK, ctx.LK, { base: matTcGranite, col: matTcWood, roof: matTcTerra, trim: matTcCream }, gx, gz, POD + 0.10, 3.6, fid);
-    }
-    for (const [px, pz] of [
-      [-1150, 1474], [-1150, 1510], [-1150, 1554], [-1125, 1552], [-1144, 1570],
-      [-1164, 1570], [-1184, 1568], [-1184, 1458], [-1164, 1458], [-1134, 1474],
-    ]) {
-      /* Enforce strict >= 3.0 m interior setback from podium parapet ring so zero planters overhang the rim! */
-      if (!pointInRing(px, pz, ring) || distToRingBoundary(px, pz, ring) < 3.0) continue;
-      LMK.put(matLeafD, cyl(px, pz, POD + 0.10, 0.85, 1.8, 1.6, 7), fid);
-      addPalm(px, pz, POD + 0.16, 6.2, fid);
-    }
-    put3DTextOnRing(LMK, edges, mat3dWhite, 'THAMRIN RESIDENCES', scaleR(ring, 1.004), cx, cz, 1, 0, 7.2, 2.0, 0.38, fid, { minL: 16, maxFrac: 0.62 });
+  buildDukuhPinggir(ctx);
+  buildThamrinRuko(ctx, {
+    matTcCream, matTcWhite, matTcDark, matTcAlu, matTcTerra, matTcAsphalt,
+    matTcGranite, matTcRoofDeck, matTcBrickRed, matTcWood, matTcGreyBelt,
+    matResWarmG, matTcGreenG, mat3dWhite, matTcTan, matCanalWall, matTcOchre,
   });
+  const residence = {
+    white: matTcWhite, cream: matTcCream, granite: matTcGranite, grey: matTcGreyBelt,
+    mint: matAscottG, glass: matTcGreenG, steel: matTcAlu, dark: matTcDark, stone: matAndesite,
+    concrete: matTcRoofDeck, soil: matCosmoRoof, sand: matTcTan, teak: matTcWood, water: w1Pool,
+    reflection: matResWarmG, asphalt: matTcAsphalt, garden: matCourtGrn,
+    green: matMrtGreen, gold: mat3dGold,
+  };
+  addDet('w498751669', b => buildThamrinPodium(ctx, b, residence, addTennisCourt));
+  for (const id of ['w849812138', 'w849812139', 'w849812140', 'w849812141', 'w849812142'])
+    addDet(id, b => buildThamrinTower(ctx, b, residence));
 
-  /* 5 Thamrin Residences 146 m Towers (1:1 thamrin_res_real2.jpg: Dark Grey Transfer Belt + Deep Recessed Loggias + Flush Stepped White Crown!) */
-  for (const [id, H, hasHeli] of [
-    ['w849812138', 146, false], ['w849812142', 146, true], ['w849812140', 146, false],
-    ['w849812141', 146, false], ['w849812139', 146, false],
-  ]) {
-    addDet(id, ({ r, fid, ring, o, cx, cz }) => {
-      const y0 = 24.5, yBelt = 32.5;
-      const uC = (o.u0 + o.u1) * 0.5, vC = (o.v0 + o.v1) * 0.5;
-      /* Grounded Double-Height Dark Cool-Grey Transfer Lobby Belt connecting tower cleanly to podium (thamrin_res_real2.jpg!) */
-      putRecessedFacadeRing(LMK, ctx.LK, {
-        wall: matTcGreyBelt, slab: matTcGreyBelt, trim: matTcAlu, glass: matTcDark,
-      }, ring, cx, cz, y0, yBelt, fid, {
-        floorH: 4.0, bayW: 4.8, recess: 0.55, spandrelH: 1.15, pierW: 0.88, cornerPierW: 1.45, openingMode: 'none',
-      });
-      LMK.put(matTcWhite, ext([ctx.LK.offR(ring, 0.24)], yBelt - 0.35, yBelt + 0.45), fid);
+  const executive = {
+    white: matTcWhite, paving: matTcGranite, grey: matTcGreyBelt, stone: matAndesite,
+    dark: matTcDark, aqua: matAscottG, glass: matBcaGlass, wood: matTcWood,
+    ochre: matTcOchre, aluminium: matTcAlu, water: w1Pool, lawn: matTcLawn,
+    soil: matCosmoRoof, magenta: matBougainv, warm: matWarmLed, asphalt: matTcAsphalt,
+  };
+  addDet('w849812136', b => buildExecutiveBase(ctx, b, executive));
+  addPartDet('w849812135', b => buildExecutiveTower(ctx, b, executive));
 
-      /* Main Bright Off-White Articulated Tower Shaft w/ Deep Recessed Dark-Railed Balcony Loggias & Green-Tinted Glazing! */
-      putRecessedFacadeRing(LMK, ctx.LK, {
-        wall: matTcWhite, slab: matTcWhite, trim: matTcCream, accent: matTcWhite, glass: matTcGreenG, rail: matTcDark,
-      }, ring, cx, cz, yBelt + 0.45, H - 2.2, fid, {
-        floorH: 3.35, bayW: 4.5, recess: 0.78, spandrelH: 1.08, pierW: 0.82, cornerPierW: 1.50,
-        openingMode: 'loggia', eyebrowEvery: 6, eyebrowOut: 0.30, accentEvery: 3,
-      });
+  addDet('w122152146', ({ fid, ring }) => buildGrhaNiagaFrontage(ctx, fid, ring, {
+    stone:matAndesite, cream:matTcCream, dark:matTcDark, glass:matBcaGlass,
+    metal:matTcAlu, roof:matTcRoofDeck, paving:matTcGranite, soil:matCosmoRoof,
+    asphalt:matTcAsphalt,
+  }));
 
-      /* Authentic Sleek Flush Stepped White Crown strictly conforming to tower polygon via safeInset (ZERO concave L-corner overhang!) */
-      putMiteredParapetCrown(LMK, ctx.LK, {
-        parapet: matTcWhite, coping: matTcAlu, roof: matTcDark,
-      }, ring, H - 2.2, 2.35, fid, { wallThick: 0.68, corniceOut: 0.32, copingOut: 0.14 });
-      const rMech = ctx.LK.safeInset(ring, 3.3);
-      const rCler = ctx.LK.safeInset(ring, 3.6);
-      const rCap  = ctx.LK.safeInset(ring, 2.95);
-      const rElev = ctx.LK.safeInset(ring, 5.8);
-      LMK.put(matTcGreyBelt, ext([rMech], H - 0.08, H + 3.65), fid);
-      LMK.put(matAscottG,    ext([rCler], H + 3.65, H + 4.60), fid); // turquoise clerestory glass band!
-      LMK.put(matTcWhite,    ext([rCap],  H + 4.60, H + 5.22), fid);
-      if (hasHeli) {
-        /* Flush helipad centered cleanly inside solid roof core (no colliding elevator box!) */
-        const [ox, oz] = centroid(rMech);
-        const hr = Math.min(o.L, o.W) * 0.28;
-        LMK.put(matTcDark,  cyl(ox, oz, H + 5.24, 0.24, hr, hr, 20), fid);
-        LMK.put(matTcWhite, new THREE.TorusGeometry(hr * 0.78, 0.18, 6, 20).rotateX(Math.PI * 0.5).translate(ox, H + 5.50, oz), fid);
-      } else {
-        LMK.put(matTcAlu, ext([rElev], H + 5.22, H + 7.10), fid);
-      }
-      const [mcx, mcz] = centroid(rElev);
-      LMK.put(matTcAlu, cyl(mcx, mcz, H + (hasHeli ? 5.25 : 7.05), 7.5, 0.11, 0.04, 6), fid);
-      LMK.put(mat3dRed, cyl(mcx, mcz, H + (hasHeli ? 12.65 : 14.45), 0.45, 0.22, 0.22, 8), fid);
-    });
-  }
-
-  /* Thamrin Executive Residence Articulated Stepped Podium (w849812136, 31.5 m — 1:1 thamrin_exec_real.jpg!) */
-  addDet('w849812136', ({ r, fid, ring, cx, cz, scaleR }) => {
-    const H = 31.5;
-    putMiteredBasePlinth(LMK, ctx.LK, { plinth: matAndesite, coping: matTcCream }, ring, 0, 1.8, fid);
-    putRecessedFacadeRing(LMK, ctx.LK, {
-      wall: matTcWhite, slab: matTcWhite, trim: matTcCream, glass: matTcDark, accent: matLeafD,
-    }, ring, cx, cz, 1.8, H - 0.8, fid, {
-      floorH: 3.55, bayW: 6.2, recess: 0.65, spandrelH: 1.25, pierW: 0.85, cornerPierW: 1.40,
-      minEdge: 7.5, openingMode: 'none', accentEvery: 4, eyebrowEvery: 3, eyebrowOut: 0.28,
-    });
-    putMiteredParapetCrown(LMK, ctx.LK, { parapet: matTcWhite, coping: matTcAlu, roof: matTcWood }, ring, H, 1.20, fid, { wallThick: 0.64, corniceOut: 0.30 });
-    /* Podium Arrival Gold Portal Canopy + Rooftop Lap Pool & Cantilevered Bronze Clubhouse */
-    const eEast = pickEdgeFacing(edges, ring, cx, cz, 1, 0, 14);
-    if (eEast) {
-      const fExC = frame(eEast.mx, eEast.mz, Math.atan2(-eEast.ox, eEast.oz));
-      const snEx = (fExC.v[0] * eEast.ox + fExC.v[1] * eEast.oz) >= 0 ? 1 : -1;
-      putTectonicCanopy(LMK, ctx.LK, {
-        fascia: matTcOchre, soffit: matWarmLed, steel: matTcDark,
-      }, fExC, 0, 0, 5.6, Math.min(18.0, eEast.l * 0.55), 5.6, fid, { dir: snEx, fasciaH: 0.78, support: 'columns', yGround: 0 });
-    }
-    const fExP = frame(-1225.5, 1410.0, 0.0);
-    LMK.put(matAndesite, box(fExP, 0, 0, H + 0.04, 28.0, 0.16, 14.5), fid);
-    LMK.put(w1Pool,      box(fExP, -2.5, 0, H + 0.18, 21.0, 0.18, 9.2), fid);
-    LMK.put(matTcOchre,  box(fExP, 11.2, 0, H + 3.15, 5.2, 0.45, 7.6), fid);
-    LMK.put(matBcaGlass, box(fExP, 11.2, 0, H + 0.22, 4.2, 2.95, 6.4), fid);
-    for (const dx of [-11, -4, 4, 11]) addPalm(-1225.5 + dx, 1403.5, H + 0.12, 5.2, fid);
-    put3DTextOnRing(LMK, edges, mat3dGold, 'THAMRIN EXECUTIVE', scaleR(ring, 1.006), cx, cz, 1, 0, 8.2, 1.70, 0.34, fid, { minL: 14, maxFrac: 0.68 });
-  });
-
-  /* Thamrin Executive Residence 183 m Tower (w849812135 — ASYMMETRIC 3-MASS STEPPED SILHOUETTE + CARVED SKY-GARDENS + KNIFE-EDGE FINS, 1:1 thamrin_exec_real.jpg!) */
-  addPartDet('w849812135', ({ fid, ring, o }) => {
-    const POD = 31.5;
-    const u0 = o.u0, u1 = o.u1, vC = (o.v0 + o.v1) * 0.5;
-    const L = o.L, W = o.W;
-
-    /* Helper: builds one recessed stepped architectural tower mass w/ knife-edge vertical concrete shear fins rising past roofline! */
-    const buildExecMass = (ua, ub, wMass, yBot, yTop, finOver, skyGardens = []) => {
-      const mL = ub - ua, uM = (ua + ub) * 0.5, rec = 0.72;
-      const gBands = [];
-      let cur = yBot;
-      for (const [ga, gb] of skyGardens) {
-        if (ga > cur + 1) gBands.push([cur, ga]);
-        cur = gb;
-      }
-      if (yTop > cur + 1) gBands.push([cur, yTop]);
-
-      /* Recessed teal-blue curtain-wall glass core per solid band (carved cleanly open at sky-gardens!) */
-      for (const [ba, bb] of gBands) {
-        LMK.put(matBcaGlass, box(o, uM, vC, ba, mL - rec * 1.4, bb - ba, wMass - rec * 1.6), fid);
-        for (let y = ba; y < bb - 0.5; y += 3.45) {
-          LMK.put(matTcWhite, box(o, uM, vC, y, mL, 0.88, wMass), fid);
-          LMK.put(matTcDark,  box(o, uM, vC, y + 1.45, mL - 0.35, 0.12, wMass - 0.35), fid); // recessed balcony rail
-        }
-      }
-      /* Carved Positive-Negative Green Sky-Garden Loggia Caverns (exposed structural piers + lush greenery + glowing soffit visible on both flanks!) */
-      for (const [ga, gb] of skyGardens) {
-        LMK.put(matTcDark,  box(o, uM, vC, ga, mL * 0.54, gb - ga, wMass * 0.52), fid);
-        LMK.put(matTcWhite, box(o, uM, vC, ga, mL + 0.25, 0.80, wMass + 0.95), fid);
-        LMK.put(matTcLawn,  box(o, uM, vC, ga + 0.80, mL - 0.6, 0.75, wMass + 0.55), fid);
-        LMK.put(matLeafL,   box(o, uM, vC, ga + 1.50, mL - 1.0, 2.8, wMass + 0.35), fid);
-        LMK.put(matWarmLed, box(o, uM, vC, gb - 0.40, mL - 0.6, 0.28, wMass + 0.25), fid);
-        LMK.put(matTcWhite, box(o, uM, vC, gb - 0.12, mL + 0.25, 0.80, wMass + 0.95), fid);
-      }
-      /* Signature Perimeter Knife-Edge White Concrete Shear Fins Protruding on BOTH Long Faces & Rising `+finOver m` Past Roofline!
-         (Preserves open recessed glazing & balcony slabs on ALL 4 elevations — ZERO solid blank end-wall blockers!) */
-      for (const su of [ua + 0.45, uM, ub - 0.45]) {
-        for (const sv of [-wMass * 0.5 + 0.45, wMass * 0.5 - 0.45]) {
-          LMK.put(matTcWhite, box(o, su, vC + sv, yBot, 0.88, (yTop - yBot) + finOver, 2.35), fid);
-        }
-      }
-      /* End-face structural corner mullions framing the recessed glazing cleanly on both short ends */
-      for (const su of [ua + 0.38, ub - 0.38]) {
-        for (const sv of [-wMass * 0.24, 0, wMass * 0.24]) {
-          LMK.put(matTcCream, box(o, su, vC + sv, yBot, 0.55, yTop - yBot, 0.68), fid);
-        }
-      }
-      /* Hollow stepped flush roof parapet & recessed dark roof deck */
-      LMK.put(matTcDark,  box(o, uM, vC, yTop - 0.4, mL - 1.1, 0.45, wMass - 1.1), fid);
-      for (const sv of [-wMass * 0.5 + 0.32, wMass * 0.5 - 0.32]) LMK.put(matTcWhite, box(o, uM, vC + sv, yTop - 0.5, mL + 0.2, 1.55, 0.64), fid);
-      for (const su of [ua + 0.32, ub - 0.32]) LMK.put(matTcWhite, box(o, su, vC, yTop - 0.5, 0.64, 1.55, wMass + 0.2), fid);
-    };
-
-    /* 1) Tall Primary Wing (u0 .. u0 + 0.46*L, y = 31.5..183.0 m, fins rising to 190.5 m!) */
-    buildExecMass(u0, u0 + L * 0.46, W, POD, 183.0, 7.5, []);
-    /* 2) Recessed Central Spine (u0 + 0.42*L .. u0 + 0.68*L, y = 31.5..167.0 m, 2 carved sky-garden loggias!) */
-    buildExecMass(u0 + L * 0.42, u0 + L * 0.68, W - 2.4, POD, 167.0, 6.5, [[92.0, 102.5], [130.0, 140.5]]);
-    /* 3) Stepped Outer Wing lifted on Exposed Tectonic Pilotis Columns over Podium Pool (y = 39.5..150.0 m!) */
-    const u3a = u0 + L * 0.65, u3b = u1;
-    for (const pu of [u3a + 1.8, (u3a + u3b) * 0.5, u3b - 1.8]) {
-      for (const pv of [vC - W * 0.36, vC + W * 0.36]) {
-        putTectonicColumn(LMK, ctx.LK, { plinth: matAndesite, shaft: matTcWhite, capital: matTcCream }, ...o.P(pu, pv), POD, 39.8, 0.62, fid, { square: true });
-      }
-    }
-    buildExecMass(u3a, u3b, W * 0.94, 39.5, 150.0, 6.0, []);
-    /* Recessed louvered mechanical bulkhead tucked behind Tall Wing knife-edge fins + twin slim masts */
-    LMK.put(matTcGreyBelt, box(o, u0 + L * 0.23, vC, 183.0, L * 0.28, 4.4, W * 0.56), fid);
-    LMK.put(matTcAlu,      cyl(...o.P(u0 + L * 0.23, vC), 187.4, 9.5, 0.14, 0.05, 6), fid);
-    LMK.put(mat3dRed,      cyl(...o.P(u0 + L * 0.23, vC), 196.8, 0.50, 0.24, 0.24, 8), fid);
-  });
-
-  /* Grha Niaga Thamrin (w122152146 — Tectonic 16 m Modern Commercial Office) */
-  addDet('w122152146', ({ r, fid, ring, cx, cz, scaleR }) => {
-    const H = 16.0;
-    putMiteredBasePlinth(LMK, ctx.LK, { plinth: matAndesite, coping: matTcCream }, ring, 0, 1.4, fid);
-    putRecessedFacadeRing(LMK, ctx.LK, {
-      wall: matTcCream, slab: matTcCream, trim: matTcAlu, glass: matBcaGlass,
-    }, ring, cx, cz, 1.4, H - 1.0, fid, {
-      floorH: 3.4, bayW: 4.4, recess: 0.48, spandrelH: 1.15, pierW: 0.62, cornerPierW: 1.10, openingMode: 'ribbon',
-    });
-    putMiteredParapetCrown(LMK, ctx.LK, { parapet: matTcWhite, coping: matTcAlu, roof: matTcDark }, ring, H - 1.0, 1.5, fid, { wallThick: 0.55 });
-    LMK.put(matTcGreyBelt, ext([scaleR(ring, 0.50)], H - 0.1, H + 2.3), fid);
-  });
-
-  /* ============================================================================
-     2) MENARA BCA (w492250605, 230 m / 56F, RTKL Associates — TRUE TECTONIC REBUILD!)
-        4-Volume Interlocking Architectural Composition grounded 100% inside w492250605:
-        - Vol 4 (0..24m): Grounded podium following full OSM footprint + double-height crystal
-          lobby arcade + tectonic Thamrin porte-cochère (columns + tension tie-rods) + BCA totem!
-        - Vol 1 (0..217.5m): Bowed vertical-fin curtain-wall slab facing Bundaran HI & Sudirman
-          with 3 carved negative-space sky-gallery shadow slots & exposed structural mega-columns,
-          crowned by authentic sculpted 3D beveled `[Bunga Cengkeh Oval] + Bold Italic BCA`
-          anchored on twin horizontal structural carrier rails!
-        - Deep continuous vertical shadow reveal separating Vol 1 from Vol 2!
-        - Vol 2 (0..226.5m): Taller stepped horizontal-spandrel glass core wing on NW flank
-          with stepped outer shoulder (215.5m -> 226.5m) & RTKL twin-rail stainless mast (246m)!
-        - Vol 3 (217.2..234.5m): Custom BufferGeometry vertical curved elliptical SKYE Level 56
-          glass drum crown with smooth arched/sloped roof, surface-anchored vertical+horizontal
-          mullions, swept coping, & SKYE Level 56 panoramic teak terrace + infinity-edge pool!
-     ============================================================================ */
-  addDet('w492250605', ({ r, fid, ring, o, cx, cz, scaleR }) => {
-    const POD = 24.0;
-    const H_FIN = 217.5;    // Volume 1: bowed vertical-fin front/rear slab cornice
-    const H_CORE = 226.5;   // Volume 2: taller horizontal-spandrel NW core spine
-    const H_SHOULD = 215.5; // Volume 2: stepped NW outer corner shoulder
-
-    /* Local canonical tectonic anchor frame strictly inside w492250605 wide tower core:
-       +u = (+0.545, +0.839) SE along Thamrin, -v = (+0.839, -0.545) ENE facing Bundaran HI & Jl. Thamrin! */
-    const fBCA = frame(-562.0, 1435.0, 0.995);
-
-    /* ---- VOLUME 4: GROUNDED DOUBLE-HEIGHT CRYSTAL LOBBY PODIUM & THAMRIN PARCEL (y = 0..24.0m) ---- */
-    LMK.put(matAndesite, ext([scaleR(ring, 1.003)], 0.00, 1.85), fid);
-    LMK.put(matBcaGlass, ext([scaleR(ring, 0.992)], 1.88, 10.60), fid);
-    LMK.put(matTcCream,  ext([scaleR(ring, 0.998)], 10.64, POD - 0.14), fid);
-    LMK.put(matTcDark,   ext([scaleR(ring, 0.990)], POD - 0.10, POD + 0.12), fid);
-    putHollowParapet(matTcAlu, scaleR(ring, 1.004), POD - 0.12, POD + 0.85, fid, 0.68);
-    /* Podium perimeter colonnade piers, lobby lintel & upper podium ribbon glazing on full OSM edges */
-    const pC = centroid(ring);
-    for (const e of edges(ring, 7.0)) {
-      const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-      const outS = ((mx - pC[0]) * e.n[0] + (mz - pC[1]) * e.n[1] >= 0) ? 1 : -1;
-      const snV = (e.fr.v[0] * e.n[0] * outS + e.fr.v[1] * e.n[1] * outS) >= 0 ? 1 : -1;
-      /* Lobby double-height perimeter piers & transfer transom beam */
-      LMK.put(matTcAlu, box(e.fr, e.l * 0.5, snV * 0.28, 10.30, e.l + 0.25, 0.55, 0.58), fid);
-      const stepC = Math.max(4.5, e.l / Math.max(2, Math.round(e.l / 5.4)));
-      for (let u = 1.0; u <= e.l - 0.8; u += stepC) {
-        LMK.put(matTcCream, box(e.fr, u, snV * 0.22, 1.85, 0.88, 8.75, 0.58), fid);
-      }
-      /* Upper podium horizontal architectural glazing ribbons (y = 12.2..22.4m) */
-      for (const yp of [12.4, 17.2]) {
-        LMK.put(matBcaGlass, box(e.fr, e.l * 0.5, snV * 0.12, yp, e.l - 2.0, 2.85, 0.22), fid);
-        LMK.put(matTcAlu,    box(e.fr, e.l * 0.5, snV * 0.24, yp + 2.90, e.l - 0.8, 0.28, 0.34), fid);
-      }
-    }
-    /* Landscaped Podium Roof Terrace Garden on SE Thamrin podium spur (u = +28..+46, y = 24.15m) */
-    LMK.put(matTcLawn, box(fBCA, 36.0, -0.5, POD + 0.18, 16.5, 0.32, 11.0), fid);
-    LMK.put(matTcWood, box(fBCA, 34.0, -5.0, POD + 0.22, 12.0, 0.22, 3.6), fid);
-    /* Tectonic Thamrin Arrival Porte-Cochère (anchored columns + diagonal steel tension tie-rods!) + Corporate Monolith Totem */
-    {
-      const eTham = pickEdgeFacing(edges, ring, pC[0], pC[1], 0.96, -0.25, 14);
-      if (eTham) {
-        const fEnt = frame(eTham.mx, eTham.mz, Math.atan2(-eTham.ox, eTham.oz));
-        const snE = (fEnt.v[0] * eTham.ox + fEnt.v[1] * eTham.oz) >= 0 ? 1 : -1;
-        buildAnchoredPorteCochere(LMK, box, cyl, fEnt, {
-          u0: 0, vWall: 0, outSign: snE, spanW: Math.min(18.0, eTham.l * 0.72), projD: 5.4,
-          yBeam: 6.4, yBase: 0.0, nCols: 3, withTieRods: true,
-        }, { metal: matTcAlu, dark: matTcDark, glass: matBcaGlass, glow: matWarmLed }, fid);
-        /* Stepped granite entry apron + stainless bollards + grounded BCA Corporate Monolith Totem */
-        LMK.put(matTcGranite, box(fEnt, 0, snE * 3.1, 0.02, Math.min(22.0, eTham.l * 0.84), 0.16, 6.4), fid);
-        for (const bu of [-7.5, -4.5, 4.5, 7.5]) {
-          LMK.put(matTcAlu, cyl(...fEnt.P(bu, snE * 5.85), 0.14, 0.88, 0.08, 0.08, 6), fid);
-        }
-        buildCorporateMonolithTotem(LMK, box, fEnt, {
-          u: 9.8, v: snE * 4.4, yBase: 0.08, w: 1.55, h: 4.5, d: 0.44,
-        }, { plinth: matAndesite, dark: matTcDark, brand: mat3dBca, metal: matTcAlu }, fid);
-      }
-    }
-
-    /* ---- VOLUME 1: BOWED VERTICAL-FIN FRONT/REAR TOWER SLAB (u = -6.0..+24.0, y = 0..217.5m) ---- */
-    /* Solid grounded structural tower core rising uninterrupted from y = 0 through podium to H_FIN */
-    LMK.put(matBcaGlass, box(fBCA, 9.0, -1.0, 0.00, 29.6, H_FIN - 0.10, 29.6), fid);
-    /* Bowed ENE (Bundaran HI / Jl. Thamrin) vertical-fin curtain wall with 3 carved negative-space sky-gallery loggias! */
-    const finFront = buildBowedFinFacade(LMK, fBCA, {
-      u0: -6.0, u1: 24.0, vBase: -16.0, bowAmp: 2.6, outSign: -1,
-      y0: POD, y1: H_FIN, segs: 16, finPitch: 1.48, finDepth: 0.56, finWidth: 0.19, spandrelStep: 3.9,
-      slots: [[40.0, 44.6, 5], [96.0, 101.4, 5], [156.0, 161.4, 5]],
-    }, { glass: matBcaGlass, metal: matTcAlu, dark: matTcDark, column: matTcWhite }, fid);
-    /* Bowed SW (Sudirman / Grand Indonesia West) vertical-fin curtain wall with matching carved sky-gallery loggias! */
-    const finBack = buildBowedFinFacade(LMK, fBCA, {
-      u0: -6.0, u1: 24.0, vBase: 14.0, bowAmp: 2.2, outSign: 1,
-      y0: POD, y1: H_FIN, segs: 16, finPitch: 1.52, finDepth: 0.52, finWidth: 0.19, spandrelStep: 3.9,
-      slots: [[40.0, 44.6, 5], [96.0, 101.4, 5], [156.0, 161.4, 5]],
-    }, { glass: matBcaGlass, metal: matTcAlu, dark: matTcDark, column: matTcWhite }, fid);
-    /* Articulated SE End Wall (u = +24.0) with vertical fin pleats, recessed corner framing & crisp parapet cap */
-    LMK.put(matBcaGlass, box(fBCA, 23.95, -1.0, POD, 0.40, H_FIN - POD, 29.6), fid);
-    for (let v = -15.2; v <= 13.4; v += 1.90) {
-      LMK.put(matTcAlu, box(fBCA, 24.30, v, POD, 0.52, H_FIN - POD + 0.55, 0.22), fid);
-    }
-    for (let y = POD + 3.9; y < H_FIN; y += 3.9) {
-      LMK.put(matTcAlu, box(fBCA, 24.14, -1.0, y, 0.26, 0.24, 30.0), fid);
-    }
-    LMK.put(matTcAlu, box(fBCA, 24.25, -1.0, H_FIN - 0.35, 0.85, 1.02, 30.8), fid);
-
-    /* AUTHENTIC 3D BEVELED `[Bunga Cengkeh Oval] + Bold Italic BCA` EMBEDDED ON STRUCTURAL CARRIER RAILS!
-       Mounted cleanly near the top of BOTH bowed vertical-fin elevations (Bundaran HI ENE & Sudirman SW — 1:1 Photos 2, 3, 4!) */
-    {
-      const pNE = finFront.evalCurve(0.50);
-      put3DBcaLogo(
-        LMK, mat3dWhite, matTcDark,
-        pNE.wx + pNE.ox * 0.62, H_FIN - 10.8, pNE.wz + pNE.oz * 0.62,
-        pNE.ox, pNE.oz, 5.15, 0.72, fid, { italic: 0.24, embed: 0.56 }
-      );
-      const pSW = finBack.evalCurve(0.50);
-      put3DBcaLogo(
-        LMK, mat3dWhite, matTcDark,
-        pSW.wx + pSW.ox * 0.60, H_FIN - 10.8, pSW.wz + pSW.oz * 0.60,
-        pSW.ox, pSW.oz, 5.15, 0.72, fid, { italic: 0.24, embed: 0.56 }
-      );
-    }
-
-    /* ---- DEEP CONTINUOUS FULL-HEIGHT VERTICAL SHADOW REVEAL SLOT (u = -7.8..-6.0, 1:1 Photos 2, 3, 4!) ---- */
-    LMK.put(matTcDark, box(fBCA, -6.9, -0.8, 0.00, 2.2, H_FIN - 0.4, 25.4), fid);
-
-    /* ---- VOLUME 2: TALLER STEPPED HORIZONTAL-SPANDREL GLASS CORE WING + TWIN STEEL MAST (u = -25.0..-7.6) ---- */
-    /* High Core Spine (u = -18.2..-7.6, rising to H_CORE = 226.5m — 9.0m taller than Volume 1!) */
-    LMK.put(matBcaGlass, box(fBCA, -12.9, -0.8, 0.00, 10.6, H_CORE, 25.6), fid);
-    for (let y = POD + 3.9; y < H_CORE; y += 3.9) {
-      LMK.put(matTcAlu, box(fBCA, -12.9, -0.8, y, 10.95, 0.30, 26.0), fid);
-    }
-    /* Crisp architectural vertical corner framing blades on the taller glass spine */
-    for (const su of [-18.2, -7.6]) for (const sv of [-13.6, 12.0]) {
-      LMK.put(matTcAlu, box(fBCA, su, sv, POD, 0.52, H_CORE - POD + 0.65, 0.52), fid);
-    }
-    LMK.put(matTcAlu,  box(fBCA, -12.9, -0.8, H_CORE - 0.35, 11.2, 1.05, 26.4), fid);
-    LMK.put(matTcDark, box(fBCA, -12.9, -0.8, H_CORE + 0.02, 9.6, 0.32, 24.4), fid);
-    /* Outer NW Stepped Shoulder (u = -25.0..-18.2, rising to H_SHOULD = 215.5m — iconic stepped corner notch in Photos 2 & 4!) */
-    LMK.put(matBcaGlass, box(fBCA, -21.6, -0.6, 0.00, 6.8, H_SHOULD, 21.8), fid);
-    for (let y = POD + 3.9; y < H_SHOULD; y += 3.9) {
-      LMK.put(matTcAlu, box(fBCA, -21.6, -0.6, y, 7.15, 0.28, 22.2), fid);
-    }
-    LMK.put(matTcAlu,  box(fBCA, -21.6, -0.6, H_SHOULD - 0.35, 7.4, 0.95, 22.6), fid);
-    /* Enclosed dark-louvered MEP penthouse unit tucked cleanly onto the lower NW stepped shoulder */
-    LMK.put(matTcDark, box(fBCA, -21.4, -0.6, H_SHOULD + 0.20, 4.8, 3.6, 14.5), fid);
-    LMK.put(matTcAlu,  box(fBCA, -21.4, -0.6, H_SHOULD + 3.80, 5.1, 0.28, 14.9), fid);
-
-    /* RTKL Twin-Rail Stepped Stainless Steel Architectural Mast anchored cleanly on Volume 2 outer high corner (1:1 Photos 2 & 4!) */
-    buildSteppedArchitecturalMast(LMK, box, cyl, fBCA, {
-      u: -17.6, v: -12.4, yBase: H_CORE + 0.1, mainH: 22.5, railSep: 1.75,
-    }, { metal: matTcAlu, dark: matTcDark, beacon: mat3dRed }, fid);
-
-    /* ---- VOLUME 3: ICONIC VERTICAL CURVED ELLIPTICAL GLASS SKYE CROWN DRUM + LEVEL 56 INFINITY POOL TERRACE! ---- */
-    /* Custom BufferGeometry vertical elliptical glass drum (axis = Y!) rising smoothly from SE (220.2m) up to arched NW crest (234.5m) */
-    buildSlopedCurvedDrum(LMK, fBCA, {
-      uOff: -3.2, vOff: -1.0, rx: 15.6, rz: 11.8, y0: H_FIN - 0.3, segs: 30,
-      /* Smooth arched/sloped crown rising gracefully toward Volume 2 high core & steel mast (-u -> cos(th) = -1)! */
-      yTopFn: (th) => {
-        const towardHigh = 0.5 * (1.0 - Math.cos(th)); // 0 at SE low end, 1 at NW high crest!
-        const archLift = Math.sin(towardHigh * Math.PI) * 2.6;
-        return 220.4 + towardHigh * 13.6 + archLift;
-      },
-      domeLift: 1.05,
-      mullStepY: 3.35,
-      mullStride: 1,
-      copingH: 0.95,
-      copingOut: 0.30,
-      roofInset: 0.38,
-    }, { glass: matBcaGlass, metal: matTcAlu, roof: matTcDark, glow: matCoolLed }, fid);
-
-    /* SKYE Level 56 Panoramic Open-Air Lounge Terrace & Signature Infinity Pool Deck (wrapping SE panoramic apron, y = H_FIN!) */
-    /* Structural roof slab closing Volume 1 cleanly under terrace */
-    LMK.put(matTcDark,   box(fBCA, 9.0, -1.0, H_FIN - 0.24, 29.2, 0.34, 29.2), fid);
-    /* SKYE Rooftop Dining & Lounge terrace around the drum: see skye-rooftop.js and its layout plan. */
-    buildSkyeRooftop(ctx, fBCA, H_FIN, {
-      glass: matBcaGlass, metal: matTcAlu, cream: matTcCream, granite: matTcGranite, dark: matTcDark, wood: matTcWood,
-      water: w1Pool, coolLed: matCoolLed, warmLed: matWarmLed, leafL: matLeafL, leafD: matLeafD, letters: mat3dGold,
-    }, fid);
-
-    if (fid >= 0) Object.assign(FT[fid], {
-      top: H_CORE + 22,
-      hTxt: '230 m (56 lantai · RTKL Associates · SKYE Level 56)',
-      hSrc: 'Menara BCA (RTKL 2008): 4-volume saling mengunci — fasad lengkung sirip vertikal + 3 galeri kolong berkolom mega, inti kaca bertingkat + menara mast kembar, kubah drum kaca vertikal SKYE Level 56 + kolam infinity, & logo 3D bevel Bunga Cengkeh + BCA italic.',
-      note: 'Aset arsitektural tektonik penuh Menara BCA (RTKL) + mahkota drum kaca vertikal SKYE & emblem 3D Bunga Cengkeh BCA.',
+  /* 2) Menara BCA and the two distinct canopies at the East Mall join. */
+  const bcaPalette = {
+    glass:matBcaGlass, aqua:matAscottG, metal:matTcAlu, cream:matTcCream, granite:matTcGranite,
+    dark:matTcDark, wood:matTcWood, water:w1Pool, cool:matCoolLed, warm:matWarmLed,
+    stone:matTcGreyBelt, soil:matAndesite, letters:mat3dWhite, ochre:matTcOchre,
+    white:matTcWhite, champ:w1Champ, beacon:mat3dRed,
+  };
+  addDet('w492250605', host => {
+    buildBca(ctx,host,bcaPalette);
+    if (host.fid >= 0) Object.assign(FT[host.fid], {
+      top:238.67, hTxt:'230 m · SKYE Level 56',
+      hSrc:'OSM w492250605; ISMAYA, Willis Kusuma Architects / Mario Wibowo (2026). Dimensi teras, mahkota dan akses merupakan perkiraan.',
+      note:'Menara BCA, Grand Indonesia. Teras SKYE menghadap ujung menara di bawah mahkota kaca terbuka.',
     });
   });
+  addDet('w1376348439', host => buildBcaArrival(ctx,host,bcaPalette,true));
+  addDet('w1374482408', host => buildBcaArrival(ctx,host,bcaPalette,false));
 
   /* ============================================================================
      3) INDONESIA-1 NORTH (w851599145, 303 m) & SOUTH (w851599144, 280 m) — `own: true`, 1:1 CTBUH PHOTOS #2 & #3!
@@ -1873,33 +1529,7 @@ export function initThamrinCfdShowcase(ctx) {
     });
   }
 
-  /* ============================================================================
-     6) 3D LETTERING & ARCHITECTURAL ELEVATIONS ON EXISTING HEROES
-        (Sarinah 3D Red Standing Letters + 2022 Amphitheater, Sinarmas Tower 2 Circular Helipad + 3D Letters,
-         The Plaza Sloped Glass Sail Crown + 3D `THE PLAZA`, Grand Hyatt 3D `GRAND HYATT`, Plaza Indonesia & Grand Indonesia 3D Letters!)
-     ============================================================================ */
-  {
-    const fidUp = addFeat('m', { id: 'thamrin_cfd_3d_upgrades', n: 'Kompleks Thamrin · 3D Signage & Amphitheater', t: 'commercial', h: 12 }, [-492, 1050], 16);
-
-    /* 6A) Photo-backed west steps and seating, with a single physical script
-       sign. The podium owns its canopy and the tower owns its mechanical roof. */
-    if (REC.b.some(b => b.id === 'w97550317')) {
-      buildSarinahAnjungan(ctx,fidUp,{
-        paver:matTcGranite,stone:matTcDark,wood:matTcWood,
-        rail:matTcAlu,soil:matTcLawn,red:mat3dRed,
-      });
-    }
-
-    /* 6B) Plaza BII's helipad and sign are part of the w120691249 tower
-       assembly in thamrin-corridor, not this independent CFD overlay. */
-
-    /* 6C) The Plaza Office Tower rooftop crown (208 m green-and-white H helipad, chiller yards, BMU & 3D `ThePlaza`)
-           is owned and built flush inside katedral-istiqlal-hi.js (zero duplicate sloped crown burying the helipad!). */
-
-    /* 6D) Grand Hyatt & Plaza Indonesia 3D lettering (`HYATT` & `PLAZA INDONESIA`) now built flush inside katedral-istiqlal-hi.js (zero floating / duplicate text!) */
-
-    /* 6E) Grand Indonesia 3D lettering is now mounted flush on verified OSM edges inside katedral-istiqlal-hi.js (zero floating!) */
-  }
+  // The west anjungan, like the Skydeck, is part of Sarinah's podium.
 
   /* ============================================================================
      7) JL. M.H. THAMRIN CFD BOULEVARD, PUBLIC REALM, MRT ENTRANCES,
@@ -2084,8 +1714,9 @@ export function initThamrinCfdShowcase(ctx) {
       }
     }
 
-    /* 7C) 4 Architectural Glass-and-Steel MRT Bundaran HI Bank DKI Entrance Canopies + Blue-Green MRT Totems! */
-    for (const [mx, mz, dir] of [[-521.5, 1142, 1], [-521.5, 1068, 1], [-462.5, 1138, -1], [-462.5, 1066, -1]]) {
+    /* The west portals are owned by mrt-portals-plan.js (Pintu A at z1026,
+       not z1068 or the private hotel ramp at z1142). Keep the far bank here. */
+    for (const [mx, mz, dir] of [[-462.5, 1138, -1], [-462.5, 1066, -1]]) {
       const fM = frame(mx, mz, 0);
       LMK.put(matTcGranite, box(fM, 0, 0, 0.16, 4.6, 0.25, 11.5), fidEnv);
       LMK.put(matBcaGlass,  box(fM, 0, 0, 0.40, 4.2, 3.25, 10.6), fidEnv);
@@ -2171,9 +1802,8 @@ export function initThamrinCfdShowcase(ctx) {
     fillParkingLot(-443, -415,  846,  912, 11.5, 3.4, true);  // Sinarmas / Oil Center Rear Parking Lot (w203858820)
 
     /* ---- NEW THAMRIN CITY / WADUK MELATI / KEBON KACANG SURFACE PARKING LOTS (ELIMINATES ALL EMPTY CONCRETE VOIDS!) ---- */
-    fillParkingLot(-1194, -1086, 1344, 1430, 11.5, 3.3, false, true); // Zone A: Thamrin City South Main Surface Parking Plaza (open sightline!)
+    // Executive's eastern lot is open planted ground, not a parking plaza.
     fillParkingLot(-1372, -1258, 1296, 1368, 11.5, 3.4, true, true);  // Zone C: Thamrin City SW Kebon Kacang Surface Parking!
-    fillParkingLot(-1368, -1254, 1432, 1492, 11.5, 3.5, true, true);  // Grha Niaga / Thamrin Residences West Surface Parking!
     fillParkingLot(-994,  -916,  1540, 1574, 11.0, 3.4, true, true);  // Waduk Melati SE Community & Pujasera Parking Strip!
 
     if (PARK_CARS.length && ctx.WORLD_ANCHORS) {
@@ -2212,23 +1842,8 @@ export function initThamrinCfdShowcase(ctx) {
     scatterParkBelt(-675, -518, 1196, 1408, 11.0, 11.0, 0.38, true);
     /* 3) Bundaran HI NE Quadrant — Wisma Nusantara & Pullman Palm Forecourt & Gardens (Photo #4!) */
     scatterParkBelt(-468, -366, 1038, 1218, 11.0, 11.0, 0.46, true);
-    /* 4) Bundaran HI NW Quadrant — Plaza Indonesia & Grand Hyatt Thamrin + Jl. H.M. Saleh Ishak Luxury Green Promenade (Photo #1 & #9!) */
-    scatterParkBelt(-720, -512, 982, 1198, 11.5, 11.5, 0.42, false);
-    /* Crisp sculpted limestone planter boxes + trimmed hedges + benches lining Plaza Indonesia East Thamrin frontage (zero barren grey strip!) */
-    for (const [px, pz, rot] of [
-      [-524.5, 1004, 0.27], [-521.8, 1020, 0.24], [-519.2, 1062, 0.14],
-      [-518.6, 1084, 0.04], [-519.0, 1106, 0.04], [-520.2, 1134, 0.04],
-      [-523.5, 1158, -0.35], [-548.0, 1184, 0.0], [-578.0, 1185, 0.0],
-      [-618.0, 1175, -0.14], [-642.0, 1171, -0.14], [-676.0, 1166, -0.14],
-    ]) {
-      if (inHiBld(px, pz, 0.8) || nearHiRoad(px, pz, 1.2)) continue;
-      const fPl = frame(px, pz, rot);
-      LMK.put(matTcCream, box(fPl, 0, 0, 0.16, 2.2, 0.56, 6.2), fidEnv);
-      LMK.put(matLeafL,   box(fPl, 0, 0, 0.70, 1.8, 0.68, 5.6), fidEnv);
-      LMK.put(matTcWood,  box(fPl, 1.45, 0, 0.52, 0.58, 0.10, 2.4), fidEnv);
-      LMK.put(matTcDark,  box(fPl, 1.45, 0, 0.16, 0.52, 0.38, 2.2), fidEnv);
-      safePlant(px, pz, 3, false, 1.0, 1.2);
-    }
+    // PI / Grand Hyatt owns these planters. Generic scattering here placed
+    // trees on the reflecting pond, the private ramp and the south valet lane.
     /* 5) Indonesia-1 North/South, Japan Embassy & Oil Center / Pertamina Landscaped Park Belt (CTBUH Photo #3!) */
     scatterParkBelt(-685, -445, 755, 982, 11.5, 11.5, 0.24, true);
     /* 6) Thamrin Nine, Agora, Le Parc, Jl. Palembang/Baturaja/Kota Bumi & Jl. Sumenep / The City Tower Dense Green Belt (Photo #8!) */
@@ -2247,6 +1862,10 @@ export function initThamrinCfdShowcase(ctx) {
     {
       const fidWm = addFeat('m', { id: 'waduk_melati_thamrin_city_site_kit', n: 'Taman Waduk Melati, Parkiran & Fasilitas Publik Thamrin City', t: 'park', h: 6 }, [-1050, 1410], 24);
 
+      const melati=buildMelatiStreet(ctx,fidWm,{
+        stone:matTcGranite,concrete:matCanalWall,road:matTcAsphalt,sod:matTcLawn,
+        dark:matTcDark,steel:matTcAlu,light:matWarmLed
+      });
       /* 7H-1) EXACT-POLYGON CONCRETE SHEET-PILE EMBANKMENT (TURAP BETON), JOGGING PROMENADE & RAILING AROUND WADUK MELATI & CIDENG! */
       for (const wRec of hiWaters) {
         const wId = wRec[5];
@@ -2256,6 +1875,10 @@ export function initThamrinCfdShowcase(ctx) {
         for (const e of edges(wRing, 2.5)) {
           const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
           if (mz > 1650 || mz < 1165) continue;
+          const shared=melati.bank && wId==='w28789240' && mx< -1044 && mz>1350 && mz<1610;
+          // The two water footprints converge here. An offset deck and
+          // second concrete wall would land *inside* the Cideng ribbon.
+          if(shared && mz<1415)continue;
           /* Determine true outward direction AWAY from water interior using test probe point! */
           const testX = mx + e.n[0] * 1.5, testZ = mz + e.n[1] * 1.5;
           const outDir = inRing(testX, testZ, wRing) ? -1 : 1; // +1 means +e.n points into land, -1 means -e.n points into land
@@ -2264,9 +1887,9 @@ export function initThamrinCfdShowcase(ctx) {
           LMK.put(matCanalWall, box(e.fr, e.l * 0.5, -outDir * 0.38, -1.55, e.l + 0.5, 2.65, 0.78), fidWm);
           LMK.put(matTcGranite, box(e.fr, e.l * 0.5, -outDir * 0.38,  1.05, e.l + 0.5, 0.16, 0.92), fidWm);
           /* 2.8 m concrete paving-block waterfront inspection & jogging promenade + steel safety railing */
-          LMK.put(matTcGranite, box(e.fr, e.l * 0.5, -outDir * 2.1,  0.08, e.l + 0.6, 0.22, 2.8), fidWm);
+          if(!shared)LMK.put(matTcGranite, box(e.fr, e.l * 0.5, -outDir * 2.1,  0.08, e.l + 0.6, 0.22, 2.8), fidWm);
           /* Smooth continuous landscaped green berm hugging landward edge of Waduk Melati West Bank (replaces checkerboard squares!) */
-          if (wId === 'w28789240' && mx < -1042 && mz > 1320 && mz < 1610) {
+          if (!shared && wId === 'w28789240' && mx < -1042 && mz > 1320 && mz < 1610) {
             LMK.put(matTcLawn, box(e.fr, e.l * 0.5, -outDir * 5.6, 0.05, e.l + 1.0, 0.14, 4.4), fidWm);
           }
           LMK.put(matTcAlu,     box(e.fr, e.l * 0.5, -outDir * 0.72, 1.18, e.l,       0.09, 0.10), fidWm);
@@ -2274,6 +1897,7 @@ export function initThamrinCfdShowcase(ctx) {
           for (let s = 2.0; s < e.l - 1.0; s += 4.5) {
             LMK.put(matTcAlu, box(e.fr, s, -outDir * 0.72, 0.28, 0.08, 0.95, 0.08), fidWm);
           }
+          if(shared)continue;
           /* Waterfront park lamps & overhanging tropical shade trees along the landward promenade edge */
           for (let s = 8.0; s < e.l - 4.0; s += 20.0) {
             const [lx, lz] = e.fr.P(s, -outDir * 3.1);
@@ -2385,7 +2009,7 @@ export function initThamrinCfdShowcase(ctx) {
         }
         /* Dense tropical park trees & lush multi-tier shrub groves covering East & West banks of Waduk Melati (ZERO square turf artifacts!) */
         scatterParkBelt(-1008, -908, 1352, 1538, 10.5, 10.5, 0.22, false);
-        scatterParkBelt(-1115, -1064, 1340, 1595, 10.5, 10.5, 0.28, false); // West Bank lush trees & shrubs hugging continuous green berm!
+        if(!melati.bank)scatterParkBelt(-1115, -1064, 1340, 1595, 10.5, 10.5, 0.28, false); // West Bank lush trees & shrubs hugging continuous green berm!
       }
 
       /* 7H-3) THAMRIN CITY SOUTH & SW PUBLIC PARKING PLAZA PROPS: POS PARKIR, BOOM GATES, PARKIR MOTOR, SHUTTLE VANS, OJOL SHELTERS & CROSSWALKS! */
@@ -2451,29 +2075,7 @@ export function initThamrinCfdShowcase(ctx) {
           LMK.put(matTcDark, box(fO, 0, -0.8, 0.24, 6.0, 0.34, 0.54), fidWm);
         };
 
-        /* Zone A (Thamrin City South Parking Plaza, x=-1196..-1084, z=1332..1432) */
-        addPosParkirAndGate(-1096.0, 1344.0, 0.0);
-        addPosParkirAndGate(-1182.0, 1418.0, Math.PI * 0.5);
-        addMotorbikeCanopy(-1178.0, 1352.0, 0.0, 22.0);
-        addMotorbikeCanopy(-1112.0, 1414.0, 0.0, 20.0);
-        addOjolShelter(-1142.0, 1340.0, 0.0);
-        addShuttleBus(-1100.0, 1368.0, 0.0, matTcWhite);
-        addShuttleBus(-1100.0, 1380.0, 0.0, matMrtBlue);
-        addShuttleBus(-1100.0, 1392.0, 0.0, matTcWhite);
-        /* Landscaped central pedestrian promenade island cutting across Thamrin City South Plaza (trees + benches + bollards + PJU!) */
-        for (let px = -1188; px <= -1096; px += 12.0) {
-          const pz = 1388.0;
-          if (inHiBld(px, pz, 2.6) || nearHiRoad(px, pz, 2.6)) continue;
-          const fIs = frame(px, pz, 0);
-          LMK.put(matTcGranite, box(fIs, 0, 0, 0.12, 11.8, 0.22, 5.2), fidWm);
-          LMK.put(matTcCream,   box(fIs, 0, 0, 0.30, 5.4, 0.45, 2.4), fidWm);
-          LMK.put(matLeafL,     box(fIs, 0, 0, 0.72, 4.8, 0.62, 1.9), fidWm);
-          LMK.put(matTcWood,    box(fIs, 4.2, 0, 0.56, 2.2, 0.10, 0.62), fidWm);
-          LMK.put(matTcDark,    box(fIs, 4.2, 0, 0.24, 2.0, 0.34, 0.54), fidWm);
-          LMK.put(matTcDark,    cyl(px - 4.5, pz, 0.24, 6.8, 0.09, 0.12, 6), fidWm);
-          LMK.put(matWarmLed,   box(fIs, -4.5, 0, 6.95, 1.2, 0.14, 0.32), fidWm);
-          safePlant(px, pz, 3, false, 1.8, 2.0);
-        }
+        // Keep the vegetated Executive east lot free of the fictional shuttle plaza.
 
         /* Zone C (Thamrin City SW Kebon Kacang Surface Parking & Warung Kiosk Terrace, x=-1378..-1252, z=1292..1368) */
         addPosParkirAndGate(-1266.0, 1304.0, 0.0);
@@ -2490,7 +2092,7 @@ export function initThamrinCfdShowcase(ctx) {
 
         /* Crisp Zebra Crossings & PJU Streetlamps lining Jl. Thamrin Boulevard, Jl. Kebon Kacang Raya & Jl. H.M. Saleh Ishak! */
         for (const [zx, zz, ang] of [
-          [-1098, 1332, 0.0], [-1158, 1332, 0.0], [-1218, 1344, Math.PI * 0.5],
+          [-1098, 1332, 0.0], [-1158, 1332, 0.0],
           [-1068, 1295, Math.PI * 0.5], [-1044, 1170, 0.0], [-958, 1255, Math.PI * 0.5],
           [-1256, 1130, 0.18], [-1180, 1141, 0.14],
         ]) {
@@ -2527,7 +2129,7 @@ export function initThamrinCfdShowcase(ctx) {
 
         /* Dense street trees, palms, shrubs covering ALL remaining empty setbacks across the Thamrin City superblock (keeping rotunda forecourt & parking bays open!) */
         scatterParkBelt(-1420, -1040, 1110, 1178, 12.0, 12.0, 0.34, false); // Jl. Kebon Kacang Raya / Jl. H.M. Saleh Ishak North Frontage!
-        scatterParkBelt(-1405, -1245, 1260, 1585, 12.0, 12.0, 0.24, false); // West Kebon Melati / Grha Niaga / Thamrin City SW green buffers!
+        scatterParkBelt(-1405, -1324, 1260, 1430, 12.0, 12.0, 0.24, false); // Keep courtyard and Avenue I clear; frontage owns its planting.
         scatterParkBelt(-1220, -1196, 1320, 1438, 12.0, 12.0, 0.45, false); // West edge palm screen beside Thamrin Executive & South Parking!
         scatterParkBelt(-1035,  -925, 1135, 1345, 12.0, 12.0, 0.38, false); // Ascott Jakarta & Jl. Kebon Kacang Raya tropical palms!
       }

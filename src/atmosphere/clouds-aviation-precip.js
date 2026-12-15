@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { initAviation } from './aviation.js';
-import { BLACKOUT_RADII, MAX_CRATERS, craterUniforms } from '../disaster/crater-shader.js';
+import { craterUniforms } from '../disaster/crater-shader.js';
+import { FOUNTAIN_PUMP_GLSL } from '../disaster/fountain-basins.js';
 
 export function initCloudsAviationPrecip(ctx) {
   const {
@@ -167,6 +168,12 @@ const cloudU = {
   // Shock clearing: burst xyz, shock radius now; max radius, hole scale
   // (refill), strength, seed. Droplets the shock overruns evaporate.
   uAirClear: { value: new THREE.Vector4() }, uAirClearP: { value: new THREE.Vector4() },
+  // 3D supersonic meteor entry trajectory through cloud layers:
+  // Pos: live/impact tip xyz + tunnel radius; Dir: unit entry velocity xyz + wake age;
+  // K: strength, traversed path length, Mach cone flare, plasma glow inside clouds.
+  uMeteorEntryPos: { value: new THREE.Vector4() },
+  uMeteorEntryDir: { value: new THREE.Vector4(0, -1, 0, 0) },
+  uMeteorEntryK: { value: new THREE.Vector4() },
   uCloudCol: { value: new THREE.Color(1, 1, 1) },
   uShadeCol: { value: new THREE.Color(0.46, 0.56, 0.74) },
   uOpacity: { value: 0.98 },
@@ -528,15 +535,12 @@ const splMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, 
 const splash = new THREE.Mesh(splGeo, splMat); splash.frustumCulled = false; splash.layers.set(1); splash.visible = false; scene.add(splash);
 const REAL_JETS = [];
 // Fountain pumps run off the grid: inside a disaster blackout the jets die.
-const PUMP_GLSL = `uniform int uCraterCount; uniform vec4 uCraterCuts[${MAX_CRATERS}];
-  float pumpPower(vec2 p) { float w = 1.0; for (int ci = 0; ci < uCraterCount; ci++) { vec4 c = uCraterCuts[ci];
-    w = min(w, smoothstep(${(BLACKOUT_RADII - 0.6).toFixed(1)}, ${BLACKOUT_RADII.toFixed(1)}, length(p - c.xy) * c.z)); } return w; }`;
 for (const [cx, cz, ring, JN0, y0, hBoost = 1.0] of JET_SPEC) { const JN = Math.round(JN0 * 2.2);
   const jg = new THREE.InstancedBufferGeometry(); jg.copy(new THREE.IcosahedronGeometry(Math.max(0.075, ring * 0.0055), 0)); /* tetesan kecil, direntang searah kecepatan di shader → terbaca pancaran air, bukan gumpal kapas */
   const js = new Float32Array(JN * 2); for (let i = 0; i < JN; i++) { js[i * 2] = R(); js[i * 2 + 1] = R(); }
   jg.setAttribute('aJ', new THREE.InstancedBufferAttribute(js, 2)); jg.instanceCount = JN;
   const jm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...U, ...craterUniforms(ctx), uC: { value: new THREE.Vector3(cx, y0, cz) }, uRing: { value: ring }, uHBoost: { value: hBoost } },
-    vertexShader: `${GLSL_COMMON} ${PUMP_GLSL} attribute vec2 aJ; uniform vec3 uC; uniform float uRing; uniform float uHBoost; varying float vA;
+    vertexShader: `${GLSL_COMMON} ${FOUNTAIN_PUMP_GLSL} attribute vec2 aJ; uniform vec3 uC; uniform float uRing; uniform float uHBoost; varying float vA;
       void main(){ float outer = step(aJ.x, 0.7); float ring = mix(uRing * 0.38, uRing, outer); float n = mix(8.0, 24.0, outer); float jet = floor(aJ.x * 1000.0); float an = (mod(jet, n) / n) * 6.2831;
         float k = clamp(uRing / 18.0, 0.25, 1.0); float T = 2.4 * sqrt(k) * sqrt(max(uHBoost, 0.5)); float t = fract(uTime / T + aJ.y) * T; vec2 dir = vec2(cos(an), sin(an));
         float up = mix(16.0, 11.0, outer) * k * uHBoost; float out_ = mix(1.2, -2.2, outer) * k;
@@ -553,7 +557,7 @@ if (JET_ARR.length) { const JN = JET_ARR.length;
   const js = new Float32Array(JN * 4); JET_ARR.forEach(([x, z, st, ph], i) => { js[i * 4] = x; js[i * 4 + 1] = z; js[i * 4 + 2] = st; js[i * 4 + 3] = ph; });
   jg.setAttribute('aJ4', new THREE.InstancedBufferAttribute(js, 4)); jg.instanceCount = JN;
   const jm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...U, ...craterUniforms(ctx) },
-    vertexShader: `${GLSL_COMMON} ${PUMP_GLSL} attribute vec4 aJ4; varying float vA; varying float vL;
+    vertexShader: `${GLSL_COMMON} ${FOUNTAIN_PUMP_GLSL} attribute vec4 aJ4; varying float vA; varying float vL;
       void main(){ float st = aJ4.z, ph = aJ4.w, T = 2.4;
         float lift = 0.5 + 0.5 * sin(uTime * 1.1 + ph * 6.2831); /* gelombang koreografi sepanjang barisan */
         float up = st > 0.5 ? mix(6.0, 13.5, lift) : mix(3.2, 7.0, lift);

@@ -6,11 +6,13 @@ export function treeAspect(sample, park) {
 
 // xy = horizontal impulse, z = arrival time. w: 1 elastic, 2 stripped,
 // negative = uprooted, including vertical displacement into a crater.
+// 3 + lag = stripped at z, roots give way at z + lag (no spring restart).
 const vertex = `
   if (aTreePulse.w != 0.0 && (aTreePulse.w != 1.0 || uTreeTime - aTreePulse.z < 4.2)) {
     float age = max(0.0, uTreeTime - aTreePulse.z);
-    bool down = aTreePulse.w < 0.0;
-    float tip = down ? smoothstep(0.0, 1.12, age) : 0.0;
+    bool delayed = aTreePulse.w >= 3.0;
+    bool down = aTreePulse.w < 0.0 || delayed;
+    float tip = down ? smoothstep(0.0, 1.12, age - max(0.0, aTreePulse.w - 3.0)) : 0.0;
     float spring = 0.0;
     if (age < 4.2) {
       float push = smoothstep(0.0, .24, age) * (1.0 - smoothstep(.32, 1.42, age));
@@ -21,9 +23,10 @@ const vertex = `
     vec3 p = mix(transformed, position, tip);
     if (down || aTreePulse.w > 1.5) {
       // Primary branch and its leaf cards share aPh.x. Trunks have phase 0.
-      bool snapped = aPh.x > 0.0 && fract(aPh.x * 0.73 + tp) < (down ? 0.48 : 0.26);
+      float failure = delayed ? tip : (down ? 1.0 : 0.0);
+      bool snapped = aPh.x > 0.0 && fract(aPh.x * 0.73 + tp) < mix(0.26, 0.48, failure);
       #ifdef TREE_LEAF
-        float loss = snapped ? 1.0 : (down ? 0.42 : 0.18);
+        float loss = snapped ? 1.0 : mix(0.18, 0.42, failure);
       #else
         float loss = snapped ? 0.74 : 0.0;
       #endif
@@ -38,7 +41,7 @@ const vertex = `
       float along = dot(dir, offset.xz);
       offset.xz += dir * ((cos(angle) - 1.0) * along + sin(angle) * offset.y);
       offset.y = cos(angle) * offset.y - sin(angle) * along;
-      offset.y = mix(offset.y, max(0.04, offset.y), tip) + tip * (aTreePulse.w + 1.0);
+      offset.y = mix(offset.y, max(0.04, offset.y), tip) + tip * min(0.0, aTreePulse.w + 1.0);
       #if defined(STANDARD) && !defined(FLAT_SHADED)
         vec3 n = transpose(mat3(viewMatrix)) * transformedNormal;
         float side = dot(dir, n.xz);

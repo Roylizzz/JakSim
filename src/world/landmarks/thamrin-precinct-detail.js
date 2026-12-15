@@ -1,3 +1,4 @@
+import { buildSariCanopy, buildSariGround } from './sari-pacific-26.js';
 import { parkVehicle } from '../../sim/parked-cars.js';
 import * as THREE from 'three';
 import { mkOfficialLogoMat, mountLogoOnFrame, mountLogoFlushOnRing, pickEdgeFacing } from './official-logos.js';
@@ -12,7 +13,7 @@ import { PLINTH_EMBED_Y, tubeBetween } from '../arch/tectonic-kernel.js';
  * Every ID is verified absent from all sibling curation tables (0 duplicates) and owned here (`own: true`).
  */
 export const THAMRIN_PRECINCT_CURATION = {
-  w657131798: { n: 'Hotel Sari Pacific Jakarta · Porte-Cochère', h: 6.8, st: 3, t: 'commercial', own: true, note: 'Porte-cochère putih ikonik Hotel Sari Pacific Jakarta di atas tapak OSM asli: 4 kolom payung bercabang putih, plafon kayu hangat, huruf emas 3D SARI PACIFIC / AUTOGRAPH COLLECTION, & planter air terjun berlapis ivy.' },
+  w657131798: { n: 'Hotel Sari Pacific Jakarta · Porte-Cochère', h: 6.8, st: 3, t: 'commercial', own: true, note: 'Porte-cochère putih ikonik Hotel Sari Pacific Jakarta di atas tapak OSM asli: empat kolom putih mengembang, soffit hangat dan huruf emas 3D SARI PACIFIC / AUTOGRAPH COLLECTION.' },
   w118394238: { n: 'Djakarta Theater XXI · Ballroom & Cinema Complex', h: 21.0, st: 3, t: 'commercial', own: true, note: 'Djakarta Theater XXI (Jl. M.H. Thamrin No. 9, belakang Menara Cakrawala): bingkai beton berundak abu terang, kisi vertikal kayu walnut gelap, marquee emas 3D DJAKARTA THEATER XXI, Planet Sports, & atap limasan merah-cokelat gelap.' },
   w483591633: { n: 'Gedung Parkir Sari Pacific · Menara Cakrawala', h: 24.0, st: 3, t: 'parking', own: true, note: 'Gedung parkir bertingkat berkisi beton terbuka & dek mobil atap di antara Hotel Sari Pacific dan Djakarta Theater XXI.' },
   w483591600: { n: 'Masjid Al-Hikmah · Kebon Sirih / Thamrin', h: 12.5, st: 3, t: 'mosque', own: true, note: 'Masjid Al-Hikmah di belakang Hotel Sari Pacific & Thamrin 10: kolonade putih, kubah zamrud beralur, & pelataran teduh.' },
@@ -162,50 +163,14 @@ export function initThamrinPrecinctDetail(ctx) {
     LMK.put(woodLM,       box(fb, 0, -0.24, y0 + 0.72, 2.10, 0.34, 0.08), fid);
   };
 
-  /* ==========================================================================
-     0) HOTEL SARI PACIFIC JAKARTA · ICONIC WHITE MUSHROOM-COLUMN PORTE-COCHÈRE (`w657131798`, exact OSM canopy footprint!)
-        1:1 `step_103_shot_2`: Crisp white architectural canopy spanning real OSM roof polygon,
-        4 flared white mushroom/tree-branch columns, warm walnut soffit, TRUE 3D gold `SARI PACIFIC`
-        & `AUTOGRAPH COLLECTION` directly on West fascia, + curved black ivy waterfall planter!
-     ========================================================================== */
-  addDet('w657131798', ({ fid, ring, cx, cz, scaleR }) => {
-    const ob = obbOf(ring);
-    const eW = pickEdgeFacing(edges, ring, cx, cz, -1, 0, 12);
-    /* Thick crisp white fascia canopy slab matching exact OSM polygon + warm walnut soffit & LED cove */
-    LMK.put(matWhiteClean, ext([scaleR(ring, 1.008)], 5.45, 6.75), fid);
-    LMK.put(matWalnut,     ext([safeInset(ring, 0.55) || scaleR(ring, 0.96)], 5.32, 5.46), fid);
-    LMK.put(lbGlow,        ext([safeInset(ring, 1.35) || scaleR(ring, 0.88)], 5.25, 5.33), fid);
-    /* Crisp parapet trim + roof membrane atop porte-cochere (clean aerial view!) */
-    LMK.put(matWhiteClean, hollowParapet(scaleR(ring, 1.010), 6.68, 7.12, 0.0, 0.45), fid);
-    LMK.put(matWarmStone,  ext([safeInset(ring, 0.55) || scaleR(ring, 0.96)], 6.68, 6.80), fid);
-    if (eW) {
-      const fW = frame(eW.mx, eW.mz, Math.atan2(-eW.ox, eW.oz));
-      const span = Math.max(18.0, Math.min(28.0, eW.l - 4.0));
-      /* 4 Sculpted Flared White Mushroom Tree-Branch Columns supporting West fascia (`step_103_shot_2`!) */
-      for (const frac of [-0.42, -0.14, 0.14, 0.42]) {
-        const [px, pz] = fW.P(span * frac, -1.6);
-        LMK.put(matAndesite,   cyl(px, pz, PLINTH_EMBED_Y, 0.70, 0.60, 0.52, 10), fid);
-        LMK.put(matWhiteClean, cyl(px, pz, 0.50, 3.45, 0.44, 0.42, 10), fid);
-        for (const [bu, bv] of [[-1.35, 0], [1.35, 0], [0, -1.35], [0, 1.35]]) {
-          const [tx, tz] = fW.P(span * frac + bu, -1.6 + bv);
-          LMK.put(matWhiteClean, tubeBetween([px, 3.65, pz], [tx, 5.48, tz], 0.25, 6), fid);
-        }
-      }
-      /* Rear 4 structural columns anchoring canopy along hotel lobby edge */
-      for (const frac of [-0.42, -0.14, 0.14, 0.42]) {
-        const [rx, rz] = fW.P(span * frac, -Math.max(8.5, Math.min(ob.L, ob.W) - 3.2));
-        LMK.put(matWhiteClean, cyl(rx, rz, PLINTH_EMBED_Y, 5.65, 0.40, 0.40, 10), fid);
-      }
-      /* Iconic Lush Ivy-Draped Curved Black Waterfall Planter centered in front of arrival bay (`step_103_shot_2`!) */
-      LMK.put(matDarkSlate, box(fW, 0, 1.45, PLINTH_EMBED_Y, 10.6, 1.70, 2.55), fid);
-      LMK.put(matLeafL,     box(fW, 0, 1.55, 0.55, 9.8, 2.05, 2.05), fid);
-      LMK.put(matDarkSlate, box(fW, 0, 1.95, 2.45, 10.8, 0.24, 2.65), fid);
-      /* TRUE 3D Gold `SARI PACIFIC` + `AUTOGRAPH COLLECTION` mounted flush on West white fascia! */
-      const [sxW, szW] = fW.P(0, 0.28);
-      put3DText(LMK, goldM, 'SARI PACIFIC', sxW, 6.08, szW, eW.ox, eW.oz, 0.62, 0.11, fid, 0.14, 0.08);
-      put3DText(LMK, goldM, 'AUTOGRAPH COLLECTION', sxW, 5.62, szW, eW.ox, eW.oz, 0.26, 0.07, fid, 0.18, 0.06);
-    }
-  });
+  const sariGroundMats = {
+    cream: matWhiteClean, roof: matDarkSlate, bronze: matWalnut, light: lbGlow,
+    gold: goldM, stone: matAndesite,
+    dark: matDarkSlate, leaf: matLeafL, paver: matHerring, granite: matWarmStone,
+    fill: matContGrey, metal: matAluSilver, blue: matCobalt, brick: matTerraRoof,
+    tactile: matHeliYel, wood: woodLM, park: (x,z,yaw,y) => putParkedCar(x,z,yaw,0,y),
+  };
+  addDet('w657131798', data => buildSariCanopy(ctx,data,sariGroundMats));
 
   /* ==========================================================================
      1) DJAKARTA THEATER XXI HALL & CINEMA COMPLEX (w118394238, 1:1 `step_94_shot_2` Dec 2024!)
@@ -596,183 +561,11 @@ export function initThamrinPrecinctDetail(ctx) {
      6) ENVIRONMENTAL URBAN PLAZAS, PARKS & MONUMENT PRECINCTS (Eliminating EVERY barren void in Alex's 5 screenshots!)
      ========================================================================== */
 
-  /* 6A) THAMRIN 10 FOOD & CREATIVE PARK (`x:-456..-358, z:118..168`, 1:1 `step_98_shot_1/2/3` — fills the huge empty green void in Alex Image 2!) */
-  {
-    const fT10 = frame(-407.0, 143.0, 0);
-    /* Elevated Paved Warm-Stone Culinary Courtyard Deck (top = 0.56m, clears undulating green terrain 100% with ZERO grass bleed!) */
-    const Y_DECK = 0.56;
-    LMK.put(matWarmStone, box(fT10, 0, 0, 0.04, 94.0, 0.52, 48.0), -1);
-    /* Central Walnut Timber Boardwalk Promenade + Transverse Walkways (`step_98_shot_1`!) */
-    LMK.put(matWalnut,    box(fT10, 0, 0, Y_DECK, 88.0, 0.04, 5.2), -1);
-    LMK.put(matWalnut,    box(fT10, -20.0, 0, Y_DECK, 3.6, 0.04, 44.0), -1);
-    LMK.put(matWalnut,    box(fT10,  20.0, 0, Y_DECK, 3.6, 0.04, 44.0), -1);
-    LMK.put(matAndesite,  box(fT10, 0, -24.2, PLINTH_EMBED_Y, 95.0, 0.82, 0.65), -1);
-    LMK.put(matAndesite,  box(fT10, 0,  24.2, PLINTH_EMBED_Y, 95.0, 0.82, 0.65), -1);
-    /* 4 Raised Brick-Curbed Tropical Planter Islands with Vibrant Flowers framing dining zones */
-    for (const [pu, pv] of [[-34, -18], [-34, 18], [34, -18], [34, 18]]) {
-      const [ix, iz] = fT10.P(pu, pv);
-      LMK.put(matDarkTerra, box(frame(ix, iz, 0), 0, 0, Y_DECK, 8.5, 0.42, 4.2), -1);
-      LMK.put(matEmerald,   box(frame(ix, iz, 0), 0, 0, Y_DECK + 0.38, 7.8, 0.14, 3.5), -1);
-      putShrub(ix - 2.2, iz, 1.6, 0.95, 1.6, Math.round(ix), Y_DECK + 0.45, true);
-      putShrub(ix + 2.2, iz, 1.6, 0.95, 1.6, Math.round(iz), Y_DECK + 0.45, false);
-    }
+  // 6A/B. Thamrin 10 and Sari Pacific share a frontage, not a courtyard.
+  // One owner for the MRT worksite, retained greens and connected hotel apron.
+  buildSariGround(ctx,sariGroundMats);
 
-    /* Giant Illuminated Freestanding 3D `THAMRIN 10` Monumental Letters on colorful striped pedestal facing Jl. M.H. Thamrin (`step_98_shot_2`!) */
-    const sxT10 = -451.0, szT10 = 142.0;
-    LMK.put(matAndesite, box(frame(sxT10, szT10, 0), 0, 0, PLINTH_EMBED_Y, 2.6, 0.92, 16.8), -1);
-    const stripeCols = [matCrimson, matHeliYel, matEmerald, matCobalt, matOrange];
-    for (let si = 0; si < 10; si++) {
-      LMK.put(stripeCols[si % stripeCols.length], box(frame(sxT10 - 1.24, szT10 - 7.2 + si * 1.6, 0), 0, 0, Y_DECK, 0.18, 0.42, 1.56), -1);
-    }
-    LMK.put(matDarkSlate, box(frame(sxT10 + 0.35, szT10, 0), 0, 0, Y_DECK + 0.42, 0.28, 2.2, 15.8), -1);
-    put3DText(LMK, lbGlow, 'THAMRIN 10', sxT10 - 0.15, Y_DECK + 0.52, szT10, -1, 0, 1.75, 0.32, -1, 0.12, 0.10);
-    LMK.put(lbGlow, box(frame(sxT10 - 1.15, szT10, 0), 0, 0, Y_DECK + 0.42, 0.24, 0.12, 15.4), -1);
-
-    /* 10 Two-Story Corrugated Steel Shipping-Container F&B Stalls (`step_98_shot_1`!):
-       West Row (x=-435) & East Row (x=-379), each w/ warm counter glow, upper seating deck railing, metal stairs & real Jakarta F&B logos! */
-    const stallBrands = [
-      ['kopi-kenangan', 'KOPI KENANGAN', '#201816', '#f6ece2', '#c83228'],
-      ['janji-jiwa',    'JANJI JIWA',    '#1c1c1e', '#ffffff', '#e6a828'],
-      ['mixue',         'MIXUE',         '#d61c24', '#ffffff', '#ffc72c'],
-      ['bakmi-gm',      'BAKMI GM',      '#145c32', '#ffffff', '#f6c826'],
-      ['hokben',        'HOKBEN',        '#f6c826', '#1c1816', '#d61c24'],
-      ['chatime',       'CHATIME',       '#5a247a', '#ffffff', '#f082ac'],
-      ['lawson',        'LAWSON',        '#0c58a8', '#ffffff', '#e63228'],
-      ['solaria',       'SOLARIA',       '#4e2a6e', '#ffffff', '#f6c826'],
-      ['jco',           'J.CO DONUTS',   '#4a2614', '#f8eee0', '#e67822'],
-      ['starbucks',     'STARBUCKS',     '#16241d', '#f6f8f5', '#00704a'],
-    ];
-    let sbIdx = 0;
-    for (const [cxRow, faceX] of [[-435.0, 1], [-379.0, -1]]) {
-      for (let ri = 0; ri < 5; ri++) {
-        const czRow = 124.5 + ri * 8.8;
-        const fc = frame(cxRow, czRow, 0);
-        const bodyMat = ri % 2 === 0 ? matContWhite : matContGrey;
-        /* Lower shipping container F&B stall + recessed warm glowing service window + awning */
-        LMK.put(bodyMat,      box(fc, 0, 0, Y_DECK, 5.4, 2.95, 7.2), -1);
-        LMK.put(matWarmG,     box(fc, faceX * 2.52, 0, Y_DECK + 0.78, 0.45, 1.65, 5.6), -1);
-        LMK.put(lbGlow,       box(fc, faceX * 2.76, 0, Y_DECK + 2.35, 0.18, 0.14, 5.8), -1);
-        LMK.put(matDarkSlate, box(fc, faceX * 3.25, 0, Y_DECK + 2.58, 1.35, 0.14, 6.4), -1);
-        /* Upper container rooftop dining deck + crisp white steel guardrail! */
-        LMK.put(matDarkSlate,  box(fc, 0, 0, Y_DECK + 2.95, 5.6, 0.16, 7.4), -1);
-        LMK.put(matWhiteClean, box(fc, faceX * 2.65, 0, Y_DECK + 3.88, 0.08, 0.08, 7.2), -1);
-        for (let rz = -3.4; rz <= 3.41; rz += 1.7) {
-          LMK.put(matWhiteClean, box(fc, faceX * 2.65, rz, Y_DECK + 3.10, 0.08, 0.85, 0.08), -1);
-        }
-        /* Real Jakarta F&B brand sign mounted cleanly above container counter (`public/logos/`) */
-        const [bKey, bTitle, bBg, bFg, bAcc] = stallBrands[sbIdx % stallBrands.length];
-        const sBrand = mkOfficialLogoMat(ctx, bKey, {
-          mode: 'badge-text', title: bTitle, bg: bBg, fg: bFg, accent: bAcc, badgeFrac: 0.28, wPx: 512, hPx: 160, nightGain: 2.05, dayGlow: 0.28,
-        });
-        mountLogoOnFrame(ctx, fc, faceX * 2.86, 0, Y_DECK + 3.48, 5.2, 0.92, faceX > 0 ? Math.PI * 0.5 : -Math.PI * 0.5, sBrand, { mat: matDarkSlate, depth: 0.18, label: 'T10_' + bKey + '_' + sbIdx });
-        sbIdx++;
-      }
-    }
-
-    /* Central Open-Air Picnic Tables, White Market Parasols, Catenary Light Poles & Glowing Festoon Bulbs (`step_98_shot_1/2`!) */
-    for (let row = 0; row < 4; row++) {
-      for (let col = 0; col < 3; col++) {
-        const px = -421.0 + col * 11.5;
-        const pz = 126.0 + row * 9.5;
-        const fp = frame(px, pz, 0);
-        LMK.put(matWhiteClean, box(fp, 0, 0, Y_DECK + 0.72, 2.2, 0.08, 1.0), -1);
-        LMK.put(matWhiteClean, box(fp, 0, -0.82, Y_DECK + 0.36, 2.1, 0.08, 0.36), -1);
-        LMK.put(matWhiteClean, box(fp, 0,  0.82, Y_DECK + 0.36, 2.1, 0.08, 0.36), -1);
-        LMK.put(matDarkSlate,  cyl(px, pz, Y_DECK, 2.65, 0.05, 0.04, 6), -1);
-        LMK.put(matWhiteClean, cyl(px, pz, Y_DECK + 2.54, 0.50, 1.65, 0.14, 8), -1);
-        LMK.put(lbGlow,        new THREE.SphereGeometry(0.16, 6, 6).translate(px, Y_DECK + 2.46, pz), -1);
-      }
-    }
-    /* Catenary Light Poles + Bright Crisscrossing Warm Festival String Lights & Crimson Paper Lanterns overhead (`step_98_shot_1`!) */
-    for (let lz = 124; lz <= 156; lz += 6.4) {
-      LMK.put(matDarkSlate, cyl(-431.8, lz, Y_DECK, 4.95, 0.09, 0.07, 6), -1);
-      LMK.put(matDarkSlate, cyl(-382.2, lz, Y_DECK, 4.95, 0.09, 0.07, 6), -1);
-      LMK.put(matDarkSlate, tubeBetween([-431.8, Y_DECK + 4.85, lz], [-382.2, Y_DECK + 4.85, lz], 0.03, 4), -1);
-      for (let k = 1; k <= 11; k++) {
-        const t = k / 12;
-        const lx = -431.8 + t * 49.6;
-        const sag = Math.sin(t * Math.PI) * 0.65;
-        LMK.put(k % 3 === 0 ? matCrimson : lbGlow, new THREE.SphereGeometry(k % 3 === 0 ? 0.25 : 0.18, 6, 6).translate(lx, Y_DECK + 4.72 - sag, lz), -1);
-      }
-    }
-    /* South Live-Music Tensile Canopy Stage (`-410, 161.5`) + glowing stage apron + perimeter shade trees */
-    const fStg = frame(-410.0, 161.5, 0);
-    LMK.put(matDarkSlate,  box(fStg, 0, 0, Y_DECK, 14.0, 0.72, 6.2), -1);
-    LMK.put(matWhiteClean, box(fStg, 0, 0, Y_DECK + 4.30, 15.2, 0.24, 7.2), -1);
-    LMK.put(lbGlow,        box(fStg, 0, -2.8, Y_DECK + 4.10, 13.0, 0.18, 0.28), -1);
-    LMK.put(lbGlow,        box(fStg, 0, -3.05, Y_DECK + 0.62, 13.4, 0.12, 0.14), -1);
-    for (const [du, dv] of [[-6.4, -2.6], [6.4, -2.6], [-6.4, 2.6], [6.4, 2.6]]) {
-      LMK.put(matAluSilver, cyl(...fStg.P(du, dv), Y_DECK + 0.72, 3.6, 0.12, 0.10, 6), -1);
-    }
-    for (const [tx, tz, sp] of [
-      [-446, 122, 11], [-446, 162, 3], [-424, 120, 11], [-392, 120, 11],
-      [-364, 126, 3],  [-364, 158, 11], [-392, 164, 13], [-428, 164, 13],
-    ]) {
-      pushTree(tx, tz, sp, 0.96, 0.85);
-      putShrub(tx + 1.5, tz, 1.8, 1.05, 1.8, Math.round(tz), Y_DECK, Math.round(tx) % 2 === 0);
-    }
-
-    /* 6A-2) Thamrin 10 East Rear Valet Parking Court (`x:-354..-306, z:122..174`, eliminates bare grey-green rear patch!) */
-    LMK.put(matHerring,  box(frame(-330.0, 148.0, 0), 0, 0, 0.06, 46.0, 0.28, 50.0), -1);
-    LMK.put(matAndesite, box(frame(-330.0, 123.0, 0), 0, 0, 0.14, 46.5, 0.26, 0.50), -1);
-    LMK.put(matAndesite, box(frame(-330.0, 173.0, 0), 0, 0, 0.14, 46.5, 0.26, 0.50), -1);
-    for (let pi = 0; pi < 7; pi++) {
-      const pz = 128.0 + pi * 6.4;
-      LMK.put(matWhiteClean, box(frame(-342.0, pz - 1.6, 0), 0, 0, 0.34, 5.0, 0.02, 0.10), -1);
-      LMK.put(matWhiteClean, box(frame(-318.0, pz - 1.6, 0), 0, 0, 0.34, 5.0, 0.02, 0.10), -1);
-      if (pi !== 3) putParkedCar(-342.0, pz, 0, pi + 1, 0.34, -1);
-      if (pi !== 2 && pi !== 5) putParkedCar(-318.0, pz, Math.PI, pi + 4, 0.34, -1);
-    }
-    LMK.put(matCream,     box(frame(-350.0, 168.0, 0), 0, 0, 0.34, 2.4, 2.5, 2.4), -1);
-    LMK.put(matDarkSlate, box(frame(-350.0, 168.0, 0), 0, 0, 2.84, 3.0, 0.24, 3.0), -1);
-    for (const [tx, tz] of [[-350, 126], [-330, 126], [-310, 126], [-310, 168], [-330, 168]]) {
-      pushTree(tx, tz, 11, 0.94, 0.85);
-      putShrub(tx + 1.4, tz, 1.7, 0.95, 1.7, Math.round(tz), 0.34, Math.round(tx) % 2 === 0);
-    }
-  }
-
-  /* 6B) HOTEL SARI PACIFIC ARRIVAL VALET FORECOURT (`x:-454..-432, z:216..266`, Alex Image 2!) */
-  {
-    LMK.put(matHerring, box(frame(-443.0, 241.0, 0), 0, 0, 0.08, 22.0, 0.10, 50.0), -1);
-    /* Central Circular Arrival Fountain & Palm Island (`-443.0, 238.0`, clr=+10.27 m!) */
-    const fx = -443.0, fz = 238.0;
-    LMK.put(matAndesite,  cyl(fx, fz, PLINTH_EMBED_Y, 0.56, 5.2, 5.0, 22), -1);
-    LMK.put(matDarkSlate, cyl(fx, fz, 0.40, 0.55, 3.4, 3.3, 20), -1);
-    LMK.put(w1Pool,       cyl(fx, fz, 0.86, 0.12, 3.05, 3.05, 20), -1);
-    LMK.put(matFoamWhite, cyl(fx, fz, 0.96, 1.65, 0.35, 0.10, 10), -1);
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      putShrub(fx + Math.cos(a) * 4.2, fz + Math.sin(a) * 4.2, 1.25, 0.72, 1.25, k, 0.44, k % 2 === 0);
-    }
-    /* Parked luxury VIP sedans + specimen palms + warm lamp bollards */
-    for (let vi = 0; vi < 6; vi++) {
-      const vz = 219.0 + vi * 7.8;
-      if (Math.abs(vz - 238.0) < 6.5) continue;
-      putParkedCar(-448.0, vz, 0.04, vi, 0.18, -1);
-      putParkedCar(-437.5, vz, Math.PI - 0.04, vi + 2, 0.18, -1);
-    }
-    for (const [tx, tz] of [[-451, 218], [-451, 238], [-451, 260], [-435, 218], [-435, 262]]) {
-      pushTree(tx, tz, 3, 1.02, 0.72);
-      LMK.put(matDarkSlate, cyl(tx + 1.2, tz, 0.18, 0.88, 0.07, 0.06, 6), -1);
-      LMK.put(lbGlow,       cyl(tx + 1.2, tz, 1.02, 0.14, 0.08, 0.08, 6), -1);
-    }
-  }
-
-  // 6C. The west parking court is separated from Gedung Jaya by w28934575.
-  // Share the corridor EV apron; no extra slab or rider shelter over the canal.
-  {
-    const west = frame(-565,316.5,0);
-    LMK.put(matAndesite, box(west,8.72,0,.14,.42,.19,53), -1);
-    for (let i=0;i<=8;i++) {
-      const z = 313+i*3.12;
-      LMK.put(matWhiteClean, box(west,4.4,z-316.5,.14,5.3,.02,.1), -1);
-      if (i<8 && i!==3 && i!==5) putParkedCar(-560.6,z+1.56,0,i,.14,-1);
-    }
-    for (const z of [293,316,340]) {
-      pushTree(-572.1,z,11,.84,.8);
-      putShrub(-571.1,z,1.6,.95,1.6,z,.14);
-    }
-  }
+  // 6C. jaya-rear.js owns both rear courts, their trees and parked vehicles.
 
   /* 6D) AIR MANCUR THAMRIN (`-515.3, -330.4`), PATUNG KUDA (`-521.7, -402.6`), BANK INDONESIA SOUTH BOTANICAL PARK (`-582..-526, -80..-42`) & TUGU JAM FLOWERBED (Alex Images 3 & 4!) */
   {

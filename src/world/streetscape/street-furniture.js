@@ -1,10 +1,14 @@
+import { GAMBIR_PJ_ID, gambirStopRecord } from './gambir-public-plan.js';
+import { gambirStationKerbs } from './gambir-station-cuts.js';
+import { melatiAvenue, melatiCourt, melatiKerbCuts } from './melati-edges.js';
 import { PlacementPages } from './placement-pages.js';
+import { SARINAH_JPO, buildSarinahLanding } from './sarinah-jpo.js';
 import { isThamrinPromenade } from './thamrin-verge.js';
 import { pacificArrivalReserve } from './pacific-frontage-plan.js';
 import { clashesWithPacificArrival } from './pacific-clearance.js';
 import { gunawarmanCuts, gunawarmanSection } from './gunawarman-verges.js';
 import { gunawarmanFurniture } from './gunawarman-furniture.js';
-import { senopatiCuts } from './senopati-verges.js';
+import { senopatiCuts, senopatiSection } from './senopati-verges.js';
 import { openLoopKerb } from './scbd-loop.js';
 import { westwayRefuge } from '../vegetation/scbd-westway-refuge.js';
 import { blocksParkApproach } from '../landmarks/scbd-promenade-plan.js';
@@ -14,8 +18,8 @@ import { EQUITY_WAY, crossingPlates, hasParkWalk } from './scbd-park-crossings.j
 import { openCidengKerb } from './cideng-network.js';
 import { cutGambirKerb, GAMBIR_FRONTAGE } from './gambir-crossovers.js';
 import * as THREE from 'three';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { installCableCut } from '../../disaster/crater-shader.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildTransJakartaHaltes } from './transjakarta-haltes.js';
 import { attachCpuDropOnUpload, wrapSharedGeometry } from '../tile-stream-manager.js';
 import { getRoadCorridorIntel } from '../road-corridor-intel.js';
@@ -205,8 +209,8 @@ export function createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, 
       }
     },
     releaseFurniture: unmountLazyCell,
-    reserveMotion(entry, enabled) {
-      const delta = entry.nV * 16 * (enabled ? 1 : -1);
+    reserveMotion(entry, enabled, bytes = 16) {
+      const delta = entry.nV * bytes * (enabled ? 1 : -1);
       entry.estBytes += delta;
       if (entry.mesh) residentBytes += delta;
     },
@@ -526,11 +530,12 @@ const gunawarmanWays = [], senopatiShops = [];
     const rd = ROADS[ri], r = rd.r, cls = (ROADCLS[r.c] || [0, 0])[1];
     const frontage = ctx.sudirmanFrontage;
     if (gunawarmanSection(r)) gunawarmanWays.push(rd);
-    else if (r.id==='w650428282') senopatiShops.push(rd);
+    else if (senopatiSection(r)) senopatiShops.push(rd);
     const wantKerb = !ctx.CFG?.mobileLite && DRIVE.has(r.c) && !r.y && !r.underpass && cls >= 2;
     const wantSw = swOut && (SW_ROADS.has(r.c) || r._precinctSw) && !r.y && !r.underpass && !/^motorway/.test(r.c || '') && rd.pl.L >= 10;
     if (!wantKerb && !wantSw) continue;
     for (const sd of [1, -1]) {
+      if (sd === -1 && melatiAvenue(r)) continue;
       const pts = [], swPts = [];
       for (let s = 0; s <= rd.pl.L + 0.01; s += Math.min(ST, rd.pl.L)) {
         const [x, z, tx, tz] = rd.pl.at(s), nx = tz * sd, nz = -tx * sd;
@@ -605,8 +610,13 @@ const gunawarmanWays = [], senopatiShops = [];
         const opened = openCidengKerb(mall, frontage?.cuts.get(r.id), sd);
         const tt = openCidengKerb(opened, ctx.thamrinFrontage?.cuts.get(r.id)?.get(sd), sd);
         const clear = openCidengKerb(tt, senopatiCuts(rd,sd) ?? gunawarmanCuts(rd,sd), sd);
-        const south = openCidengKerb(clear, gbkSouthKerbCuts(rd), sd);
-        for (const q of openCidengKerb(south, ctx.cidengCuts?.get(r.id), sd)) { if (q) run.push(q); else flush(); } flush();
+        const court = r.id === ctx.maFrontage?.id ? openCidengKerb(clear, ctx.maFrontage.cuts, sd) : clear;
+        const south = openCidengKerb(court, gbkSouthKerbCuts(rd), sd);
+        const melati = openCidengKerb(south, melatiKerbCuts(rd,sd), sd);
+        const publicRamp = r.id===GAMBIR_PJ_ID && ctx.gambirPejambon;
+        const gambirCuts = publicRamp ? [publicRamp.cut] : gambirStationKerbs(rd);
+        const station = openCidengKerb(melati, gambirCuts, sd);
+        for (const q of openCidengKerb(station, ctx.cidengCuts?.get(r.id), sd)) { if (q) run.push(q); else flush(); } flush();
       }
       if (wantSw) {
         let srun = [];
@@ -660,8 +670,10 @@ const STOPS = [];
 for (const [x2, z2, n] of (DX.stop?.d || [])) { const x = x2 * Qd, z = z2 * Qd; let best = null, bd = 16, bs = 0;
   for (const e of BUS_E.length ? BUS_E : []) { const p = e.pl.p; for (let i = 0; i < p.length - 1; i++) { const ax = p[i][0], az = p[i][1], dx = p[i + 1][0] - ax, dz = p[i + 1][1] - az, l2 = dx * dx + dz * dz || 1; let t = ((x - ax) * dx + (z - az) * dz) / l2; t = Math.max(0, Math.min(1, t));
     const d = Math.hypot(ax + dx * t - x, az + dz * t - z); if (d < bd) { bd = d; best = e; bs = e.pl.c[i] + Math.sqrt(l2) * t; } } }
+  const gambirCurb = gambirStopRecord(x,z,n);
+  if (gambirCurb) best = null;
   if (best) (best.stops ||= []).push(bs);
-  STOPS.push({ x, z, n, e: best }); }
+  STOPS.push({ x, z, n, e: best, ...(gambirCurb && {gambirCurb:gambirCurb.key}) }); }
 
 /* ---------- halte TransJakarta & shelter: modul arsitektur foto-akurat 30 halte + papan nama + totem + turnstile JakLingko ---------- */
 const HSTAND = [];
@@ -1141,10 +1153,10 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
         return true;
       };
       const STL = typ === 'dki' ? [0.18, 0.20, 0.23] : [0.24, 0.27, 0.31];
-      const WHT = typ === 'dki' ? [0.74, 0.48, 0.26] : [0.90, 0.90, 0.89];
+      const WHT = typ === 'dki' && r.id !== SARINAH_JPO ? [0.74, 0.48, 0.26] : [0.90, 0.90, 0.89];
       const CRM = [0.93, 0.91, 0.87], GRY = [0.56, 0.58, 0.60], TEAK = [0.54, 0.37, 0.22], BLU_LIFT = [0.10, 0.32, 0.66];
       const CAN = typ === 'tol' ? [0.24, 0.29, 0.34] : (typ === 'dki' ? [0.76, 0.83, 0.86] : [0.68, 0.75, 0.80]);
-      const TREAD_C = typ === 'dki' ? TEAK : [0.62, 0.63, 0.63];
+      const TREAD_C = typ === 'dki' && r.id !== SARINAH_JPO ? TEAK : [0.62, 0.63, 0.63];
 
       const buildFlight = (xA, zA, yA, xB, zB, yB, sW) => {
         const dx = xB - xA, dz = zB - zA, len = Math.hypot(dx, dz), dy = yA - yB;
@@ -1187,6 +1199,11 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
         if (yTop < 2.5) continue;
         const [x0, z0, tx0, tz0] = pl.at(sTop);
         if (isJpoJoint(rd, x0, z0)) continue; // sambungan internal antar-segmen JPO, bukan ujung terminal!
+        if (r.id === SARINAH_JPO) {
+          buildSarinahLanding({east:x0>-497,x0,z0,yTop,jpoBox,solid:JPO_SG,glass:JPO_SCAN,
+            led:JPO_SLED,buildFlight,anchors:ctx.WORLD_ANCHORS});
+          continue;
+        }
         const dir = end ? 1 : -1, ax = tx0 * dir, az = tz0 * dir, angSpan = Math.atan2(-az, ax);
         /* 1) bordes atas datar (2,4 m) + kolom baja ganda di atas umpak beton + atap bordes menyatu ke kanopi utama
               Tarik bordes mundur ke dalam jika ujung OSM terlalu mepet / menyentuh aspal jalan agar pilar & tangga selalu mendarat di rumput/trotoar! */
@@ -1617,7 +1634,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     // The Gunawarman verge builder owns its drainage, kerbside planting
     // and collector lighting. Scatter here used to reoccupy the tactile
     // strip and every signed driveway downstream of the kerb pass.
-    if (!DRIVE.has(r.c) || gunawarmanSection(r)) continue;
+    if (!DRIVE.has(r.c) || gunawarmanSection(r) || melatiAvenue(r) || melatiCourt(r)) continue;
     for (let s = 6; s < L - 6; s += 15) for (const sd of [-1, 1]) { const [x, z, tx, tz] = pl.at(s), a = Math.atan2(-tz, tx), o = w / 2 - 0.35; if (roadNear(x + tz * sd * (o + 1.5), z - tx * sd * (o + 1.5), rd.ri ?? -2, 0.2)) continue;
       if (ctx.sudirmanFrontage?.cuts.get(r.id)?.some(([a,b])=>s>a-.45 && s<b+.45)) continue;
       if (ctx.pacificRoadEdges?.cuts.get(r.id)?.some(([a,b,both]) => both && s > a - .45 && s < b + .45)) continue;
@@ -2515,7 +2532,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     if (roadIntel) {
       const local = mLiteStr ? {plates:[],lamps:[]} : gunawarmanFurniture(gunawarmanWays, roadIntel, {
         ...solverChecks, nearPlate, crossing:(x,z)=>_nearSigXw(x,z,3.2)
-      });
+      }, senopatiShops);
       // Persist only chainages: the South verge mesh streams in later.
       const posts = ctx.gunawarmanPosts = new Map();
       for (const {id,side,s} of [...local.plates,...local.lamps]) {

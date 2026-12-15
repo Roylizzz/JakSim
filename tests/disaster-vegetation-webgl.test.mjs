@@ -23,6 +23,7 @@ test('tree wind WebGL2: generated trunk and leaf silhouettes fall in colour and 
         import { mulberry } from '../../core/math.js';
         import { createTreeWind } from './tree-wind.js';
         import { CEL_TREE_GLSL } from '../../shaders/cel-shaders.js';
+        import { damageUniforms, TREE_BLAST_DECL, TREE_BLAST_FRAG, TREE_BLAST_VERT } from '../../disaster/damage-gpu.js';
         export function plant(ctx) {
           const { CFG, renderer, patch, rep } = ctx;
           ${body.slice(body.indexOf('const ATLAS_N ='), body.indexOf("_vpM('atlas+mats'"))}

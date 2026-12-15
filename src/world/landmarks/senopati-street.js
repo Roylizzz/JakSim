@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { trimBumbuSatuRing } from './senopati-bend-courts.js';
 import { submitScbdPlanting } from './scbd-planting-batch.js';
 import { getRoadCorridorIntel } from '../road-corridor-intel.js';
 import { distToRingBoundary, pointInRing, strutBetween } from '../arch/tectonic-kernel.js';
@@ -33,8 +34,15 @@ function buildVerge(ctx, m, nightPool, occ, gunawarman) {
   const sites = occ.filter(([,x0,x1,z0,z1])=>gunawarman
     ? x0 < -1980 && x1 > -2480 && z0 < 6150 && z1 > 5220
     : x0 < -1930 && x1 > -2470 && z0 < 5370 && z1 > 5000);
+  // The original NW corner of w124080224 crosses the asphalt. Use the
+  // parcel owner's actual clipped ring at that elbow, retaining every
+  // neighboring obstruction and the untouched global occupancy index.
+  const bumbu = !gunawarman && sites.find(([r,x0,x1,z0,z1,id])=>
+    x0===-2198 && x1===-2171.5 && z0===5213 && z1===5241.5 &&
+    (r.length===4 || r.length===5) && (!id || id==='w124080224'));
+  if (bumbu) sites[sites.indexOf(bumbu)]=[trimBumbuSatuRing(ctx,bumbu[0]), ...bumbu.slice(1)];
   const building = (x,z,pad) => {
-    if (ctx.inBld) return ctx.inBld(x,z,pad);
+    if (ctx.inBld && !(bumbu && x>-2201 && x<-2191 && z>5209 && z<5223)) return ctx.inBld(x,z,pad);
     return sites.some(([rg,x0,x1,z0,z1])=> x>=x0-pad && x<=x1+pad && z>=z0-pad && z<=z1+pad &&
       (pointInRing(x,z,rg) || distToRingBoundary(x,z,rg)<pad));
   };
@@ -47,20 +55,26 @@ function buildVerge(ctx, m, nightPool, occ, gunawarman) {
     if (!profile || !Number.isFinite(y0)) continue;
     const hw = r.w / 2, lane = profile === 'lane', fork = profile === 'fork';
     const local=balitungLane(r), retail=r.id==='w650428282';
-    const joined=local || retail;
+    const jiwa=r.id==='w650564071', daksa=r.id==='w27989892';
+    const joined=local || retail || jiwa || fork;
     const edge = hw + (lane ? (local ? .9 : .77) : 2.10);
-    const posts = gunawarman ? ctx.gunawarmanPosts?.get(r.id) : undefined;
+    const posts = ctx.gunawarmanPosts?.get(r.id);
     const others = { driveOnly:false, maxDist:7, excludeIds:new Set([r.id]) };
     const own = { driveOnly:false, maxDist:7 };
     const blocks = (x,z,pad) => intel.minGroundEdgeClearance(x,z,others) < pad || building(x,z,pad);
     const crossing = r.id === 'w650428282' ? ctx.scbdLoop?.accessCuts?.get(r.id) : undefined;
     for (const side of [1,-1]) {
+      // The inner edge of the fork is carriageway, not spare frontage.
+      if (jiwa && side===-1) continue;
+      const shortArm=r.id==='w760603601' && side===-1;
+      const belitung=shortArm || (local && r.id==='w652015785' && side===1);
       const bike = profile === 'west' || (profile === 'east' && side === 1);
       const cuts = (gunawarman ? gunawarmanCuts(rd,side) : senopatiCuts(rd,side)) || [];
       if (Number.isFinite(crossing)) cuts.push([crossing-2,crossing+2]);
       // Reserve Senopati TPB and the paired stop_position. Their shelter
       // and sign already have a specific owner (transjakarta-haltes.js).
-      const reserve = r.id === 'w650428282' ? [[41,53],...(senopatiCuts(rd,side,true)||[])] : [];
+      const reserve = senopatiCuts(rd,side,true)||[];
+      if (retail) reserve.push([41,53]);
       if (gunawarman) {
         reserve.push(...(gunawarmanCuts(rd,side,true)||[]));
         // Bus platforms and their paired stop_position nodes, the hotel's
@@ -78,8 +92,10 @@ function buildVerge(ctx, m, nightPool, occ, gunawarman) {
         }
         if (r.id==='w652042270' && side===-1) reserve.push([83,128]);
         if (r.id==='w745183844') reserve.push([0,21]);
-        if (!lane && posts) for(const [sd,s] of posts) if(sd===side)reserve.push([s-2,s+2]); // Wolter signals / service throat
       }
+      if (!lane && posts) for(const [sd,s] of posts) if(sd===side) reserve.push([s-2,s+2]);
+      if (r.id==='w457855456' && side===-1) reserve.push([16,38]); // Bumbu Satu
+      if (retail && side===-1) reserve.push([0,20.4],[33.6,46.6]); // two wide corner entries
       if (r.id === 'w28197757' && side === -1) reserve.push([201,pl.L]);
       if (r.id === 'w651967814' && side === 1) reserve.push([59,pl.L]);
       // Leave the acute triangular merge between the west arm of
@@ -116,12 +132,21 @@ function buildVerge(ctx, m, nightPool, occ, gunawarman) {
           // bisector instead of leaving a grass square between endpoints.
           // cot(angle / 2) for the two mapped vectors [-.5,-63.5], [130.5,-2].
           if (turn && s===start+4.25) return f.P3(d*1.00748,-side*d,y);
+          // North walk wraps the split Belitung I junction. Both roads
+          // start here, but one is drawn in the reverse direction.
+          if (belitung && s===0)
+            return f.P3(d*Math.tan((Math.atan2(7,11)-Math.atan2(5.5,13.5))*.5),-side*d,y);
+          // The short Jiwa frontage and the retail row meet on the
+          // bisector of (10,3.5) and (34.5,15), not at square end caps.
+          if (side===1 && ((jiwa && s===pl.L) || (retail && s===0)))
+            return f.P3(s-start+(jiwa?1:-1)*d*Math.tan((Math.atan2(15,34.5)-Math.atan2(3.5,10))*.5),-side*d,y);
           if (!joined || (s!==start && s!==stop)) return f.P3(s-start,-side*d,y);
           const [,,tx,tz]=pl.at(s===start?start-.001:stop);
           return f.P3(s-start+side*d*(dx*tz-dz*tx)/Math.max(.2,1+dx*tx+dz*tz),-side*d,y);
         };
-        const a = turn ? start+4.25 : i===1 ? (lane ? 3.4 : 1.9) : joined ? start : start+trim(start-.001);
-        const b = i===pl.c.length-1 ? pl.L-(lane ? 3.4 : 1.9) : joined ? stop : stop-trim(stop);
+        const apron = (jiwa || retail) && side===1;
+        const a = turn ? start+4.25 : i===1 ? (apron || belitung ? 0 : lane ? 3.4 : 1.9) : joined ? start : start+trim(start-.001);
+        const b = i===pl.c.length-1 ? pl.L-(jiwa ? 0 : lane ? 3.4 : 1.9) : joined ? stop : stop-trim(stop);
         if (b-a < (joined ? .08 : .65)) continue;
         const spans = [a,b];
         for (const cut of lane && gunawarman ? reserve : cuts)
@@ -138,8 +163,8 @@ function buildVerge(ctx, m, nightPool, occ, gunawarman) {
           if (length < (joined ? .05 : .36)) return;
           const dipped = cuts.some(([l,h])=>s>=l && s<=h);
           const park=local && parkWalk(r.id,side,s);
-          const oldRow=local && r.id==='w652015785' && side===1 && s<125;
-          const lip=oldRow ? 1.12 : (park || edge-hw);
+          const oldRow=belitung && s<125;
+          const lip=oldRow ? 1.12 : daksa && dipped ? 1.61 : (park || edge-hw);
           const limit=hw+lip;
           // On the *back* of a T the side street stops at the axis:
           // its round distance field is not a curb on the far pavement.
@@ -147,11 +172,12 @@ function buildVerge(ctx, m, nightPool, occ, gunawarman) {
           const landing=joined && !unobstructed(s,0);
           const backOfT=local && ((r.id==='w28207656' && side===-1) ||
             (r.id==='w756604723' && side===1) || (r.id==='w652015785' && side===1));
-          const margin=landing || backOfT ? .08 : lane ? .83 : (gunawarman ? .84 : 2.13);
+          const margin=landing || backOfT || shortArm || (apron && s<10.6) ? .08 : lane ? .83 : (gunawarman ? .84 : 2.13);
           const mid = (hw+.29+limit)*.5;
+          const elbow = r.id==='w457855456' && side===-1 && s>20 && s<36;
           const clear = !blocks(...P(s,mid), (limit-hw-.29)*.5+.05)
             && [lo,s,hi].every(t=>intel.minGroundEdgeClearance(...P(t,mid),others) > margin+(limit-mid)
-               && !building(...P(t,limit),.15)
+               && !building(...P(t,limit),elbow ? .035 : .15)
                && intel.minGroundEdgeClearance(...P(t,hw+.29),own) > .22);
           if (!clear) {
             if (hi-lo>1.8) { span(lo,s); span(s,hi); }
@@ -170,9 +196,10 @@ function buildVerge(ctx, m, nightPool, occ, gunawarman) {
             put(m.paving,tris([...lid,...quad(lid[1],lid[0],foot(lid[0]),foot(lid[1])),
               ...quad(lid[5],lid[2],foot(lid[2]),foot(lid[5]))]));
           };
-          if (local) {
+          if (local || shortArm) {
             if (dipped) {
-              put(m.concrete,tris(ribbon(.04,oldRow ? 1.12 : .77,oldRow ? 1.12 : .77,y0+.008,oldRow ? .48 : .38)));
+              const span=oldRow ? 1.12 : r.id==='w1047091107' && side===1 ? .90 : .77;
+              put(m.concrete,tris(ribbon(.04,span,span,y0+.008,oldRow ? .48 : .38)));
               return;
             }
             // Narrow covered drains for homes, a wider walk at the park.
@@ -193,6 +220,10 @@ function buildVerge(ctx, m, nightPool, occ, gunawarman) {
               put(m.dark,tris(face(s,hw+.56,top+.014,.64,.35)));
               put(m.rib,tris([-.21,-.07,.07,.21].flatMap(u=>face(s+u,hw+.56,top+.030,.043,.34))));
             }
+            return;
+          }
+          if (daksa && dipped) {
+            put(m.concrete,tris(ribbon(.04,lip,lip,y0+.008,.46)));
             return;
           }
           if (lane) {
@@ -224,14 +255,21 @@ function buildVerge(ctx, m, nightPool, occ, gunawarman) {
             return;
           }
           if (dipped) {
-            if (gunawarman || (r.id==='w650428282' && s>90)) {
-              // Keep the mapped zebra level. Only the private driveways ramp up.
-              put(m.concrete,tris(ribbon(.04,2.1,2.1,y0+.008,.56)));
-            } else if (retail) put(m.concrete,tris(ribbon(.01,2.1,2.1,y0+.012,y0+.012)));
-            else B(m.concrete,s,hw+1.055,.17,length,y0-.158,2.09);
+            const through=retail && Math.abs(s-crossing)<2;
+            const inside=through ? .01 : .04, y1=y0+(through ? .012 : .008);
+            const y2=through ? y1 : gunawarman || retail ? .56 : .46;
+            put(m.concrete,tris(ribbon(inside,2.1,2.1,y1,y2)));
+            // The strip follows the fold in the concrete. A warning pad
+            // turns to the existing lowered crossing on either verge.
+            if (through) {
+              put(m.tactile,tris(ribbon(.36,.85,.85,y1+.021,y1+.021)));
+            } else if (!gunawarman) {
+              const onRamp=d=>y1+(y2-y1)*(d-inside)/(2.1-inside)+.021;
+              put(m.tactile,tris(ribbon(1.325,1.595,1.595,onRamp(1.325),onRamp(1.595))));
+            }
             return;
           }
-          if (retail) paving(2.1,2.1,.56);
+          if (retail || jiwa || fork) paving(2.1,2.1,.56);
           else B(m.paving,s,mid,.16,length,.40,limit-hw-.29);
           // Capture the ends of the walk, not the curved road endpoint
           // inside the other arm. Join them on the parcel side below.
@@ -239,7 +277,7 @@ function buildVerge(ctx, m, nightPool, occ, gunawarman) {
             westLip = [P(hi,hw+.29), P(hi,limit)];
           if (r.id==='w651967814' && side===1 && hi>pl.L-17)
             eastLip = [P(hi,hw+.29), P(hi,limit)];
-          put(m.tactile,tris(retail ? ribbon(1.325,1.595,1.595,.581,.581)
+          put(m.tactile,tris(retail || jiwa || fork ? ribbon(1.325,1.595,1.595,.581,.581)
             : face(s,hw+1.46,.581,length,.27)));
           if (bike && lo>6.5 && hi<pl.L-6.5) {
             // Profile is evaluated from the actual direction, not from
@@ -312,9 +350,13 @@ function buildVerge(ctx, m, nightPool, occ, gunawarman) {
   // Outside return at the acute merge. The inside verge is a live turn,
   // not a traffic island. Keep the western bakery walk connected to the
   // Gunawarman side without continuing the bike stripe across either arm.
-  if (westLip && eastLip && westLip[0][0]<-2243 && eastLip[0][0]>-2237) {
+  if (westLip && eastLip && westLip[0][0]<-2243 && eastLip[0][0]>-2240.5) {
     const join = [westLip, [[-2242,5179.76],[-2242.66,5181.40]],
-      [[-2239,5180.90],[-2239.71,5182.50]], [[-2236.5,5182.21],[-2237.42,5183.75]], eastLip];
+      // On the mitered atlas the eastern pavement reaches farther
+      // round the corner. Never back-track across an existing slab.
+      ...[ [[-2239,5180.90],[-2239.71,5182.50]],
+           [[-2236.5,5182.21],[-2237.42,5183.75]] ]
+        .filter(([a,b])=>a[0]+.2<eastLip[0][0] && b[0]+.2<eastLip[1][0]), eastLip];
     if (join.flat().every(([x,z])=>!intel.isOnGroundCarriageway(x,z,.23) && !building(x,z,.2))) {
       const strip = (a,b,y) => join.flatMap((edge,i)=>{
         if (!i) return [];

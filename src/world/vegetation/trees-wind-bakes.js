@@ -1,4 +1,8 @@
+import { KEMENDAGRI_FLAG, KEMENDAGRI_PAVING } from '../streetscape/kemendagri-square.js';
 import { HABITAT_PAVED_RING } from '../terrain-engine.js';
+import { craterUniforms, CRATER_POWER_GLSL, MAX_CRATERS } from '../../disaster/crater-shader.js';
+import { damageUniforms, TREE_BLAST_DECL, TREE_BLAST_FRAG, TREE_BLAST_VERT } from '../../disaster/damage-gpu.js';
+import { addFountainBasin, markBasinWater } from '../../disaster/fountain-basins.js';
 import { createTreeWind, treeAspect } from './tree-wind.js';
 import { siantarShade } from './cideng-siantar-plan.js';
 import { scbdPlantingMask } from '../vegetation/scbd-planting-mask.js';
@@ -452,14 +456,18 @@ const TREE_V = `
 #ifdef USE_INSTANCING
   ${treeWind.vertex}
 #endif`;
+// Every tree instance answers a nuclear blast on the GPU (damage-gpu.js).
+const treeBlast = sh => { const u = damageUniforms(ctx); sh.uniforms.uDamageBlast = u.uDamageBlast; sh.uniforms.uDamageBlastN = u.uDamageBlastN; sh.uniforms.uDamageFront = u.uDamageFront; sh.uniforms.uBlastDir = u.uBlastDir; };
 function treeMat(leaf, far) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: leaf ? 1.0 : 0.92, metalness: 0.0, envMapIntensity: leaf ? 0.2 : 1.0, side: leaf ? THREE.DoubleSide : THREE.FrontSide, map: leaf ? leafAtlas : null, alphaTest: leaf ? (far ? 0.38 : 0.5) : 0 });
   m.defines = { NO_VOL: '' }; if (far) m.defines.TREE_FAR = ''; if (leaf) m.defines.TREE_LEAF = ''; // overdraw daun tinggi: raymarch 9 sampel per fragmen daun = pemborosan, cukup tanah & bangunan yang membawa shafts
   return patch(m, 'tree3' + (leaf ? 'L' : 'W') + (far ? 'F' : ''), sh => {
     treeWind.patch(sh);
-    sh.vertexShader = rep(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec3 aWind; attribute vec2 aPh; attribute vec4 aLeaf; varying vec2 vTUv; varying float vGu;');
-    sh.vertexShader = rep(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>' + TREE_V + '\nvTUv = uv;');
-    sh.fragmentShader = rep(sh.fragmentShader, '#include <common>', '#include <common>\nvarying vec2 vTUv; varying float vGu;');
+    treeBlast(sh);
+    sh.vertexShader = rep(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec3 aWind; attribute vec2 aPh; attribute vec4 aLeaf; varying vec2 vTUv; varying float vGu;' + TREE_BLAST_DECL);
+    sh.vertexShader = rep(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>' + TREE_V + TREE_BLAST_VERT + '\nvTUv = uv;');
+    sh.fragmentShader = rep(sh.fragmentShader, '#include <common>', '#include <common>\nvarying vec2 vTUv; varying float vGu; varying float vTreeScorch;');
+    sh.fragmentShader = rep(sh.fragmentShader, '#include <roughnessmap_fragment>', TREE_BLAST_FRAG + '\n#include <roughnessmap_fragment>');
     if (leaf) {
       sh.fragmentShader = rep(sh.fragmentShader, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         /* Pertahankan bent canopy normal (tidak dibalik faceDirection pada DoubleSide) -> kartu daun silang sisi belakang tetap menyatu mulus jadi volume 3D! */
@@ -500,8 +508,8 @@ function treeMat(leaf, far) {
             float _b1 = max(dot(-_Vd2, uSunDir), 0.0);
             float _backSun = (_b1 * _b1) * 0.85 + max(dot(-_Nt2, _sunV2), 0.0) * 0.38 + _wrapS;
             float _thinEdge = _fresT2 * (0.42 + 0.58 * _canH2);
-            vec3 _sssTint = mix(vec3(0.98, 1.30, 0.58), vec3(1.38, 1.06, 0.36), _warmT2);
-            reflectedLight.directDiffuse += diffuseColor.rgb * _sssTint * uSunCol * (_backSun * (0.68 + 0.30 * _warmT2) + _thinEdge * 0.48) * _sunGate;
+            vec3 _sssTint = mix(vec3(1.04, 1.36, 0.62), vec3(1.44, 1.08, 0.38), _warmT2);
+            reflectedLight.directDiffuse += diffuseColor.rgb * _sssTint * uSunCol * (_backSun * (0.84 + 0.36 * _warmT2) + _thinEdge * 0.62) * _sunGate;
           }
         }`);
       sh.fragmentShader = rep(sh.fragmentShader, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -534,9 +542,10 @@ function treeMat(leaf, far) {
   }, { propTier: true });
 }
 function treeDepthMat(leaf, far) { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leaf ? leafAtlas : null, alphaTest: leaf ? (far ? 0.24 : 0.42) : 0 }); if (far) m.defines = { TREE_FAR: '' }; if (leaf) m.defines = Object.assign(m.defines || {}, { TREE_LEAF: '' });
-  m.userData.dynCast = false; /* Keep near-LOD trees inside high-res static Cascade 0 shadow map instead of low-res DYN! */ return patch(m, 'tree3D' + (leaf ? 'L' : 'W') + (far ? 'F' : ''), sh => { sh.vertexShader = rep(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec3 aWind; attribute vec2 aPh; attribute vec4 aLeaf; varying float vGu;');
+  m.userData.dynCast = false; /* Keep near-LOD trees inside high-res static Cascade 0 shadow map instead of low-res DYN! */ return patch(m, 'tree3D' + (leaf ? 'L' : 'W') + (far ? 'F' : ''), sh => { sh.vertexShader = rep(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec3 aWind; attribute vec2 aPh; attribute vec4 aLeaf; varying float vGu;' + TREE_BLAST_DECL);
     treeWind.patch(sh);
-    sh.vertexShader = rep(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>' + TREE_V);
+    treeBlast(sh);
+    sh.vertexShader = rep(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>' + TREE_V + TREE_BLAST_VERT);
     /* Three.js r180 WebGLShadowMap overwrites customDepthMaterial.alphaTest from color material -> lock shadow threshold directly in GLSL! */
     if (leaf) sh.fragmentShader = rep(sh.fragmentShader, '#include <alphatest_fragment>', `if ( diffuseColor.a < ${far ? '0.24' : '0.42'} ) discard;`); }); }
 const _leafFMat = treeMat(true, true), _dLFMat = treeDepthMat(true, true);
@@ -1358,7 +1367,7 @@ const BLOKM_NO_TREE_RECTS = [
   [-3180, -3162, 6316, 6334], // Taman Kota Peruri retention pond 3 & boardwalk
   [-3052, -2904, 6674, 6806], // Blok M Square & 4-side tiled sidewalks
 ];
-const _noTreeRects = [...(ctx.CUSTOM_NO_TREE_RECTS || []), ...PASPAMPRES_NO_TREE_RECTS, ...BLOKM_NO_TREE_RECTS, ...BANTENG_NO_TREE_RECTS, ...KARET_NO_TREE_RECTS, ...DUKUH_ATAS_NO_TREE_RECTS, ...KOTA_BNI_NO_TREE_RECTS, ...HI_NO_TREE_RECTS, ...SENAYAN_CITY_NO_TREE_RECTS, ...SENAYAN_GOLF_NO_TREE_RECTS, ...SENAYAN_PRECINCT_NO_TREE_RECTS, ...GBK_PRECINCT_NO_TREE_RECTS, ...THAMRIN_PRECINCT_NO_TREE_RECTS];
+const _noTreeRects = [KEMENDAGRI_PAVING, ...(ctx.CUSTOM_NO_TREE_RECTS || []), ...PASPAMPRES_NO_TREE_RECTS, ...BLOKM_NO_TREE_RECTS, ...BANTENG_NO_TREE_RECTS, ...KARET_NO_TREE_RECTS, ...DUKUH_ATAS_NO_TREE_RECTS, ...KOTA_BNI_NO_TREE_RECTS, ...HI_NO_TREE_RECTS, ...SENAYAN_CITY_NO_TREE_RECTS, ...SENAYAN_GOLF_NO_TREE_RECTS, ...SENAYAN_PRECINCT_NO_TREE_RECTS, ...GBK_PRECINCT_NO_TREE_RECTS, ...THAMRIN_PRECINCT_NO_TREE_RECTS];
 compactTrees(t => {
   const tx = t[0], tz = t[1];
   const inLBTrack = Math.abs(tx - 744) < 42 && Math.abs(tz + 1542) < 34;
@@ -1478,7 +1487,7 @@ if (ctx.PARCEL_STORE && ctx.MODB && ctx.MODB.length) {
       (x > -168 && x < -62 && z > -1426 && z < -1379);     // pelataran upacara depan Mahkamah Agung RI
     compactTrees(t => clrIst(t[0], t[1]));
     for (const px of [-391.5, -338.5]) for (const pz of [-1392, -1404, -1418, -1432]) TREES.push([px, pz, 2, 0, 1.05]); // barisan Palem Raja halaman depan Istana Merdeka
-    for (const px of [-160, -144, -84, -68]) TREES.push([px, -1386, 2, 0, 1.0]); // Palem Raja mengapit depan Mahkamah Agung RI
+    // MA palms are queued from the actual planting beds via Stage 0 EXTRA_TREES.
     for (const [px, pz] of [[-412, -1436], [-412, -1402], [-314, -1436], [-314, -1402], [-398, -1564], [-354, -1564], [-398, -1608], [-354, -1608]]) TREES.push([px, pz, 2, 0, 1.0]);
   }
   window.__treeClear = { moved, shrunk, dropped, kept: TREES.length }; }
@@ -3526,6 +3535,7 @@ _vpM('luBake', _vpt); _vpt = performance.now();
 const FLAGS = []; { const d = DX.flag?.d || []; for (let i = 0; i < d.length; i += 2) FLAGS.push([d[i] * Qd, d[i + 1] * Qd]); }
 if (ctx.state.MONAS) { const [mx, mz] = ctx.state.MONAS.c; for (let k = 0; k < 4; k++) { const cf = LK.frame(mx, mz, k * Math.PI / 2); for (const dF of [64, 78]) for (const sd of [-1, 1]) FLAGS.push(cf.P(dF, sd * 13.8)); } }
 { const im = REC.b.find(b => b.n === 'Istana Merdeka'); if (im) { const fr = LK.obbOf(orient(im.r.map(pts2))[0]); FLAGS.push([fr.cx, -1419, 16.5, 1.42, 1]); } } // Sang Saka Merah Putih 18 m halaman depan Istana Merdeka (berkibar dinamis mengikuti angin)
+if (REC.b.some(b => b.id === 'w28706103') && !FLAGS.some(([x,z])=>Math.hypot(x-KEMENDAGRI_FLAG[0],z-KEMENDAGRI_FLAG[1])<2)) FLAGS.push(KEMENDAGRI_FLAG);
 if (REC.b.some(b => b.n === 'Mahkamah Agung')) FLAGS.push([-114.0, -1404.5, 14.6, 1.25, 1]); // Sang Saka Merah Putih 16 m halaman depan Mahkamah Agung RI
 FLAGS.push([-1224.0, -1036.0, 12.2, 1.15, 0]); // Sang Saka Merah Putih lapangan apel Mako Paspampres (Jl. Kesehatan / Tanah Abang II)
 let flagMesh = null, poleMesh = null;
@@ -3706,11 +3716,14 @@ if (ctx.state.ISTIQLAL_FOUNTAINS) for (const isf of ctx.state.ISTIQLAL_FOUNTAINS
   for (const f of F.p) { const r = orient([pts2(f.r)])[0], A = Math.abs(areaR(r)), c = centroid(r); if ((ctx.state.HI && Math.hypot(c[0] - ctx.state.HI.c[0], c[1] - ctx.state.HI.c[1]) < 40) || isNearIstiqlalFount(c[0], c[1]) || isLegacyGbkStatueFountain(c[0], c[1])) continue;
     const id = addFeat('w', { n: f.n || 'Air mancur', t: 'fountain', w: '', id: '' }, c, 6); FT[id].ring = r; FT[id].note = 'Kolam dari poligon amenity=fountain OSM; pola semburan adalah ilustrasi.';
     { const inn = insetRing(r, Math.min(0.55, Math.sqrt(A) * 0.06)); /* kolam = bibir batu (dinding luar + koping + dinding dalam), air turun di bawah bibir; dulu poligon rata = "kotak" */
-      if (inn) { LMK.put(stoneLM, LK.ext([r, inn.slice().reverse()], 0, 0.62), id); Bw.add('f', flatPoly([inn], 0.4, id)); } else Bw.add('f', flatPoly([r], 0.38, id));
+      const rings = [inn || r], wy = inn ? 0.4 : 0.38;
+      const basin = addFountainBasin(ctx, rings, wy);
+      if (inn) LMK.put(stoneLM, LK.ext([r, inn.slice().reverse()], 0, 0.62), id);
+      Bw.add('f', markBasinWater(flatPoly(rings, wy, id), basin));
       /* air mancur bertingkat (lathe): umpak, mangkuk bawah lebar, tiang, mangkuk atas, puncak. Kolam besar (> 2 500 m²) tetap pola semburan saja */
       if (A > 18 && A < 700 && inRing(c[0], c[1], r)) { const R = Math.min(3.4, Math.sqrt(A) * 0.17), V = (a, b) => new THREE.Vector2(a * R, b);
         const prof = [V(0.01, 0.38), V(0.34, 0.38), V(0.3, 0.75), V(0.14, 1.0), V(0.13, 1.55), V(0.55, 1.68), V(0.95, 1.82), V(1.0, 1.98), V(0.92, 2.02), V(0.3, 1.9), V(0.09, 1.92), V(0.08, 2.6), V(0.38, 2.72), V(0.46, 2.86), V(0.4, 2.9), V(0.08, 2.82), V(0.06, 3.3), V(0.13, 3.42), V(0.01, 3.8)];
-        LMK.put(stoneLM, new THREE.LatheGeometry(prof, 28).translate(c[0], 0, c[1]), id); Bw.add('f', flatPoly([Array.from({ length: 24 }, (_, i) => [c[0] + Math.cos(-i / 24 * 6.283) * R * 0.9, c[1] + Math.sin(-i / 24 * 6.283) * R * 0.9])], 1.93, id)); } }
+        LMK.put(stoneLM, new THREE.LatheGeometry(prof, 28).translate(c[0], 0, c[1]), id); Bw.add('f', markBasinWater(flatPoly([Array.from({ length: 24 }, (_, i) => [c[0] + Math.cos(-i / 24 * 6.283) * R * 0.9, c[1] + Math.sin(-i / 24 * 6.283) * R * 0.9])], 1.93, id), basin)); } }
     /* kolam besar (≥ 700 m², mis. Pesona Monas 80×45 m): semburan menari = barisan nozel sepanjang sumbu utama kolam,
        tiap 1,1 m di tiga baris, diarahkan oleh jetArr (tengah vertikal-tiap, tepi menyilang). Kolam kecil: cincin generik */
     if (A > 700) { const o = LK.obbOf(r), uu = [], vv = []; r.forEach(([x, z]) => { uu.push((x - o.cx) * o.u[0] + (z - o.cz) * o.u[1]); vv.push((x - o.cx) * o.v[0] + (z - o.cz) * o.v[1]); });
@@ -3723,7 +3736,9 @@ if (ctx.state.ISTIQLAL_FOUNTAINS) for (const isf of ctx.state.ISTIQLAL_FOUNTAINS
     else if (A > 25) JET_SPEC.push([c[0], c[1], Math.min(Math.sqrt(A) * 0.3, 16), Math.min(700, 60 + A * 0.6), 0.38]); }
   for (const [x2, z2] of F.n) { const x = x2 * Qd, z = z2 * Qd; if ((ctx.state.HI && Math.hypot(x - ctx.state.HI.c[0], z - ctx.state.HI.c[1]) < 60) || isNearIstiqlalFount(x, z) || isLegacyGbkStatueFountain(x, z)) continue; const ring = Array.from({ length: 16 }, (_, i) => [x + Math.cos(i / 16 * 6.283) * 2.6, z + Math.sin(i / 16 * 6.283) * 2.6]);
     LMK.put(stoneLM, LK.ext([ring, ring.map(([px, pz]) => [x + (px - x) * 0.82, z + (pz - z) * 0.82]).reverse()], 0, 0.62), -1); LMK.put(stoneLM, LK.cyl(x, z, 0, 0.9, 0.35, 0.28, 10), -1);
-    Bw.add('f', flatPoly([ring.map(([px, pz]) => [x + (px - x) * 0.82, z + (pz - z) * 0.82])], 0.4, -1)); JET_SPEC.push([x, z, 1.2, 60, 0.4]); }
+    const rings = [ring.map(([px, pz]) => [x + (px - x) * 0.82, z + (pz - z) * 0.82])];
+    const basin = addFountainBasin(ctx, rings, 0.4);
+    Bw.add('f', markBasinWater(flatPoly(rings, 0.4, -1), basin)); JET_SPEC.push([x, z, 1.2, 60, 0.4]); }
   /* waduk/situ/kolam/sungai 2D (natural=water): tanggul batu miter mulus di tepi daratan, OTOMATIS melompati tepi jahitan air-ke-air di percabangan sungai (NOL bendungan batu memotong kali!) */
   const _pondWallBot = (ctx.terrain && ctx.terrain.mode !== 'flat') ? -1.35 : 0;
   const _wpMeta = WATERP.map(rings => {
@@ -4023,9 +4038,12 @@ if (ctx.MODS) {
 const lampConeGeo = new THREE.PlaneGeometry(3.2, 3.2);
 const lampConeMat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, depthTest: true, side: THREE.FrontSide, blending: THREE.AdditiveBlending,
-  uniforms: { ...U },
+  uniforms: { ...U, ...craterUniforms(ctx) },
   vertexShader: `${GLSL_COMMON}
-    varying vec2 vUv; varying vec3 vWPos; varying float vTier;
+    uniform int uCraterCount;
+    uniform vec4 uCraterCuts[${MAX_CRATERS}];
+    ${CRATER_POWER_GLSL}
+    varying vec2 vUv; varying vec3 vWPos; varying float vTier, vPjuPower;
     void main() {
       vUv = uv;
       #ifdef USE_INSTANCING_COLOR
@@ -4040,6 +4058,7 @@ const lampConeMat = new THREE.ShaderMaterial({
       #endif
       headW = modelMatrix * headW;
       vWPos = headW.xyz;
+      vPjuPower = craterPower(vWPos);
       vec3 rt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
       vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
       float sc = mix(0.85, 1.35, clamp(uWet * 0.65 + uSmog * 0.35, 0.0, 1.0));
@@ -4047,7 +4066,7 @@ const lampConeMat = new THREE.ShaderMaterial({
       gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
     }`,
   fragmentShader: `${GLSL_COMMON}
-    varying vec2 vUv; varying vec3 vWPos; varying float vTier;
+    varying vec2 vUv; varying vec3 vWPos; varying float vTier, vPjuPower;
     vec2 _haloPju(vec2 xz, float hr, float roadTier){
       float hh = hr < 12.0 ? hr + 24.0 : hr;
       float ch = vnoise(xz * (1.0 / 135.0));
@@ -4060,7 +4079,7 @@ const lampConeMat = new THREE.ShaderMaterial({
       return vec2(max(duskOn, stormOn), max(smoothstep(tOn, tOn + 0.14, hh), smoothstep(0.24 + ch * 0.30, 0.52 + ch * 0.30, stormSig)));
     }
     void main() {
-      if (uCel > 0.5 || uZoom < 0.85) discard;
+      if (uCel > 0.5 || uZoom < 0.85 || vPjuPower <= 0.0) discard;
       vec2 _pju = _haloPju(vWPos.xz, uHour, vTier);
       if (_pju.x < 0.005) discard;
       vec2 q = (vUv - 0.5) * 2.0;
@@ -4075,7 +4094,7 @@ const lampConeMat = new THREE.ShaderMaterial({
       vec3 _colArt  = mix(vec3(1.0, 0.34, 0.08), vec3(1.0, 0.78, 0.42), _pju.y);
       vec3 _colKamp = vec3(1.0, 0.74, 0.38);
       vec3 _c = vTier < 0.25 ? _colTol : (vTier < 0.75 ? _colArt : _colKamp);
-      float intensity = (core * 0.65 + aura * (0.14 + 0.16 * locR + 0.08 * clamp(uSmog, 0.0, 1.2))) * _pju.x * zFade;
+      float intensity = (core * 0.65 + aura * (0.14 + 0.16 * locR + 0.08 * clamp(uSmog, 0.0, 1.2))) * _pju.x * zFade * vPjuPower;
       if (intensity < 0.003) discard;
       gl_FragColor = vec4(_c * intensity, intensity);
     }`

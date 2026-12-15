@@ -303,6 +303,7 @@ export function createQuake(ctx, sim) {
       // case loses one mid-height storey and settles on it (Kobe 1995,
       // Hualien 2018 lean). It never snaps and topples whole.
       if (!collapsed) {
+        plan.state = 3;
         plan.cutY = Math.max(y0, y1 - pitch * (1 + Math.floor(random() * 2))); plan.mode = 'shed'; plan.tag = 'crown-shed';
         return plan;
       }
@@ -558,13 +559,14 @@ export function createQuake(ctx, sim) {
     const end = main.shaking.until;
     for (const a of main.after) a.time = aftershockClock(a.days, end + AFTER_START, AFTER_SPAN, q.aftershocks.window);
     quakes.push(q);
-    queueBuildings(src, 1, q.seed, true);
-    propsAndTraffic(src, 1);
-    blackout(src, 1);
     main.rifts = buildRifts(q, { bounds: { x0: ctx.SX0, z0: ctx.SZ0, x1: ctx.SX1, z1: ctx.SZ1 }, cells: site.cells, field: F.field });
     main.riftsOpen = main.rifts.reduce((t, r) => Math.max(t, r.tA, r.tB), 0) + 3;
     packRifts(main.rifts, U.uQkRift.value);
     ribbon = createRiftMesh(ctx, scope, main.rifts);
+    // Publish span/rift support before any entity asks about the ground.
+    queueBuildings(src, 1, q.seed, true);
+    propsAndTraffic(src, 1);
+    blackout(src, 1);
     boils = buildBoils(q, F);
     listen(src, clamp(.5 + .5 * (F.field[cellIndex(ctx.CAM?.cur?.x ?? q.target.x, ctx.CAM?.cur?.z ?? q.target.z)].mmi - 4) / 5), F.ev.Ts);
     if (ctx.SH) ctx.SH.needStatic = true;
@@ -668,7 +670,7 @@ export function createQuake(ctx, sim) {
     // An open rift closes roads and paths across it.
     blocked: (x, z, pad = 0) => {
       if (!main?.rifts?.length) return false;
-      const r = riftAt(main.rifts, x, z, sim.time - main.q.time);
+      const r = riftAt(main.rifts, x, z, sim.time - main.q.time, true);
       return !!r && r.gap < pad;
     },
     rifts: () => main?.rifts ?? [],

@@ -1,0 +1,28 @@
+// Thamrin Residences Office Park, two 12-bay runs along Avenue I. See docs/research/thamrin-ruko.md.
+// Literal data: the Vite curation-only pass strips non-data declarations.
+export const THAMRIN_RUKO_CURATION = {
+  w849812165: { n: 'Thamrin Residences · Office Park B', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812164: { n: 'Thamrin Residences · Office Park B', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812163: { n: 'Thamrin Residences · Office Park B', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812162: { n: 'Thamrin Residences · Office Park B', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812161: { n: 'Thamrin Residences · Office Park B', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812160: { n: 'Thamrin Residences · Office Park B', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812159: { n: 'Thamrin Residences · Office Park B', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812158: { n: 'Thamrin Residences · Office Park B', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812157: { n: 'Thamrin Residences · Office Park B', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812156: { n: 'Thamrin Residences · Office Park B', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812155: { n: 'Thamrin Residences · Office Park B', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812154: { n: 'Thamrin Residences · Office Park B', h: 14, st: 3, t: 'commercial', own: true, note: 'Tepi lorong antara blok A dan B.' },
+  w849812166: { n: 'Thamrin Residences · Office Park A', h: 14, st: 3, t: 'commercial', own: true, note: 'Tepi lorong antara blok A dan B.' },
+  w849812153: { n: 'Thamrin Residences · Office Park A', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812152: { n: 'Thamrin Residences · Office Park A', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812151: { n: 'Thamrin Residences · Office Park A', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812150: { n: 'Thamrin Residences · Office Park A', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812149: { n: 'Thamrin Residences · Office Park A', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812148: { n: 'Thamrin Residences · Office Park A', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812147: { n: 'Thamrin Residences · Office Park A', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812146: { n: 'Thamrin Residences · Office Park A', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812145: { n: 'PT Rukun Raharja Tbk · Office Park A 01–05', h: 14, st: 3, t: 'commercial', own: true, note: 'Alamat kantor terdaftar, bukan konfirmasi operasional saat renovasi. Letak pintu dimodelkan.' },
+  w849812144: { n: 'Thamrin Residences · Office Park A', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+  w849812143: { n: 'Thamrin Residences · Office Park A', h: 14, st: 3, t: 'commercial', own: true, note: 'Rukan empat lantai di Jalan Avenue I. Pembagian ruang luar dimodelkan.' },
+};

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createToonPrintMaterial } from './world-b-toon.js';
+import { FOUNTAIN_PUMP_GLSL } from '../disaster/fountain-basins.js';
 
 /* ============================================================================
    CEL-WORLD-GEO.JS — TRUE 3D GEOMETRIC WORLD RECONSTRUCTION (WORLD B)
@@ -547,7 +548,7 @@ function buildLightningBoltGeo() {
    5) ENTRYPOINT: createCelWorldGeo(ctx) — LAZY-BUILT FULL WORLD B!
    ============================================================================ */
 export function createCelWorldGeo({
-  scene, U, GLSL_COMMON, patch, TREES, PEDS, TRAINS, VEH, CLOUDS, JET_SPEC,
+  scene, U, GLSL_COMMON, patch, TREES, PEDS, TRAINS, VEH, CLOUDS, JET_SPEC, fountainCuts,
   MODB, GREEN, GPU, CFG, inView, trainAt, CLIP, SX0, SX1, SZ0, SZ1, hj
 }) {
   const root = new THREE.Group();
@@ -882,7 +883,8 @@ export function createCelWorldGeo({
     /* ---- H) 3D STYLIZED CARTOON WATER DROPLET FOUNTAINS (REPLACES REALISTIC MIST!) ---- */
     {
       const fShader = sh => {
-        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aJ; uniform vec3 uC; uniform float uRing;');
+        Object.assign(sh.uniforms, fountainCuts);
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${FOUNTAIN_PUMP_GLSL}\nattribute vec2 aJ; uniform vec3 uC; uniform float uRing;`);
         sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
           float outer = step(aJ.x, 0.7), ring = mix(uRing * 0.38, uRing, outer), n = mix(8.0, 20.0, outer);
           float jet = floor(aJ.x * 1000.0), an = (mod(jet, n) / n) * 6.2831;
@@ -890,7 +892,7 @@ export function createCelWorldGeo({
           vec2 dir = vec2(cos(an), sin(an));
           float up = mix(15.5, 10.8, outer) * k, out_ = mix(1.2, -2.0, outer) * k;
           vec3 p = uC + vec3(dir.x * ring + dir.x * out_ * t, up * t - 4.9 * t * t, dir.y * ring + dir.y * out_ * t);
-          float sz = (0.35 + 0.55 * sin((t / T) * 3.14159)) * step(0.0, p.y - uC.y);
+          float sz = (0.35 + 0.55 * sin((t / T) * 3.14159)) * step(0.0, p.y - uC.y) * pumpPower(uC.xz);
           transformed = p + transformed * sz;`);
         sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{
           float _fInk = (1.0 - smoothstep(0.20, 0.45, abs(dot(normalize(vNormal), normalize(vViewPosition)))));

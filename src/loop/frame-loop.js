@@ -466,9 +466,7 @@ function tickBody(rafNow) {
     _projOrb(CELESTIAL.sunGroup, CELESTIAL.sunCoreMat.uniforms.uVis.value, SKY_UNI.uWarmS.value, GRADE.uniforms.uSunScr.value);
     _projOrb(CELESTIAL.moonGroup, CELESTIAL.moonCoreMat.uniforms.uVis.value, 0, GRADE.uniforms.uMoonScr.value);
     _projSunHeat(perspK, GRADE.uniforms.uSunHeat.value); }
-  /* titik asal berkas di layar dihitung di shaftAnchor() saat pass volumetrik di-render (matriks kamera final frame ini) */
-  { const BU = volPass.blurMat.uniforms; BU.uJ.value = 0;
-    const sy0 = CELESTIAL.sunDir.y; BU.uMix.value = ((sy0 > 0 ? 1 - THREE.MathUtils.smoothstep(sy0, 0.10, 0.62) : 0) * (1 - U.uNight.value) + 0.36 * U.uNight.value) * (1 - ENV.rainT * 0.6); }
+  /* Pure world-space volumetric godrays: shaftAnchor() refreshes depth bounds & bilateral tolerance during VolumetricPass.render() */
   pm('sky+cam'); stepFX(dt); updView(); placeRim(); pm('applyCam/fx');
   { const p = CAM.cur.proj, camDist = ctx.state.cam === ortho ? D : persp.position.distanceTo(_tgtV.set(CAM.cur.x, 0, CAM.cur.z));
     const span = THREE.MathUtils.lerp(viewH(CAM.cur.zoom) * 0.707, Math.min(camDist * 0.55, viewH(CAM.cur.zoom) * 1.15), p);
@@ -480,89 +478,85 @@ function tickBody(rafNow) {
     }
     const _stillLock = !BENCH.freeze && (JIT.stillF || 0) >= 12;
     U.uFogRef.value.set(camDist, span, 0); U.uFrameJ.value = (_stillLock || BENCH.freezeT) ? 0.37 : ((ctx.state.frame * 0.618034) % 1); }
-  /* Volumetrik Crepuscular Shafts: tegas & rapi di Pagi (06:15-08:45) & Sore/Golden Hour (15:30-17:50), jernih tipis (14%) di siang, perak lembut di malam.
-     Digerakkan oleh elevasi fisik asli Matahari (CELESTIAL.sunDir.y, bukan L.y yang dijepit >= 0.24!) & tidak pernah dimatikan AQ. */
+  /* Volumetrik Crepuscular Shafts: pearlescent pagi, elegan menembus celah awan/pohon/menara saat siang, golden-apricot sore, dreamy violet senja, perak-kobalt malam!
+     Digerakkan oleh elevasi fisik asli Matahari (CELESTIAL.sunDir.y, bukan L.y yang dijepit!) & tidak pernah dimatikan AQ. */
   { const day = 1 - U.uNight.value;
+    const twVol = 4 * U.uNight.value * (1 - U.uNight.value);
     const sunY = CELESTIAL.sunDir.y;
     const horizK = THREE.MathUtils.smoothstep(sunY, -0.015, 0.045);
-    const lowK = 1 - THREE.MathUtils.smoothstep(sunY, 0.04, 0.56);
-    const goldenK = horizK * (0.25 + 0.75 * lowK) * (1 - THREE.MathUtils.smoothstep(sunY, 0.42, 0.66));
-    /* Use viewport-local ENV.camRain (plus explicit Rain/Storm modes) so a distant cloud cell 4 km away never forces 6 volumetric sub-passes at dry midday! */
+    const lowK = 1 - THREE.MathUtils.smoothstep(sunY, 0.04, 0.58);
+    const goldenK = horizK * (0.30 + 0.70 * lowK) * (1 - THREE.MathUtils.smoothstep(sunY, 0.44, 0.72));
+    /* Use viewport-local ENV.camRain (plus explicit Rain/Storm modes) so a distant cloud cell 4 km away never forces rain-mist at dry midday! */
     const localRain = Math.max(ENV.camRain || 0, ENV.wxMode >= 2 ? (ENV.rainT || 0) : 0);
     const rainVol = THREE.MathUtils.clamp(Math.max(localRain * 0.95, (ENV.stormT || 0) * 1.15), 0, 1.25);
-    const middayFade = 1 - THREE.MathUtils.smoothstep(sunY, 0.38, 0.48);
-    const vk = Math.max(day * Math.max(goldenK, 0.09 * THREE.MathUtils.smoothstep(sunY, -0.015, 0.06) * middayFade), U.uNight.value * 0.44) * (1 - ENV.rainT * 0.30) * (1 - U.uCel.value);
+    const middayShaft = (0.12 + 0.30 * Math.min(1, (SA.cov || 0) * 2.4)) * THREE.MathUtils.smoothstep(sunY, -0.015, 0.06);
+    const moonVolK = THREE.MathUtils.smoothstep(U.uNight.value, 0.58, 0.92);
+    const vk = Math.max(day * Math.max(goldenK, middayShaft), twVol * 0.14 * horizK, moonVolK * 0.28) * (1 - ENV.rainT * 0.28) * (1 - U.uCel.value);
     AQ.volK += ((CFG.vol && !/novol/.test(location.search) ? 1 : 0) - AQ.volK) * (1 - Math.exp(-dt * 5)); if (AQ.volK < 0.005) AQ.volK = 0;
-    /* De-duplicate volumetric pass at dry midday (fog_fragment + GRADE sun-bloom already handle midday atmosphere);
-       keep full volumetric shafts active during Pagi, Sore/Golden Hour, Night, Rain, and Storm! */
     U.uVolOn.value = !ctx.state._archBypassVol && !fullCel && U.uHeightTex.value && (Math.max(vk, rainVol * 0.45) * AQ.volK > 0.045) ? 1 : 0;
     if (U.uSmogTex.value) U.uSmogP.value.w = GPU.tier >= 2 && U.uVolOn.value > 0.5 && AQ.lvl < 3 ? 2 : 1; /* [SMOG v2] stabil di AQ L0..L2 */
     U.uShadowBlend.value = 0;
     if (U.uVolOn.value) { U.uVolDir.value.copy(U.uCamBack.value).negate();
       const isPMv = THREE.MathUtils.smoothstep(ENV.hour, 11.5, 12.5);
       const isNightV = U.uNight.value > 0.55;
-      const volBase = isNightV ? 0.68 * U.uNight.value : 0.92;
-      /* Palet berkas bersih & cerah siang/sore + perak-kobalt bulan di malam hari */
+      /* Pure world-space volumetric radiance (semi-photorealistic balance: crisp shafts without muddy veil!) */
+      const volBase = isNightV ? 0.64 * moonVolK : 0.92;
+      /* 5-Phase Semi-Photorealistic Volumetric Shaft Palette: Crisp Morning -> Neutral Daylight -> Natural Golden Hour -> Blue-Hour Dusk -> Silver-Slate Night */
       { const sc = sun.color, m = Math.max(sc.r, sc.g, sc.b, 1e-3), lk = lowK * lowK, hk = Math.pow(lowK, 3.0);
-        const pr = isNightV ? 0.64 : 1.0;
-        /* Unified Sunrise Golden-Honey & Sunset Warm-Amber volumetric shaft palettes matching sky-weather.js 1:1! */
-        const pg = isNightV ? 0.78 : THREE.MathUtils.lerp(0.94 - 0.10 * lk - 0.03 * hk, 0.94 - 0.13 * lk - 0.04 * hk, isPMv);
-        const pb = isNightV ? 1.00 : THREE.MathUtils.lerp(0.85 - 0.19 * lk, 0.85 - 0.22 * lk + 0.03 * hk, isPMv);
-        _cVolMul.setRGB(THREE.MathUtils.lerp(1, sc.r / m, 0.45) * pr, THREE.MathUtils.lerp(1, sc.g / m, 0.45) * pg, THREE.MathUtils.lerp(1, sc.b / m, 0.45) * Math.max(0.46, pb), THREE.SRGBColorSpace);
-        const elevScale = isNightV ? 1.05 : (1 - 0.62 * THREE.MathUtils.smoothstep(sunY, 0.38, 0.68)) * (0.88 + 0.38 * lowK * horizK);
+        let pr = isNightV ? 0.72 : 1.0;
+        let pg = isNightV ? 0.84 : THREE.MathUtils.lerp(0.97 - 0.04 * lk, 0.95 - 0.12 * lk - 0.03 * hk, isPMv);
+        let pb = isNightV ? 1.04 : THREE.MathUtils.lerp(0.94 - 0.08 * lk, 0.88 - 0.20 * lk + 0.02 * hk, isPMv);
+        if (twVol > 0.04) {
+          pr = THREE.MathUtils.lerp(pr, 0.90, twVol * 0.45);
+          pg = THREE.MathUtils.lerp(pg, 0.84, twVol * 0.45);
+          pb = THREE.MathUtils.lerp(pb, 0.98, twVol * 0.45);
+        }
+        _cVolMul.setRGB(THREE.MathUtils.lerp(1, sc.r / m, 0.45) * pr, THREE.MathUtils.lerp(1, sc.g / m, 0.45) * pg, THREE.MathUtils.lerp(1, sc.b / m, 0.45) * Math.max(0.42, pb), THREE.SRGBColorSpace);
+        const elevScale = isNightV ? 1.05 : (1 - 0.34 * THREE.MathUtils.smoothstep(sunY, 0.42, 0.72)) * (0.94 + 0.42 * lowK * horizK);
         U.uVolCol.value.set(m, m, m).multiplyScalar(elevScale * volBase * vk * AQ.volK).multiply(_cVolMul); }
       { const ss = THREE.MathUtils.smoothstep, RU = volPass.rayMat.uniforms;
         const morning = (1 - isPMv) * horizK * (1 - ss(sunY, 0.04, 0.48)), evening = isPMv * horizK * (1 - ss(sunY, 0.04, 0.48));
         RU.uRainVol.value = rainVol * AQ.volK;
-        RU.uLowSunK.value = Math.max(lowK * horizK * day, U.uNight.value * 0.38);
-        /* Controlled tropical atmospheric mist: clean morning/evening air preserves rich street shadow depth while monsoon rain mist rises! */
-        const dryMist = (morning * 0.032 + evening * 0.026 + U.uSmog.value * 0.028) * (1 - U.uNight.value) + 0.030 * U.uNight.value;
+        RU.uLowSunK.value = Math.max(lowK * horizK * day, twVol * 0.20 * horizK, moonVolK * 0.28);
+        const dryMist = (morning * 0.036 + evening * 0.030 + 0.014 * day + U.uSmog.value * 0.026) * (1 - U.uNight.value) + 0.026 * U.uNight.value;
         RU.uMist.value = dryMist + rainVol * (0.082 * (1 - U.uNight.value) + 0.068 * U.uNight.value);
-        RU.uVolN.value = CFG.volN || 20;
-        /* Panjang raymarch proporsional terhadap tinggi gedung; sedikit lebih jauh saat hujan agar kedalaman atmosfer antar blok terbaca */
-        RU.uRayLen.value = THREE.MathUtils.clamp(viewH(Math.max(CAM.cur.zoom, VOL_ZREF)) * 0.68 * (1 + 0.18 * lowK + 0.22 * rainVol), 95, 290);
-        RU.uHRange.value = THREE.MathUtils.clamp(viewH(CAM.cur.zoom) * 0.75, 560, 2400);
-        /* [C2] Lapisan haze celah awan & kolom kelembapan hujan */
-        RU.uClHaze.value = (0.05 + 0.11 * goldenK + 0.03 * U.uSmog.value + 0.12 * rainVol) * THREE.MathUtils.clamp(0.45 + CLOUD_P.haze * 0.75, 0.25, 1.35) * CLOUD_P.sunIntensity * (1 - U.uNight.value * 0.72);
-        /* [P3] udara semantik koridor jalan (tire spray!), tajuk pohon, & gang -> tetap aktif kuat saat hujan! */
-        RU.uSemK.value = ((0.14 + 0.92 * goldenK) * (1 - U.uNight.value) + 0.28 * U.uNight.value) * (1 - ENV.rainT * 0.25) + rainVol * 0.58;
-        const zScale = THREE.MathUtils.lerp(0.65, 1.0, THREE.MathUtils.smoothstep(CAM.cur.zoom, 0.35, 1.25));
-        volPass.blurMat.uniforms.uLen.value = (0.024 + 0.032 * lowK * horizK) * zScale;
-        moteMat.uniforms.uMoteK.value = THREE.MathUtils.clamp(goldenK * 1.3 + RU.uMist.value * 0.5, 0, 1);
-        /* Beer-Lambert volumetric extinction: ringan (0.042) di hari cerah, naik mantap (0.18..0.28) dalam hujan/badai untuk stratifikasi kedalaman nyata! */
-        const dryExt = 0.042 * THREE.MathUtils.clamp(goldenK * 1.0 + dryMist * 0.4, 0.02, 1);
+        RU.uVolN.value = CFG.volN || 16;
+        /* World-altitude raymarch cap decoupled from zoom (consistent across Ortho, Perspective, zoom & rotate!) */
+        RU.uRayLen.value = 640;
+        RU.uHRange.value = 1800;
+        /* Cloud-gap & upper-canopy scattering curtain */
+        RU.uClHaze.value = (0.095 + 0.125 * goldenK + 0.035 * U.uSmog.value + 0.14 * rainVol) * THREE.MathUtils.clamp(0.52 + CLOUD_P.haze * 0.75, 0.30, 1.45) * CLOUD_P.sunIntensity * (1 - U.uNight.value * 0.65);
+        /* Semantic street/tree-canopy/canyon scattering */
+        RU.uSemK.value = ((0.26 + 0.72 * goldenK) * (1 - U.uNight.value) + 0.24 * U.uNight.value) * (1 - ENV.rainT * 0.20) + rainVol * 0.58;
+        moteMat.uniforms.uMoteK.value = THREE.MathUtils.clamp(goldenK * 1.35 + RU.uMist.value * 0.65, 0, 1);
+        const dryExt = 0.034 * THREE.MathUtils.clamp(goldenK * 1.0 + dryMist * 0.4, 0.02, 1);
         const rainExt = rainVol * (0.18 + 0.08 * (ENV.stormT || 0));
-        volPass.compMat.uniforms.uExtK.value = Math.min(0.32, Math.max(dryExt, rainExt));
+        volPass.compMat.uniforms.uExtK.value = Math.min(0.30, Math.max(dryExt, rainExt));
+        /* Pure atmospheric advection driven strictly by world wind & thermal convection (ZERO camera-velocity turbulence!) */
         const wv = U.uWind.value; RU.uMistOff.value.x += wv.x * dt * 0.03; RU.uMistOff.value.y += wv.y * dt * 0.03;
         const vhI = viewH(CAM.cur.zoom);
         RU.uVEye.value.set(CAM.cur.x, 0, CAM.cur.z).addScaledVector(U.uCamBack.value, vhI * 1.8);
-        { const sp = Math.hypot(CAM.vel.x, CAM.vel.z) / Math.max(vhI, 1) + Math.abs(CAM.vel.lz) * 0.8 + Math.abs(CAM.vel.yaw || 0) * 0.5;
-          const tgt = REDUCED ? 0 : THREE.MathUtils.clamp(sp * 1.6, 0, 1), st = RU.uStir.value;
-          st.z += (tgt - st.z) * (1 - Math.exp(-dt * (tgt > st.z ? 6 : 0.8)));
-          st.x += CAM.vel.x * dt * 0.009; st.y += CAM.vel.z * dt * 0.009;
-          const dm = vhI * 0.08, clampM = v => THREE.MathUtils.clamp(v, -dm, dm);
-          moteMat.uniforms.uMStir.value.set(clampM(-CAM.vel.x * 0.35 * st.z), clampM(-CAM.vel.z * 0.35 * st.z), st.z); }
+        RU.uStir.value.set(0, 0, 0);
+        moteMat.uniforms.uMStir.value.set(wv.x * 1.6, wv.y * 1.6, 0);
+        /* Couple disaster impact flash (meteor/nuclear) into world-space volumetric scattering */
+        if (RU.uImpFlashK && GRADE.uniforms.uFlashK) {
+          RU.uImpFlashK.value = GRADE.uniforms.uFlashK.value;
+          if (GRADE.uniforms.uFlashLight) RU.uImpFlash.value.copy(GRADE.uniforms.uFlashLight.value);
+        }
         { let s = 0; const cs = U.uClSun.value, k = (U.uClY.value - 0) / Math.max(cs.y, 0.2), qx = CAM.cur.x + cs.x * k, qz = CAM.cur.z + cs.z * k, R0 = Math.max(vhI * 0.35, 60);
           for (const c of U.uCl.value) { if (c.w <= 0) continue; const d = Math.max(0, Math.hypot(qx - c.x, qz - c.y) - R0 * 0.5) / Math.max(c.z, 1); s = Math.max(s, c.w * (1 - THREE.MathUtils.smoothstep(d, 0.25, 1.0))); }
           SA.cov = (SA.cov ?? s) + (s - (SA.cov ?? s)) * (1 - Math.exp(-dt * 1.5));
-          const cv = SA.cov, gain = (1 - 0.30 * cv) * (1 + 1.5 * cv * (1 - cv));
-          U.uVolCol.value.multiplyScalar(gain); volPass.blurMat.uniforms.uLen.value *= 1 + 0.45 * cv * (1 - cv) * 4;
-          { const FU = volPass.fanMat.uniforms, CU = volPass.compMat.uniforms, clOp = THREE.MathUtils.clamp(cloudU.uOpacity.value / 0.55, 0, 1) * (cloudMesh.visible ? 1 : 0);
+          const cv = SA.cov, gain = (1 - 0.24 * cv) * (1 + 1.55 * cv * (1 - cv));
+          U.uVolCol.value.multiplyScalar(gain);
+          { const CU = volPass.compMat.uniforms;
             if (U.uFlash.value > 0.02) U.uVolCol.value.add(_cTmp.setRGB(0.55, 0.72, 1.15).multiplyScalar(U.uFlash.value * 0.42));
-            const fanK = (0.075 + 0.095 * lowK * horizK) * (1 + 0.40 * cv * (1 - cv) * 4) * (1 + 0.24 * clOp);
-            CU.uFanCol.value.copy(U.uVolCol.value).multiplyScalar(fanK);
-            /* Jaga konsistensi Ortho & Perspective: nol sun-corner glare berlebihan yang membakar pojok maket saat pagi/sore! */
-            CU.uGlow.value = 0;
-            FU.uFanLen.value = THREE.MathUtils.lerp(0.085, 0.175, THREE.MathUtils.smoothstep(CAM.cur.zoom, 0.35, 1.35)) * (0.78 + 0.36 * lowK);
-            FU.uClOp.value = clOp; FU.uFanN.value = GPU.tier === 0 || AQ.lvl >= 2 ? 12 : 16;
             const pxM = vpH * renderer.getPixelRatio() / Math.max(1, viewH(CAM.cur.zoom)), shK = day * (1 - ENV.rainT * 0.8);
             const giZ = THREE.MathUtils.smoothstep(CAM.cur.zoom, 0.45, 1.15);
             CU.uBR.value = THREE.MathUtils.clamp(7 * pxM, 6, 64); CU.uGIj.value = 0;
-            CU.uGI.value = 0.055 * shK * (1 - 0.5 * cv) * giZ * (1 - U.uCel.value);
-            /* Subtle shadow-edge relation only (primary shadow tinting lives in 3D PBR _mqShTint -> zero double shadow darkening!) */
-            CU.uShG.value = 0.05 * shK * (1 - 0.5 * cv) * giZ * (1 - U.uCel.value);
-            CU.uShTint.value.setRGB(THREE.MathUtils.lerp(0.90, 0.88, lowK), THREE.MathUtils.lerp(0.95, 0.89, lowK), 1.06);
-            CU.uRimCol.value.copy(sun.color).multiplyScalar(0.035 * (1 + 1.5 * lowK)); } } } } }
+            CU.uGI.value = 0.072 * shK * (1 - 0.45 * cv) * giZ * (1 - U.uCel.value);
+            CU.uShG.value = 0.055 * shK * (1 - 0.5 * cv) * giZ * (1 - U.uCel.value);
+            CU.uShTint.value.setRGB(THREE.MathUtils.lerp(0.92, 0.90, lowK), THREE.MathUtils.lerp(0.96, 0.93, lowK), 1.06);
+            CU.uRimCol.value.copy(sun.color).multiplyScalar(0.052 * (1 + 1.65 * lowK)); } } } } }
   const z = CAM.cur.zoom, pProj = CAM.cur.proj, ppmNow = vpH / Math.max(1, viewH(z));
   U.uZoom.value = z; U.uPpm.value = ppmNow;
   // LOD berbasis ukuran piksel nyata (ppm = px/m) & culling jarak kontinu saat transisi perspektif
@@ -1201,6 +1195,7 @@ function tickBody(rafNow) {
   }
   if (!ctx.state.hydrationDone) ctx.giantSplitter?.run(3.5); // time-sliced split before first GPU upload (<= 3.5ms/frame)
   ctx.coldStore?.update(ctx.state.frame);
+  const ghostSourcesChanged = ctx.syncDisasterGhostSources?.(ctx.state._staticVisDirty);
   if (!ctx.state.__warming && ctx.pumpShaderWarmup) ctx.pumpShaderWarmup();
   fitShadow(L);
   renderCityShadow(L, !!SH.needStatic);
@@ -1215,7 +1210,7 @@ function tickBody(rafNow) {
       U.uShadowNrmBias.value = Math.min(1.65, Math.max(0.14, (SH.SA / Math.max(1024, CFG.shadow)) * 0.52));
     } }
   pm('shadowfit');
-  // [INTERACTIVE TILT-SHIFT v17 — RESTORED FULL f1fbb85 OPTICS + LIVE HOVER & 3D CLICK-TO-FOCUS!]
+  // [INTERACTIVE WORLD-SPACE SCHEIMPFLUG TILT-SHIFT & OPTICAL FOCUS CONTROLLER]
   focus.clickPulse = Math.max(0, (focus.clickPulse || 0) - dt * 1.8);
   if (focus.lockTimer > 0 && ctx.state.pinnedF < 0) {
     focus.lockTimer -= dt;
@@ -1224,34 +1219,75 @@ function tickBody(rafNow) {
   const focusF = active >= 0 ? active : ctx.state.rawHoverF;
   const fk = focusF >= 0 ? FT[focusF].kind : '';
   const hasLock = ctx.state.pinnedF >= 0 || focus.lockF >= 0 || !!focus.lockWorld || focus.lockY !== null;
+  const spanFocus = Math.max(45, viewH(z));
+  const camGroundY = ctx.getGroundY ? ctx.getGroundY(CAM.cur.x, CAM.cur.z) : 0;
+  let fxW = CAM.cur.x, fyW = camGroundY + 12, fzW = CAM.cur.z;
   if (ctx.state.pinnedF >= 0) {
     const F = FT[ctx.state.pinnedF], [, sy] = project(F.c[0], F.top * 0.45, F.c[1]);
     focus.goal = _clampFocus(1 - sy / vpH);
+    fxW = F.c[0]; fyW = F.top * 0.42; fzW = F.c[1];
   } else if (focus.lockF >= 0) {
     const F = FT[focus.lockF], [, sy] = project(F.c[0], F.top * 0.45, F.c[1]);
     focus.goal = _clampFocus(1 - sy / vpH);
+    fxW = F.c[0]; fyW = F.top * 0.42; fzW = F.c[1];
   } else if (focus.lockWorld) {
     const [, sy] = project(focus.lockWorld.x, focus.lockWorld.y || 0, focus.lockWorld.z);
     focus.goal = _clampFocus(1 - sy / vpH);
+    fxW = focus.lockWorld.x; fyW = focus.lockWorld.y || 0; fzW = focus.lockWorld.z;
   } else if (focus.lockY !== null) {
     focus.goal = _clampFocus(focus.lockY);
+    const hitY = groundAt(vpW * 0.5, (1 - focus.goal) * vpH, _tgtV);
+    if (hitY) { fxW = hitY.x; fyW = hitY.y; fzW = hitY.z; }
   } else if (focusF >= 0 && (fk === 'b' || fk === 'm' || fk === 'hi' || fk === 'l')) {
     const F = FT[focusF], [, sy] = project(F.c[0], F.top * 0.45, F.c[1]);
     focus.goal = _clampFocus(1 - sy / vpH);
+    fxW = F.c[0]; fyW = F.top * 0.42; fzW = F.c[1];
   } else if (MOUSE.in && MOUSE.type !== 'touch' && MOUSE.y >= 0) {
     focus.goal = _clampFocus(1 - MOUSE.y / vpH);
+    if (Number.isFinite(MOUSE.gx) && Number.isFinite(MOUSE.gz) && (MOUSE.gx !== 0 || MOUSE.gz !== 0)) {
+      fxW = MOUSE.gx; fyW = (ctx.getGroundY ? ctx.getGroundY(MOUSE.gx, MOUSE.gz) : 0) + 6; fzW = MOUSE.gz;
+    }
   } else {
     focus.goal = 0.5;
   }
+  /* Keep unpinned off-screen world locks gracefully bounded so panning across Jakarta never leaves the whole frame blurred */
+  if (ctx.state.pinnedF < 0) {
+    const dLock = Math.hypot(fxW - CAM.cur.x, fzW - CAM.cur.z);
+    const maxLockD = spanFocus * 0.95;
+    if (dLock > maxLockD && dLock > 1e-3) {
+      const kClamp = maxLockD / dLock;
+      fxW = CAM.cur.x + (fxW - CAM.cur.x) * kClamp;
+      fzW = CAM.cur.z + (fzW - CAM.cur.z) * kClamp;
+    }
+  }
   if (!Number.isFinite(focus.cur)) focus.cur = 0.5;
   const focusSpd = focus.clickPulse > 0.05 ? 10.5 : 6.8;
-  focus.cur += (focus.goal - focus.cur) * (REDUCED ? 1 : 1 - Math.exp(-focusSpd * dt));
+  const fAlpha = REDUCED ? 1 : 1 - Math.exp(-focusSpd * dt);
+  focus.cur += (focus.goal - focus.cur) * fAlpha;
+  focus.worldGoal.set(fxW, fyW, fzW);
+  if (!focus.worldReady || !Number.isFinite(focus.worldCur.x)) {
+    focus.worldCur.copy(focus.worldGoal);
+    focus.worldReady = true;
+  } else {
+    focus.worldCur.lerp(focus.worldGoal, fAlpha);
+  }
+  /* Scheimpflug tilted focal plane normal: horizontal forward away from camera + gentle upward wedge tilt
+     so focused skyscrapers remain razor-sharp from ground floor to helipad while FG & BG cream out smoothly! */
+  const cb = U.uCamBack.value;
+  let fnx = -cb.x, fnz = -cb.z;
+  const fnLen = Math.hypot(fnx, fnz);
+  if (fnLen > 1e-4) { fnx /= fnLen; fnz /= fnLen; } else { fnx = 0; fnz = -1; }
+  const fny = THREE.MathUtils.lerp(0.04, 0.16, pProj);
+  const fnNorm = 1 / Math.hypot(fnx, fny, fnz);
   /* Diorama zooms: smooth ramp to 0 across z=0.56..0.84 -> ZERO 1-frame Bokeh pop! */
   const farEase = THREE.MathUtils.smoothstep(z, 0.56, 0.84);
-  const str = THREE.MathUtils.clamp(THREE.MathUtils.mapLinear(z, 0.75, 3.6, 1.0, 0.18), 0.18, 1.0) * farEase * THREE.MathUtils.lerp(1.0, 0.68, pProj) * (1.0 - U.uCel.value * 0.85);
+  const str = THREE.MathUtils.clamp(THREE.MathUtils.mapLinear(z, 0.75, 3.6, 1.0, 0.22), 0.22, 1.0) * farEase * THREE.MathUtils.lerp(1.0, 0.78, pProj) * (1.0 - U.uCel.value * 0.85);
   const bandCur = Math.max(0.13, CFG.tilt.band + (hasLock || focusF >= 0 || (MOUSE.in && MOUSE.type !== 'touch') ? 0 : 0.045) + (1.0 - farEase) * 0.12 - focus.clickPulse * 0.025);
   const scrimVal = (1.0 - U.uCel.value * 0.5) * THREE.MathUtils.smoothstep(z, 0.56, 0.74);
   if (GRADE.uniforms.uFocus) GRADE.uniforms.uFocus.value = focus.cur;
+  if (GRADE.uniforms.uFocusPos) GRADE.uniforms.uFocusPos.value.copy(focus.worldCur);
+  if (GRADE.uniforms.uFocusNorm) GRADE.uniforms.uFocusNorm.value.set(fnx * fnNorm, fny * fnNorm, fnz * fnNorm);
+  if (GRADE.uniforms.uFocusSpan) GRADE.uniforms.uFocusSpan.value = spanFocus;
   if (GRADE.uniforms.uBand) GRADE.uniforms.uBand.value = bandCur;
   if (GRADE.uniforms.uPersp) GRADE.uniforms.uPersp.value = pProj;
   if (GRADE.uniforms.uStr) GRADE.uniforms.uStr.value = str;
@@ -1265,7 +1301,8 @@ function tickBody(rafNow) {
     if (p.uniforms.uBand) p.uniforms.uBand.value = bandCur;
     if ('enabled' in p && p.uBokehOn) {
       const bokehOn = !CFG.fastMobile && (str >= 0.01 || scrimVal >= 0.01);
-      const bokehActive = bokehOn && !ctx.state._archBypassVol;
+      const bokehLiteOn = CFG.bokehMode === 'lite' && !CFG.mobileUltra && (str >= 0.01 || scrimVal >= 0.01);
+      const bokehActive = (bokehOn || bokehLiteOn) && !ctx.state._archBypassVol;
       p.enabled = bokehActive;
       if (!bokehActive) p.uBokehOn.value = 0;
     }
@@ -1370,7 +1407,7 @@ function tickBody(rafNow) {
     }
   }
   pm('taa');
-  renderDynShadow();
+  renderDynShadow(ghostSourcesChanged);
   pm('dynsh');
   const _gpuTimed = !ctx.state.__warming && !PROF && gpuTimerBegin?.('post');
   const _archDbg = ctx.state._archDebugMat || null;

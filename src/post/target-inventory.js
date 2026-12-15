@@ -27,6 +27,7 @@ export function measureTargets(ctx, city, dyn, sh, rows) {
   add('gtao.rt', gtao?.gtaoRenderTarget);
   add('gtao.pdRt', gtao?.pdRenderTarget);
   add('vol.rt', vol?.rt);
+  add('vol.rtB', vol?.rtB);
   add('vol.rtF', vol?.rtF);
   add('vol.rtM', vol?.rtM);
   add('vol.hV0', vol?.hV?.[0]);
@@ -41,6 +42,8 @@ export function measureTargets(ctx, city, dyn, sh, rows) {
   add('cloudOvl.cirPrev', cloud?.rtCirrusPrev);
   for (let i = 0; i < bloom?.mips?.length; i++) add(rows ? `bloom.mip${i}` : null, bloom.mips[i]);
   add('bokeh.rt', ctx.BOKEH_PASS?.rt);
+  add('bokeh.rtHalf', ctx.BOKEH_PASS?.rtHalf);
+  add('bokeh.rtQtr', ctx.BOKEH_PASS?.rtQtr);
   add('CITYSH', city.rt);
   add('DYN', dyn.rt);
   add('sun.shadow', ctx.sun?.shadow?.map);

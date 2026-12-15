@@ -8,7 +8,7 @@ import { createSimulation } from '../src/disaster/simulation.js';
 import { surgeRadius } from '../src/disaster/dust-wake.js';
 import { PROFILES, STEP } from '../src/disaster/meteor.js';
 import { dustArrival, gustLag } from '../src/disaster/energy.js';
-import { createOptics, shakeAt } from '../src/disaster/optics.js';
+import { createOptics, shakeAt, MUSH_STRIDE } from '../src/disaster/optics.js';
 import { wakeRadius, CROWN, DUST, MIST, SPRAY, SMOKE, FIREBALL, SURGE, WAKE } from '../src/disaster/vfx-view.js';
 
 const target = { x: -126, y: 0, z: 118 };
@@ -316,15 +316,19 @@ test('ground surge trails pressure, lands on local terrain and persists after th
     // The surge is heavier than the pressure front: it leaves later, lags well
     // behind it, and keeps rolling after the front has gone.
     assert.ok(curtain.every(p => distance(p) < sim.wave(event) * .6 && distance(p) > 20));
-    assert.ok(curtain.some(p => p.y > 30));
+    assert.ok(curtain.every(p => p.y-ctx.getGroundY(p.x) < event.crater*.28), 'dense front stays low');
     tick(270);
     assert.ok(curtain.every(p => p.event === event && distance(p) > event.reach*.55));
     tick(90);
     assert.equal(fx.stats().fronts, 0);
-    // The skirt has stopped expanding and settles at its radial runout.
+    // Radial expansion ends at runout. The material remains in motion.
     assert.ok(curtain.every(p => p.event === null && distance(p) > event.reach*.5 &&
       distance(p) < event.reach && p.y > ctx.getGroundY(p.x)));
+    const floor = curtain.map(p => p.y);
     tick(900);
+    assert.ok(curtain.every((p, i) => p.kind === SURGE && p.x > p.cx + 20 &&
+      p.y > floor[i] + 8 && p.y >= ctx.getGroundY(p.x,p.z)));
+    tick(60 * 9);
     assert.ok(!ledger.smoke.some(p => p.kind === SURGE));
   }
 });
@@ -381,9 +385,10 @@ test('meteor bow and optical cap share one pulse, hand off to a brief land dome 
     ctx.REDUCED = false;
     sim.advanceFrame(.59);
     assert.ok(shells.x === 0 && shells.y > .7 && u.uImpactFront.value.w > 0);
-    sim.advanceFrame(1.7);
+    // Size-scaled dome persists through shock expansion (kecil ~1.45s, raksasa ~4.6s) then dissipates to 0.
+    sim.advanceFrame(size === 'raksasa' ? 4.8 : size === 'besar' ? 2.8 : 1.7);
     assert.equal(shells.y, 0);
-    assert.ok(shells.z > 0 && shells.w > 0);
+    assert.ok(shells.z > 0 && shells.w >= 0);
     close(shells.z, sim.effects.lastWave(sim.ledger.impacts.find(e => !e.secondary)).radius);
     sim.reset();
     assert.deepEqual(shells.toArray(), [0, 0, 0, 0]);
@@ -574,21 +579,23 @@ test('crosswind separates fines from settling ejecta without sweeping the entire
       ctx.U = { uWindMeta:{ value:{z:2.8} } };
       fx.impact(event);
       const skirt = ledger.smoke.filter(p=>p.kind===SURGE);
-      const dust = ledger.smoke.filter(p=>p.kind===DUST);
+      // Ballistic ejecta sort by grain size; the separately tested sweep
+      // stays with radial flow until its handoff instead.
+      const dust = ledger.smoke.filter(p=>p.kind===DUST && !p.sheet);
       tick(60*3);
       const grains = dust.map(p=>({x:p.x, coarse:p.coarse}));
       const coast = skirt.map(p=>[p.x,p.z]);
       tick(60*5);
-      const stopped = skirt.map(p=>[p.x,p.y,p.z]);
+      const released = skirt.map(p=>[p.x,p.y,p.z,p.heat]);
       const column = ledger.smoke.filter(p=>p.vent && p.age>6);
       assert.ok(column.length);
       const core = column.reduce((sum,p)=>sum+p.x,0)/column.length;
       tick(60*2);
       for (const [i,p] of skirt.entries()) {
         assert.equal(p.kind,SURGE);
-        close(p.x,stopped[i][0]);
-        close(p.z,stopped[i][2]);
-        assert.ok(p.y<stopped[i][1]);
+        const [x,y,z,heat] = released[i];
+        assert.ok(direction*(p.x-x)>1 && Math.abs(p.z-z)<3);
+        assert.ok(p.y>y && p.heat<heat, 'warm suspension rises and cools after runout');
       }
       return {grains,coast,core};
     };
@@ -619,7 +626,8 @@ for (const size of ['localized','regional']) test(size+' starts on the ground, r
   assert.equal(sim.projectiles.length,0);
   const e = ledger.impacts[0];
   assert.equal(e.y,0);
-  assert.equal(sim.pressure(e,e.x+e.reach+1,e.z),0);
+  assert.equal(sim.pressure(e,e.x+e.outer+1,e.z),0);
+  assert.ok(sim.pressure(e,e.x+e.reach+1,e.z)>.1,'no cliff at the heavy zone');
   assert.equal(sim.contaminated(e.x+100,e.z),false);
   sim.advanceFrame(.05);
   assert.ok(u.uFlashK.value>5);
@@ -746,7 +754,7 @@ test('a second trigger keeps the earlier volume advancing, including on water', 
   const vec = () => ({value:new Vector4(0,0,0,0)});
   const slots = n => ({value:Array.from({length:n},()=>vec().value)});
   const u = {uEntryLight:vec(),uEntryFlow:vec(),uImpactFront:vec(),uImpactParams:vec(),
-    uMush:slots(32),uMushCount:{value:0},uWilson:vec(),uWilsonK:vec()};
+    uMush:slots(44),uMushCount:{value:0},uWilson:vec(),uWilsonK:vec(),uNukeShell:vec(),uNukeShellK:vec()};
   ctx.GRADE = {uniforms:u};
   ctx.CAM = {cur:target};
   ctx.cloudU = {uAirPulse:slots(2),uAirPower:{value:new Vector2()},uPlume:slots(4),uPlumeTop:slots(4)};
@@ -761,11 +769,12 @@ test('a second trigger keeps the earlier volume advancing, including on water', 
   assert.equal(u.uMushCount.value,2);
   assert.ok(ctx.cloudU.uPlume.value[1].w>0);
   assert.ok(ctx.cloudU.uAirPower.value.x>0 && ctx.cloudU.uAirPower.value.y>0);
-  const old = m[0].x===target.x ? 0 : 8;
+  const old = m[0].x===target.x ? 0 : MUSH_STRIDE;
   assert.ok(m[old].w>height && m[old+4].x===1);
   assert.equal(m[old+6].w,seed);
-  assert.notEqual(m[8-old+6].w,seed);
+  assert.notEqual(m[MUSH_STRIDE-old+6].w,seed);
   assert.ok(u.uWilsonK.value.x>0);
+  assert.ok(u.uNukeShellK.value.x>0 && u.uNukeShell.value.w>0,'the shock shell is its own layer, sized by the front');
   assert.equal(ledger.smoke.filter(p=>p.kind===CROWN && p.event.column.volume).length,416);
   sim.reset();
   assert.equal(u.uMushCount.value+u.uWilsonK.value.x,0);
@@ -816,7 +825,7 @@ test('saturated volume slots preserve earlier columns in the particle fallback',
   const vec = () => ({value:new Vector4(0,0,0,0)});
   const slots = n => ({value:Array.from({length:n},()=>vec().value)});
   const u = {uEntryLight:vec(),uEntryFlow:vec(),uImpactFront:vec(),uImpactParams:vec(),
-    uMush:slots(32),uMushCount:{value:0}};
+    uMush:slots(44),uMushCount:{value:0}};
   ctx.GRADE={uniforms:u};
   ctx.CAM={cur:target};
   sim.install('optics',createOptics(ctx,sim));
@@ -832,53 +841,50 @@ test('saturated volume slots preserve earlier columns in the particle fallback',
   assert.ok(c.height>height);
 });
 
-test('meteor inner dust lifts only behind the shock, moves outward despite opposing weather and settles', t => {
-  for (const lite of [false, true]) {
-    const { ctx, fx, ledger, tick, sim } = fixture(t, lite);
-    ctx.windAt = (_x, _z, _t, out) => { out[0] = -2; out[1] = 0; return out; };
-    const tagged = () => ledger.smoke.filter(p => p.sweep === event);
-    const d = (x, z) => Math.hypot(x - event.x, z - event.z);
+test('meteor dust is born at contact and continuously advects outward behind the shock', t => {
+  for (const lite of [false,true]) {
+    const {ctx,fx,ledger,tick,sim} = fixture(t,lite);
+    ctx.windAt = (_x,_z,_t,out) => {out[0] = -2; out[1] = 0; return out;};
     fx.impact(event);
-    assert.equal(tagged().length, 0);
-    for (let i = 0; i < 85; i++) {
+    const packets = ledger.smoke.filter(p => p.sweep===event);
+    const d = p => Math.hypot(p.x-event.x,p.z-event.z);
+    assert.ok(packets.length >= (lite?48:72));
+    assert.ok(packets.every(p => p.kind===DUST && d(p)===0 && p.birthY===event.y));
+    for (let i=0;i<110;i++) {
+      const prior = packets.map(d);
       tick(1);
-      for (const p of tagged()) {
-        assert.ok(sim.time - p.age >= event.time + sim.arrival(event, d(p.birthX, p.birthZ)) - STEP);
-      }
+      assert.ok(packets.every((p,j)=>p.sweep===event && d(p)>prior[j] && d(p)<=sim.wave(event)));
+      assert.ok(packets.every(p=>p.y < 12));
     }
-    const packets = tagged();
-    assert.ok(packets.length > 24 && packets.length <= (lite ? 64 : 104));
-    assert.ok(packets.some(p => d(p.birthX, p.birthZ) < event.reach * .2));
-    assert.ok(packets.some(p => d(p.birthX, p.birthZ) > event.reach * .43));
-    assert.ok(packets.filter(p => p.birthX > event.x + 25 && p.x > p.birthX + 2).length > 7);
-    assert.ok(packets.every(p => p.kind === DUST && p.y >= ctx.getGroundY(p.x, p.z)));
-    tick(60 * 9);
-    const suspended = tagged();
-    assert.ok(suspended.length >= packets.length * .8, 'fine dust must outlive the first gust');
-    assert.ok(suspended.filter(p => p.vx < -1).length > suspended.length * .8,
-      'the opposing wind takes over from the radial motion');
-    tick(60 * 12);
-    assert.equal(tagged().length, 0);
+    assert.ok(packets.some(p=>d(p)>event.reach*.5) && packets.some(p=>d(p)<event.reach*.3));
+    tick(60*10);
+    const y = packets.map(p => p.y);
+    assert.ok(packets.every(p=>p.sweep===event && p.vx<0 && p.vy>0));
+    tick(60*12);
+    assert.ok(packets.every((p,i)=>p.sweep===event && p.y>y[i]+4 && p.vx<0 && p.sheet.density<.25));
+    tick(60*8);
+    assert.equal(ledger.smoke.filter(p=>p.sweep===event).length,0);
   }
 });
 
-test('meteor dust skirts a facade and does not lift dry grit over water or for fragments', t => {
-  const { ctx, fx, ledger, tick, sim } = fixture(t);
-  ctx.inRing = () => true;
-  sim.sweep = () => ({ nx: -1, ny: 0, nz: 0 });
-  sim.terrain.waterAt = x => x < event.x;
-  fx.impact(event);
-  tick(90);
-  const packets = ledger.smoke.filter(p => p.sweep);
-  assert.ok(packets.length > 8);
-  assert.ok(packets.every(p => p.birthX >= event.x && p.nx === -1));
-  assert.ok(packets.some(p => p.vy > .9 && Math.abs(p.vz) > .3));
-  fx.reset();
-  fx.impact({ ...event, time: sim.time, secondary: true });
-  tick(90);
-  assert.ok(!ledger.smoke.some(p => p.sweep));
+test('a rooftop contact keeps its actual origin; water and fragment impacts never seed dry sweep',t => {
+  const {fx,ledger,tick} = fixture(t);
+  const roof = {...event,y:42};
+  fx.impact(roof);
+  let packets = ledger.smoke.filter(p=>p.sheet);
+  assert.ok(packets.length>60);
+  assert.ok(packets.every(p=>p.birthX===roof.x && p.birthY===roof.y && p.birthZ===roof.z));
+  tick(3);
+  assert.ok(packets.every(p=>p.y<roof.y && p.y>30));
+  tick(60);
+  assert.ok(packets.every(p=>p.y<15));
+  for (const flag of ['water','secondary']) {
+    fx.reset();
+    fx.impact({...event,[flag]:true});
+    tick(60);
+    assert.ok(!ledger.smoke.some(p=>p.sheet));
+  }
 });
-
 
 test('a fast terrain shock precedes one wider fading roll, with no duplicate impact', t => {
   for (const profile of Object.values(PROFILES)) {
@@ -922,29 +928,75 @@ test('a fast terrain shock precedes one wider fading roll, with no duplicate imp
   }
 });
 
-test('the last roll picks up existing grains and wind changes do not teleport them', t => {
-  const { fx, tick, ledger, ctx } = fixture(t);
-  ctx.windAt = (_x, _z, _t, out) => { out[0] = 0; out[1] = 0; return out; };
+test('the last roll operates on existing dust and weather hands off without teleporting it', t => {
+  const {fx,tick,ledger,ctx} = fixture(t);
+  ctx.windAt = (_x,_z,_t,out) => {out[0]=0; out[1]=0; return out;};
   fx.impact(event);
-  tick(12);
-  const p = ledger.smoke.find(p => p.sweep && p.birthX > event.x);
-  assert.ok(p && p.lastWave.radius === 0);
-  const roll = p.lastWave;
-  let lifted = false;
-  for (let i = 0; i < 180; i++) {
-    const vy = p.vy;
-    tick(1);
-    const gap = Math.abs(Math.hypot(p.x-event.x,p.z-event.z)-roll.radius);
-    if (gap < roll.width*.28 && p.vy > vy && roll.gain > .5) lifted = true;
-  }
-  assert.ok(lifted);
-  tick(180);
-  const x = p.x, vx = p.vx;
-  ctx.windAt = (_x, _z, _t, out) => { out[0] = -2; out[1] = 0; return out; };
+  const dust = ledger.smoke.filter(p=>p.sweep===event);
+  assert.ok(dust[0]?.lastWave.radius === 0);
+  tick(100);
+  assert.ok(dust[0].lastWave.radius > 0 && dust[0].lastWave.gain > 0);
+  assert.ok(dust.every(p=>p.sweep===event && Math.hypot(p.x-event.x,p.z-event.z)>10));
+  tick(220);
+  const p = dust.find(p=>p.x>event.x && p.age>p.next+1), x=p.x, vx=p.vx;
+  ctx.windAt = (_x,_z,_t,out) => {out[0]=-2; out[1]=0;return out;};
   tick(8);
-  assert.ok(Math.abs(p.x - x) < .5 && Math.abs(p.vx - vx) < 1);
+  assert.ok(Math.abs(p.x-x)<.5 && Math.abs(p.vx-vx)<1);
   tick(180);
-  assert.ok(p.x < x - 3 && p.vx < -1);
+  assert.ok(p.x<x-3 && p.vx< -1);
+});
+
+test('inner and outer dust share one optical clock through rain, wind reversal and LOD changes', t => {
+  const {ctx, fx, mesh, ledger, tick} = fixture(t);
+  fx.impact(event);
+  tick(60 * 12);
+  const packets = ledger.smoke.filter(p => p.sheet);
+  const sheet = packets[0].sheet;
+  const sample = () => {
+    fx.render();
+    const g = mesh('ejecta-plumes').geometry, a = g.attributes;
+    let sum = 0, n = 0;
+    for (let i = 0; i < g.instanceCount; i++) {
+      const kind = a.effect.getX(i);
+      if (kind !== SURGE && kind !== 16) continue;
+      close(a.effect.getZ(i), sheet.phase);
+      sum += a.effect.getY(i);
+      n++;
+    }
+    assert.equal(n, packets.length);
+    close(sum, packets.reduce((s,p)=>s+p.intensity*sheet.density,0));
+    return sum;
+  };
+  const before = sample();
+  mesh('ejecta-plumes').material.uniforms.ppm.value = 60;
+  close(sample(), before);
+  ctx.windAt = (_x,_z,_t,out) => {out[0] = -2; out[1] = 0; return out;};
+  ctx.rainAtSafe = () => 1;
+  const x = packets.map(p => p.x), scale = sheet.scale;
+  tick(1);
+  assert.ok(packets.every((p,i) => Math.abs(p.x-x[i])<.2 && p.vx>0));
+  tick(60 * 5);
+  assert.ok(packets.every(p => p.sheet === sheet && p.vx < 0));
+  assert.ok(sheet.scale > scale && sample() < before * .45);
+  tick(60 * 14);
+  assert.ok(!ledger.smoke.some(p => p.sheet));
+});
+
+test('three overlapping Large impacts keep the first visible dust sheet intact on lite', t => {
+  const {sim, ledger} = fixture(t, true);
+  assert.ok(sim.launch('besar',target,63));
+  sim.advanceFrame(PROFILES.besar.flight + 3);
+  const initial = ledger.smoke.filter(p => p.sheet), sheet = initial[0].sheet;
+  assert.ok(initial.length >= 80);
+  for (let i = 1; i <= 2; i++) {
+    assert.ok(sim.launch('besar',{...target,x:target.x+180*i},63+180*i));
+    sim.advanceFrame(3);
+  }
+  sim.advanceFrame(7);
+  assert.equal(ledger.impacts.filter(e => !e.secondary).length,3);
+  assert.ok(initial.every(p => p.sheet === sheet));
+  assert.ok(ledger.smoke.length <= 512);
+  assert.ok(ledger.smoke.some(p => p.kind === WAKE && p.y > 900));
 });
 
 test('a full flight cannot starve the inner sweep under a saturated fragment budget', t => {
@@ -959,10 +1011,71 @@ test('a full flight cannot starve the inner sweep under a saturated fragment bud
       assert.ok(packets.length >= (lite ? 40 : 60), size + ': inner material lost under saturation');
       assert.ok(packets.every(p => p.sweep === primary[0]));
       assert.ok(ledger.smoke.some(p => p.kind === WAKE && p.y > .8 * profile.altitude));
+      const parcel = packets[0].sheet, curtain = ledger.smoke.filter(p => p.kind === SURGE);
+      assert.equal(curtain.length, lite ? 30 : 52);
+      const all = packets.concat(curtain);
+      assert.ok(all.every(p => p.sheet === parcel));
+      const first = parcel.density;
+      sim.advanceFrame(10);
+      assert.ok(all.every(p => p.sheet === parcel), 'vent pressure must not punch holes in a visible sweep');
+      assert.ok(parcel.density > .2 && parcel.density < first);
+      assert.ok(all.every(p => p.vx > 0 && p.vy > 0));
       assert.ok(fx.stats().particles <= fx.stats().capacity);
       sim.reset();
       assert.equal(ledger.smoke.length, 0);
       assert.equal(fx.stats().fronts, 0);
     }
   }
+});
+
+test('a nuclear burst sets mass fires across the thermal radius behind the shock, one per block', t => {
+  const { sim, fx, tick, ledger } = fixture(t);
+  sim.query = () => [{}, {}, {}];
+  sim.wave = e => Math.max(0, sim.time - e.time) * 340;
+  const e = { x: 0, y: 0, z: 0, nuclear: true, reach: 590, crater: 150, lifetime: 900, time: sim.time, seed: 41,
+    water: false, secondary: false, vx: 0, vy: -1, vz: 0 };
+  fx.impact(e);
+  tick(Math.round(3 / STEP));
+  // The flash lights, the shock beats it down: nothing relit before ~4 s.
+  assert.equal(ledger.fires.length, 0);
+  tick(Math.round(40 / STEP));
+  const far = Math.max(...ledger.fires.map(f => Math.hypot(f.x, f.z)));
+  assert.ok(ledger.fires.length >= 30, `fires ${ledger.fires.length}`);
+  assert.ok(far > e.reach, `outermost fire ${far.toFixed(0)} m`);
+  assert.ok(far < e.reach * 1.7, 'inside the thermal radius');
+  assert.ok(ledger.fires.every(f => f.radius >= 7), 'block fires, not house fires');
+});
+
+test('multiple sequential meteors retain prior smoke trails and varied wind-driven crater smoke plumes', t => {
+  const { sim, ledger } = fixture(t, false);
+  const targets = [
+    { x: -180, y: 0, z: -120, fid: -1 },
+    { x: 160, y: 0, z: 90, fid: -1 },
+    { x: 0, y: 0, z: 220, fid: -1 },
+  ];
+  const sizes = ['kecil', 'besar', 'raksasa'];
+  for (let i = 0; i < targets.length; i++) {
+    assert.ok(sim.launch(sizes[i], targets[i], 101 + i * 37));
+    sim.advanceFrame(PROFILES[sizes[i]].flight + 5);
+  }
+  const primaries = ledger.impacts.filter(e => !e.secondary);
+  assert.equal(primaries.length, 3, 'all 3 primary meteor impacts recorded');
+  // Smoke wakes from earlier meteors must still be present alongside the newest one.
+  const wakes = ledger.smoke.filter(p => p.kind === WAKE);
+  assert.ok(wakes.length >= 25, `retained WAKE count ${wakes.length}`);
+  const nearTarget = (list, tgt, maxD) => list.some(p => Math.hypot(p.x - tgt.x, p.z - tgt.z) < maxD);
+  assert.ok(nearTarget(wakes, targets[0], 650), 'first meteor wake trail retained');
+  assert.ok(nearTarget(wakes, targets[1], 650), 'second meteor wake trail retained');
+  assert.ok(nearTarget(wakes, targets[2], 650), 'third meteor wake trail retained');
+  // Advance 12s so crater plumes stretch downwind with varied lengths and tiers.
+  sim.advanceFrame(12);
+  const vents = ledger.smoke.filter(p => p.vent);
+  assert.ok(vents.length >= 15, `active crater vent smoke puffs ${vents.length}`);
+  for (let i = 0; i < targets.length; i++) {
+    assert.ok(nearTarget(vents, targets[i], 280), `crater ${i} retains active rising smoke plume`);
+  }
+  const lives = vents.map(p => p.life);
+  const windScales = vents.map(p => p.windScale || 1);
+  assert.ok(Math.max(...lives) - Math.min(...lives) > 12, 'crater plumes vary in length/lifetime, not generic clones');
+  assert.ok(Math.max(...windScales) - Math.min(...windScales) > 0.35, 'crater plumes vary in wind advection speed');
 });

@@ -123,6 +123,20 @@ function buildShop({LK,id,ring,site,m,faces,e,f,door,put,slab}) {
     box(m.dark,0,-.05,4.51,w-.48,2.81,.43);
     for(let i=-14;i<=14;i++) box(i%6===0?m.steel:m.slate,i*.45,.247,4.57,.117,2.7,.205,'fins');
     for(const y of [5.23,6.59]) box(m.cream,.4,.365,y,w*.81,.05,.071);
+  } else if(id==='w538876290') {
+    // Timber frame and rolled blinds shown in the 2026 outdoor photo.
+    // Keep the open dining run at ground level; upper windows are under
+    // their own lintel, with no invented upper-floor outdoor deck.
+    const opening=Math.min(w-.9,8.8), count=3, bay=opening/count;
+    box(m.teak,0,.14,6.14,opening,.19,.28,'salira-timber');
+    for(let i=0;i<count;i++){
+      const u=(i-1)*bay;
+      box(m.dark,u,.044,4.36,bay-.11,1.68,.16,'salira-window-reveal');
+      box(m.glass,u,.137,4.52,bay-.38,1.43,.047,'salira-upper-window');
+      for(let j=0;j<5;j++) box(m.sand,u,.18,5.96-j*.153,bay-.30,.121,.045,'salira-blind');
+      box(m.teak,u-bay*.5,.22,4.20,.113,2.16,.21,'salira-timber');
+    }
+    box(m.teak,opening/2,.22,4.20,.113,2.16,.21,'salira-timber');
   } else if(id==='w124080198') {
     for(let i=-7;i<=7;i++) box(m.bronze,i*.743,.025,4.49,.17,4.33,.53,'screen');
     for(let i=-7;i<7;i++) {
@@ -183,7 +197,27 @@ function buildApron({ctx,LK,id,fid,site,m,e,f,door,walk,plants,slab,pl}){
   const outer=half-1.42;
   const near=outer*shoulder;
   zone(near,1.03,1.6,.77,'garden');
-  if(id==='w538876290' || id==='w124080210' || id==='w529341142') {
+  if(id==='w538876290'){
+    // Dark terrace surface, one communal timber table with twin benches,
+    // then a stone pot. Full seating clearance stays off the walk line.
+    const x=near, v=3.0, width=2.06, d=2.68;
+    const corners=[f.P(x-width/2,v-d/2),f.P(x+width/2,v-d/2),f.P(x+width/2,v+d/2),f.P(x-width/2,v+d/2)];
+    const along=([X,Z])=>{
+      const [ax,az,tx,tz]=pl.at(s); return s+(X-ax)*tx+(Z-az)*tz;
+    };
+    if(corners.every(p=>along(p)>lo+.12 && along(p)<hi-.12)
+       && Math.abs(x-door)>width/2+.99 && depth>v+d/2+.20){
+      slab(m.dark,corners,grade-.017,grade+.034,'salira-terrace');
+      const part=(mat,u,z,y,w,h,d,role)=>ctx.LMK.put(mat,LK.box(f,u,z,y,w,h,d),fid,{owner:id,role});
+      for(const t of [-1,1]){
+        for(const zz of [-.68,.68]) part(m.steel,x+t*.27,v+zz,grade+.034,.075,.68,.10,'salira-table');
+        for(const zz of [-.70,.70]) part(m.steel,x+t*.74,v+zz,grade+.034,.084,.36,.10,'salira-bench');
+        part(m.teak,x+t*.74,v,grade+.396,.37,.068,1.86,'salira-bench');
+      }
+      part(m.teak,x,v,grade+.708,.73,.082,1.88,'salira-table');
+    } else zone(x,v,2.2,1.57,'table');
+    zone(-near,1.95,1.15,.86,'menu');
+  } else if(id==='w124080210' || id==='w529341142') {
     zone(near,2.51,2.2,1.57,'table');
     zone(-near,1.95,1.15,.86,'menu');
   } else if(id==='w124080198' || id==='w124080247') {

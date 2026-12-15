@@ -1,8 +1,11 @@
-import { Box3, BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Mesh, MeshDepthMaterial, MeshStandardMaterial, RGBADepthPacking, Sphere } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Mesh, MeshDepthMaterial, MeshStandardMaterial, RGBADepthPacking, ShaderChunk, Sphere } from 'three';
 import { fractureGeometry } from './fracture-geometry.js';
 import { installCraterShader } from './crater-shader.js';
 
 const PAGE = 16384 * 9;
+const SHADOW_LOOKUP = 'shadowWorldPosition = worldPosition + vec4( shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias, 0 );';
+export const SLAB_SHADOW_VERTEX = ShaderChunk.shadowmap_vertex.replace(SHADOW_LOOKUP,
+  'shadowWorldPosition = worldPosition + vec4( 0.0, 6.0 * directionalLightShadows[ i ].shadowNormalBias, 0.0, 0.0 );');
 const MAX_PAGES = 16;
 
 // Keep each surface contiguous. A second strike only compacts the affected
@@ -18,9 +21,26 @@ export function createFractures(ctx) {
       }));
       // A host's long floor triangles can span a later excavation even if all
       // three corners are supported. Cut them against the same field as depth.
-      material.onBeforeCompile = shader => installCraterShader(ctx, shader);
+      material.onBeforeCompile = shader => {
+        installCraterShader(ctx, shader, { debris: true });
+        // The slabs carry no normals (flat shaded), so three's normal bias is
+        // zero and every heap top shadowed itself: navy acne that crawled as
+        // the cascade texel changed with zoom. Look up the shadow a fixed
+        // ~1.3 texels above the surface instead; the city's own bias scales
+        // with zoom, so this follows it.
+        shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', SLAB_SHADOW_VERTEX);
+      };
+      material.customProgramCacheKey = () => 'disaster-fracture-v2';
       depth = scope.trackMaterial(new MeshDepthMaterial({ depthPacking: RGBADepthPacking, side: DoubleSide }));
-      depth.onBeforeCompile = material.onBeforeCompile;
+      // Caster-side bias that holds at every cascade texel size: the slabs
+      // cast from 1.5 m below themselves, so a heap top can never shade its
+      // own surface, while a heap still shadows the ground around it.
+      depth.onBeforeCompile = shader => {
+        installCraterShader(ctx, shader);
+        shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', 'transformed.y -= SLAB_CAST_DROP;\n#include <project_vertex>');
+        shader.vertexShader = '#define SLAB_CAST_DROP 1.5\n' + shader.vertexShader;
+      };
+      depth.customProgramCacheKey = () => 'disaster-fracture-depth-v2';
     }
     const geo = scope.trackGeometry(new BufferGeometry());
     const pos = new BufferAttribute(new Float32Array(PAGE), 3).setUsage(DynamicDrawUsage);

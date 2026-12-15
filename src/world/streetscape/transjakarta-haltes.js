@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DECK as PECENONGAN_DECK, FLOORS as PECENONGAN_FLOORS, PECENONGAN_HALTE_ID, doors as pecenonganDoors } from '../landmarks/pecenongan-halte-plan.js';
+import { SARINAH_HALTE, buildSarinahApproach } from './sarinah-halte.js';
 import { JUANDA_HALTE_ID } from '../landmarks/juanda-halte-plan.js';
 import { attachCpuDropOnUpload, quantizeMobileGeometry } from '../tile-stream-manager.js';
 
@@ -41,7 +42,6 @@ const HALTE_META_BY_ID = {
   w1226244432: { name: 'Kebon Sirih', corr: ['1', '2', '6A'], col: '#D62828', arch: 'corridor' },
   w1213999352: { name: 'Gambir', corr: ['2', '5C', '7F'], col: '#1B5E9E', arch: 'corridor' },
   w201183534:  { name: 'Gambir 2', corr: ['2', '6H'], col: '#1B5E9E', arch: 'corridor' },
-  w201183535:  { name: 'Damri Gambir', corr: ['2', 'JA'], col: '#1B5E9E', arch: 'corridor' },
   w1214031147: { name: 'Istiqlal', corr: ['2', '5C', '8'], col: '#1B5E9E', arch: 'corridor' },
   w1213999351: { name: 'Pejambon', corr: ['2', '6H'], col: '#1B5E9E', arch: 'corridor' },
   w1213999348: { name: 'RSPAD', corr: ['2', '5C'], col: '#1B5E9E', arch: 'corridor' },
@@ -833,6 +833,9 @@ export function buildTransJakartaHaltes(ctx, deps) {
   /* 3. NON-OSM ROADSIDE SHELTERS & STANDALONE BRT HALTS (ZERO Z-FIGHTING + LOGOS + PLANTERS + TOTEMS!) */
   const BIG_RE = /Bundaran HI|Sarinah|Tosari|Dukuh Atas/i;
   for (const st of STOPS) {
+    // Station-specific curbside stops have mapped approaches and a single
+    // sign/shelter owner in gambir-street-links; don't emit a duplicate.
+    if (st.gambirCurb) continue;
     let fx, fz, tx, tz, nx, nz, y0, tj = !!st.e;
     if (tj) {
       const e = st.e; let bs = 0, bd = 1e9;
@@ -1040,6 +1043,12 @@ export function buildTransJakartaHaltes(ctx, deps) {
   let signCount = 0;
   for (let hi = 0; hi < HALTE_OSM.length; hi++) {
     const { r, rings, c } = HALTE_OSM[hi];
+    // DAMRI is an at-grade coach shelter, not a blue BRT platform.
+    // Its ground deck and open seating are built in gambir-public-realm.js.
+    if (r.id==='w201183535') {
+      ctx.WORLD_ANCHORS?.halteDecks.push({kind:'poly',ring:rings[0],y:.36});
+      continue;
+    }
     /* Halte Juanda has its own two-level build in landmarks/juanda-halte.js */
     if (r.id === JUANDA_HALTE_ID) continue;
     /* Halte Pecenongan spans the canal, built in landmarks/pecenongan-halte.js; passengers still need its floor and doors. */
@@ -1099,6 +1108,9 @@ export function buildTransJakartaHaltes(ctx, deps) {
     for (let k = 0; k < ring.length; k++) {
       const a = ring[k], b = ring[(k + 1) % ring.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (l < 0.6) continue;
+      // Canonical splits this same doorway into two short edges. Neither
+      // a post nor the generic glass end wall can sit across the ramp.
+      if (r.id === SARINAH_HALTE && Math.max(a[1], b[1]) <= 439.1) continue;
       const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l, nx = uz, nz = -ux;
       const mx = (a[0] + b[0]) * 0.5, mz = (a[1] + b[1]) * 0.5;
       const busLane = l > 4.2 ? laneAt(mx + nx * 1.6, mz + nz * 1.6) : null;
@@ -1456,18 +1468,27 @@ export function buildTransJakartaHaltes(ctx, deps) {
         if (jpoCross && Math.abs(rx - jpoCross.localX) < 4.2) continue;
         box(HG, 0.12, 0.06, pca.W + 1.6, rx, tTopLoc + 0.04, 0, pcaFrame, ALUM);
       }
-      /* Rooftop Solar PV arrays strictly clear of any JPO crossing corridor */
-      if (jpoCross) {
-        const xA0 = -pca.L * 0.40, xA1 = jpoCross.localX - 5.2;
-        const xB0 = jpoCross.localX + 5.2, xB1 = pca.L * 0.40;
-        if (xA1 - xA0 > 8.0) addSolarArray(HG, SG, box, pcaFrame, xA0, xA1, tTopLoc + 0.03, 0, atlas.UV_SOLAR);
-        if (xB1 - xB0 > 8.0) addSolarArray(HG, SG, box, pcaFrame, xB0, xB1, tTopLoc + 0.03, 0, atlas.UV_SOLAR);
+      if (r.id === SARINAH_HALTE) {
+        // The 2026 M.H. Thamrin portal has a standing-seam ridge, not the
+        // solar/medallion kit used at other stops on the same corridor.
+        const u = -Math.sign(pca.az) * (pca.L/2 - 5.6);
+        box(HG, 10.9, .32, 3.1, u, tTopLoc + .16, 0, pcaFrame, WH);
+        for (const side of [-1,1])
+          box(HG, 10.8, .17, .17, u, tTopLoc + .38, side*1.31, pcaFrame, ALUM);
       } else {
-        addSolarArray(HG, SG, box, pcaFrame, -pca.L * 0.36, pca.L * 0.36, tTopLoc + 0.03, 0, atlas.UV_SOLAR);
+        /* Rooftop Solar PV arrays strictly clear of any JPO crossing corridor */
+        if (jpoCross) {
+          const xA0 = -pca.L * 0.40, xA1 = jpoCross.localX - 5.2;
+          const xB0 = jpoCross.localX + 5.2, xB1 = pca.L * 0.40;
+          if (xA1 - xA0 > 8.0) addSolarArray(HG, SG, box, pcaFrame, xA0, xA1, tTopLoc + 0.03, 0, atlas.UV_SOLAR);
+          if (xB1 - xB0 > 8.0) addSolarArray(HG, SG, box, pcaFrame, xB0, xB1, tTopLoc + 0.03, 0, atlas.UV_SOLAR);
+        } else {
+          addSolarArray(HG, SG, box, pcaFrame, -pca.L * 0.36, pca.L * 0.36, tTopLoc + 0.03, 0, atlas.UV_SOLAR);
+        }
+        const medSign = (jpoCross && jpoCross.localX < 0) ? 1 : -1;
+        addRoofHVAC(HG, box, pcaFrame, -medSign * pca.L * 0.40, tTopLoc + 0.03, 0);
+        addLogoMedallion(HG, SG, box, 1.95, medSign * pca.L * 0.44, tTopLoc + 1.08, 0, pcaFrame, atlas.UV_LOGO_BADGE, medSign > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
       }
-      const medSign = (jpoCross && jpoCross.localX < 0) ? 1 : -1;
-      addRoofHVAC(HG, box, pcaFrame, -medSign * pca.L * 0.40, tTopLoc + 0.03, 0);
-      addLogoMedallion(HG, SG, box, 1.95, medSign * pca.L * 0.44, tTopLoc + 1.08, 0, pcaFrame, atlas.UV_LOGO_BADGE, medSign > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
       /* Prominent glowing M.H. Thamrin fascia signboards mounted flush on outer architectural fascia (strictly < 5.2 m -> zero JPO clash!) */
       mountEdgeSigns(tTopLoc - 0.12, 1.18, signLen, 2, 1.30);
       roofTopLocal = roofY - top - 0.14;
@@ -1624,6 +1645,10 @@ export function buildTransJakartaHaltes(ctx, deps) {
     const endYaw = Math.atan2(-pca.az, pca.ax) + Math.PI * 0.5;
     const swY = 0.24; // exact Jakarta sidewalk surface elevation (no floating totems/planters!)
     for (const endSign of [-1, 1]) {
+      if (r.id === SARINAH_HALTE && endSign * pca.az < 0) {
+        buildSarinahApproach(ctx, {box,HG,SG,addSignQuad,uvSign,atlas,top});
+        continue;
+      }
       const ex = c[0] + pca.ax * ((endSign > 0 ? pca.s1 : pca.s0) + endSign * 1.6);
       const ez = c[1] + pca.az * ((endSign > 0 ? pca.s1 : pca.s0) + endSign * 1.6);
       if (!roadNear(ex, ez, -1, 0.15)) {

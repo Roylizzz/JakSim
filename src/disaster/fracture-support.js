@@ -37,7 +37,7 @@ export function contact(entity, e) {
   const { d2, x, z, tx, tz, along, length } = edge;
   const direct = e.fid >= 0 && e.fid === entity.fid;
   const distance = inside || direct ? 0 : Math.sqrt(d2);
-  if (!Number.isFinite(d2) || distance > e.reach) return null;
+  if (!Number.isFinite(d2) || distance > (e.nuclear && e.outer ? e.outer : e.reach)) return null;
   const radial = distance || !(e.vx || e.vz);
   const vx = radial ? x - e.x : e.vx;
   const vz = radial ? z - e.z : e.vz;
@@ -176,18 +176,30 @@ export function solve(sim, e, hit, old, gain = 1) {
   const random = rng(seed);
   const incidence = distance ? Math.abs(dx * tz - dz * tx) : 1;
   const wind = (dx * e.vx + dz * e.vz) / (Math.hypot(e.vx, e.vz) || 1);
-  const shield = transmission(sim, e, hit);
-  const exposure = shield * (0.77 + 0.23 * incidence) * (distance ? 1 + 0.13 * wind : 1);
+  const facing = (0.77 + 0.23 * incidence) * (distance ? 1 + 0.13 * wind : 1);
   const roof = direct && e.y > entity.y0 + height * 0.65;
   const coupling = 0.72 + 0.28 * clamp(2 * e.crater / Math.sqrt(box.len * box.wid));
   // A nuclear positive phase lasts far longer than a building's natural
-  // period, so the frame sees a step load: its elastic response peaks near
-  // twice the static pressure (dynamic load factor ~2). A meteor's pulse is
-  // short against that period and stays impulsive (factor ~1).
-  const dlf = e.nuclear ? 1.9 : 1;
-  const load = dlf * pressure * exposure * coupling * (0.94 + random() * 0.18) / (resistance[profile.material] * arch.resist);
-  const demand = Math.hypot(old?.demand || 0, direct && e.targetId == null ? Math.max(0.55, load * 1.21) : load);
-  if (demand < (profile.facing === 'glass' ? 0.09 : 0.125)) return null;
+  // period, so the frame sees a step load (DLF ~1.9). Larger meteors hold
+  // overpressure longer too (kecil ~1.04, besar ~1.28, raksasa ~1.55).
+  const dlf = e.nuclear ? 1.9 : e.secondary ? 1 : e.size === 'raksasa' ? 1.55 : e.size === 'besar' ? 1.28 : 1.04;
+  // A frame already cracked by an earlier pass has lost stiffness and
+  // anchorage: the trailing blast wind (drag phase, the surge passes) meets
+  // a weaker structure, and the passes add up rather than in quadrature.
+  const worn = old?.state >= 2 && gain < 1 ? 1 - .16 * Math.min(3, old.state - 1) : 1;
+  const unit = dlf * pressure * facing * coupling * (0.94 + random() * 0.18) / (resistance[profile.material] * arch.resist * worn);
+  // Shielding only matters while the wave is weak: a strong shock diffracts
+  // round a low neighbour and loads the hidden wall almost in full. The ray
+  // test is skipped when even an unshielded wall would stand.
+  const floor = profile.facing === 'glass' ? 0.09 : 0.125;
+  if (Math.hypot(old?.demand || 0, unit) < floor && !direct) return null;
+  const shield = transmission(sim, e, hit);
+  const shieldK = shield + (1 - shield) * clamp((pressure - .3) / .5);
+  const exposure = shieldK * facing;
+  const load = unit * shieldK;
+  const own = direct && e.targetId == null ? Math.max(0.55, load * 1.21) : load;
+  const demand = worn < 1 ? (old.demand || 0) + own * .7 : Math.hypot(old?.demand || 0, own);
+  if (demand < floor) return null;
   // The excavation couples through the ground even behind a shielding
   // facade. Use actual edge distance, not the owner's label or roof height.
   const radius = e.water ? 0 : e.crater || 0;

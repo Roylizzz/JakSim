@@ -6,6 +6,7 @@ import { roofGear } from './roof-gear.js';
 import { flowerKit } from './street-lots.js';
 import { shopRow } from './shop-row.js';
 import * as MP from './mabesad-plan.js';
+import { veteranRetail, sriwijaya, veteranMaterials } from './veteran-i.js';
 
 export function initMabesadVeteran(ctx) {
   const { BID, LMK, LK, ORN, REC, addDet, box, cyl, edges, ext, goldM, lampLM, orient, patch, pts2, rep, spireM, stoneLM } = ctx, { frame, hollowParapet, offR, polyLimasan, safeInset } = LK;
@@ -15,7 +16,7 @@ export function initMabesadVeteran(ctx) {
   const site = (m, g) => LMK.put(m, g, -1), area = id => { const a = REC.a.find(q => q.id === id); return a && pts2(a.r[0]); };
   const roads = REC.r.map(r => ({ w: r.w || 3, c: r.c, n: r.n, l: pts2(r.p) })), blds = REC.b.map(b => pts2(b.r[0])).filter(l => l.length > 2), lots = REC.a.filter(a => /^(pa|pi|pv|wa)$/.test(a.t)).map(a => pts2(a.r[0]));
   const oval = orient([area('w493611538')])[0], P = MP.planMabesad(roads, blds, lots, oval);
-  const { shops, paint, t: { tGold, tWhite } } = shopRow(ctx, P.K, [1, 0]);
+  const { paint, t } = shopRow(ctx, P.K, [1, 0]), { tGold } = t;
   (ctx.CUSTOM_NO_TREE_RECTS ||= []).push(...noTree([MP.grow(oval, 10), MP.COURT, MP.PARADE, MP.NORTH_LOT]));
 
   /* Parade field: apron, six-lane track, striped turf */
@@ -60,7 +61,7 @@ export function initMabesadVeteran(ctx) {
   });
   addDet('w28756545', b => lantern(colonial(b, { H: 13, rise: 6, tile: slate }), orient([b.ring])[0], 19));
   addDet('w157489869', b => colonial(b, { H: 7.6, rise: 3.4, tile: terra }));
-  addDet('w1582448702', b => colonial(b, { H: 6.4, rise: 3, tile: terra }));
+  addDet('w1582448702', b => colonial(b, { H: 6.4, rise: 1.7, tile: slate }));
 
   /* North block: green glass face with the army crest looking down the field */
   addDet('w153748551', ({ fid, ring }) => {
@@ -71,25 +72,24 @@ export function initMabesadVeteran(ctx) {
     roofGear(ctx, K, put, ring, H + 0.08, 0.1, { step: 9, shade, steel });
   });
   /* the ministry slabs to the west keep their shells and gain roofs and bases */
-  for (const [id, H] of [['w493608165', 35], ['w493608147', 35], ['w153748556', 28], ['w122152230', 42], ['w121706058', 56], ['w292266495', 28]]) {
+  for (const [id, H] of [['w153748556', 28], ['w121706058', 56]]) {
     const b = REC.b.find(r => r.id === id) || REC.p.find(r => r.id === id); if (!b) continue; const ring = orient(b.r.map(pts2))[0], fid = BID.get(id) ?? -1, put = (m, g) => LMK.put(m, g, fid);
     roofGear(ctx, K, put, ring, H + 0.1, 0.1, { step: 10, shade, steel }); for (const e of edges(ring, 8)) { const f = outward(e, ring), n = Math.max(1, Math.round(e.l / 5)); put(white, ext([ring], 4, 4.5)); for (let i = 0; i < n; i++) if (i !== n >> 1 && P.K.road(...f.P(-e.l / 2 + (i + 0.5) * e.l / n, 1.3)) > 0.8) put(hedge, box(f, -e.l / 2 + (i + 0.5) * e.l / n, 1.2, 0.1, e.l / n - 1.4, 0.8, 0.9)); put(stoneLM, box(f, 0, 0.3, -0.1, e.l, 0.9, 0.5)); }
   }
 
-  /* Jl. Veteran I: one shop per plot, each with its own front, roof and sign */
-  addDet('w493611541', b => {
-    const { f, L, put } = shops(b, [{ n: 'RAGUSA ES ITALIA', k: 1.5, c: 'cream', t: 'red', sign: 'white', open: 1, door: 'blue', awn: 'white', h: 8 }, { n: 'KENWOOD', c: 'yellow', t: 'dark', sign: 'white', awn: 'tile', roof: 'flat', h: 8.4 }, { c: 'grey', roof: 'flat', h: 7.4 }, { n: 'DAPUR BABAH ELITE', k: 1.4, c: 'turq', sign: 'turq', t: 'white', open: 1, door: 'blue', roof: 'flat', h: 11 }].reverse());
-    void L; for (const u of [-3, 3]) { put(paint.blue, box(f, u + 14, 1.2, 0.1, 1.5, 1, 0.8)); put(membrane, box(f, u + 14, 1.2, 2.1, 2, 0.12, 1.4)); for (const a of [-0.8, 0.8]) put(steel, cyl(...f.P(u + 14 + a, 1.2), 1, 1.1, 0.04, 0.04, 5)); }
-  });
-  addDet('w493611559', b => shops(b, [{ n: 'PONDOK WONG PALEMBANG', k: 1.3, c: 'white', t: 'gold', open: 1, roof: 'deco', h: 8.6, awn: 'green' }, { c: 'cream', roof: 'dark', h: 7.6, awn: 'tile' }, { n: 'NOTARIS', k: 0.8, c: 'white', sign: 'white', t: 'dark', roof: 'flat', h: 9.4 }, { c: 'grey', h: 7.4, awn: 'tile' }, { c: 'cream', h: 8, door: 'green', roof: 'dark' }, { c: 'white', roof: 'flat', h: 10, open: 1 }, { c: 'yellow', h: 7.6, awn: 'tile' }]));
-  addDet('w493611549', b => shops(b, [{ n: 'KOPI KONNICHIWA', c: 'white', t: 'gold', open: 1, roof: 'flat', h: 8.6 }]));
-  addDet('w493611550', b => shops(b, [{ c: 'cream', h: 7.6, awn: 'tile' }, { c: 'white', roof: 'flat', h: 9, open: 1 }, { c: 'grey', h: 7.2, awn: 'tile' }, { c: 'white', roof: 'dark', h: 8 }]));
-  addDet('w492891278', b => { const { put, f } = shops(b, [{ n: 'AMBO JOWO', c: 'cream', t: 'gold', sign: 'green', open: 1, h: 7, awn: 'tile' }]); for (const u of [-5, 0, 5]) if (P.K.road(...f.P(u, 2.2)) > 1) put(hedge, box(f, u, 1.8, 0, 2, 0.7, 0.8)); });
+  /* East-facing street fronts, registered once per OSM owner. */
+  const materials = veteranMaterials(ctx, paint, t, terra, slate);
+  const front = b => veteranRetail(ctx,b,b.r.id,materials);
+  addDet('w493611541', front);
+  addDet('w493611559', front);
+  addDet('w493611549', front);
+  addDet('w493611550', front);
+  addDet('w492891278', front);
   addDet('w493611560', b => { const put = colonial(b, { H: 4.4, rise: 2.6, tile: terra, wall: paint.grey }), e = edges(b.ring, 8).map(q => ({ l: q.l, f: outward(q, b.ring) })).sort((p, q) => q.l * q.f.v[0] - p.l * p.f.v[0])[0]; put(paint.grey, box(e.f, 0, 0.2, 0, e.l, 3.4, 0.4)); ['turq', 'green', 'yellow', 'blue'].forEach((c, i) => { for (let k = 0; k < 4; k++) put(paint[c], new THREE.CylinderGeometry(0.3 + k * 0.12, 0.3 + k * 0.12, 0.04, 6).rotateX(Math.PI / 2).rotateY(e.f.ry).translate(...[e.f.P(-8 + i * 5 + k * 0.5, 0.43 + k * 0.01)].flatMap(p => [p[0], 1.1 + (k * 7 + i) % 3 * 0.5, p[1]]))); }); });
-  /* Hotel Sriwijaya */
-  addDet('w493611561', b => { const put = colonial(b, { H: 9.6, rise: 2.8, tile: terra, wall: cream }), e = edges(b.ring, 8).map(q => ({ l: q.l, f: outward(q, b.ring) })).sort((p, q) => p.f.v[1] - q.f.v[1])[0]; put(white, box(e.f, 0, 2.4, 4, Math.min(12, e.l), 0.6, 5)); for (const u of [-4.5, 4.5]) put(white, cyl(...e.f.P(u, 4.4), -0.1, 4.2, 0.32, 0.28, 12)); put(paint.blue, box(e.f, 0, 0.5, 6.4, 11, 1.6, 0.3)); text(tWhite, 'HOTEL SRIWIJAYA', e.f, 0, 0.66, 6.8, 0.85, b.fid); });
-  addDet('w493611562', b => colonial(b, { H: 7.4, rise: 3, tile: terra, wall: cream }));
-  addDet('w493611564', b => colonial(b, { H: 8.4, rise: 3, tile: terra, wall: cream }));
+  const hotel = b => sriwijaya(ctx,b,b.r.id,materials);
+  addDet('w493611561', hotel);
+  addDet('w493611562', hotel);
+  addDet('w493611564', hotel);
 
   /* Compound fence: granite plinth, spear rails, white pillars with a black plaque and gold finial, bunting, gate piers at every driveway */
   P.fences.forEach((run, k) => {

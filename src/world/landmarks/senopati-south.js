@@ -1,3 +1,6 @@
+import { parkVehicle } from '../../sim/parked-cars.js';
+import { registerParcelExclusion } from '../arch/parcel-ledger.js';
+import { put3DText } from './text-3d.js';
 import { PLINTH_EMBED_Y } from '../arch/tectonic-kernel.js';
 import { SENOPATI_SOUTH_CURATION as south } from './senopati-south-plan.js';
 
@@ -76,7 +79,7 @@ export function buildSenopatiSouth(ctx, existing, m) {
         for (const u of [a+.09,b-.09]) part(m.concrete,f,u,v,.88,.21,.98,.26);
         for (const y of [1.05,1.31,1.57]) part(m.wood,f,(a+b)/2,v,y,w-.12,.14,.13);
       }
-      build({ring, put, part, slab, lights, bed, pavilion, wall});
+      build({ring, fid, put, part, slab, lights, bed, pavilion, wall});
     });
   }
 
@@ -172,7 +175,7 @@ export function buildSenopatiSouth(ctx, existing, m) {
     ['w498495092',south.w498495092.h],
   ];
   for (const [id,top] of pairs) {
-    parcel(id,({ring,put,part,slab,lights,bed,pavilion,wall})=>{
+    parcel(id,({ring,fid,put,part,slab,lights,bed,pavilion,wall})=>{
       const daksa=id==='w538876319', kiosk=id==='w498495092';
       const levels=kiosk?1:2;
       const wallMat=daksa?m.cream:m.sand;
@@ -223,12 +226,33 @@ export function buildSenopatiSouth(ctx, existing, m) {
       lights(f,entry,-.406,.56,kiosk?2.45:3.52,2.52);
       const d=daksa?17.77:kiosk?2.37:1.13;
       const width=kiosk?2.83:4.34;
-      part(m.concrete,f,entry,d/2,PLINTH_EMBED_Y,width,.63,d);
-      part(m.sand,f,entry,.045,.47,width+.1,.09,1.14);
+      // Match each door to its actual verge. The two Senopati rear-lane
+      // walks are at s=72.20 / 125.12 on w1047091107, Daksa V at s=111.09
+      // on w27989892. The kerbs and buildings have DIFFERENT bearings.
+      const lip=daksa ? frame(-2334.29939,5303.42548,.341478) :
+        kiosk ? frame(-2225.67084,5247.38591,.047583) :
+          frame(-2276.65169,5237.04924,.274647);
+      const threshold=[f.P(entry-width/2,0),f.P(entry+width/2,0),
+        lip.P(width/2,0),lip.P(-width/2,0)];
+      slab(m.concrete,threshold,PLINTH_EMBED_Y,.46);
+      part(m.sand,f,entry,.045,.45,width+.1,.11,1.14);
       pavilion(f,entry,width+.17,Math.min(d-.17,1.73),3.15,m.dark);
+      const trees=(ctx.state.EXTRA_TREES ||= []);
+      function shade(u,v,sp,sc) {
+        const [x,z]=f.P(u,v);
+        if(!trees.some(p=>p && Math.hypot(x-p[0],z-p[1])<3.6))
+          trees.push([x,z,sp,sc,.55,2,.09]);
+      }
+      const reserve=(fr,u,v,w,depth,key)=>{
+        const [x,z]=fr.P(u,v);
+        registerParcelExclusion(ctx,x,z,w/2,depth/2,fr.a,key);
+      };
+      const paint=(fr,u,v,y,w,depth)=>put(m.sand,tris(quad(
+        fr.P3(u-w/2,v-depth/2,y),fr.P3(u-w/2,v+depth/2,y),
+        fr.P3(u+w/2,v+depth/2,y),fr.P3(u+w/2,v-depth/2,y))));
       if (daksa) {
         const extent=13;
-        for(let i=0;i<3;i++) part(m.steel,f,entry,d-.62-.12*i,.474,width-.18,.023,.058);
+        for(let i=0;i<3;i++) part(m.steel,f,entry,d-.62-.12*i,.451,width-.18,.033,.058);
         wall(f,d-.29,-extent,entry-width/2-.18);
         wall(f,d-.29,entry+width/2+.18,extent);
         for (const side of [-1,1]) {
@@ -236,6 +260,66 @@ export function buildSenopatiSouth(ctx, existing, m) {
           bed(f,u,1.04,3.86);
           bed(f,u,d-1.22,4.52);
         }
+        // Two short perpendicular bays off a 6m turning court. The hard
+        // surface stops at the drive: an open, planted setback on both sides.
+        const apr=[[-8.42,2.06],[-.48,2.06],[-.48,7.57],[1.88,7.57],
+          [1.88,14.88],[-.14,13.57],[-8.42,13.57]];
+        slab(m.stone,apr.map(p=>f.P(...p)),PLINTH_EMBED_Y,.435);
+        for (const u of [-7.65,-4.81,-1.97]) paint(f,u,4.95,.457,.092,5.21);
+        for (const u of [-6.23,-3.39]) part(m.concrete,f,u,2.72,.433,1.52,.15,.19);
+        parkVehicle(ctx,...f.P(-6.23,5.29),f.ry+Math.PI/2,.435,'car');
+        // A continuous lighter walking strip leads in alongside the car
+        // turn to the existing canopy, rather than ending in a parking bay.
+        paint(f,4.99,9.09,.478,.097,16.65);
+        bed(f,-10.89,1.14,6.18);
+        bed(f,-7.84,16.16,6.6);
+        bed(f,10.62,1.14,5.46);
+        for(const [u,v,sp] of [[-12.1,5.6,'mahoni'],[-13.5,12.7,'ketapang_tier'],
+          [11.11,6.23,'angsana'],[10.02,12.7,'ketapang_tier']]) shade(u,v,sp,.76);
+        reserve(f,-4.45,7.82,7.96,11.53,'daksa-setdown');
+        reserve(f,4,8.86,4.34,17.72,'daksa-drive');
+      } else if (kiosk) {
+        // No brand or shop assertion. Two narrow motorcycle slots sit
+        // inside the dropped lip, away from the central walking entrance.
+        const moto=frame(-2228.98709,5247.228,.047583);
+        slab(m.stone,[f.P(-7.28,.14),f.P(-4.18,.14),moto.P(1.6,0),moto.P(-1.6,0)],
+          PLINTH_EMBED_Y,.38);
+        for(const x of [-1.39,0,1.39]) paint(moto,x,-1.68,.403,.07,2.9);
+        for(const x of [-.68,.68]) parkVehicle(ctx,...moto.P(x,-1.66),
+          moto.ry-Math.PI/2,.38,'moto',x<0?[.06,.079,.09]:[.36,.05,.037]);
+        part(m.steel,f,-5.51,-.11,2.68,.84,.82,.68);
+        const [x,z]=f.P(-5.51,.23);
+        put3DText(ctx.LMK,m.cream,'P',x,2.81,z,...f.v,.56,.046,fid,.1,.038);
+        reserve(moto,0,-1.68,3.21,3.35,'daksa-moto');
+        slab(m.sand,[f.P(-.81,.01),f.P(5.9,.01),f.P(5.9,1.27),f.P(-.81,1.27)],
+          PLINTH_EMBED_Y,.5);
+        part(m.wood,f,2.38,.37,3.04,6.44,.16,1.66);
+        bed(f,2.14,1.71,4.91);
+        part(m.steel,f,5.31,1.15,.49,.14,2.58,.14);
+        part(m.steel,f,-.56,1.15,.49,.14,2.58,.14);
+      } else {
+        // Inner elbow of w498495094. A narrow covered walk follows the
+        // two perpendicular returns, not the tiny sliver against the lane.
+        const arc=[[-13.27,-10.61],[-13.05,-24.1],[-10.41,-24.1],
+          [-10.41,-13.24],[18.56,-13.24],[18.56,-10.55]];
+        slab(m.concrete,arc.map(p=>f.P(...p)),PLINTH_EMBED_Y,.525);
+        slab(m.steel,arc.map(p=>f.P(...p)),3.16,3.34);
+        for(const u of [-10.72,-6.01,-1.27,3.47,8.21,12.95,17.69])
+          part(m.wood,f,u,-12.97,.514,.165,2.67,.17);
+        for(const v of [-17.83,-22.69]) part(m.wood,f,-10.72,v,.514,.165,2.67,.17);
+        part(m.sand,f,3.9,-13.21,3.06,29.4,.22,.135);
+        // Broken beds leave a cross-walk to a side court. No invented
+        // parking across the service lane or claim about a new tenant.
+        bed(f,-6.25,-13.87,7.13);
+        bed(f,6.57,-13.87,11.69);
+        bed(f,16.79,-13.87,2.78);
+        slab(m.stone,[[12.85,-13.22],[12.85,-17.27],[21.47,-17.27],
+          [21.47,-1.24],[19.06,-1.24],[19.06,-14.88],
+          [15.10,-14.88],[15.10,-13.22]].map(p=>f.P(...p)),PLINTH_EMBED_Y,.47);
+        shade(-6.44,-19.31,'ketapang_tier',.74);
+        shade(5.29,-19.09,'tabebuya',.73);
+        shade(24.48,-13.42,'glodokan',.79);
+        reserve(f,3.9,-11.95,29.37,2.52,'daksa-arcade');
       }
     });
   }

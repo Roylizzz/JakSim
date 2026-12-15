@@ -88,9 +88,8 @@ void main() {
     eye.xyz += rise * r * 0.7;
     eye.xy += r * (vec2(axis.y, -axis.x) * position.x + axis * position.y * (0.85 + length(rise.xy) * 0.74));
   } else {
-    if (kind == 11 || kind == 14) vPos = motion.xyz;
+    if (kind == 11 || kind == 12 || kind == 14 || kind == 16) vPos = motion.xyz;
     else vRad = r * (0.74 + 2.5 * sqrt(effect.z));
-    if (kind == 16) vPos = motion.xyz;
     // Shear: aged smoke smears out along its drift, so a column becomes a
     // downwind streak while it thins instead of fading as a round puff.
     vec2 drift = (mat3(viewMatrix) * motion.xyz).xy;
@@ -100,7 +99,7 @@ void main() {
     vec2 q = position.xy;
     q += along * dot(q, along) * smear;
     // Ground dust reads low at street level, full-width from above.
-    if (kind == 16) q.y *= mix(.53, 1., abs(viewMatrix[1].z));
+    if (kind == 16) q.y *= mix(.53 + .36 * smoothstep(.1, .6, effect.z), 1., abs(viewMatrix[1].z));
     eye.xy += q * vRad;
     // The quad sits on the volume's near face, not its centre: a pole or
     // cable standing inside the cloud is hidden by the smoke in front of it
@@ -192,11 +191,12 @@ vec4 cloud(vec2 uv, float chord, int kind) {
   // noise swim at city coordinates and introduces seams between neighbours.
   // One grain scale per CROWN event, not per billboard. Larger art needs
   // larger billows to avoid turning the whole head into high-frequency grit.
-  float freq = kind == 14 ? (vFx.w >= 64. ? .022 : .04) : kind == 11 ? .115 : .068;
-  vec3 flowOrigin = (kind == 11 || kind == 16) ? vPos : vCentre;
+  float freq = kind == 14 ? (vFx.w >= 64. ? .022 : .04) : (kind == 11 || kind == 12 || kind == 16) ? .108 : kind == 0 ? .096 : .068;
+  bool sheet = kind == 12 || kind == 16;
+  vec3 flowOrigin = (kind == 11 || sheet) ? vPos : vCentre;
   if (kind == 14) flowOrigin.xz -= vPos.yz;
   vec3 evolution = kind == 11 ? vec3(0., -.032 * clock, 0.) : vec3(0., -.21 * clock, .07 * clock);
-  if (kind == 16) evolution = vec3(0., -.078 * clock, .025 * clock);
+  if (sheet) evolution = vec3(0., -.078 * clock, .025 * clock);
   mat3 basis = transpose(mat3(viewMatrix));
   vec3 local = basis * vec3(uv, 0.0);
   vec3 ray = basis[2] * chord;
@@ -224,17 +224,28 @@ vec4 cloud(vec2 uv, float chord, int kind) {
   vec3 glow = kind == 2 ? vec3(0.0) : fireGlow(vCentre);
   colour *= skyCol + sunCol * light / max(mass, 0.01) + vec3(0.026,0.027,0.033) + glow * (.45 + .55 * (1.0 - light / max(mass, 0.01)));
   // Wakes and settled dust hold their body, then thin while they keep expanding.
-  float fadeIn = kind == 14 ? .36 : kind == 11 ? 0.38 : kind == 12 ? .5 : (kind == 1 ? 0.22 : 0.08);
-  if (kind == 16) fadeIn = .38;
-  float alpha = (1.0 - exp(-mass * chord * 0.57)) * vFx.y * (1.0 - smoothstep(fadeIn, 1.0, t));
+  float fadeIn = kind == 14 ? .36 : kind == 11 ? 0.38 : (kind == 1 ? 0.22 : 0.08);
+  // Meteor sheet density already includes expansion and dissipation.
+  float alpha = (1.0 - exp(-mass * chord * 0.57)) * vFx.y;
+  if (!sheet) alpha *= 1.0 - smoothstep(fadeIn, 1.0, t);
   if (kind == 16) {
-    alpha *= smoothstep(0., .18, vFacing) * (1. - .34 * smoothstep(.22, .94, t));
-    colour = mix(colour, skyCol * .68, .3 * smoothstep(.25, .98, t));
+    // Match WAKE crisp soot-to-ash billowing grammar; start thin, lift & dilute in wind.
+    alpha *= smoothstep(0., .38, vFacing) * (.45 + .55 * smoothstep(.05, .32, t));
+    float sun = light / max(mass, .01);
+    colour = mix(vec3(.078, .068, .068), vec3(.36, .35, .34), clamp(t * .7 + .35 * sun, 0., 1.))
+      * (skyCol + sunCol * sun * 1.12 + vec3(.026, .027, .033));
+    colour = mix(colour, skyCol + .48 * sunCol, .38 * smoothstep(.22, .95, t));
   }
   if (kind == 0) {
-    // Freshly entrained soot rolls in at the vent, without a flashing sprite.
-    alpha *= smoothstep(0., .27, vFacing);
-    colour += vec3(1.65, .28, .035) * exp(-vFacing * 1.35) * mass * .12;
+    // Crater & fire smoke: WAKE-grade sculpted cauliflower soot billowing cleanly
+    // from glowing crater bed into wind-diluted silver-ash downwind tail.
+    alpha *= smoothstep(0., .32, vFacing) * (1.0 - .32 * smoothstep(.18, .92, t));
+    float sunS = light / max(mass, .01);
+    float ageAsh = clamp(t * .85 + .22 * sunS, 0., 1.);
+    vec3 soot = mix(vec3(.058, .052, .054), vec3(.34, .33, .32), ageAsh);
+    colour = soot * (skyCol + sunCol * sunS * 1.15 + vec3(.026, .027, .033) + glow * (.48 + .52 * (1.0 - sunS)));
+    colour = mix(colour, skyCol + .50 * sunCol, smoothstep(.14, .88, t) * .52);
+    colour += vec3(1.95, .36, .048) * exp(-vFacing * 1.45) * mass * .15;
   }
   if (kind == 11) {
     // Dilute the soot gradually while wind carries the trail away.
@@ -245,17 +256,19 @@ vec4 cloud(vec2 uv, float chord, int kind) {
     colour += vec3(2.9,.49,.045)*exp(-vFacing*3.2)*mass*.2;
   }
   if (kind == 12) {
-    // Gaps between the heavier billows keep the second, low wave visible.
-    alpha *= .72;
-    colour = mix(vec3(.115,.078,.062), vec3(.56,.397,.245), light/max(mass,.01))
-      * (skyCol + sunCol*.82 + .04);
+    // WAKE-grade self-shadowed sweep smoke billows: starts thin, crisp sunlit crests.
+    float sun = light / max(mass, .01);
+    alpha *= .62 * smoothstep(0., .35, vFacing);
+    colour = mix(vec3(.076, .066, .066), vec3(.38, .36, .34), sun)
+      * (skyCol + sunCol * 1.05 + .03);
     colour += vec3(2.,.29,.03)*exp(-vFacing*2.6)*mass*.16;
+    colour = mix(colour, skyCol + .45 * sunCol, .38 * smoothstep(.22, .95, t));
   }
   if (kind == 14) {
     float sun = light / max(mass,.01);
     // Incandescence lives in the dense interior; thin, sunlit edges are
     // already soot, so the fireball reads as a mottled volume, not a disc.
-    float heat = min(1.3, max(0.,vPos.x) * smoothstep(.12, 1.5, mass) * mix(1.25, .4, sun));
+    float heat = min(2.2, max(0.,vPos.x) * smoothstep(.10, 1.35, mass) * mix(1.35, .52, sun));
     float shade = mod(floor(vFx.w),64.);
     float collar = step(32.,shade);
     float intake = fract(vFx.w), occl = (shade-32.*collar) / 31.;
@@ -269,11 +282,13 @@ vec4 cloud(vec2 uv, float chord, int kind) {
     alpha = min(1., alpha * 1.6);
     colour = ash * (.65*skyCol + .75*sunCol * sun + .035 + min(glow,vec3(1.)) * .12);
     colour += vec3(.62,.18,.03)*intake*exp(-vFacing*.08);
-    colour += mix(vec3(1.6,.155,.009), vec3(3.,.72,.08), smoothstep(.66,1.2,heat)) * heat * heat;
-    // A cool, light-catching fold in the same volume, not an additive halo.
-    vec3 pearl = vec3(.78,.75,.69)*(.55*skyCol + sunCol*sun*.82 + .038);
-    pearl += vec3(.80,.55,.35)*max(0.,vPos.x);
-    colour = mix(colour,pearl*(.47+.53*sun),collar*.88);
+    vec3 fireC = mix(vec3(1.7,.17,.012), vec3(3.6,1.15,.22), smoothstep(.62,1.25,heat));
+    fireC = mix(fireC, vec3(4.8,3.2,1.7), smoothstep(1.35,2.0,heat));
+    colour += fireC * min(2.8, heat * heat) * (1. - collar);
+    // Crisp backlit atmospheric condensate for the pileus/vortex collar.
+    vec3 pearl = vec3(.84,.85,.88)*(.55*skyCol + sunCol*sun*.88 + .042);
+    pearl += vec3(.48,.28,.16)*min(1., max(0.,vPos.x));
+    colour = mix(colour,pearl*(.52+.48*sun),collar*.90*(1.-intake));
   }
   if (kind == 0 || kind == 11) alpha = 1. - pow(max(0.,1.-alpha),1.65);
   if (kind == 10) {
@@ -318,25 +333,26 @@ void main() {
     gl_FragColor = vec4(vec3(.80,.91,.98) * a, a * .82);
   }
   else if (kind == 8) {
+    // Subtle ground-contact compression shimmer at the base of the refractive
+    // shock dome (water impacts keep crisp spray; dry land avoids a fake ribbon ring).
     float lobe = smoothstep(0.0, 0.7, vUv.y) * (1.0 - smoothstep(0.7, 1.0, vUv.y));
-    float a = vFx.y * (1.0 - smoothstep(0.76, 1.0, vFx.z)) * lobe;
-    a *= smoothstep(.38,.79,field(vPos * .09 + clock*.36)) * .78 + .15;
-    // A compressed leading edge followed by a broader turbulent skirt.
-    a += .46 * vFx.y * exp(-abs(vUv.y-.8)*24.) * (1. - smoothstep(.68,1.,vFx.z));
-    gl_FragColor = vec4(mix(vec3(1.12, 0.84, 0.56), vec3(0.39, 0.75, 1.18), vFx.w) * a, a * 0.41);
+    float a = vFx.y * (1.0 - smoothstep(0.72, 1.0, vFx.z)) * lobe;
+    a *= smoothstep(.38,.79,field(vPos * .09 + clock*.36)) * .72 + .14;
+    a += .32 * vFx.y * exp(-abs(vUv.y-.82)*26.) * (1. - smoothstep(.64,1.,vFx.z));
+    float dry = mix(.14, .42, vFx.w);
+    vec3 col = mix(vec3(.62, .52, .42) * (skyCol + sunCol * .65 + .1), vec3(0.45, 0.78, 1.12), vFx.w);
+    gl_FragColor = vec4(col * a * dry, a * dry);
   } else if (kind == 15) {
-    // A broad, uneven roll with a cool sunlit lip and a shaded underside,
-    // distinct from the first sharp, luminous shock. No extra flash.
+    // Keep the trailing roll integrated into the volumetric meteorField rather
+    // than drawing a second detached opaque brown band over the streets.
     float n = field(vPos * .071 + vec3(0., -.34 * clock, 0.));
     float wisps = field(vPos * .19 + vec3(.15 * clock, 0., 0.));
     float edge = .75 + (n - .5) * .26 + (wisps - .5) * .10;
     float skirt = smoothstep(.02, edge, vUv.y) * (1. - smoothstep(edge, .995, vUv.y));
-    float lip = exp(-abs(vUv.y - edge) * 19.);
-    float a = vFx.y * (.18 + .68 * smoothstep(.24, .75, n)) * (.66 * skirt + .4 * lip);
-    vec3 base = mix(vec3(.50,.38,.265), vec3(.53,.72,.85), vFx.w);
+    float a = vFx.y * (.14 + .52 * smoothstep(.28, .75, n)) * skirt * mix(.10, .48, vFx.w);
+    vec3 base = mix(vec3(.44,.35,.26), vec3(.53,.72,.85), vFx.w);
     vec3 light = skyCol + sunCol * (.24 + .68 * wisps) + .08;
-    vec3 tint = base * light + (.35 * skirt + .46 * lip) * vec3(.92, .86, .74);
-    gl_FragColor = vec4(tint * a, .73 * a);
+    gl_FragColor = vec4(base * light * a, a * .85);
   } else if (radial <= 0.0) discard;
   else if (kind == 9) {
     float falloff = radial * radial / (1. + 22. * (1. - radial));

@@ -7,6 +7,7 @@ export const SMOKE = 0, DUST = 1, MIST = 2, FLAME = 3, SPARK = 4, SPRAY = 5, FIR
 const ROCK = 6, PLASMA = 7, FRONT = 8, HALO = 9, BOW = 13, LAST_WAVE = 15, FINES = 16;
 const INITIAL_BODIES = 8 * (1 + Math.max(...Object.values(PROFILES).map(p => p.fragments)));
 const SEGMENTS = 80, STRIDE = 12;
+const fieldHidden = p => p.sheetFlash?.visual || !!p.sheet?.visual;
 
 // Crosswind variance grows with elapsed time, independent of the
 // meteor diameter. Pass the same radius to shading and the LOD budget.
@@ -150,7 +151,7 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
   function gather(list, m) {
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
-      if (p.kind === CROWN && p.event.column.volume) continue;
+      if (fieldHidden(p) || (p.kind === CROWN && p.event.column.volume)) continue;
       const depth = m ? p.x * m[2] + p.y * m[6] + p.z * m[10] : 0;
       if (!n || depth < near) near = depth;
       if (!n || depth > far) far = depth;
@@ -215,8 +216,9 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
     // discard particles or change the lifetime of a ledger entry for LOD.
     let area = 0;
     for (const p of clouds) {
-      if (p.kind === CROWN && p.event.column.volume) continue;
-      const radius = p.kind === WAKE ? wakeRadius(p) : p.kind === CROWN ? p.radius : p.radius * (0.74 + 2.5 * Math.sqrt(p.age / p.life));
+      if (fieldHidden(p) || (p.kind === CROWN && p.event.column.volume)) continue;
+      const radius = p.sheet ? p.radius * p.sheet.scale : p.kind === WAKE ? wakeRadius(p)
+        : p.kind === CROWN ? p.radius : p.radius * (0.74 + 2.5 * Math.sqrt(p.age / p.life));
       area += radius * radius;
     }
     const cover = Math.PI * area * uniforms.ppm.value ** 2;
@@ -233,11 +235,13 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
     for (let b = 0; b < heads.length; b++) {
       for (let j = heads[b]; j >= 0; j = next[j]) {
         const p = items[j], t = p.age / p.life, flame = p.kind === FLAME;
-        if (p.kind === WAKE || p.sweep) {
+        if (p.kind === WAKE || p.sheet) {
           // Reuse the motion lanes for material coordinates. The texture
           // travels with the air parcel, even when wind reverses.
-          write(sprites.data, out++, p.x,p.y,p.z, p.sweep ? p.radius : wakeRadius(p), p.birthX,p.birthY,p.birthZ,
-            p.age, p.sweep ? FINES : p.kind, p.intensity, t, p.seed);
+          const sheet = p.sheet;
+          write(sprites.data, out++, p.x,p.y,p.z, sheet ? p.radius * sheet.scale : wakeRadius(p), p.birthX,p.birthY,p.birthZ,
+            p.age, p.sweep ? FINES : p.kind, sheet ? p.intensity * sheet.density * (sheet.visual ? .12 : 1) : p.intensity,
+            sheet ? sheet.phase : t, p.seed);
           continue;
         }
         write(sprites.data, out++, p.x, p.y, p.z, p.radius, flame ? p.wx : p.kind === CROWN ? p.heat : p.vx, p.vy,
@@ -254,6 +258,7 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
     if (!ctx.REDUCED) for (const f of fronts) {
       if (out === capacity) break;
       const e = f.event, age = sim.time - e.time;
+      if (f.sheet?.visual) continue; // the field owns the primary contact glow
       const span = e.nuclear ? 4.5 : 1.35;
       if (age < 0 || age >= span || e.water) continue;
       write(sprites.data, out++, e.x, e.y + e.crater * (.16 + (e.nuclear ? .45 * age / span : 0)), e.z,

@@ -1,3 +1,9 @@
+import { sariPacificStaleFootprint } from '../landmarks/sari-pacific-26.js';
+import { isKemendagriPlazaFill } from '../streetscape/kemendagri-square.js';
+import { isCourtPlazaFill } from '../streetscape/mahkamah-frontage.js';
+import { THAMRIN_RUKO_CURATION } from '../landmarks/thamrin-ruko-plan.js?curation-only';
+import { DUKUH_PINGGIR_CURATION } from '../landmarks/dukuh-pinggir-plan.js?curation-only';
+import { SENOPATI_KANO_CURATION } from '../landmarks/senopati-kano-plan.js?curation-only';
 import { ashtaOverlaps } from '../landmarks/ashta-podium-plan.js';
 import { petojoRoadTrimTarget } from '../arch/petojo-road-clearance.js';
 import { STREET_LOTS } from '../../data/street-lots.js';
@@ -57,6 +63,7 @@ import { JUANDA_CORRIDOR_CURATION } from '../landmarks/juanda-corridor-plan.js?c
 import { JATIBARU_CURATION } from '../landmarks/jatibaru-plan.js?curation-only';
 import { SABANG_CURATION } from '../landmarks/sabang-plan.js';
 import { MABESAD_CURATION } from '../landmarks/mabesad-plan.js?curation-only';
+import { veteranStreetFootprint, VETERAN_SHOPS } from '../landmarks/veteran-i-plan.js';
 import { BANTENG_CURATION } from '../landmarks/banteng-plan.js?curation-only';
 import { RASUNA_CURATION } from '../landmarks/rasuna-epicentrum-plan.js?curation-only';
 import { SATRIO_MALLS_CURATION } from '../landmarks/satrio-malls-plan.js?curation-only';
@@ -462,6 +469,8 @@ const NOTABLE_LANDMARK_CURATION = {
   ...THAMRIN_CORRIDOR_CURATION,
   ...THAMRIN_PRECINCT_CURATION,
   ...THAMRIN_CFD_SHOWCASE_CURATION,
+  ...THAMRIN_RUKO_CURATION,
+  ...DUKUH_PINGGIR_CURATION,
   ...KEBON_SIRIH_HOTELS_CURATION,
   ...KARET_HOTELS_CURATION,
   ...DUKUH_ATAS_KOTA_BNI_CURATION,
@@ -479,6 +488,7 @@ const NOTABLE_LANDMARK_CURATION = {
   ...SENOPATI_SOUTH_CURATION,
   ...BALITUNG_GROUND_CURATION,
   ...BALITUNG_IDENTITY_CURATION,
+  ...SENOPATI_KANO_CURATION,
   ...BALITUNG_RETURN_CURATION,
   ...GUNAWARMAN_SOUTH_CURATION,
   ...GUNAWARMAN_SIDE_CURATION,
@@ -599,11 +609,11 @@ const LANDMARKS = [
   { re: /^Istana Negara$/, h: 14, hs: 2, kind: 'own', face: [0, -1], cols: 14, note: 'Indies Empire 1796, menghadap utara ke Jl. Veteran dengan 14 saka Korintia berkanelur & beranda selatan ke Halaman Tengah.' },
   { re: /^Masjid Baiturrahim$/, h: 9, hs: 2, kind: 'own', nodome: 1, note: 'Masjid Kepresidenan (R.M. Soedarsono, 1961): serambi lengkung putih, atap limasan terakota, tambur oktagonal, kubah hijau-toska beriga, mastaka emas & menara.' },
   { re: /^Wisma Negara$/, h: 21, hs: 2, kind: 'own', note: 'Wisma tamu negara modern tropis (R.M. Soedarsono, 1962): 6 lantai dengan pelat peneduh horizontal, sirip brise-soleil, kanopi porte-cochere & pergola atap.' },
-  { re: /^Mahkamah Agung$/, h: 15.2, hs: 2, kind: 'own', note: 'Gedung Utama Mahkamah Agung RI (Jl. Medan Merdeka Utara No. 9–13): arsitektur neoklasik agung berkolom 8 Korintia, pediment Garuda emas, atap mansard & kubah lentera peradilan.' },
+  { re: /^Mahkamah Agung$/, h: 75.7, hs: 2, kind: 'own', note: 'Mahkamah Agung RI, Medan Merdeka Utara: empat pilar persegi, kaca gelap, menara berbilah vertikal, kubah putih landai. Tinggi termasuk mahkota diperkirakan.' },
   { re: /^Masjid Al Mahkamah$/, h: 8, hs: 2, kind: 'own', nodome: 1, note: 'Masjid Al Mahkamah di kompleks Mahkamah Agung RI: fasad lengkung putih, atap limasan terakota, tambur oktagonal & kubah hijau-toska beriga + menara.' },
   { re: /^Museum Nasional Indonesia$/, h: 24.5, hs: 3, kind: 'own', note: 'Museum Nasional Indonesia (Gedung Gajah 1862 & Gedung Arca 2007, Jl. Medan Merdeka Barat No. 12): fasad neoklasik putih berkolom 6 Doria & pediment ganda bertuliskan MUSEUM, atap slate gelap, Gedung Arca travertine 4 lantai, jembatan kaca & amfiteater setengah lingkaran, kolam air mancur salib + Patung Gajah Perunggu 1871 + 2 meriam kolonial + Taman Arca.' },
   { re: /^Grand Indonesia Shopping Town$/, h: 36, hs: 3, note: 'Mal 8 lantai (Wikipedia); tinggi per lantai asumsi 4,5 m.' },
-  { re: /^Grand Hyatt Jakarta$/, h: 122, hs: 3, kind: 'own', note: 'Hotel bintang 5 (28 lantai, 122 m) di atas podium Plaza Indonesia dengan kolam renang laguna tropis menghadap Bundaran HI.' },
+  { re: /^Grand Hyatt Jakarta$/, h: 122, hs: 3, kind: 'own', note: 'Hotel di kompleks Plaza Indonesia, dengan teras kaca lantai 26 dan kolam laguna di taman podium barat lantai 5.' },
   { re: /^Wisma Nusantara$/, h: 117.5, hs: 3, kind: 'own', note: 'Pencakar langit rangka baja pertama Jakarta (30 lantai, 117,5 m, 1972): siluet 3 modul bertingkat di sudut timur-laut Bundaran HI.' },
   { re: /^Pullman$/, h: 45, hs: 3, kind: 'own', note: 'Hotel Pullman Jakarta Indonesia: sayap hotel mewah 14 lantai terintegrasi Wisma Nusantara di Jl. M.H. Thamrin.' },
   { re: /^Mandarin Oriental$/, h: 114, hs: 3, kind: 'own', note: 'Hotel Mandarin Oriental Jakarta (27 lantai, 114 m): podium lengkung menghadap Bundaran HI, dek kolam tropis Level 5 & menara kaca perunggu.' },
@@ -1027,7 +1037,7 @@ const PETOJO_CURATION = {
   /* Koridor Istiqlal – Katedral – Lapangan Banteng – Pasar Baru – Jl. Veteran I (Redesain 4-Pilar Terverifikasi Foto 2025) */
   w121706052: { n: 'Hotel Borobudur Jakarta', h: 68, st: 3, t: 'hotel', own: true, note: 'Hotel Borobudur Jakarta (1974): arsitektur modernis-brutalis tropis putih berpelat peneduh horizontal rapat, mahkota eksekutif kantilever 3 lantai berkolom vertikal, penthouse kaca toska, taman tropis 23 acre & kolam renang Olimpiade.' },
   r2084969:   { n: 'Pos Bloc Jakarta (Gedung Filateli Jakarta)', h: 14, st: 3, t: 'commercial', own: true, note: 'Gedung Filateli Jakarta / Pos Bloc (1913, Jl. Pos No. 2): warisan Art Deco–Kolonial Belanda putih berbusur fasad setengah lingkaran agung, lis kayu jati, 4 pasang kolom Tuscan kembar, papan logo Pos Bloc hitam-emas, & ruang kreatif berpelataran.' },
-  w493611541: { n: 'Ragusa Es Italia · Deret Heritage Jl. Veteran I', h: 8.5, st: 3, t: 'commercial', own: true, note: 'Ragusa Es Italia (1932, Jl. Veteran I No. 10): kedai es krim kolonial legendaris berkeramik dinding biru muda, pintu kayu biru tua, kanopi datar, papan nama merah-biru ikonik Ragusa ES ITALIA, & gerobak kuliner trotoar.' },
+  w493611541: { n: 'Ragusa Es Italia · Bakmi Kelinci Pasar Baru · Dapur Babah Élite', h: 8.5, st: 3, t: 'commercial', own: true, note: 'Ragusa Es Italia (1932, Jl. Veteran I No. 10): kedai es krim kolonial legendaris berkeramik dinding biru muda, pintu kayu biru tua, kanopi datar, papan nama merah-biru ikonik Ragusa ES ITALIA, & gerobak kuliner trotoar.' },
   w155112795: { n: 'Pastoran & Museum Katedral Jakarta', h: 10.5, st: 3, t: 'church', own: true, note: 'Gedung Pastoran & Museum Gereja Katedral Jakarta: bangunan kolonial putih beratap perisai gelap berpanel surya fotovoltai tepat di sisi utara-barat Katedral.' },
   w155112799: { n: 'Kompleks Santa Ursula · Gedung Kolonial Selatan', h: 11, st: 3, t: 'school', own: true, note: 'Kompleks Pendidikan Santa Ursula Jakarta (Yayasan Satya Bhakti, 1859): bangunan kolonial putih berkusen hijau mint & atap genteng terakota cerah.' },
   w501941727: { n: 'Kapel Santa Ursula Jakarta', h: 13.5, st: 3, t: 'church', own: true, note: 'Kapel Neo-Gotik Santa Ursula (Jl. Pos / Lapangan Banteng Utara): fasad putih berjendela lancet runcing & atap pelana terakota berdormer.' },
@@ -1667,6 +1677,7 @@ for (const r of REC.p) {
 const ashtaDuplicate = ashtaOverlaps(REC.b, pts2);
 for (const r of REC.b) { if (r.n === 'Menara BCA' || r.n === 'Kempinski Private Apartment') r.st = 2; if (r.n === 'Wisma Nusantara' || r.n === 'Sarinah') r.st = 3;
   if (ashtaDuplicate(r)) { r._skipOverlap = true; continue; }
+  if (sariPacificStaleFootprint(r)) { r._skipOverlap = true; continue; }
   // Two low-confidence gapfills cover the open SDN Cideng 02 yard.
   // Leave any later authoritative replacement alone. See docs/research/cideng-02.md.
   if ((r.id === 'ov_49b38868cb' || r.id === 'ov_692a7e807a') &&
@@ -1675,6 +1686,7 @@ for (const r of REC.b) { if (r.n === 'Menara BCA' || r.n === 'Kempinski Private 
     continue;
   }
   if (MONAS_PARK_CLEANUP_IDS.has(r.id)) { r._skipOverlap = true; continue; }
+  if (isCourtPlazaFill(r, REC.b) || isKemendagriPlazaFill(r, REC.b)) { r._skipOverlap = true; continue; }
   if (isBalitungCourtGapfill(r)) { r._skipOverlap = true; continue; }
   if (r.n === 'Hotel Indonesia Kempinski') { r.h = 52; r.hs = 3; r.heightSource = 'curated_bespoke_override'; r.hNote = 'Ramayana Wing 14 lantai 52 m, Ganesha Wing 8 lantai (Wikipedia/setiapgedung.id); lobi 2 lantai: asumsi.'; }
   if (NOTABLE_LANDMARK_CURATION[r.id]) { const p = NOTABLE_LANDMARK_CURATION[r.id], pv = inferCuratedProvenance(p); r.n = p.n; r.h = p.h; if (p.mh) r.mh = p.mh; r.st = p.st; r.t = p.t; r.hs = pv.hs; r.heightSource = pv.heightSource; r.hNote = p.note; if (p.own) r.lm = { kind: 'own', note: p.note }; continue; }
@@ -1716,7 +1728,7 @@ for (const r of REC.b) {
    di lantai 3–7 melintasi Jl. Teluk Betung, Plaza Indonesia 6 lantai ritel. Tinggi per lantai mal ±4,5 m = asumsi */
 { const HFIX = { 'Grand Indonesia West Mall': [0, 58, 'GIST barat: 13 lapis + parkir (setiapgedung.id). Tinggi lantai asumsi 4,5 m.'], 'Grand Indonesia East Mall': [0, 40, 'GIST timur mengelilingi sayap Ganesha HI (setiapgedung.id). Tinggi: asumsi.'],
     'Grand Indonesia Sky Bridge': [13, 36, 'Jembatan mal 5 lantai (lantai 3–7) di atas Jl. Teluk Betung (Polagroup, setiapgedung.id).'], 'Plaza Indonesia': [0, 33, 'Mal 6 lantai ritel, HOK 1990 (Wikipedia, setiapgedung.id). Tinggi lantai asumsi 5,5 m.'] };
-  for (const r of REC.b) if (r.id === 'w1514023978') { r.h = 16; r.hs = 2; r.heightSource = 'curated_bespoke_estimate'; r.hNote = 'Blok OSM di dalam tapak Sarinah: menara Sarinah dibangun dari tapak induk (74 m), blok ini diturunkan di bawah podium supaya tidak dobel.'; }
+  // Sarinah has separate tower/podium owners; keep the curated tower height.
   for (const r of [...REC.b, ...REC.p]) { const f = r.n && HFIX[r.n]; if (!f) continue; if (f[0]) r.mh = f[0]; r.h = f[1]; r.hs = 3; r.heightSource = 'curated_bespoke_override'; r.hNote = f[2]; } }
 /* Istiqlal: kubah Ø45 m duduk presisi di atas dek podium atap bertingkat (33,4 m) di atas gedung induk travertine 30 m + mastaka bulan-bintang 17 m.
    Sebelumnya ringTop = 41,5 m membuat kubah melayang 11,5 m di atas atap 30 m! Kini duduk rapat 100% akurat sesuai foto udara asli. */
@@ -1950,7 +1962,7 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
      Menangani 3 bug posisi OSM yang bikin gedung saling tembus & z-fighting:
      1) Menara yang duduk di atas podium terpisah (Stature Residences/Apartments, Bank Indonesia, Sari Pacific, Aryaduta, Cakrawala):
         mh diangkat persis ke atap podium & _onPodium = true agar TIDAK membuat podium ganda di dalam podium OSM.
-     2) Gedung generik yang menembus landmark kustom (mis. w1514023978 di dalam Sarinah w97550317) -> dilewati.
+     2) Gedung generik yang menembus landmark kustom -> dilewati.
      3) Bangunan kecil yang terkubur penuh di dalam gedung lebih besar & lebih tinggi (AOSET, dll.) -> dilewati. */
   {
     const act = [], grid = new Map(), CS = 24;
@@ -2194,10 +2206,13 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
     return { ring: clean, trimmed: true, collapsed: false };
   };
 
+  // The station renderer consumes w28702844 as Gambir's upper silhouette,
+  // not as an additional 4.2 m shelter passing through the ground floor.
+  const hasGambirHall = REC.b.some(b=>b.id==='w201183532'&&!b._skipOverlap&&b.t==='train_station'&&b.n==='Stasiun Gambir');
   let _bi = 0, _bt0 = performance.now();
   for (const r of REC.b) {
     if ((++_bi & 1023) === 0 && performance.now() - _bt0 > 24) { loaderSet('Mengekstrusi bangunan OSM…', 0.40 + 0.04 * Math.min(1, _bi / Math.max(1, REC.b.length))); await tick0(); _bt0 = performance.now(); }
-    if (r._skipOverlap) continue;
+    if (r._skipOverlap || (hasGambirHall && r.id==='w28702844')) continue;
     const rings = r._rings ? r._rings.slice() : orient(r.r.map(pts2));
     let c = r._c || centroid(rings[0]);
     if (!r.siteClip && !r.lm && !r.hp && (r.h || 6) <= 14 && (r.mh || 0) === 0 && rings.length === 1 && !/train_station|transportation|bridge|roof/.test(r.t || '')) {
@@ -2211,7 +2226,10 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
     }
     const id = addFeat('b', r, c, r.h + 4), seed = idSeed(r.id);
     const origRing = rings[0];
-    OCC.push(rings[0]); BID.set(r.id, id); if (r.lm || r.hNote) FT[id].hSrc = r.lm ? r.lm.note : r.hNote;
+    // Keep the reclaimed Jl Veteran I footway out of the building occupancy mask.
+    const occupancy = VETERAN_SHOPS[r.id] && r.lm?.kind === 'own'
+      ? veteranStreetFootprint(rings[0],roadIntel).shell : rings[0];
+    OCC.push(occupancy); BID.set(r.id, id); if (r.lm || r.hNote) FT[id].hSrc = r.lm ? r.lm.note : r.hNote;
     if (r.mon) { ctx.state.MONAS = { r, rings, c, id }; FT[id].top = 140; continue; }
     if (r.dome && r.hp) {
       const domeY = r.isq ? ISQ.ringTop : r.h;

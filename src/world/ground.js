@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { installCraterShader } from '../disaster/crater-shader.js';
+import { addFountainBasin, basinUniforms, DRY_BASIN_GLSL, markBasinWater } from '../disaster/fountain-basins.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { idxPortal } from './streetscape/scbd-gateways.js';
 import { createGroundLattice } from './ground-lattice.js';
@@ -811,8 +812,8 @@ function groundMat(kind, extra = {}) {
       float _sunVisG = clamp(_sunTrans * (1.0 - clamp(localRain * 1.10, 0.0, 0.95)), 0.0, 1.0);
       float _skyOccG = mix(1.0, 0.36, clamp(_ovG, 0.0, 1.0));
       float _postRainSun = wet * _sunVisG * (1.0 - uNight);
-      reflectedLight.directSpecular *= mix(1.0, mix(0.18, 1.15, _postRainSun), wet) * mix(1.0, 0.52, uNight);
-      reflectedLight.indirectSpecular *= mix(1.0, mix(0.76, 1.12, _postRainSun), wet * puddle) * mix(1.0, 0.88, uNight * wet);
+      reflectedLight.directSpecular *= mix(1.0, mix(0.45, 1.32, _postRainSun), wet) * mix(1.0, 0.68, uNight);
+      reflectedLight.indirectSpecular *= mix(1.0, mix(0.92, 1.30, _postRainSun), wet * puddle) * mix(1.0, 0.94, uNight * wet);
       bool _needPudSpec = _puddleSheet > 0.01 || ((_postRainSun > 0.02 || (_puddleSheet > 0.02 && uNight < 0.85)) && _sunVisG > 0.06);
       if (_needPudSpec) {
         vec3 _Np = normalize(normal);
@@ -832,17 +833,17 @@ function groundMat(kind, extra = {}) {
           _pSky *= mix(1.0, 0.24, uNight) * _skyOccG * (1.0 - max(_pClSh * 0.55, _ovG * 0.48));
           float _pOpen = mix(0.32, 1.0, gao);
           reflectedLight.directDiffuse *= 1.0 - _puddleSheet * _pFres * 0.48;
-          reflectedLight.indirectSpecular += _pSky * _pFres * _puddleSheet * _pOpen * (0.20 + 0.16 * isRoadF) * (1.0 - localRain * 0.22);
+          reflectedLight.indirectSpecular += _pSky * _pFres * _puddleSheet * _pOpen * (0.30 + 0.24 * isRoadF) * (1.0 - localRain * 0.16);
         }
         if ((_postRainSun > 0.02 || (_puddleSheet > 0.02 && uNight < 0.85)) && _sunVisG > 0.06) {
           float _svG = clamp(dot(dFdx(_Np), dFdx(_Np)) + dot(dFdy(_Np), dFdy(_Np)), 0.0, 0.5);
           vec3 _Lp = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
           vec3 _Hp = normalize(_Vp + _Lp);
-          float _effG = mix(38.0, 92.0, _puddleSheet) / (1.0 + 48.0 * _svG * 2.4), _gainG = (_effG + 2.0) / (mix(40.0, 94.0, _puddleSheet));
-          float _shGlint = pow(max(dot(_Np, _Hp), 0.0), _effG) * _gainG * (0.35 + 0.65 * max(puddle, _puddleSheet));
+          float _effG = mix(42.0, 108.0, _puddleSheet) / (1.0 + 48.0 * _svG * 2.2), _gainG = (_effG + 2.0) / (mix(44.0, 110.0, _puddleSheet));
+          float _shGlint = pow(max(dot(_Np, _Hp), 0.0), _effG) * _gainG * (0.42 + 0.68 * max(puddle, _puddleSheet));
           float _shSunV = _stylSh * _sunVisG;
           float _glintAmt = max(_postRainSun * isRoadF, _puddleSheet * _sunVisG * (1.0 - uNight));
-          reflectedLight.directSpecular += uSunCol * (_shGlint * 0.64 + _pFres * 0.12 * _puddleSheet) * _glintAmt * _shSunV;
+          reflectedLight.directSpecular += uSunCol * (_shGlint * 0.92 + _pFres * 0.18 * _puddleSheet) * _glintAmt * _shSunV;
         }
       }
       float _duskLampW = max(max(uNight, uStormDark * 0.88), _ovG * smoothstep(15.8, 17.8, uHour) * 0.42);
@@ -1122,6 +1123,8 @@ const AREA_KIND = { pk: [1, 0.12], gd: [1, 0.12], gr: [1, 0.11], rg: [1, 0.12], 
 const AREA_LBL = { pk: 'Taman', gd: 'Taman', gr: 'Rumput', rg: 'Ruang rekreasi', fo: 'Hutan kota', sc: 'Semak', pi: 'Lapangan olahraga', pa: 'Parkir', pv: 'Area pejalan kaki', pf: 'Peron', wa: 'Badan air' };
 const GREEN = [], NON_GREEN = [], WATERP = [];
 ctx.waterSurfaces = [];
+ctx.fountainBasins = [];
+ctx.fountainBasinKeys = new Map();
 /* batas resmi Kompleks Istana Kepresidenan Jakarta (Jl. Medan Merdeka Utara – Jl. Veteran III – Jl. Veteran – sisi Setneg barat) + daftar pelataran keras */
 const ISTANA_BOUND = [[-466.5, -1382.5], [-208.5, -1381.0], [-238.5, -1786.5], [-496.5, -1765.0]];
 const ISTANA_PLAZAS = [
@@ -1145,14 +1148,17 @@ const _waterRawMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness
 _waterRawMat.defines = { WATER_STABLE_SH: '' };
 const waterMat = patch(_waterRawMat, 'water4', sh => {
   hoverable(sh);
+  Object.assign(sh.uniforms, basinUniforms(ctx));
   sh.vertexShader = rep(sh.vertexShader, '#include <common>', `#include <common>
     attribute vec2 aUvW; attribute vec3 aRoad; attribute vec2 aRoad2;
     varying vec2 vWUv; varying vec3 vWRoad; varying vec2 vWRoad2;`);
   sh.vertexShader = rep(sh.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>
     vWUv = aUvW; vWRoad = aRoad; vWRoad2 = aRoad2;`);
   sh.fragmentShader = rep(sh.fragmentShader, '#include <common>', `#include <common>
+    ${DRY_BASIN_GLSL}
     varying vec2 vWUv; varying vec3 vWRoad; varying vec2 vWRoad2;`);
   sh.fragmentShader = rep(sh.fragmentShader, '#include <color_fragment>', `#include <color_fragment>
+    if (vWRoad2.x < -0.5 && dryBasin(vWRoad2.x)) discard;
     /* [WATER ENGINE 4.0 — 4 BIOMA AIR JAKARTA + EXPOSURE FISIK TERKALIBRASI + FULL WORLD & TIME-OF-DAY COUPLING]
        wType (disimpan di vWRoad.z, atau otomatis 3 untuk air mancur landmark elevated y > 0.28 m):
          0 = Sungai & Kanal Kota (BKB, Ciliwung, Cideng, Grogol, Krukut): hijau-zaitun-slate sedimen tropis + arus hilir
@@ -1333,9 +1339,9 @@ const waterMat = patch(_waterRawMat, 'water4', sh => {
       float _eSpark = 180.0 / (1.0 + 180.0 * _svW * 2.4), _gSpark = (_eSpark + 2.0) / 182.0;
       float _glitBroad = pow(_ndH, _eBroad) * _gBroad * (0.40 + 0.75 * smoothstep(0.36, 0.86, _crestK));
       float _glitSpark = pow(_ndH, _eSpark) * _gSpark * smoothstep(0.52, 0.88, _crestK) * (0.35 + 0.65 * _nearAA);
-      vec3 _glitCol = mix(uSunCol * (0.85 + 0.45 * _lowSunW), vec3(0.45, 0.58, 0.88) * 0.52, uNight);
-      float _glitAmt = (1.0 - _ovW * 0.90) * _sunTrans * mix(0.65, 1.0, 1.0 - _isRiver * 0.35);
-      reflectedLight.directSpecular = min(reflectedLight.directSpecular * (0.35 * (1.0 - _clShW * 0.75)) + _glitCol * (_glitBroad * 0.22 + _glitSpark * 0.68) * _wSunVis * _glitAmt, vec3(1.15));
+      vec3 _glitCol = mix(uSunCol * (1.15 + 0.58 * _lowSunW), vec3(0.54, 0.68, 1.0) * 0.64, uNight);
+      float _glitAmt = (1.0 - _ovW * 0.88) * _sunTrans * mix(0.72, 1.0, 1.0 - _isRiver * 0.30);
+      reflectedLight.directSpecular = min(reflectedLight.directSpecular * (0.48 * (1.0 - _clShW * 0.72)) + _glitCol * (_glitBroad * 0.30 + _glitSpark * 0.92) * _wSunVis * _glitAmt, vec3(2.65));
       reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * 0.16 + _envRefl * _waveMod * _reflStrength + _nightWaterGlow;
     }`);
 });
@@ -1370,13 +1376,15 @@ const waterMat = patch(_waterRawMat, 'water4', sh => {
     const nm = r.n || '';
     const hitW = _wSegs.some(w => !(w[2] < x0 || x1 < w[0] || w[3] < z0 || z1 < w[1]) && w[4].some(([px, pz]) => px >= x0 && px <= x1 && pz >= z0 && pz <= z1 && inRing(px, pz, rg)));
     const inPark = _pkBoxes.some(p => p.A > A * 1.4 && c[0] > p.x0 && c[0] < p.x1 && c[1] > p.z0 && c[1] < p.z1 && inRing(c[0], c[1], p.ring));
-    const isFount = /air mancur|fountain|kolam renang|pool/i.test(nm) || r.id === 'w48128485' || r.id === 'w748910299' || r.id === 'w256807121' || r.id === 'w119773144' || (comp > 0.94 && A < 5500) || (A < 850 && comp > 0.62 && !hitW);
     const isIstiqlalPond = r.id === 'w692558957';
+    const namedFount = /air mancur|fountain|kolam renang|pool/i.test(nm) || ['w48128485', 'w748910299', 'w256807121', 'w119773144'].includes(r.id);
+    const contained = !isIstiqlalPond && !hitW && (namedFount || r.id === 'w1155592733');
+    const isFount = namedFount || (comp > 0.94 && A < 5500) || (A < 850 && comp > 0.62 && !hitW);
     const isSitu = /situ/i.test(nm) || isIstiqlalPond;
     const isWaduk = !isSitu && !isFount && (/waduk|danau/i.test(nm) || (A >= 5500 && comp >= 0.18));
     const isRiv = !isWaduk && !isSitu && !isFount && (comp < 0.22 || (hitW && comp < 0.38));
     const wType = isRiv ? 0 : isWaduk ? 1 : isFount ? 3 : (inPark || isSitu || A >= 1400 ? 2 : 3);
-    _waList.push({ r, rings, A, c, x0, z0, x1, z1, wType, layer: 0 });
+    _waList.push({ r, rings, A, c, x0, z0, x1, z1, wType, contained, layer: 0 });
   }
   /* Urutkan dari terbesar ke terkecil, lalu warnai graf overlap -> dua poligon air bertumpukan DIJAMIN beda elevasi >= 4.5 mm! */
   _waList.sort((a, b) => b.A - a.A);
@@ -1394,8 +1402,10 @@ const waterMat = patch(_waterRawMat, 'water4', sh => {
     const wy = a.r.id === 'w692558957'
       ? (terrain.mode === 'flat' ? 0.18 : 0.06)
       : terrain.getWaterY(a.wType, a.layer, false);
-    (B.wa ||= new Buckets()).add(gndChunkKey(...a.rings[0][0]), flatPoly(a.rings, wy, id, a.wType, 0));
-    ctx.waterSurfaces.push({ rings: a.rings, x0: a.x0, z0: a.z0, x1: a.x1, z1: a.z1, y: wy });
+    const basin = a.contained ? addFountainBasin(ctx, a.rings, wy, { id: a.r.id, foundation: a.A >= 30 && a.A <= 60000 }) : 0;
+    const surface = markBasinWater(flatPoly(a.rings, wy, id, a.wType, 0), basin);
+    (B.wa ||= new Buckets()).add(gndChunkKey(...a.rings[0][0]), surface);
+    if (!basin) ctx.waterSurfaces.push({ rings: a.rings, x0: a.x0, z0: a.z0, x1: a.x1, z1: a.z1, y: wy });
     if (a.r.id === 'w1155592733') a.rings.idSkip = 1;
     if (a.r.id === 'w692558957') a.rings.customCoping = 1;
     WATERP.push(a.rings); NON_GREEN.push(a.rings);
@@ -1406,6 +1416,9 @@ const waterMat = patch(_waterRawMat, 'water4', sh => {
     if (r.t === 'wa' || RAIL_OVERLAP_PA_IDS.has(r.id)) continue;
     const rings = orient(r.r.map(pts2)), id = addFeat('a', r, centroid(rings[0]), 4);
     let [k] = AREA_KIND[r.t] || [1, 0.08], y = ADEPTH.get(r) ?? 0.08;
+    // Gambir has surveyed parcel bounds and individually fitted parking rows.
+    // Do not paint the shader's world-aligned phantom stalls across the aisles.
+    if (r.id==='w1160588289' && k===8) k=3;
     /* 'pf' (platform) hanya peron bila dekat rel (≤ 25 m dari garis rel OSM). Di Taman Monas & plaza, tag yang sama dipakai untuk pelataran pejalan
        kaki → dulu jadi pelat beige 0,9 m dengan bayangan tajam di tengah taman. Di luar rel: paving rata tanah (seperti 'pv') */
     if (r.t === 'pf') { const c0 = centroid(rings[0]); let nearRail = false; for (const l of REC.l) { if (l.tn || (l.y || 0) < -0.5) continue; const P = l.p; for (let i = 0; i + 1 < P.length && !nearRail; i += 2) if (Math.hypot(P[i] * Qd - c0[0], P[i + 1] * Qd - c0[1]) < 25 + Math.sqrt(Math.abs(areaR(rings[0]))) / 2) nearRail = true; if (nearRail) break; } if (!nearRail) { k = 3; r.t = 'pv'; } else y = 0.9; }

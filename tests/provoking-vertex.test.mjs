@@ -19,6 +19,7 @@ test('selects the first-vertex convention when the extension exists', () => {
 // flat varying must be reviewed and added before this passes.
 const REVIEWED_FLAT = new Map([
   ['vDamageId', 'aDamageId/aMeta.x: one owner per merged part; triangles never span parts'],
+  ['vFallEdges', 'same aDamageId/aMeta.x owner for the entire primitive; each ghost draw has one row (span.w) per owner'],
   ['vFx', 'per-piece effect attribute; every vertex of a debris piece carries the same value'],
 ]);
 

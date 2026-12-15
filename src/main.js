@@ -35,6 +35,7 @@ import { initGround } from './world/ground.js';
 import { initRoads } from './world/roads.js';
 import { initOsmBuildings } from './world/buildings/osm-buildings.js';
 import { initLandmarkToolkit } from './world/landmarks/toolkit.js';
+import { buildMahkamahAgung } from './world/landmarks/mahkamah-agung.js';
 import { initIstanaMA } from './world/landmarks/istana-ma.js';
 import { initKatedralIstiqlalHI } from './world/landmarks/katedral-istiqlal-hi.js';
 import { initBantengWave1 } from './world/landmarks/banteng-wave1.js';
@@ -290,6 +291,7 @@ async function boot() {
        so Tugu Monas 132m, Silang Monas, Reflecting Pools, Istiqlal Minaret/Dome & HI appear INSTANTLY on Frame 1! */
     initIstanaMA(ctx);
     initBantengWave1(ctx);
+    buildMahkamahAgung(ctx); // uses the shared architectural glass initialized above
     initSharedLandmarkPalette(ctx);
     initKatedralIstiqlalHI(ctx);
     initMonasHeroCore(ctx);

@@ -1,3 +1,5 @@
+import { veteranIIEnvelope, veteranIIVerge } from './veteran-ii-exteriors.js';
+import { kemendagriPublic } from './kemendagri-public.js';
 import { parkVehicle } from '../../sim/parked-cars.js';
 import * as THREE from 'three';
 import { put3DText } from './text-3d.js';
@@ -24,11 +26,14 @@ export const MONAS_MERDEKA_CORRIDOR_CURATION = {
   w1047010271: { n: 'Paviliun Keamanan Timur Mahkamah Agung RI', h: 3.6, st: 3, t: 'government_office', own: true, note: 'Paviliun keamanan & utilitas rendah kompleks timur Mahkamah Agung RI beratap dak beton gelap & parapet putih.' },
   w492890848:  { n: 'Pos Pengamanan & Gerbang Barat Kemendagri RI', h: 3.8, st: 3, t: 'government_office', own: true, note: 'Pos pengamanan barat Kementerian Dalam Negeri RI di sudut Jl. Veteran II & Jl. Medan Merdeka Utara: gardu beton putih datar & kanopi inspeksi kendaraan.' },
   w492890846:  { n: 'Portal Masuk Barat Kementerian Dalam Negeri RI', h: 3.6, st: 3, t: 'government_office', own: true, note: 'Portal masuk kendaraan & gardu protokol sisi barat halaman Kementerian Dalam Negeri RI.' },
-  w28706103:   { n: 'Kementerian Dalam Negeri Republik Indonesia · Gedung Utama', h: 31.5, st: 3, t: 'government_office', own: true, note: 'Gedung Utama Kementerian Dalam Negeri RI (Jl. Medan Merdeka Utara No. 7): blok modernis putih pracetak 8 lantai ber-grid jendela persegi menjorok, kornis chamfer lebar bertuliskan 3D KEMENTERIAN DALAM NEGERI, & dak atap gelap ber-parapet rongga.' },
-  w492890870:  { n: 'Kementerian Dalam Negeri RI · Menara Seremonial Timur', h: 34.0, st: 3, t: 'government_office', own: true, note: 'Menara Seremonial Timur Kemendagri RI (Apr 2025 Street View): menara vertikal putih monolitik diapit dua pilaster sudut arang penuh, mahkota kornis ber-slot gelap dengan tiang antena putih, & lambang Garuda-Kemendagri 3D monumental menghadap Monas.' },
-  w292266495:  { n: 'Kementerian Dalam Negeri RI · Gedung B (Sekretariat Jenderal)', h: 28.0, st: 3, t: 'government_office', own: true, note: 'Gedung Sekretariat Jenderal Kemendagri RI (8 lantai): grid fasad beton putih pracetak serasi Gedung Utama & atap dak MEP.' },
-  w493608147:  { n: 'Kementerian Dalam Negeri RI · Gedung C', h: 35.0, st: 3, t: 'government_office', own: true, note: 'Gedung C Kompleks Kementerian Dalam Negeri RI (10 lantai): menara perkantoran negara putih-abu ber-pita kaca tersembunyi & parapet rongga.' },
-  w493608165:  { n: 'Kementerian Dalam Negeri RI · Gedung F (Utara)', h: 35.0, st: 3, t: 'government_office', own: true, note: 'Gedung F sisi utara Kompleks Kementerian Dalam Negeri RI (10 lantai).' },
+  w28706103:   { n: 'Kementerian Dalam Negeri RI · Gedung A dan B', h: 39.15, st: 3, t: 'government_office', own: true, note: 'Gedung A rendah dengan kaca tinggi dan papan nama berkisi. Gedung B bermodul beton putih, delapan pasang jendela dan dua baris nama di atas. Tinggi perkiraan dari foto Kemendagri.' },
+  w492890870:  { n: 'Kemendagri RI · Sayap timur', h: 36.43, st: 3, t: 'government_office', own: true, note: 'Fasad putih berpilaster lebar, bukaan kecil berpasangan, kornis berlapis. Tinggi dan sisi yang tidak terlihat di foto adalah perkiraan.' },
+  w292266495:  { n: 'Kemendagri RI · Sayap barat', h: 28, st: 3, t: 'government_office', own: true, note: 'Atap metal salmon lebar terlihat pada citra dan berbeda dari dak Gedung B. Kemiringan dan detail fasad merupakan perkiraan.' },
+  w493608150:  { n: 'Bangunan rendah Veteran II', h: 10.5, st: 3, t: 'government_office', own: true, note: 'Garis atap rendah tersendiri di belakang sayap barat. Massa dan tapak dari atlas; identitas tidak dipastikan.' },
+  w493608152:  { n: 'Blok kecil kawasan Veteran', h: 14, st: 3, t: 'government_office', own: true, note: 'Blok kecil dengan tapak berlekuk. Tidak digabung ke tetangganya; nama tidak dipastikan.' },
+  w493608102:  { n: 'Blok kecil di utara Medan Merdeka', h: 14, st: 3, t: 'government_office', own: true, note: 'Blok kecil persegi mengikuti garis tapak. Fasad dan atap netral karena detail foto tidak terbaca.' },
+  w493608147:  { n: 'Kemendagri RI · Sayap utara', h: 35, st: 3, t: 'government_office', own: true, note: 'Blok perkantoran di utara Gedung B. Massa dari atlas, artikulasi fasad kontekstual.' },
+  w493608165:  { n: 'Perkantoran Veteran · Blok utara', h: 35, st: 3, t: 'government_office', own: true, note: 'Blok utara. Massa dari atlas, artikulasi fasad kontekstual.' },
   w492891133:  { n: 'Paviliun Pelayanan & Gerbang Timur Kemendagri RI', h: 7.5, st: 3, t: 'government_office', own: true, note: 'Paviliun pelayanan publik & gerbang timur Kemendagri RI menghadap Jl. Medan Merdeka Utara.' },
   w28706202:   { n: 'Kementerian Sekretariat Negara · Sekretariat Kabinet RI', h: 18.5, st: 3, t: 'government_office', own: true, note: 'Gedung Sekretariat Kabinet RI (Jl. Veteran / Merdeka Utara barat): arsitektur kenegaraan putih-krem ber-pilaster klasik, jendela menjorok, & atap limasan terakota.' },
 
@@ -213,77 +218,24 @@ export function initMonasMerdekaCorridors(ctx) {
   buildCivicGatehouse('w492890848', 3.8);
   buildCivicGatehouse('w492890846', 3.6);
 
-  /* 1B) KEMENTERIAN DALAM NEGERI RI — GEDUNG UTAMA (w28706103, 31.5 m, Apr 2025 Street View step_47_shot_1!) */
-  addDet('w28706103', ({ fid, ring, o, cx, cz, scaleR }) => {
-    const H = 31.5;
-    LMK.put(matAndesite,   ext([scaleR(ring, 1.005)], -0.18, 2.6), fid);
-    LMK.put(matDarkGlass,  ext([scaleR(ring, 0.980)], 2.6, H - 3.6), fid);
-    for (let y = 2.6; y < H - 3.6; y += 3.55) {
-      LMK.put(matCivicWhite, ext([scaleR(ring, 1.002)], y, y + 1.55), fid);
-    }
-    /* Deep precast vertical mullions framing crisp square punched windows on all 4 facades */
-    for (const e of edges(ring, 6)) {
-      const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-      const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-      for (let s = 1.6; s < e.l - 1.0; s += 3.2) {
-        LMK.put(matCivicWhite, box(e.fr, s, -0.26 * outS, 2.6, 0.76, H - 6.0, 0.52), fid);
-      }
-    }
-    /* Signature chamfered white cornice fascia crown + true 3D dark-navy "KEMENTERIAN DALAM NEGERI" channel letters! */
-    LMK.put(matCivicWhite, ext([scaleR(ring, 1.018)], H - 3.6, H), fid);
-    finishFifthFacade(ring, o, H, matCivicWhite, fid, { parH: 1.35, capMat: matCivicSlate, mepH: 2.8, skylight: true });
-    const eSouth = pickFacingEdge(ring, cx, cz, 0, 1, 12);
-    if (eSouth) {
-      const fS = frame(eSouth.mx + eSouth.ox * 0.75, eSouth.mz + eSouth.oz * 0.75, Math.atan2(-eSouth.ox, eSouth.oz));
-      LMK.put(matCivicWhite, box(fS, 0, 0, H + 0.15, Math.min(eSouth.l * 0.88, 34.0), 2.35, 0.85), fid);
-      put3DText(LMK, matCivicNavy, 'KEMENTERIAN DALAM NEGERI', eSouth.mx + eSouth.ox * 1.24, H + 0.72, eSouth.mz + eSouth.oz * 1.24, eSouth.ox, eSouth.oz, 1.15, 0.24, fid, 0.14, 0.10);
-      /* Deeply embedded ceremonial forecourt apron + vehicle drop-off canopy */
-      LMK.put(stoneLM,       box(fS, 0, 10.5, -0.18, Math.min(eSouth.l * 1.15, 58.0), 0.34, 22.0), fid);
-      LMK.put(matCivicWhite, box(fS, 0, 3.8, 4.4, 14.0, 0.75, 6.8), fid);
-      LMK.put(lbGlow,        box(fS, 0, 3.8, 4.30, 11.5, 0.08, 4.8), fid);
-      for (const du of [-5.8, 5.8]) LMK.put(matCivicWhite, box(fS, du, 6.4, -0.18, 0.85, 4.6, 0.85), fid);
-    }
+  const ministry = kemendagriPublic(ctx, {
+    white:matCivicWhite, glass:matDarkGlass, metal:matCivicSlate, slate:matAsphDark,
+    alu:matCivicAlu, stone:stoneLM, deck:matAndesite, brick:matCivicBrick, iron:matCivicIron,
   });
-
-  /* 1C) KEMENDAGRI ICONIC EAST CEREMONIAL TOWER (w492890870 — 1:1 Apr 2025 Street View step_47_shot_1!)
-         Wing base + rising square vertical ceremonial tower framed by twin full-height charcoal edge pilasters,
-         dark-slotted cantilevered attic crown, tall white antenna mast, & HUGE sculpted 3D Kemendagri crest! */
-  addDet('w492890870', ({ fid, ring, o, cx, cz, scaleR }) => {
-    const H = 28.0;
-    LMK.put(matAndesite,   ext([scaleR(ring, 1.005)], -0.18, 2.6), fid);
-    LMK.put(matDarkGlass,  ext([scaleR(ring, 0.980)], 2.6, H - 2.2), fid);
-    for (let y = 2.6; y < H - 2.2; y += 3.6) LMK.put(matCivicWhite, ext([scaleR(ring, 1.002)], y, y + 1.65), fid);
-    finishFifthFacade(ring, o, H, matCivicWhite, fid, { parH: 1.15, capMat: matCivicSlate, mepH: 2.0 });
-    /* Rising iconic square vertical ceremonial tower block on South frontage facing Monas (Apr 2025 step_47_shot_1!) */
-    const eSouth = pickFacingEdge(ring, cx, cz, 0, 1, 10);
-    if (eSouth) {
-      const TH = 41.0, tW = 16.5, tD = 13.5;
-      const fT = frame(eSouth.mx - eSouth.ox * 5.8, eSouth.mz - eSouth.oz * 5.8, Math.atan2(-eSouth.ox, eSouth.oz));
-      LMK.put(matCivicWhite, box(fT, 0, 0, 2.2, tW, TH - 5.2, tD), fid);
-      for (const sd of [-1, 1]) {
-        LMK.put(matCivicIron, box(fT, sd * (tW * 0.5 - 0.55), tD * 0.5 - 0.10, 2.2, 1.25, TH - 5.0, 0.95), fid);
-      }
-      /* Projecting dark-slotted attic cornice crown (step_47_shot_1!) */
-      LMK.put(matCivicSlate, box(fT, 0, 0, TH - 3.6, tW + 1.8, 0.85, tD + 1.6), fid);
-      LMK.put(matCivicWhite, box(fT, 0, 0, TH - 2.75, tW + 2.4, 3.05, tD + 2.0), fid);
-      LMK.put(matCivicSlate, box(fT, 0, 0, TH + 0.30, tW + 1.4, 0.35, tD + 1.2), fid);
-      for (let su = -tW * 0.42; su <= tW * 0.42; su += 2.5) {
-        LMK.put(matCivicIron, box(fT, su, tD * 0.5 + 0.96, TH - 2.05, 0.95, 1.55, 0.24), fid);
-      }
-      /* HUGE sculpted 3D Kemendagri Garuda / Shield Crest mounted squarely on the vertical white tower facing Monas! */
-      const crY = TH * 0.64;
-      LMK.put(matCivicSlate, box(fT, 0, tD * 0.5 + 0.16, crY - 3.4, 5.6, 7.4, 0.38), fid);
-      LMK.put(goldM,         box(fT, 0, tD * 0.5 + 0.36, crY - 3.1, 4.9, 6.5, 0.28), fid);
-      LMK.put(matCivicRed,   box(fT, 0, tD * 0.5 + 0.52, crY - 1.4, 2.6, 3.1, 0.22), fid);
-      LMK.put(matCivicWhite, box(fT, 0, tD * 0.5 + 0.52, crY - 2.6, 2.6, 1.4, 0.22), fid);
-      LMK.put(lbGlow,        box(fT, 0, tD * 0.5 + 0.45, crY - 4.1, 5.2, 0.14, 0.24), fid);
-      ORN.garuda(fT, 0, tD * 0.5 + 0.58, crY + 2.3, 1.32, fid);
-      const [mxT, mzT] = fT.P(0, 0);
-      LMK.put(matCivicAlu, cyl(mxT, mzT, TH + 0.6, 17.5, 0.24, 0.06, 8), fid);
-    }
-  });
-
-  /* 1D) Cohesive Kemendagri Campus Wings (w292266495, w493608147, w493608165, w492891133) */
+  addDet('w28706103', ministry.main);
+  addDet('w492890870', ministry.east);
+  const veteranExterior = { white:matCivicWhite,glass:matDarkGlass,metal:matCivicSlate,
+    deck:matAndesite,stone:stoneLM,tile:matCivicSand,fascia:matCivicAlu };
+  const salmon = archSolidPBR(new THREE.MeshStandardMaterial({
+    color:0xac7466,roughness:.69,metalness:.11,
+  }), 'mmCivBrick', {scale:.42,wetK:.19});
+  addDet('w292266495', b => veteranIIEnvelope(ctx,b,{...veteranExterior,tile:salmon},{h:26.3,roofKind:'hip',rise:1.68}));
+  addDet('w493608150', b => veteranIIEnvelope(ctx,b,{...veteranExterior,tile:matMaroonTile},{h:9.44,roofKind:'hip',rise:1.05}));
+  addDet('w493608152', b => veteranIIEnvelope(ctx,b,veteranExterior,{h:14,floor:3.38}));
+  addDet('w493608102', b => veteranIIEnvelope(ctx,b,{...veteranExterior,fascia:matCivicSlate},{h:14,floor:3.45}));
+  addDet('w493608147', b => ministry.wing(b,35));
+  addDet('w493608165', b => ministry.wing(b,35));
+  // Retain the separate low pavilion unchanged.
   const buildKemendagriWing = (id, H) => {
     addDet(id, ({ fid, ring, o, cx, cz, scaleR }) => {
       LMK.put(matAndesite,  ext([scaleR(ring, 1.004)], -0.18, 2.2), fid);
@@ -299,9 +251,6 @@ export function initMonasMerdekaCorridors(ctx) {
       finishFifthFacade(ring, o, H, matCivicWhite, fid, { parH: 1.15, capMat: matCivicSlate, mepH: H > 15 ? 2.4 : 1.4 });
     });
   };
-  buildKemendagriWing('w292266495', 28.0);
-  buildKemendagriWing('w493608147', 35.0);
-  buildKemendagriWing('w493608165', 35.0);
   buildKemendagriWing('w492891133', 7.5);
 
     const buildIndiesCivic = (id, H, wallMat, roofMat) => {
@@ -1576,7 +1525,9 @@ export function initMonasMerdekaCorridors(ctx) {
 
   /* 3B) JL. MEDAN MERDEKA UTARA (exact OSM median z = -1357.5 between north w382743656 [-1371] & south w681332273 [-1343]!) */
   {
-    const northMedians = [[-415, -230], [-192, -40], [-18, 108]];
+    // w1379388381 ends west of the curved connecting road w499207014.
+    // Don't continue the MA island, lanterns or trees through that bend.
+    const northMedians = [[-415, -230], [-192, -74], [-18, 108]];
     for (const [x0, x1] of northMedians) {
       const wM = x1 - x0, cxM = (x0 + x1) * 0.5, mzM = -1357.5;
       LMK.put(matCivicGrass, new THREE.BoxGeometry(wM, 0.34, 7.6).translate(cxM, -0.01, mzM), -1);
@@ -1586,7 +1537,12 @@ export function initMonasMerdekaCorridors(ctx) {
         LMK.put(isW ? matCivicWhite : matCivicIron, new THREE.BoxGeometry(1.18, 0.28, 0.34).translate(kx, 0.10, mzM + 3.85), -1);
       }
       for (let bx = x0 + 6; bx <= x1 - 6; bx += 14.0) {
-        LMK.put(matLeafL, new THREE.BoxGeometry(8.5, 0.42, 3.8).translate(bx, 0.34, mzM), -1);
+        if (x0 === -192) {
+          for (let j=-3;j<=3;j++) {
+            window.__EXTRA_SHRUBS?.push([bx+j*1.32,.16,mzM-1.03,.4*j,.88,.61,.82,.23,.42,.16,'shrubPucuk']);
+            window.__EXTRA_SHRUBS?.push([bx+j*1.32,.16,mzM+1.03,.4*j,.83,.52,.72,.44,.57,.18]);
+          }
+        } else LMK.put(matLeafL, new THREE.BoxGeometry(8.5, 0.42, 3.8).translate(bx, 0.34, mzM), -1);
         LMK.put(matCivicSlate, new THREE.BoxGeometry(0.95, 0.08, 0.95).translate(bx + 5.2, 0.16, mzM + 3.1), -1);
         window.__EXTRA_SHRUBS?.push([bx, 0.18, mzM, bx * 0.4, 1.45, 1.15, 1.45, 0.24, 0.52, 0.16]);
       }
@@ -1596,16 +1552,26 @@ export function initMonasMerdekaCorridors(ctx) {
       }
     }
     /* North sidewalk cleanly split around Jl. Veteran II (x = -36..-22) so ZERO sidewalk clips across the junction! */
-    LMK.put(matCivicBrick, new THREE.BoxGeometry(34.0, 0.32, 4.8).translate(-54.0, -0.02, -1380.8), -1);
-    LMK.put(matCivicBrick, new THREE.BoxGeometry(132.0, 0.32, 4.8).translate(46.0, -0.02, -1380.8), -1);
+    LMK.put(matCivicBrick, new THREE.BoxGeometry(26.7, 0.32, 4.8).translate(-50.35, -0.02, -1380.8), -1);
+    ministry.publicWalk();
+    if(ctx.ROADS && ctx.roadIntel) {
+      const rims=ctx.REC.b.filter(r=>r.r?.[0]?.some((v,i)=>i%2===0 && v*ctx.Qd>-62 && v*ctx.Qd<0 && r.r[0][i+1]*ctx.Qd>-1640 && r.r[0][i+1]*ctx.Qd<-1375))
+        .map(r=>ctx.pts2(r.r[0]));
+      for(const panel of veteranIIVerge(ctx,rims)) {
+        const f=frame(panel.cx,panel.cz,Math.atan2(panel.tz,panel.tx));
+        if(panel.kind==='paving') LMK.put(stoneLM,ext([panel.r],-.16,.142),-1);
+        else {
+          LMK.put(matCivicGrass,ext([panel.r],-.16,.115),-1);
+          if(Math.floor(panel.s/4)%3===1) window.__EXTRA_SHRUBS?.push(
+            [panel.cx,.12,panel.cz,f.ry,.54,.41,.51,.24,.46,.15,'shrubPucuk']);
+        }
+      }
+    }
     for (let fx = -48; fx <= 106; fx += 6.2) {
       if ((fx > -38 && fx < -18) || (fx > 8 && fx < 26) || (fx > 68 && fx < 88)) continue;
       LMK.put(matCivicWhite, new THREE.BoxGeometry(0.62, 2.75, 0.62).translate(fx, 1.22, -1384.2), -1);
       LMK.put(matCivicWhite, new THREE.BoxGeometry(5.5, 0.80, 0.32).translate(fx + 3.1, 0.24, -1384.2), -1);
       LMK.put(matCivicIron,  new THREE.BoxGeometry(5.5, 1.75, 0.08).translate(fx + 3.1, 1.52, -1384.2), -1);
-    }
-    for (const [px, pz] of [[5, -1404], [12, -1404], [19, -1404], [32, -1404], [39, -1404], [-82, -1406], [-74, -1406]]) {
-      putParkedCar(px, pz, Math.PI * 0.5, (Math.abs(px) % 2 === 0) ? matCarBlack : matCarSilver, 0.16, false);
     }
     /* Wide sandstone Monas-north promenade sidewalk strictly south of south carriageway (-1343) */
     LMK.put(monasPlazaMat, new THREE.BoxGeometry(540.0, 0.30, 5.2).translate(-145.0, -0.02, -1336.5), -1);

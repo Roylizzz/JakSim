@@ -1,3 +1,4 @@
+import { northShopCarriers, buildNorthYard } from './senopati-north-yards.js';
 import * as THREE from 'three';
 import { PLINTH_EMBED_Y, strutBetween } from '../arch/tectonic-kernel.js';
 import { measure3DText, put3DText } from './text-3d.js';
@@ -9,6 +10,7 @@ import { measure3DText, put3DText } from './text-3d.js';
 export function buildSenopatiNorthShops(ctx, sites, m) {
   const { frame, edges, box, cyl, ext, safeInset, hollowParapet } = ctx.LK;
   const planting = [];
+  const carriers = northShopCarriers(ctx.ROADS);
   for (const [id, shop, height, reach] of sites) ctx.addDet(id, ({ fid, ring }) => {
     const alley = shop === 'bluebell';
     const [nx,nz] = alley ? [.24,-.97] : [-.40,.916];
@@ -34,10 +36,21 @@ export function buildSenopatiNorthShops(ctx, sites, m) {
       const [x,z] = f.P(u,v);
       put3DText(ctx.LMK,mat,text,x,y,z,...f.v,h,.075,fid,.105,.034);
     }
+    // Glass closes each mullion channel at the back; header and sill
+    // close both ends. Retain the exposed front and both reveal faces.
+    function channel(fr,mat,u,v,y,span,h,d) {
+      const {quad,tris}=ctx.LK;
+      const verts=[];
+      const a=u-span/2,b=u+span/2;
+      for (const [x,z,X,Z] of [[a,v-d,a,v],[a,v,b,v],[b,v,b,v-d]]) {
+        verts.push(...quad(fr.P3(x,z,y),fr.P3(X,Z,y),fr.P3(X,Z,y+h),fr.P3(x,z,y+h)));
+      }
+      put(mat,tris(verts));
+    }
     function lights(u, v, y, width, h, n, trim=m.dark) {
       part(m.glass,u,v-.09,y,width,h,.17);
       for (const dy of [0,h]) part(trim,u,v,y+dy-.05,width+.09,.10,.105);
-      run(n+1, i => part(trim,u+width*(i/n-.5),v+.009,y,.076,h,.12));
+      run(n+1, i => channel(f,trim,u+width*(i/n-.5),v+.069,y,.076,h,.12));
     }
     function entrance(u, v=-.31) {
       lights(u,v,.57,1.85,2.71,2);
@@ -76,13 +89,15 @@ export function buildSenopatiNorthShops(ctx, sites, m) {
       for (const s of [-1,1]) part(m.gold,u+s*.45,reach-4.26,.656,.21,.029,.17);
     }
 
-    // Taper the junction lot so the corner of Janji Jiwa stays behind the
-    // Tulodong return. Other aprons meet the inside of the 2.1 m sidewalk.
-    const apron = [[-w/2+.08,0],[w/2-.08,0],[w/2-.08,reach],
-      [shop==='jiwa'?-2.93:-w/2+.08,reach]];
-    if (shop==='jiwa') apron.push([-w/2+.08,2.86]);
-    slab(m.concrete,apron.map(p=>f.P(...p)),PLINTH_EMBED_Y,.53);
-    part(m.trim,alley?1.42:shop==='pantja'?1.12:0,reach/2,.513,1.92,.045,reach);
+    const yard=buildNorthYard(ctx,m,carriers,{shop,f,w,reach,id,fid,slab,bench,tray,plants:planting});
+    if(!yard) {
+      // The other three addresses and atlas previews without roads.
+      const apron=[[-w/2+.08,0],[w/2-.08,0],[w/2-.08,reach],
+        [shop==='jiwa'?-2.93:-w/2+.08,reach]];
+      if(shop==='jiwa') apron.push([-w/2+.08,2.86]);
+      slab(m.concrete,apron.map(p=>f.P(...p)),PLINTH_EMBED_Y,.53);
+      part(m.trim,alley?1.42:shop==='pantja'?1.12:0,reach/2,.513,1.92,.045,reach);
+    }
     // Structural returns and glass are inset; do not extrude a solid wall
     // through the recessed door or let fins continue across the threshold.
     const cocoa=shop==='rr', coffee=shop==='anomali', pub=shop==='bluebell';
@@ -102,8 +117,8 @@ export function buildSenopatiNorthShops(ctx, sites, m) {
         put(wall,box(side,0,-.34,y,edge.l-.18,.92,.45));
       }
       const bays = Math.ceil(edge.l/3.52);
-      run(bays+1,i=>put(wall,box(side,(i/bays-.5)*(edge.l-.52),-.38,
-        1.44,.34,eave-1.49,.65)));
+      run(bays+1,i=>channel(side,wall,(i/bays-.5)*(edge.l-.52),-.055,
+        1.44,.34,eave-1.49,.65));
     }
     for(const s of [-1,1]) part(wall,s*(w/2-.22),-.33,.54,.34,eave-.54,.78);
     slab(m.slate,ring,eave-.22,eave);
@@ -166,7 +181,7 @@ export function buildSenopatiNorthShops(ctx, sites, m) {
       letters('APOTIK',m.cream,l,.27,3.8,.39,3.36);
       awning(0,4.74,3.27,1.73,m.stone);
       tray(1.81,1.64,1.13); tray(-1.72,1.64,1.18);
-      bench(4.17,2.75,2.55);
+      if(!yard) bench(2.29,2.96,2.13);
     } else if(coffee) {
       lights(0,-.20,4.65,w-.63,eave-4.88,8);
       part(m.dark,0,-.124,6.23,w-.56,.10,.136);
@@ -176,9 +191,17 @@ export function buildSenopatiNorthShops(ctx, sites, m) {
       for(const s of [-1,1]){
         part(m.brick,s*2.65,-.19,.56,3.16,.71,.62);
         lights(s*2.65,-.13,1.31,3.05,2.19,3);
-        tray(s*3.55,2.32,1.39);
+        tray(s*3.55,s===1?1.69:2.32,1.39);
       }
       bench(-2.47,1.09,2.56);
+      // Two small framed inserts on the brick return. Do not turn a
+      // changing drinks promotion into a permanent tenant or text label.
+      for(const u of [-3.53,-2.83]) {
+        part(m.dark,u,.003,1.64,.65,1.12,.095);
+        part(m.cream,u,.058,1.72,.52,.95,.033);
+        part(u<-3?m.corten:m.red,u,.079,2.05,.44,.51,.028);
+        for(const h of [1.92,1.81]) part(m.wood,u,.083,h,.33,.042,.026);
+      }
     } else if(cocoa) {
       lights(0,-.41,4.21,w-.64,eave-4.48,6,m.wood);
       // Screen carried off the glass; alternating battens let the windows
@@ -193,7 +216,6 @@ export function buildSenopatiNorthShops(ctx, sites, m) {
         lights(s*2.6,-.26,.66,3.05,2.92,2,m.bronze);
         tray(s*3.31,1.14,1.4);
       }
-      parking(1);
     } else if(shop==='giora'){
       // Shared coffee/barber address: one street entrance, small separate
       // tenant lettering, no second incompatible pin on the chocolate store.
@@ -226,7 +248,7 @@ export function buildSenopatiNorthShops(ctx, sites, m) {
         letters('F45',m.cream,0,.377,3.68,.74,2.14);
         awning(0,4.93,3.21,1.84,m.stone);
         tray(-3.18,1.61,2.1);
-        parking(1);
+        if(!yard) parking(1);
       }else{
         part(m.trim,2.37,.229,3.83,3.59,.69,.12);
         letters('RAI FITNESS',m.navy,2.37,.289,4,.32,3.25);
@@ -253,7 +275,7 @@ export function buildSenopatiNorthShops(ctx, sites, m) {
           part(mat,u,1.31,3.20,strip,.23,.088);
         });
         tray(3.37,2.43,1.91);
-        parking(-1);
+        if(!yard) parking(-1);
       }
     } else if(pub) {
       part(m.charcoal,0,-.17,3.36,w,1.54,1.04);

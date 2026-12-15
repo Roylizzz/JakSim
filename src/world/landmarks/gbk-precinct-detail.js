@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addFountainBasin, markBasinWater } from '../../disaster/fountain-basins.js';
 import {
   PLINTH_EMBED_Y,
   dominantWallAngle,
@@ -1608,7 +1609,19 @@ export function initGbkPrecinctDetail(ctx) {
         LMK.put(matGraniteLt,  cyl(cxP, czP, 0.24, 0.06, 7.6,  7.6,  32), fidEnv);
         // Central sculptural circular reflecting fountain basin + tiered water pedestal + warm rim LED!
         LMK.put(matGraniteDk,  cyl(cxP, czP, 0.28, 0.56, 4.9,  4.9,  32), fidEnv);
-        LMK.put(matWater,      cyl(cxP, czP, 0.72, 0.14, 4.35, 4.35, 32), fidEnv);
+        if (ctx.flatPoly && ctx.waterMat) {
+          const rings = [Array.from({ length: 32 }, (_, i) => {
+            const a = -i * Math.PI * 2 / 32;
+            return [cxP + Math.cos(a) * 4.35, czP + Math.sin(a) * 4.35];
+          })];
+          const y = 0.86, basin = addFountainBasin(ctx, rings, y, { id: 'w1054148528' });
+          const water = new THREE.Mesh(markBasinWater(ctx.flatPoly(rings, y, fidEnv, 3), basin), ctx.waterMat);
+          water.receiveShadow = true;
+          water.matrixAutoUpdate = false;
+          water.updateMatrix();
+          ctx.scene.add(water);
+          ctx.WATER_MESHES?.push(water);
+        } else LMK.put(matWater, cyl(cxP, czP, 0.72, 0.14, 4.35, 4.35, 32), fidEnv);
         LMK.put(matGraniteLt,  cyl(cxP, czP, 0.76, 1.35, 1.35, 0.95, 20), fidEnv);
         LMK.put(matBronze,     cyl(cxP, czP, 2.08, 0.28, 1.55, 1.15, 20), fidEnv);
         DET.put(matWarmLed,    new THREE.TorusGeometry(4.65, 0.08, 6, 32).rotateX(Math.PI * 0.5).translate(cxP, 0.85, czP), fidEnv);

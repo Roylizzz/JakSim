@@ -1,5 +1,6 @@
-import { BackSide, BufferGeometry, Color, DataTexture, DoubleSide, FloatType, InstancedMesh, Matrix4, Mesh, MeshDepthMaterial, RGBADepthPacking, RGBAFormat, MeshStandardMaterial, OrthographicCamera, Scene, ShaderMaterial, Sphere, WebGLRenderTarget } from 'three';
+import { BackSide, BufferGeometry, Color, DataTexture, DoubleSide, FloatType, InstancedMesh, Matrix4, Mesh, MeshDepthMaterial, RGBADepthPacking, RGBAFormat, MeshStandardMaterial, OrthographicCamera, Points, Scene, ShaderMaterial, Sphere, WebGLRenderTarget } from 'three';
 import { CRATER_HOLE_GLSL, craterUniforms, QUAKE_GLSL } from './crater-shader.js';
+import { FRACTURE_EDGE_GLSL } from './damage-gpu.js';
 
 // Bespoke architecture falls as itself. Every batch that draws the owner is
 // drawn again through a wrapper geometry that shares the batch's attribute
@@ -17,6 +18,9 @@ export const SLOTS = 128;
 export const ROWS = 512;
 export const TEXELS = 6;
 const FRACTURE = new Color(0x5d5852);
+const packEdge = (edge, y) => edge?.state >= 2 && Math.abs(y - (edge.cutY ?? y)) < .01
+  ? (edge.state << 6) + (edge.seed & 63) : 0;
+const quantizeCut = y => Math.min(65535, Math.max(0, Math.round((y + 128) * 64))) / 64 - 128;
 
 const VERT_HEAD = `
 uniform int uFallCount;
@@ -24,6 +28,8 @@ uniform vec4 uFallKeys[${SLOTS / 4}];
 uniform vec4 uFallRows[${SLOTS / 4}];
 uniform highp sampler2D uFallBodies;
 varying float vFallOrigY;
+varying vec2 vFallSourceXZ;
+flat varying float vFallEdges;
 varying float vFallY;
 varying float vFallCut;
 varying float vFallTop;
@@ -58,6 +64,8 @@ const VERT_BODY = `#include <project_vertex>
     w = modelMatrix * w;
     vec4 info = fallTexel(row, 4), span = fallTexel(row, 5);
     vFallOrigY = w.y;
+    vFallSourceXZ = w.xz;
+    vFallEdges = span.w;
     vFallCut = info.x;
     vFallFloor = info.y;
     vFallCrumble = info.z;
@@ -82,6 +90,8 @@ const quakeBody = VERT_BODY.replace('mvPosition = viewMatrix * f;', `
 
 const FRAG_HEAD = `
 varying float vFallOrigY;
+varying vec2 vFallSourceXZ;
+flat varying float vFallEdges;
 varying float vFallY;
 varying float vFallCut;
 varying float vFallTop;
@@ -90,10 +100,20 @@ varying float vFallCrumble;
 uniform vec3 uFracture;
 `;
 
+const EDGE_FRAG = `
+float fallEdge(float y, float e) {
+  if (e < 0.5) return y;
+  vec2 xz = vFallSourceXZ + mod(e, 64.0);
+  return y + fractureLift(floor(e / 64.0), fractureCoarse(xz), fractureChip(xz), false);
+}`;
 const FALL_FRAG = `
-  if (vFallOrigY < vFallCut || vFallOrigY > vFallTop || vFallY < vFallFloor) discard;`;
+  float fLower = mod(vFallEdges, 512.0);
+  float fLo = fallEdge(vFallCut, fLower);
+  float fHi = fallEdge(vFallTop, floor(vFallEdges / 512.0));
+  if ((fLower > 0.5 ? vFallOrigY <= fLo : vFallOrigY < fLo) || vFallOrigY > fHi || vFallY < vFallFloor) discard;`;
 const CAP_FRAG = `
-  if (vFallOrigY > vFallCut) discard;`;
+  if (vFallOrigY > fallEdge(vFallCut, mod(vFallEdges, 512.0))) discard;`;
+const addEdgeFragment = fragment => (fragment.includes('float fractureLift(') ? '' : FRACTURE_EDGE_GLSL) + EDGE_FRAG;
 
 const FALL_SHADE = `
   // Inside faces read as broken section; the fresh face near the cut is dark.
@@ -157,13 +177,16 @@ export function ghostMaterial(source, mode = 'fall', crater = null, table = null
     }
     const attrs = (sh.vertexShader.includes('attribute vec4 aMeta;') ? '' : 'attribute vec4 aMeta;\n')
       + (sh.vertexShader.includes('attribute vec3 aDamageId;') ? '' : 'attribute vec3 aDamageId;\n');
-    const needsMotion = crater && !sh.vertexShader.includes('vec3 quakeOffset(');
+    // Released sections no longer stand in the source mesh's shake or
+    // streaming-rise field. Both passes project the exact same body pose.
+    const needsMotion = mode === 'cap' && crater && !sh.vertexShader.includes('vec3 quakeOffset(');
     if (needsMotion) Object.assign(sh.uniforms,crater);
     sh.vertexShader = attrs + VERT_HEAD + (needsMotion ? QUAKE_GLSL : '') +
       sh.vertexShader.replace('#include <project_vertex>', needsMotion ? quakeBody : VERT_BODY);
     const lit = sh.fragmentShader.includes('vViewPosition');
+    const edge = addEdgeFragment(sh.fragmentShader);
     sh.fragmentShader = FRAG_HEAD + sh.fragmentShader
-      .replace(/void\s+main\s*\(\s*\)\s*\{/, `${lit ? FACING_LIT : FACING_FLAT}\n$&${mode === 'cap' ? CAP_FRAG : FALL_FRAG}`)
+      .replace(/void\s+main\s*\(\s*\)\s*\{/, `${edge}\n${lit ? FACING_LIT : FACING_FLAT}\n$&${mode === 'cap' ? CAP_FRAG : FALL_FRAG}`)
       .replace('#include <opaque_fragment>', mode === 'cap' ? CAP_SHADE : FALL_SHADE);
     if (mode === 'cap') {
       // The stump's section stays where the stump stands, so it is excavated
@@ -218,9 +241,10 @@ export function unwrap(g) {
   g.dispose();
 }
 
-// Which batches actually hold which owners. Owner triangles are mapped onto a
-// band covering row `slot` of column `i` (one column per batch); everything
-// else is clipped. Read back asynchronously, so nothing stalls the frame. A
+// Which batches actually hold which owners. Probe one point per vertex,
+// not a pseudo-triangle: a shared indexed mesh does not have consecutive
+// gl_VertexIDs within each face. Either topology hits the owner's pixel in
+// one column per batch. Read the result back asynchronously. A
 // batch the size of a 1 km cell then costs nothing unless it holds the owner.
 export const PROBE_ROWS = 16;
 const PROBE_VERT = `
@@ -236,10 +260,8 @@ void main() {
     if (abs(uFid[i] - owner) < 0.5) { slot = i; break; }
   }
   if (slot < 0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
-  float h = 2.0 / float(${PROBE_ROWS}), y0 = -1.0 + h * float(slot);
-  int c = gl_VertexID % 3;
-  vec2 p = c == 0 ? vec2(-1.0, y0) : c == 1 ? vec2(3.0, y0) : vec2(-1.0, y0 + 2.0 * h);
-  gl_Position = vec4(p, 0.0, 1.0);
+  gl_PointSize = 1.0;
+  gl_Position = vec4(0.0, -1.0 + 2.0 * (float(slot) + 0.5) / float(${PROBE_ROWS}), 0.0, 1.0);
 }`;
 const PROBE_FRAG = 'out vec4 probeColor; void main() { probeColor = vec4(1.0); }';
 
@@ -248,9 +270,12 @@ const resident = o => {
   return !!s && s.radius > 0 && s.center.y > -1e8;
 };
 
-function visibleChain(o) {
-  for (; o; o = o.parent) if (!o.visible) return false;
-  return true;
+function inScene(o, scene, visible = false) {
+  for (; o; o = o.parent) {
+    if (visible && !o.visible) return false;
+    if (o === scene) return true;
+  }
+  return false;
 }
 
 export function createGhostFalls(ctx) {
@@ -258,7 +283,10 @@ export function createGhostFalls(ctx) {
   // Rows of the shared table: a section keeps its row while any pass draws it.
   const freeRows = [];
   let nextRow = 0;
-  const live = new Set();
+  const live = new Set(), bindings = new Map();
+  // The GPU probe is opportunistic. A delayed result from an old mesh
+  // generation must not prune bindings that were made after a rescan.
+  let generation = 0, syncPending = false;
   function takeRow() { return freeRows.length ? freeRows.pop() : nextRow < ROWS ? nextRow++ : -1; }
   const ghosts = new Map();
   // source batch -> Set of fids it holds; absent means not probed yet.
@@ -305,17 +333,18 @@ export function createGhostFalls(ctx) {
       const depth = mesh.customDepthMaterial = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
       depth.customProgramCacheKey = () => 'disaster-ghost-depth';
       depth.onBeforeCompile = sh => {
-        Object.assign(sh.uniforms, craterUniforms(ctx), made[0].uniforms);
-        sh.vertexShader = 'attribute vec4 aMeta; attribute vec3 aDamageId;\n' + VERT_HEAD + QUAKE_GLSL +
-          sh.vertexShader.replace('#include <project_vertex>', quakeBody);
-        sh.fragmentShader = FRAG_HEAD + sh.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, '$&' + FALL_FRAG);
+        Object.assign(sh.uniforms, made[0].uniforms);
+        sh.vertexShader = 'attribute vec4 aMeta; attribute vec3 aDamageId;\n' + VERT_HEAD +
+          sh.vertexShader.replace('#include <project_vertex>', VERT_BODY);
+        const edge = addEdgeFragment(sh.fragmentShader);
+        sh.fragmentShader = FRAG_HEAD + sh.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, edge + '\n$&' + FALL_FRAG);
       };
     }
     mesh.layers.mask = source.layers.mask;
     mesh.renderOrder = source.renderOrder;
     mesh.userData.dyn = mesh.userData.noCold = mesh.userData.noSplit = mesh.userData.disasterGhost = true;
     ctx.scene.add(mesh);
-    g = { source, mesh, made, geometry, bodies: [], mode: key };
+    g = { source, sourceGeometry: source.geometry, mesh, made, geometry, bodies: [], mode: key };
     if (mesh.castShadow) ctx.shadowRegistry?.trackDynamic?.(mesh, { trackCleanup(fn) { g.untrack = fn; } });
     list.push(g);
     write(g);
@@ -359,6 +388,7 @@ export function createGhostFalls(ctx) {
     material.uniforms.uCount.value = chunk.length;
     const target = new WebGLRenderTarget(columns.length, PROBE_ROWS, { depthBuffer: false });
     const prior = renderer.getRenderTarget(), autoClear = renderer.autoClear;
+    const clearColor = renderer.getClearColor?.(new Color()), clearAlpha = renderer.getClearAlpha?.();
     renderer.setRenderTarget(target);
     renderer.setClearColor?.(0x000000, 0);
     renderer.clear(true, false, false);
@@ -369,7 +399,7 @@ export function createGhostFalls(ctx) {
         // Residency was checked above in this same task; the store only
         // evicts inside its frame update, so the buffers are still live.
         const g = wrap(source, 0);
-        const mesh = new Mesh(g, material);
+        const mesh = new Points(g, material);
         mesh.frustumCulled = false;
         scene.add(mesh);
         target.viewport.set(i, 0, 1, PROBE_ROWS);
@@ -380,11 +410,15 @@ export function createGhostFalls(ctx) {
       });
     } finally {
       renderer.autoClear = autoClear;
+      if (clearColor) renderer.setClearColor(clearColor, clearAlpha);
       renderer.setRenderTarget(prior);
     }
     const pixels = new Uint8Array(columns.length * PROBE_ROWS * 4);
+    const gen = generation, geometries = columns.map(o => o.geometry);
     renderer.readRenderTargetPixelsAsync(target, 0, 0, columns.length, PROBE_ROWS, pixels).then(() => {
+      if (gen !== generation) return;
       columns.forEach((source, i) => {
+        if (source.geometry !== geometries[i] || !inScene(source, ctx.scene)) return;
         let set = holds.get(source);
         if (!set) holds.set(source, set = new Set());
         chunk.forEach((e, row) => {
@@ -415,6 +449,77 @@ export function createGhostFalls(ctx) {
     }
   }
 
+  function refresh(g) {
+    const s = g.source;
+    const visible = g.bodies.length > 0 && resident(s) && inScene(s, ctx.scene, true);
+    const changed = g.mesh.visible !== visible;
+    g.mesh.visible = visible;
+    if (!visible) return changed;
+    g.mesh.layers.mask = s.layers.mask;
+    g.mesh.matrix.copy(s.matrixWorld);
+    g.mesh.matrixWorld.copy(s.matrixWorld);
+    if (s.isInstancedMesh) g.mesh.count = s.count;
+    return changed;
+  }
+
+  function unbind(g, body) {
+    const i = g.bodies.indexOf(body);
+    if (i < 0) return;
+    g.bodies.splice(i, 1);
+    if (!g.bodies.length) release(g); else write(g);
+  }
+
+  function bind(body, entity, key) {
+    const list = body[key === 'cap' ? 'caps' : 'ghosts'] ?? [];
+    const have = new Set(list.map(g => g.source));
+    for (const o of candidates) {
+      if (have.has(o) || !inScene(o, ctx.scene) || !overlaps(o, entity) || absent(o, entity.fid)) continue;
+      const g = ghostFor(o, key, body.fid);
+      g.bodies.push(body);
+      list.push(g);
+      write(g);
+    }
+    body[key === 'cap' ? 'caps' : 'ghosts'] = list;
+    return list;
+  }
+
+  // Called from the frame loop *after* LOD visibility / streaming. The
+  // same body row follows the new batch without replaying the simulation.
+  function syncBindings(worldChanged = false) {
+    if (!live.size) return false;
+    let changed = false;
+    for (const [source, modes] of [...ghosts]) {
+      for (const g of [...modes.fall, ...modes.cap]) {
+        if (inScene(source, ctx.scene) && g.sourceGeometry === source.geometry) {
+          changed = refresh(g) || changed;
+          continue;
+        }
+        worldChanged = changed = true;
+        holds.delete(source);
+        for (const b of g.bodies) {
+          const list = b[g.mode === 'cap' ? 'caps' : 'ghosts'];
+          const i = list?.indexOf(g) ?? -1;
+          if (i >= 0) list.splice(i, 1);
+        }
+        release(g);
+      }
+    }
+    if (!worldChanged && !syncPending && !changed) return false;
+    if (worldChanged || changed) {
+      candidates = null;
+      ++generation;
+    }
+    scan();
+    syncPending = false;
+    for (const [b, modes] of bindings) {
+      for (const [key, entity] of modes) {
+        const n = b[key === 'cap' ? 'caps' : 'ghosts']?.length ?? 0;
+        if (bind(b, entity, key).length !== n) changed = true;
+      }
+    }
+    return changed;
+  }
+
   // Returns true when at least one batch now draws this owner.
   function attach(body, entity, mode = 'fall') {
     if (!Number.isInteger(entity?.fid) || entity.fid < 0 || !ctx.scene) return false;
@@ -426,17 +531,17 @@ export function createGhostFalls(ctx) {
       body.row = takeRow();
       if (body.row < 0) { body.row = undefined; return false; }
     }
-    const list = [];
-    for (const o of candidates) {
-      if (!o.parent || !overlaps(o, entity) || absent(o, entity.fid)) continue;
-      const g = ghostFor(o, key, body.fid);
-      g.bodies.push(body);
-      list.push(g);
+    const list = bind(body, entity, key);
+    if (!list.length) {
+      body[key === 'cap' ? 'caps' : 'ghosts'] = null;
+      if (!live.has(body)) { freeRows.push(body.row); body.row = undefined; }
+      return false;
     }
-    body[key === 'cap' ? 'caps' : 'ghosts'] = list;
-    if (!list.length) { freeRows.push(body.row); body.row = undefined; return false; }
+    let modes = bindings.get(body);
+    if (!modes) bindings.set(body, modes = new Map());
+    modes.set(key, entity);
     live.add(body);
-    for (const g of list) write(g);
+    ctx.syncDisasterGhostSources = syncBindings;
     pack(body);
     if (table) table.texture.needsUpdate = true;
     return true;
@@ -452,19 +557,19 @@ export function createGhostFalls(ctx) {
       for (let i = 0; i < n; i++) { keys[i] = g.bodies[i].fid + 1; rows[i] = g.bodies[i].row; }
       keys.fill(1e9, n);
     }
-    const s = g.source;
-    g.mesh.visible = n > 0 && visibleChain(s);
-    g.mesh.matrix.copy(s.matrixWorld);
-    g.mesh.matrixWorld.copy(s.matrixWorld);
-    if (s.isInstancedMesh) g.mesh.count = s.count;
+    refresh(g);
   }
 
   function pack(b) {
     if (!table || !(b.row >= 0)) return;
     const o = b.row * TEXELS * 4, d = table.data;
     d.set(b.pose.elements, o);
-    d[o + 16] = b.cut; d[o + 17] = b.floor ?? -1e6; d[o + 18] = b.crumble ?? 0; d[o + 19] = b.pitch ?? 3.5;
-    d[o + 20] = b.top ?? 1e6; d[o + 21] = (b.dx ?? 0) * (b.spread ?? 1); d[o + 22] = (b.dz ?? 0) * (b.spread ?? 1); d[o + 23] = 0;
+    const lo = packEdge(b.edgeLower, b.cut), hi = packEdge(b.edgeUpper, b.top);
+    d[o + 16] = lo ? quantizeCut(b.cut) : b.cut;
+    d[o + 17] = b.floor ?? -1e6; d[o + 18] = b.crumble ?? 0; d[o + 19] = b.pitch ?? 3.5;
+    d[o + 20] = hi ? quantizeCut(b.top) : b.top ?? 1e6;
+    d[o + 21] = (b.dx ?? 0) * (b.spread ?? 1); d[o + 22] = (b.dz ?? 0) * (b.spread ?? 1);
+    d[o + 23] = lo + hi * 512;
   }
 
   // Poses change every frame: one small table upload, not a uniform write
@@ -472,10 +577,9 @@ export function createGhostFalls(ctx) {
   function update() {
     for (const b of live) pack(b);
     if (table && live.size) table.texture.needsUpdate = true;
-    for (const byMode of ghosts.values()) {
-      for (const g of byMode.fall) { g.mesh.visible = g.bodies.length > 0 && visibleChain(g.source); g.mesh.matrix.copy(g.source.matrixWorld); g.mesh.matrixWorld.copy(g.source.matrixWorld); }
-      for (const g of byMode.cap) { g.mesh.visible = g.bodies.length > 0 && visibleChain(g.source); g.mesh.matrix.copy(g.source.matrixWorld); g.mesh.matrixWorld.copy(g.source.matrixWorld); }
-    }
+    // Membership and visibility are resolved together after the streamers.
+    // Headless simulation and isolated views can still request an explicit rescan.
+    if (syncPending) syncBindings();
   }
 
   function release(g) {
@@ -492,20 +596,21 @@ export function createGhostFalls(ctx) {
 
   function detach(body, mode = 'fall') {
     const key = mode === 'cap' ? 'caps' : 'ghosts';
-    for (const g of body[key] || []) {
-      const i = g.bodies.indexOf(body);
-      if (i >= 0) g.bodies.splice(i, 1);
-      if (!g.bodies.length) release(g); else write(g);
-    }
+    for (const g of body[key] || []) unbind(g, body);
     body[key] = null;
+    const modes = bindings.get(body);
+    modes?.delete(mode === 'cap' ? 'cap' : 'fall');
+    if (!modes?.size) bindings.delete(body);
     if (body.row >= 0 && !body.ghosts && !body.caps) { freeRows.push(body.row); body.row = undefined; live.delete(body); }
   }
 
   function reset() {
     for (const byMode of [...ghosts.values()]) for (const g of [...byMode.fall, ...byMode.cap]) release(g);
     ghosts.clear();
-    for (const b of live) b.row = undefined;
-    live.clear();
+    for (const b of live) { b.row = undefined; b.ghosts = b.caps = null; }
+    live.clear(); bindings.clear();
+    if (ctx.syncDisasterGhostSources === syncBindings) ctx.syncDisasterGhostSources = undefined;
+    ++generation; syncPending = false;
     freeRows.length = 0;
     nextRow = 0;
     scope?.dispose();
@@ -524,6 +629,6 @@ export function createGhostFalls(ctx) {
     return { ghostBatches: fall, capBatches: cap, ghostVertices: vertices };
   }
   // New strikes may land on batches streamed in since the last scan.
-  const rescan = () => { candidates = null; holds.clear(); };
-  return { attach, update, detach, reset, rescan, probe, stats, probing: () => probing };
+  const rescan = () => { candidates = null; holds.clear(); ++generation; syncPending = true; };
+  return { attach, update, detach, reset, rescan, probe, stats, syncBindings, probing: () => probing };
 }

@@ -210,3 +210,27 @@ test('concurrent street/place replacements and unrelated invalidations keep full
   tick();
   assert.equal(scans(), 9);
 });
+
+test('persistent fracture surfaces stay in the static pass across the dynamic zoom cutoff', t => {
+  const c = fixture(t);
+  c.state.frame = 1;
+  c.shadowFrame();
+  c.shadowFrameEnd();
+  const scope = createResourceRegistry().createScope('fracture');
+  const slab = new T.Mesh();
+  slab.castShadow = true;
+  slab.customDepthMaterial = new T.MeshDepthMaterial();
+  c.scene.add(slab);
+  c.shadowRegistry.trackStatic(slab, scope);
+  for (const ppm of [.42, .72, 1.4, 4, .51]) {
+    c.U.uPpm.value = ppm;
+    c.SH.localCutDirty = true;
+    c.SH._lastShadowRenderMs = performance.now() - 110;
+    c.shadowFrame();
+    assert.ok(c.SH.refreshed && slab.castShadow);
+    assert.ok(c.DYN.staticCast.includes(slab) && !c.DYN.dynCast.includes(slab));
+    c.shadowFrameEnd();
+  }
+  scope.dispose();
+  assert.ok(!c.DYN.staticCast.includes(slab) && c.SH.damageDirty && c.SH.needStatic);
+});

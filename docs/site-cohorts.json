@@ -1,73 +1,73 @@
 {
   "version": 1,
   "source": "world.json.gz",
-  "key": "dc818c3f30ebbe03fff591a446a056920267466a1ee06cbaaca0bb2d7e7f9ec1",
-  "world": "6e280f653617de9623a463bb41dc3d6d476abd2606b2efaeacb8cb3ba272ab6c",
+  "key": "0e61c86a6669941775d8f14c0a8a6cc0157e0d7505dfd432d20e3e947293cebd",
+  "world": "2f489b9c4a5412359bc6a23a8be77371977115af4bee92131a9508f5a1fbad1b",
   "total": 108369,
   "parts": 209,
   "unique": 108368,
   "poolFlags": 0,
   "groupCounts": {
     "CIVIC_COMPOUND": 1908,
-    "KAMPUNG_ROW": 10146,
+    "KAMPUNG_ROW": 10147,
     "ESTATE_KOMPLEK": 1034,
     "TOWNHOUSE_CLUSTER": 876,
     "RUKO_STRIP": 567
   },
   "environment": {
     "street": {
-      "no-setback": 34103,
-      "facing": 50707,
-      "unknown": 21317,
+      "no-setback": 34104,
+      "facing": 50708,
+      "unknown": 21315,
       "misaligned": 2112,
       "no-ground-street": 130
     },
     "access": {
-      "vehicle-capable": 61928,
+      "vehicle-capable": 61930,
       "pedestrian-only": 22882
     },
-    "withPublicStrip": 44024,
+    "withPublicStrip": 44025,
     "addressDiffers": 7,
-    "addressOnUnnamedWay": 15996
+    "addressOnUnnamedWay": 15997
   },
   "routes": {
-    "protected": 20549,
-    "identity": 5726,
-    "civic": 8400,
+    "protected": 20605,
+    "identity": 5723,
+    "civic": 8393,
     "wide": 1026,
-    "house": 9824,
-    "access": 41288,
-    "row": 6601,
+    "house": 9810,
+    "access": 41266,
+    "row": 6595,
     "estate": 3008,
-    "complex": 9405,
+    "complex": 9402,
     "cluster": 1376,
     "other": 301,
-    "strip": 579,
+    "strip": 578,
     "conflict": 286
   },
   "districts": {
     "cbd_core": {
-      "protected": 1053,
-      "identity": 336,
+      "protected": 1068,
+      "identity": 333,
       "civic": 178,
       "wide": 67,
-      "access": 516,
-      "house": 190,
+      "access": 511,
+      "house": 189,
       "estate": 45,
-      "row": 112,
-      "complex": 793,
+      "complex": 789,
+      "row": 111,
       "conflict": 30,
       "cluster": 19,
       "other": 35,
-      "strip": 10
+      "strip": 9
     },
     "tanah_abang_kampung": {
-      "protected": 3866,
+      "protected": 3908,
       "identity": 984,
-      "civic": 1797,
-      "house": 1893,
-      "access": 9620,
-      "row": 1430,
+      "civic": 1790,
+      "house": 1880,
+      "access": 9603,
+      "row": 1425,
       "complex": 1020,
       "estate": 201,
       "cluster": 165,
@@ -106,7 +106,7 @@
       "strip": 12
     },
     "pasar_baru_senen": {
-      "protected": 606,
+      "protected": 605,
       "civic": 140,
       "access": 271,
       "conflict": 37,
@@ -116,7 +116,7 @@
       "house": 24,
       "estate": 13,
       "cluster": 4,
-      "complex": 138,
+      "complex": 139,
       "other": 3,
       "strip": 3
     },
@@ -194,7 +194,7 @@
       "wide": 4
     }
   },
-  "candidates": 22414,
+  "candidates": 22393,
   "pilot": {
     "wide": 46,
     "access": 209,

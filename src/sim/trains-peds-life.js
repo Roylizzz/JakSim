@@ -1038,12 +1038,13 @@ function stepTrain(dt) {
       trainAtInto(pl, sF, _trA);
       trainAtInto(pl, sB, _trB);
       let cx0 = (_trA[0] + _trB[0]) * 0.5, cz0 = (_trA[1] + _trB[1]) * 0.5;
-      /* Sembunyikan gerbong MRT saat seluruh bodi berada jauh di dalam terowongan tertutup (z < 5518; kepala muncul mulus tepat di mulut gelap z=5536!) */
-      if (T.isMRT && (cz0 < 5518 || sc < -4 || sc > L + 18)) { hasPrevRear = false; continue; }
-      if (cx0 > SX0 - 16 && cx0 < SX1 + 16 && cz0 > SZ0 - 16 && cz0 < SZ1 + 16) anyInSlab = true;
-      const carVis = inView(cx0, cz0, 95);
-      if (!carVis && !(T.doorOpen > 0.35 && !(T.isKAI && i === 0))) { hasPrevRear = false; continue; }
-      if (!writeReal && !krlFxOn && !(T.doorOpen > 0.35 && !(T.isKAI && i === 0))) { hasPrevRear = false; continue; }
+      // The first car owns the live simulation pose even when no mesh is drawn.
+      // Camera/caster culling must not change disaster or rider input state.
+      const tunnelHidden = T.isMRT && (cz0 < 5518 || sc < -4 || sc > L + 18);
+      const doorActive = !tunnelHidden && T.doorOpen > 0.35 && !(T.isKAI && i === 0);
+      if (!tunnelHidden && cx0 > SX0 - 16 && cx0 < SX1 + 16 && cz0 > SZ0 - 16 && cz0 < SZ1 + 16) anyInSlab = true;
+      const carVis = !tunnelHidden && inView(cx0, cz0, 95);
+      if (i !== 0 && ((!carVis || (!writeReal && !krlFxOn)) && !doorActive)) { hasPrevRear = false; continue; }
       const drawCar = carVis && writeReal;
       const drawFx = carVis && krlFxOn;
       const isTailFlipped = !T.isKAI && i === nCars - 1;
@@ -1064,9 +1065,8 @@ function stepTrain(dt) {
       const yBase = (yF + yB) * 0.5;
       let ry0 = yBase + (yBase > 4 ? 0.40 : 0.22);
       if (T._wreck) {
-        // Derailed by the blast: each car is shoved off the line away from
-        // the impact and tips over by the pressure it took; cars on a viaduct
-        // come down to the ground. Posed once, then held until reset.
+        // Keep eased wreck motion on simulation time so an offscreen train
+        // is already at the correct pose when the camera comes back.
         const W = T._wreck, cars = W.cars ||= [];
         let k = cars[i];
         const nx = fwdUz, nz = -fwdUx;
@@ -1076,18 +1076,30 @@ function stepTrain(dt) {
           const side = (cx0 - e.x) * nx + (cz0 - e.z) * nz >= 0 ? 1 : -1;
           const hv = Math.sin(ti * 12.9898 + i * 78.233) * 43758.5453, r = hv - Math.floor(hv);
           const tip = Math.min(1, Math.max(0, (p - 0.12) / 0.38));
-          const fall = yBase > 4 && p > 0.35;
-          const lat = side * (0.6 + 3.2 * tip + (fall ? 2.5 : 0));
+          // Ground under the car after the blast: a crater or rift takes the
+          // track bed with it, so the car drops to whatever is left, never
+          // hangs across the bowl at the old rail height. Near ground zero
+          // the blast wind rolls whole cars tens of metres.
+          const floorAt = (x, z) => ctx.disaster?.terrain?.heightAt?.(x, z) ?? ctx.getGroundY?.(x, z) ?? 0;
+          const fling = e.nuclear ? 18 * Math.max(0, p - 0.6) : 0;
+          const sunk = floorAt(cx0, cz0) < yBase - 2;
+          const fall = (yBase > 4 && p > 0.35) || sunk || fling > 0;
+          const lat = side * (0.6 + 3.2 * tip + (fall ? 2.5 : 0) + fling);
+          const land = fall ? floorAt(cx0 + nx * lat, cz0 + nz * lat) + 1.5 : null;
+          const duration = land == null ? 0.75 : Math.max(0.75, Math.sqrt(Math.max(0, ry0 - land) * 2 / 9.81));
           k = cars[i] = { lat, roll: -side * tip * (1.15 + 0.42 * r) * (isTailFlipped ? -1 : 1),
-            yaw: (r - 0.5) * 0.6 * tip, y: fall ? (ctx.getGroundY?.(cx0 + nx * lat, cz0 + nz * lat) ?? 0) + 1.5 : null };
+            yaw: (r - 0.5) * 0.6 * tip, y: land, duration };
         }
-        cx0 += nx * k.lat; cz0 += nz * k.lat;
-        if (k.y != null) ry0 = k.y;
-        _tqP.setFromAxisAngle(_tY, k.yaw); _tq.premultiply(_tqP);
-        _tqG.setFromAxisAngle(_tX, k.roll); _tq.multiply(_tqG);
+        const u = Math.max(0, Math.min(1, ((ctx.disaster?.time ?? W.time) - W.time - i*0.035) / k.duration));
+        const drift = u * (2 - u);
+        cx0 += nx * k.lat * drift; cz0 += nz * k.lat * drift;
+        if (k.y != null) ry0 += (k.y - ry0) * u*u;
+        _tqP.setFromAxisAngle(_tY, k.yaw * drift); _tq.premultiply(_tqP);
+        _tqG.setFromAxisAngle(_tX, k.roll * drift); _tq.multiply(_tqG);
         hasPrevRear = false;
       }
       if (i === 0) { T._headX = cx0; T._headY = ry0; T._headZ = cz0; }
+      if ((!carVis || (!writeReal && !krlFxOn)) && !doorActive) { hasPrevRear = false; continue; }
       /* Pasang jembatan kopler/gangway dinamis antar-gerbong pada titik tengah presisi (menutup 100% celah di jalan lurus MAUPUN tikungan!) */
       const fLen = cSpec ? cSpec.fLen : (carPitch * 0.48);
       const rLen = cSpec ? cSpec.rLen : (carPitch * 0.48);
@@ -2379,23 +2391,33 @@ function _pushPedSnapshot(p, targetMv, actM, scaleVal, dt, isJog) {
 
 const _streetStates = new Set(['walk', 'pause', 'cross_xw', 'wait_xw', 'to_seat', 'from_seat', 'sit_bench',
   'hail_book', 'hail_wave', 'hail_board', 'to_portal', 'from_portal']);
-function stepEvacuee(hazard, p, dt, visible) {
+// Normal and emergency movement share the authoritative traffic controller.
+function pedestrianCrossingAllowed(xwSeg, waited, unsignalizedPause = 1.1) {
+  const xw = xwSeg?.xw;
+  if (!xw) return true;
+  if (xw.junctionId !== undefined && ctx.junctionController) {
+    const arm = xw.armIdx || 0;
+    if (ctx.junctionController.getPedestrianSignal(xw.junctionId, arm) === 'G') return true;
+    xw._waitCount = (xw._waitCount || 0) + 1;
+    ctx.junctionController.recordPedestrianDemand(xw.junctionId, arm, xw._waitCount);
+    return false;
+  }
+  if (xw.sig) return sigState(xw.sig, xw.vehGrp || 0) === 'r';
+  return waited >= unsignalizedPause;
+}
+
+function stepEvacuee(hazard, p, dt, visible, nearby) {
   if ((!p.seg && !p.cfdE) || !_streetStates.has(p.st) || CITY_INTEL.agentInside.has(p.id)) return false;
-  const threat = hazard.danger(p.x, p.z);
-  if (!threat) return false;
+  const threat = nearby ? hazard.danger(p.x, p.z) : null;
+  const x = p.x, z = p.z;
+  if (!hazard.pedestrians?.step(p, dt, threat, _segYAt, pedestrianCrossingAllowed)) return false;
   if (p.seatIdx >= 0) releaseSeat(p);
   if (p.hailReq?.pedId === p.id) {
     p.hailReq.active = false;
     p.hailReq.state = 'free';
     p.hailReq = null;
   }
-  if (p.st !== 'cross_xw') {
-    p.st = 'walk';
-    p.stT = 10;
-    p.portal = p.nextSeg = null;
-  }
-  const x = p.x, z = p.z;
-  hazard.flee(p, dt, threat, _segYAt);
+  if (p.st !== 'cross_xw') { p.st = 'walk'; p.stT = 10; }
   if (p.mv) p.yaw = stepDampedYaw(p.yaw, Math.atan2(z - p.z, p.x - x), dt, 9, 7);
   p.sitK = Math.max(0, (p.sitK || 0) - dt * 5);
   _pedRebucket(p);
@@ -2406,6 +2428,9 @@ function stepEvacuee(hazard, p, dt, visible) {
 
 function stepPeds(dt) {
   const hazard = ctx.disasterMobility;
+  const damage = ctx.disaster?.ledger;
+  const persistentPedHazard = !!(hazard && (damage?.craters?.length || damage?.debris?.length ||
+    ctx.disaster?.worldDamage?.surfaceRevision || ctx.disaster?.quake?.rifts?.().length));
   const { CAM, ENV } = ctx;
   /* Unified high-quality 12-joint human NPCs via 4-layer ECS + 60/120Hz Render Interpolation (zero roleScale shrinking!) */
   const writeReal = true;
@@ -2476,7 +2501,9 @@ function stepPeds(dt) {
     const list = tl.list;
     if (!list.length) continue;
     const tlVis = inView(tl.cx, tl.cz, tl.half + 95);
-    const localHazard = hazard?.near(tl.cx, tl.cz, tl.half) ? hazard : null;
+    const localHazard = !!hazard?.near(tl.cx, tl.cz, tl.half);
+    const damagedTile = persistentPedHazard &&
+      hazard.pedestrians?.nearDamage(tl.cx, tl.cz, tl.half * Math.SQRT2 + 4);
     if (!tlVis) {
       if ((tl.idx & 15) !== offSlice) continue;
       for (let i = list.length - 1; i >= 0; i--) {
@@ -2484,7 +2511,8 @@ function stepPeds(dt) {
         if (p._stepF === stepId) continue;
         p._stepF = stepId;
         if (p.stand) continue;
-        if (localHazard && (!p.cfdE || cfdOn >= 0.04) && stepEvacuee(hazard, p, offDt, false)) continue;
+        if ((localHazard || damagedTile || hazard?.pedestrians?.active(p)) &&
+            (!p.cfdE || cfdOn >= 0.04) && stepEvacuee(hazard, p, offDt, false, localHazard)) continue;
         if (p.role === 'cfd' && p.cfdE) {
           if (cfdOn < 0.04) { p.mv = 0; continue; }
           p.s += p.v * 1.15 * p.d * offDt;
@@ -2540,7 +2568,8 @@ function stepPeds(dt) {
       if (p._stepF === stepId) continue;
       p._stepF = stepId;
       let mv = 0, actM = 0;
-      if (localHazard && (!p.cfdE || cfdOn >= 0.04) && stepEvacuee(hazard, p, dt, true)) continue;
+      if ((localHazard || damagedTile || hazard?.pedestrians?.active(p)) &&
+          (!p.cfdE || cfdOn >= 0.04) && stepEvacuee(hazard, p, dt, true, localHazard)) continue;
 
       /* Persistent Schedule-Driven Indoor/Outdoor State (ZERO dwarf roleScale shrinking!):
          When an agent's schedule moves indoors, they either walk into a nearby portal or wait indoors cleanly. */
@@ -2840,22 +2869,7 @@ function stepPeds(dt) {
       /* Strict authoritative signalized crosswalk compliance + pedestrian priority demand reporting! */
       const xwSeg = p.nextSeg, xw = xwSeg?.xw;
       p.waitXwT = (p.waitXwT || 0) + dt;
-      let canCross = false;
-      if (!xw) canCross = true;
-      else if (xw.junctionId !== undefined && ctx.junctionController) {
-        const pedSig = ctx.junctionController.getPedestrianSignal(xw.junctionId, xw.armIdx || 0);
-        if (pedSig === 'G') {
-          canCross = true;
-        } else {
-          ctx.junctionController.recordPedestrianDemand(xw.junctionId, xw.armIdx || 0, (xw._waitCount || 0) + 1);
-          xw._waitCount = (xw._waitCount || 0) + 1;
-        }
-      } else if (xw.sig) {
-        const vst = sigState(xw.sig, xw.vehGrp || 0);
-        if (vst === 'r') canCross = true;
-      } else {
-        if (p.waitXwT >= (p.xwPause || 1.1)) canCross = true;
-      }
+      const canCross = pedestrianCrossingAllowed(xwSeg, p.waitXwT, p.xwPause || 1.1);
       if (canCross && xwSeg) {
         p.seg = xwSeg;
         p.s = p.nextEnterEnd === 0 ? 0.05 : Math.max(0, xwSeg.pl.L - 0.05);

@@ -1,16 +1,18 @@
 import { balitungLane } from './balitung-verges.js';
 import { gunawarmanCuts, gunawarmanSection } from './gunawarman-verges.js';
+import { senopatiSection, senopatiCuts } from './senopati-verges.js';
 import { solveCurbPropPlacement } from './road-prop-solver.js';
 
 // Allocate native street-furniture units, not another set of meshes. Work
 // in actual filleted chainage, on the same signed edge as the kerb cuts.
-export function gunawarmanFurniture(roads, intel, checks={}) {
+export function gunawarmanFurniture(roads, intel, checks={}, bend=[]) {
   const plates=[], lamps=[];
   if (!intel) return {plates,lamps};
   const ways=roads.filter(({r})=>gunawarmanSection(r)).sort((a,b)=>Number(a.r.id.slice(1))-Number(b.r.id.slice(1)));
   const nodes=new Map(), ends=[], slots=[];
   const key=([x,z])=>x+','+z;
-  for (const rd of ways) {
+  const branches=bend.filter(({r})=>senopatiSection(r));
+  for (const rd of ways.concat(branches)) {
     if (!rd.r.n) continue;
     for (const p of rd.pl.p) {
       let at=nodes.get(key(p));
@@ -38,6 +40,18 @@ export function gunawarmanFurniture(roads, intel, checks={}) {
       const rank=peers.some(p=>gunawarmanSection(p.r)==='main') ? 0 : 1;
       ends.push({rd,dir,offset,clear,rank,main});
     }
+  }
+  // Orient two blades into their own legs of the fork. The placement
+  // solver still vetoes shops, crossings, short links and duplicate plates.
+  for (const rd of branches) {
+    const {r,pl}=rd, east=r.id==='w650428282';
+    if ((!east && r.id!=='w28191706') || !r.n || !Number.isFinite(rd.y0)) continue;
+    const dir=east ? 1 : -1, offset=east ? .66 : .53;
+    const peers=nodes.get(key(east ? pl.p[0] : pl.p.at(-1)));
+    if (!peers.some(p=>p.r.n!==r.n)) continue;
+    const clear=(s,sd,half)=>sd===1 && !(senopatiCuts(rd,sd,true)||[])
+      .some(([a,b])=>s+half+.45>a && s-half-.45<b);
+    ends.push({rd,dir,offset,clear,rank:2,main:false});
   }
   const busy=(x,z,r)=>plates.some(p=>Math.hypot(p.x-x,p.z-z)<r);
   const occupied=(x,z)=>checks.fastNearStop?.(x,z,9,11) || checks.crossing?.(x,z);

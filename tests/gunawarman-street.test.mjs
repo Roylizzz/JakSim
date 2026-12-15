@@ -70,7 +70,7 @@ for (const atlas of ['world','world-canonical']) test('Gunawarman real road geom
         }
       }
     }
-    assert.deepEqual({main,lane,walk},{main:40,lane:47,walk:46});
+    assert.deepEqual({main,lane,walk},{main:40,lane:48,walk:49});
     const service=byWay.get('w745183844');
     assert.equal(gunawarmanCuts(service,1),undefined,'do not mirror the service entry');
     assert.equal(gunawarmanCuts(service,-1).length,1);

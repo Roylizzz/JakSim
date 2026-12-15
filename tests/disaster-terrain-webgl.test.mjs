@@ -25,6 +25,7 @@ test('WebGL2: the same hole cuts large ground, asphalt, pavement, water and dept
     const { initGround } = await import('/src/world/ground.js');
     const { initMath } = await import('/src/core/math.js');
     const { createTerrain } = await import('/src/disaster/terrain.js');
+    const { createRoadSupport } = await import('/src/disaster/road-support.js');
     const { createResourceRegistry } = await import('/src/core/resource-registry.js');
     const ctx = { $: s => document.querySelector(s), state: {}, GPU: {}, resources: createResourceRegistry(),
       SX0: -256, SZ0: -256, SX1: 256, SZ1: 256, SW: 512, SD: 512,
@@ -66,6 +67,25 @@ test('WebGL2: the same hole cuts large ground, asphalt, pavement, water and dept
     root.visible = true;
     const closed = mask(ground) === baseline;
     api.reset();
+
+    // Identical x/z in a road overpass and the surface below. Only the
+    // sloped deck should disappear, with the same holes in color and depth.
+    const support = createRoadSupport(sim, ctx.craterUniforms);
+    support.admit({ owner: 'overpass', key: 'sloped-bay', level: 8, boxes: [
+      { x: 0, y: 8, z: 0, tx: 1, tz: 0, slope: .12, halfWidth: 4, halfLength: 13 },
+    ] }, 0);
+    plane.position.y = 8;
+    plane.rotation.z = Math.atan(.12);
+    const deckMask = mask(ground);
+    const deckHole = deckMask.split('0').length - 1;
+    const deckDepth = mask(ctx.patchRiseDepthMaterial(new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }))) === deckMask;
+    plane.position.y = plane.rotation.z = 0;
+    const roadUnderDeck = mask(ground) === baseline;
+    support.reset();
+    plane.position.y = 8;
+    plane.rotation.z = Math.atan(.12);
+    const deckRestored = mask(ground) === baseline;
+    plane.position.y = plane.rotation.z = 0;
 
     // Two intersecting cuts, while the Giant's apron is still queued.
     // Cover the whole rim, including four signed tile quadrants. At this
@@ -127,7 +147,7 @@ test('WebGL2: the same hole cuts large ground, asphalt, pavement, water and dept
     lake.dispose();
     ctx.waterSurfaces.length = 0;
     return { filled: !baseline.includes('0'), hole: cut.split('0').length - 1, matches, closed,
-      roadMatches, roadClosed, roadRestored, roadHole, stable,
+      roadMatches, roadClosed, roadRestored, roadHole, stable, deckHole, deckDepth, roadUnderDeck, deckRestored,
       fragments, flooded, restored: mask(ground) === baseline, floods: floods.length, wet, outside, bright,
       glError: renderer.getContext().getError() };
   });
@@ -136,6 +156,8 @@ test('WebGL2: the same hole cuts large ground, asphalt, pavement, water and dept
   assert.ok(result.filled && result.closed && result.flooded && result.fragments && result.restored);
   assert.ok(result.hole > 6500 && result.hole < 8800);
   assert.ok(result.roadMatches && result.roadClosed && result.roadRestored && result.stable);
+  assert.ok(result.deckHole > 1000 && result.deckHole < 1600, 'the entire sloped bay is cut');
+  assert.ok(result.deckDepth && result.roadUnderDeck && result.deckRestored);
   assert.ok(result.roadHole > 10000 && result.roadHole < 14000);
   assert.ok(result.floods > 0 && result.wet > 4000, 'the bowl floods');
   assert.ok(result.outside <= result.wet * 0.01, `flood sheet outside the cut: ${result.outside}/${result.wet}`);

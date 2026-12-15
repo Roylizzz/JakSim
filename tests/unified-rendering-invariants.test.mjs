@@ -218,14 +218,27 @@ test('Unified Celestial, Architectural Lighting, PCSS, Volumetric Shadow Alignme
   assert.match(bm, /float _rakingK = _sunSide \* _litB \* _wallVert/, 'sunlit vertical facades must receive shadow-gated golden-hour raking light');
   assert.match(bm, /float _dayShGate = mix\(0\.42, 1\.0, clamp\(_stylSh \* _sunTrans/, 'daytime interior emissive must be shadow-gated');
 
-  /* 5) Surface-to-volumetric shadow alignment, bilinear cityVis, 5-tap bilateral upsample & tightened temporal clamp */
+  /* 5) Surface-to-volumetric shadow alignment, bilinear cityVis, Nearest-Center JBU, zero screen-space fan/blur, zero camera-stirred density & tightened temporal clamp */
   const pip = read('src/post/pipeline.js');
+  const loop = read('src/loop/frame-loop.js');
   assert.match(pip, /float shBilinV\(/, 'VolumetricPass CITY_GLSL must use bilinear PCF matching surface shadows');
   assert.match(pip, /cityVis\(sp \+ sDir \* uCityTexW \* 0\.14\)/, 'volumetric farVis offset must match surface 0.14*uCityTexW 1:1');
   assert.match(pip, /vec4 ext = \(mx - mn\) \* 0\.08;/, 'volumetric temporal reprojection must use tight 0.08 variance clamp');
   assert.match(pip, /Math\.abs\(sunXNow - lcV\[5\]\)/, 'volumetric update gate must track full 3D sun azimuth+elevation');
+  assert.doesNotMatch(pip, /this\.qFan\s*=|this\.qBlur\s*=/, 'VolumetricPass must not allocate or render retired screen-space qFan or qBlur passes');
+  assert.doesNotMatch(pip, /float\s+flSub\b|float\s+dryBeamK\b/, 'VolumetricPass compMat must not subtract flSub or apply destructive dryBeamK damping');
+  assert.doesNotMatch(pip, /uStir\.z\s*\*/, 'VolumetricPass rayMat density must be decoupled from camera velocity (no uStir turbulence)');
+  assert.match(pip, /vec2 fTex = vUv \/ uTexel - 0\.5;/, 'VolumetricPass compMat must use Nearest-Center 4-tap Joint Bilateral Upsample');
+  assert.doesNotMatch(loop, /RU\.uRayLen\.value\s*=\s*THREE\.MathUtils\.clamp\(viewH/, 'volumetric raymarch length must be world-altitude driven, not zoom-coupled');
 
-  /* 6) Directional-light & shadow visibility debug views */
+  /* 6) World-space Scheimpflug Optical DoF & Multiresolution Blur Pyramid */
+  assert.match(pip, /float signedCocAt\(vec2 uv, float z\)/, 'BokehPass must compute world-space signed CoC from depth');
+  assert.match(pip, /if \(absCoc < 0\.012 && nearCoc < 0\.012\)/, 'BokehPass disc gather must bypass in-focus sharp regions');
+  assert.match(pip, /this\.rtQtr/, 'BokehPass must use filtered multiresolution half/quarter pyramid to prevent frosted-glass grain');
+  assert.doesNotMatch(pip, /float tsTilt = smoothstep\(uBand, uBand \+ 0\.34, abs\(vUv\.y - uFocus\)\)/, 'GRADE must not use screen-space Y-only blur');
+  assert.match(loop, /GRADE\.uniforms\.uFocusPos\.value\.copy\(focus\.worldCur\)/, 'frame-loop must drive world-space 3D focus position');
+
+  /* 7) Directional-light & shadow visibility debug views */
   const dbg = read('src/ui/arch-debug-tools.js');
   assert.match(dbg, /m === 'dirlight'/, 'arch-debug-tools must provide dirlight directional illumination debug view');
   assert.match(dbg, /m === 'shadow'/, 'arch-debug-tools must provide shadow visibility buffer debug view');

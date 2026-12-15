@@ -108,7 +108,7 @@ test('Petojo Selatan parking & Grha PPI runtime execution emits clean, finite, c
     const ring = pts2(rec.r[0]);
     const [cx, cz] = centroid(ring);
     const scaleR = (rg, k) => rg.map(([x, z]) => [cx + (x - cx) * k, cz + (z - cz) * k]);
-    fn({ fid: 1, ring, o: obbOf(ring), cx, cz, scaleR });
+    fn({ r: rec, fid: 1, ring, o: obbOf(ring), cx, cz, scaleR });
   };
   const extraTrees = [];
   const geometryCtx = { REC: { b: [] }, state: {}, patch: m => m };

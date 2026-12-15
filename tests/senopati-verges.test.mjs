@@ -12,6 +12,7 @@ import { prepareScbdLoop } from '../src/world/streetscape/scbd-loop.js';
 import { prepareScbdGateways } from '../src/world/streetscape/scbd-gateways.js';
 import { openCidengKerb } from '../src/world/streetscape/cideng-network.js';
 import { senopatiSection, senopatiCuts, senopatiForecourt } from '../src/world/streetscape/senopati-verges.js';
+import { trimBumbuSatuRing } from '../src/world/landmarks/senopati-bend-courts.js';
 import { createLateShrubIntake } from '../src/world/vegetation/late-shrub-intake.js';
 
 const palette = Object.fromEntries('dark paving tactile bike cream stone rib soil gold glow teak concrete'
@@ -46,11 +47,12 @@ for (const atlas of ['world','world-canonical']) test('Senopati street, shoulder
     const byId=new Map(ctx.ROADS.map(rd=>[rd.r.id,rd]));
     for(const [owner,peer,node] of pins) for(const id of [owner,peer])
       assert.ok(byId.get(id).pl.p.some(([x,z])=>x===node[0]&&z===node[1]),id+' keeps junction');
-    assert.equal(raw.filter(senopatiSection).length,10);
-    for(const [id,side,count] of [['w28197757',-1,1],['w651967814',1,1],['w650428282',-1,4]]){
+    assert.equal(raw.filter(senopatiSection).length,12);
+    for(const [id,side,count] of [['w28197757',-1,2],['w27989892',-1,1],['w651967814',1,1],['w650428282',-1,4]]){
       const rd=byId.get(id),cuts=senopatiCuts(rd,side);
       assert.equal(cuts.length,count);
-      if (id==='w650428282') assert.deepEqual(senopatiCuts(rd,-side),[[181.3,184.1,true]]);
+      if (id==='w650428282') assert.deepEqual(senopatiCuts(rd,-side),
+        [[21.93,24.33,true],[61.17,63.77,true],[74.9,77.8,true],[82.81,85.71,true],[181.3,184.1,true]]);
       else assert.equal(senopatiCuts(rd,-side),undefined);
       assert.equal(senopatiSection({...rd.r,underpass:true}),undefined);
       const sampled=[];
@@ -68,6 +70,9 @@ for (const atlas of ['world','world-canonical']) test('Senopati street, shoulder
   assert.ok(stop>37 && stop<38);
   const intel=ctx.roadIntel=createRoadCorridorIndex(ctx.ROADS);
   const clearance=(x,z)=>intel.minGroundEdgeClearance(x,z,{maxDist:10,driveOnly:false});
+  const bumbu=occ.find(([,,,,,id])=>id==='w124080224');
+  const bumbuBuilt=trimBumbuSatuRing(ctx,bumbu[0]);
+  assert.notDeepEqual(bumbuBuilt,bumbu[0],'shared trimmed Bumbu Satu boundary');
   const cells=[],cfgs=['shrub','shrubPucuk'].map(key=>({key,minZ:200,cast:false,castZ:0}));
   const intake=createLateShrubIntake({cells,cfgs,cellSize:40,allow:row=>clearance(row[0],row[2])>.35});
   let shrubs=0;
@@ -95,7 +100,7 @@ for (const atlas of ['world','world-canonical']) test('Senopati street, shoulder
       if(y<5)assert.ok(clearance(x,z)>.008,'street collision '+mat+' at '+[x,z]);
       for (const [ring,x0,x1,z0,z1,id] of occ) {
         if (x<x0||x>x1||z<z0||z>z1) continue;
-        assert.ok(!pointInRing(x,z,ring),'object inside '+id);
+        assert.ok(!pointInRing(x,z,id==='w124080224'?bumbuBuilt:ring),'object inside '+id);
       }
     }
     g.dispose();

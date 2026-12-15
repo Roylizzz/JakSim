@@ -1,3 +1,6 @@
+import { buildSenopatiKano } from './senopati-kano.js';
+import { buildSenopatiBendCourt, trimBumbuSatuRing } from './senopati-bend-courts.js';
+import { submitScbdPlanting } from './scbd-planting-batch.js';
 import { buildCivicCourts } from './scbd-civic-courts.js';
 import { buildTulodongCourts } from './scbd-tulodong-courts.js';
 import { tulodongX } from './scbd-tulodong-x.js';
@@ -167,9 +170,10 @@ export function initScbdOuterDistrict(ctx) {
       localRoads.push([pts, hw, x0 - hw - 5, x1 + hw + 5, z0 - hw - 5, z1 + hw + 5]);
     }
   }
-  const isSpotClear = (x, z, bldPad = 1.1, roadPad = 0.7) => {
+  const isSpotClear = (x, z, bldPad = 1.1, roadPad = 0.7, skipRing) => {
     for (let i = 0; i < localOcc.length; i++) {
       const [rg, x0, x1, z0, z1] = localOcc[i];
+      if (rg===skipRing) continue;
       if (x < x0 - bldPad || x > x1 + bldPad || z < z0 - bldPad || z > z1 + bldPad) continue;
       if (inRing(x, z, rg)) return false;
       for (let k = 0; k < rg.length; k++) {
@@ -524,12 +528,13 @@ export function initScbdOuterDistrict(ctx) {
   buildBalitungGreen(balitung.ctx, LMK, LK, addDet, finishes);
   buildBalitungIdentity(balitung.ctx, LMK, LK, addDet, finishes);
   buildBalitungReturn(balitung.ctx, LMK, LK, addDet, finishes);
+  buildSenopatiKano(balitung.ctx, finishes);
   balitung.flush();
 
   // 2B) North Senopati frontages and the return onto Tulodong Atas.
   buildSenopatiNorthShops(ctx, SENOPATI_NORTH_SHOPS.map(([id,shop,reach])=>[id,shop,outerSites[id].h,reach]), {
     trim:matTrav, concrete:matRawConc, cream:matCream, stone:matAndesite,
-    dark:matCharcoal, charcoal:matNavyFacade, glass:matGlassCool, wood:matDarkWood,
+    dark:matCharcoal, charcoal:matNavyFacade, glass:matGunawarmanShopGlass, wood:matDarkWood,
     brick:matBrickGw, corten:matCorten, teak:matTeak, tile:matTerra,
     bronze:matBronze, silver:matRibMetal, red:matFlagRed, gold:matGold,
     navy:matNavyFacade, slate:matSlate, soil:matSoilMulch,
@@ -888,39 +893,34 @@ export function initScbdOuterDistrict(ctx) {
     return bestE;
   };
 
+  const bendPlants=[];
+  const buildBendCourt=(id,fid,ring,sourceRing=ring)=>buildSenopatiBendCourt(ctx,ring,fid,id,{
+    brick:matBrickGw,dark:matCharcoal,glass:matGlassCool,wood:matTeak,paving:matRawConc,
+    stone:matStoneGwD,cream:matCream,soil:matSoilMulch,plants:bendPlants,
+  },(x,z)=>isSpotClear(x,z,.04,.01,sourceRing));
   // Resto Bumbu Satu (w124080224; Google pin 2026-12-11). Massing kept from the earlier pass, facade unverified.
-  addDet('w124080224', ({ fid, ring, cx, cz, scaleR }) => {
-    const ob = fitObb(ring, cx, cz), fr = ob.fr, L = ob.L, W = ob.W, H = 7.6;
-    LMK.put(matAndesite,  ext([scaleR(ring, 1.01)], -0.15, 0.55), fid);
-    LMK.put(matGlassWarm, ext([scaleR(ring, 0.93)], 0.55, H - 0.6), fid);
-    LMK.put(matCream,     ext([scaleR(ring, 1.005)], 0.55, 1.45), fid);
-    LMK.put(matCharcoal,  ext([scaleR(ring, 1.012)], 3.85, 4.45), fid);
-    emitEdgePilasters(ring, 0.55, H - 1.1, 3.6, matCharcoal, 0.24, 0.42, fid);
-    LMK.put(matTerra,     hip(fr, -L * 0.54, L * 0.54, -W * 0.54, W * 0.54, H - 0.45, H + 2.55), fid);
-    const eFront = putFrontCafePatio(ring, { awningMat: matCharcoal, umbrellaMat: matTanCanopy, planterCurb: matCharcoal, signLabel: 'BUMBU SATU', signMat: matGold, signY: 4.15, signSize: 0.52, fid });
-    if (eFront) {
-      const [px, pz] = eFront.fr.P(eFront.l * 0.12, 1.85);
-      if (isSpotClear(px, pz, 0.3, 0.35)) {
-        LD.put(matCharcoal, box(frame(px, pz, ob.a), 0, 0, -0.10, 0.62, 4.8, 0.24), fid);
-        LD.put(matGold,     box(frame(px, pz, ob.a), 0, 0.14, 3.6, 0.48, 0.56, 0.06), fid);
-      }
-    }
+  addDet('w124080224', ({ fid, ring }) => {
+    const trim=trimBumbuSatuRing(ctx,ring);
+    const H=7.60, body=safeInset(trim,.42);
+    LMK.put(matAndesite, ext([trim], -.15, .55), fid);
+    LMK.put(matGlassCool, ext([body], .55, H-.60), fid);
+    LMK.put(matCream, ext([trim], .55, 1.45), fid);
+    LMK.put(matCharcoal, ext([trim], 3.85, 4.45), fid);
+    emitEdgePilasters(body, .55, H-1.1, 3.60, matCharcoal, .20, .30, fid);
+    LMK.put(matTerra, LK.polyLimasan(trim,H-.47,2.55,.03,4.3,3),fid);
+    buildBendCourt('w124080224', fid, trim, ring);
   });
 
-  // Yellow Fin, GOKUNIKU, Per GRAMS & SOIRÉE share w124080230 (Google pins 2026-12-11). Facade unverified.
+  // Senopati No.46: GOKUNIKU opened in 2026; external sign mounting is interpreted.
   addDet('w124080230', ({ fid, ring, cx, cz, scaleR }) => {
     const ob = fitObb(ring, cx, cz), fr = ob.fr, L = ob.L, W = ob.W, H = 7.8;
     LMK.put(matAndesite,  ext([scaleR(ring, 1.01)], -0.15, 0.55), fid);
-    LMK.put(matGlassWarm, ext([scaleR(ring, 0.92)], 0.55, H - 0.7), fid);
+    LMK.put(matGlassCool, ext([scaleR(ring, 0.92)], 0.55, H - 0.7), fid);
     LMK.put(matCharcoal,  ext([scaleR(ring, 1.008)], 3.6, H - 0.2), fid);
     emitEdgePilasters(ring, 0.55, H - 0.8, 1.25, matCharcoal, 0.16, 0.34, fid);
     LMK.put(matSlate,     ext([safeInset(ring, 0.45) || scaleR(ring, 0.93)], H - 0.65, H - 0.35), fid);
     LMK.put(matCharcoal,  hollowParapet(ring, H - 0.6, H + 0.55, 0, 0.42), fid);
-    const eFront = putFrontCafePatio(ring, { awningMat: matCharcoal, umbrellaMat: matCream, planterCurb: matCharcoal, signLabel: 'YELLOW FIN', signMat: matGold, signY: 4.35, signSize: 0.52, fid });
-    if (eFront) {
-      const [ex, ez] = eFront.fr.P(eFront.l * 0.5, 0.42);
-      LD.put(matLampGlow, cyl(ex, ez, 5.45, 0.22, 0.66, 0.66, 12), fid);
-    }
+    buildBendCourt('w124080230', fid, ring);
   });
 
   // GIOI by The Farm Senopati (w529341202): crisp white 2-story box + upper dark-blue horizontal louvers + blue awning + vertical timber-slat projecting planter + 3D white "GIOI"!
@@ -954,7 +954,7 @@ export function initScbdOuterDistrict(ctx) {
 
   // The Gunawarman (w124080185 hosts the whole hotel; the other four are pre-hotel OSM houses on the same lot).
   addDet('w124080185', ({ fid }) => buildTheGunawarman(ctx, LMK, LK, {
-    stone: matStoneGw, stoneDark: matStoneGwD, brick: matBrickGw, cream: matCream, glass: matGlassWarm, glassRoof: matCharcoal,
+    stone: matStoneGw, stoneDark: matStoneGwD, brick: matBrickGw, cream: matCream, glass: matGlassWarm, glassRoof: matGunawarmanShopGlass, paver: gg.matPavingBlock,
     steel: matCharcoal, metal: matRibMetal, wood: matDarkWood, gold: matGold, lamp: matLampGlow, leaf: matLeafMid,
     roof: matSlate, paving: matTrav, soil: matSoilMulch,
   }, fid));
@@ -1008,12 +1008,15 @@ export function initScbdOuterDistrict(ctx) {
         LMK.put(matSlate, ext([safeInset(ring, 0.45) || scaleR(ring, 0.93)], H - 0.65, H - 0.35), fid);
         LMK.put(wallMat,  hollowParapet(ring, H - 0.60, H + 0.55, 0, 0.44), fid);
       }
-      putFrontCafePatio(ring, {
+      if (id==='w124080236') buildBendCourt(id, fid, ring);
+      else putFrontCafePatio(ring, {
         awningMat: trimMat, umbrellaMat: matTanCanopy, planterCurb: trimMat,
         signLabel, signMat: wallMat === matCream ? matCharcoal : matCream, signY: 4.05, signSize: 0.56, fid,
       });
     });
   }
+
+  submitScbdPlanting(ctx,'senopati-bend-courts',bendPlants);
 
   // The second, larger L-shaped lot now owns the Balitung pool court above.
   buildSenopatiSouth(ctx, [

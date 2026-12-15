@@ -73,6 +73,11 @@ for (const atlas of ['world','world-canonical']) test('Balitung shop courts / '+
     assert.deepEqual(before,buildings);
     assert.equal(visited.size,14);
     assert.equal(signs.size,10);
+    assert.equal(sites.w538876290.st,2);
+    assert.ok(roles['salira-upper-window'].has('w538876290'));
+    assert.ok(roles['salira-blind'].has('w538876290'));
+    assert.ok(roles['salira-terrace'].has('w538876290'));
+    assert.ok(roles['salira-bench'].has('w538876290'));
     assert.equal(areas.length,12);
     assert.equal(roles['threshold-link'].size,2);
     assert.equal(roles['context-sign'].size,5);

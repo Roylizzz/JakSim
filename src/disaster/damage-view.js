@@ -147,6 +147,7 @@ export function createDamageView(ctx, sim) {
   }
 
   function impact(e) {
+    impactFront(e);
     const radius = Math.max(e.radius ?? 0, e.crater * 1.18);
     if (!(radius > 0) || !Number.isFinite(radius + e.x + e.z)) return;
     const cut = roundY(ctx.getGroundY(e.x, e.z));
@@ -157,6 +158,54 @@ export function createDamageView(ctx, sim) {
       span(row, e.x - dx, e.x + dx, cut, 4, packSeed(e.seed, ENVELOPE.solid));
     }
     recast = true;
+  }
+
+  // Inside the total-destruction radius of a nuclear burst nothing stands,
+  // whether or not the city registered it as a building: kiosks, bespoke
+  // site pieces, masts, walls. The cells are painted FLATTENED as the front
+  // passes (ring by ring, so the city goes down with the wave), cut a hand
+  // above the ground so the street surface stays under its debris. Owned
+  // geometry with its own record keeps that record; anything without one
+  // follows these cells.
+  const FLATTENED = 6, FLAT_LIFT = .6, FLAT_BUDGET = 60000;
+  const fronts = new Map();
+  const flatRadius = e => e.reach * (e.regional ? .78 : .7);
+  function impactFront(e) {
+    if (e.nuclear && !e.water && e.reach > 0) fronts.set(e, { done: 0, R: 0, row: -1 });
+  }
+  function flatSpan(row, zc, a, b, seed) {
+    const c0 = Math.max(0, Math.floor((a - x0) / CELL)), c1 = Math.min(nx * 16 - 1, Math.floor((b - x0) / CELL));
+    let ground = 0;
+    for (let col = c0; col <= c1; col++) {
+      if (((col - c0) & 3) === 0) ground = ctx.getGroundY(x0 + (col + .5) * CELL, zc);
+      write(FID_PAGES + (row >> 4) * nx + (col >> 4), (row & 15) * 16 + (col & 15), roundY(ground + FLAT_LIFT), FLATTENED, seed);
+    }
+    return Math.max(0, c1 - c0 + 1);
+  }
+  function stepFronts() {
+    let budget = FLAT_BUDGET;
+    for (const [e, f] of fronts) {
+      if (budget <= 0) break;
+      const limit = flatRadius(e);
+      // A pass paints one annulus at a fixed outer radius, row by row
+      // within the frame budget; the next pass starts where it ended.
+      if (f.row < 0) {
+        const R = Math.min(limit, sim?.wave?.(e) ?? 0);
+        if (!(R > f.done + CELL)) { if (f.done >= limit - CELL) fronts.delete(e); continue; }
+        f.R = R; f.row = Math.max(0, Math.floor((e.z - R - z0) / CELL));
+      }
+      const R = f.R, seed = packSeed(e.seed ?? 0, ENVELOPE.solid);
+      const r1 = Math.min(nz * 16 - 1, Math.floor((e.z + R - z0) / CELL));
+      let row = f.row;
+      for (; row <= r1 && budget > 0; row++) {
+        const zc = z0 + (row + .5) * CELL, dz = zc - e.z;
+        const outer = Math.sqrt(Math.max(0, R * R - dz * dz)), inner = Math.sqrt(Math.max(0, f.done * f.done - dz * dz));
+        if (inner > 0) budget -= flatSpan(row, zc, e.x - outer, e.x - inner, seed) + flatSpan(row, zc, e.x + inner, e.x + outer, seed);
+        else budget -= flatSpan(row, zc, e.x - outer, e.x + outer, seed);
+      }
+      recast = true;
+      if (row > r1) { f.done = R; f.row = -1; } else f.row = row;
+    }
   }
 
   function invalidate(immediate) {
@@ -190,8 +239,35 @@ export function createDamageView(ctx, sim) {
     }
   }
 
+  // The latest blasts, for the envelope's face-by-face response.
+  const THERMAL_REACH = 1.7;
+  function blasts() {
+    const list = sim?.ledger?.impacts ?? [];
+    let n = 0;
+    for (let i = list.length - 1; i >= 0 && n < 4; i--) {
+      const e = list[i];
+      if (e.water || e.quake || !(e.reach > 0) || !Number.isFinite(e.x + e.z)) continue;
+      // Nuclear uses Fr.z >= 1.0 (thermal scorch + stump core + blanket flatten).
+      // Primary meteors use 0.44..0.85 (directional kinetic blast push, topple & crater scorch).
+      const strength = e.nuclear ? (e.regional ? 1.35 : 1)
+        : e.secondary ? .22 : e.size === 'raksasa' ? .85 : e.size === 'besar' ? .64 : .44;
+      const flat = e.nuclear ? flatRadius(e) : e.reach * (e.size === 'raksasa' ? .68 : e.size === 'besar' ? .62 : .56);
+      const hv = Math.hypot(e.vx || 0, e.vz || 0), v3 = Math.hypot(e.vx || 0, e.vy || 0, e.vz || 0);
+      const skew = !e.nuclear && v3 > 0 ? Math.min(1, hv / v3) : 0;
+      u.uBlastDir.value[n].set(hv > 1e-3 ? e.vx / hv : 1, hv > 1e-3 ? e.vz / hv : 0, skew, e.crater || 0);
+      u.uDamageFront.value[n].set(e.nuclear ? Math.max(0, sim?.wave?.(e) ?? 0) : Math.max(0, sim?.wave?.(e) ?? 0), flat, strength, (sim?.time ?? 0) - (e.time ?? 0));
+      // Thermal fluence outruns the blast: third-degree-burn range is ~1.6-1.7x
+      // the 5 psi range for small to mid yields (Glasstone & Dolan 1977, ch. 7).
+      u.uDamageBlast.value[n++].set(e.x, e.z, e.reach, e.nuclear ? e.reach * THERMAL_REACH : e.reach * .45);
+    }
+    u.uDamageBlastN.value = n;
+  }
+
   function render() {
     if (sinks.length) stepSinks();
+    if (fronts.size) stepFronts();
+    // The shock front moves every frame; four sources cost nothing.
+    if (dirty.size || sim?.ledger?.impacts?.length) blasts();
     if (!dirty.size) return;
     const tex = u.uDamageAtlas.value;
     // Three r180 accepts component ranges only within a single RGBA row.
@@ -207,16 +283,45 @@ export function createDamageView(ctx, sim) {
   function reset() {
     if (data) invalidate(true);
     u.uDamageOn.value = false;
+    u.uDamageBlastN.value = 0;
     u.uDamageAtlas.value = null;
     scope?.dispose();
     scope = data = null;
     dirty.clear();
     sinks.length = 0;
+    fronts.clear();
     next = first;
     rows = skipped = 0;
     full = recast = false;
   }
 
   const stats = () => ({ pages: next - first, bytes: data?.byteLength ?? 0, skipped, sinking: sinks.length });
-  return { damage, impact, render, reset, dispose: reset, stats };
+  // Which world geometry can break. Every opaque mesh lands in one class:
+  // owned (per-vertex fid), spatial (breaks only where a footprint or a
+  // nuclear front paints its cells), gated (patched, but the gate excluded
+  // it), unpatched (never compiled with the damage lookup). Actors, trees,
+  // ground and water have their own systems and are counted apart.
+  const OWN_SYSTEM = /^(veh|ped|krl|tjLivery|contLivery|trnDoor|tree|shrub|gnd|water|bird|jet|heli|flag)/;
+  function coverage(root = ctx.scene) {
+    const rows = new Map();
+    root?.traverse(o => {
+      if (!(o.isMesh || o.isInstancedMesh) || !o.visible || /^disaster-/.test(o.name || '')) return;
+      const g = o.geometry, tris = ((g?.index?.count ?? g?.attributes?.position?.count) || 0) / 3 * (o.count || 1);
+      const owned = !!(g?.attributes?.aDamageId || g?.attributes?.aMeta);
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (!m || m.transparent && !m.depthWrite) continue;
+        const key = m.userData?.patchKey || `${m.type}:${m.name || o.name || o.parent?.name || ''}`;
+        const on = m.userData?.damage;
+        const cls = OWN_SYSTEM.test(key) ? 'own-system' : on === undefined ? 'unpatched' : !on ? 'gated' : owned ? 'owned' : 'spatial';
+        const id = cls + '|' + key, r = rows.get(id) ?? { cls, key, meshes: 0, tris: 0 };
+        r.meshes++; r.tris += tris; rows.set(id, r);
+      }
+    });
+    const list = [...rows.values()].sort((a, b) => b.tris - a.tris);
+    const total = {};
+    for (const r of list) total[r.cls] = (total[r.cls] || 0) + r.tris;
+    return { total, list };
+  }
+
+  return { damage, impact, render, reset, dispose: reset, stats, coverage };
 }

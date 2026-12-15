@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { wingRoof } from './wing-roof.js';
 import { put3DText } from './text-3d.js';
 
 export function initIstanaMA(ctx) {
@@ -671,144 +672,10 @@ export function initIstanaMA(ctx) {
     if (rectLike) {
       LMK.putC(stallLM, hip(o, o.u0 - 0.3, o.u1 + 0.3, o.v0 - 0.3, o.v1 + 0.3, EAVE + 0.1, EAVE + rise), fid, 0x763229);
     } else {
-      const offR = (rg, d) => rg.map((p, i) => {
-        const a = rg[(i - 1 + rg.length) % rg.length], b = rg[(i + 1) % rg.length];
-        const l1 = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1, l2 = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1;
-        const n1 = [(p[1] - a[1]) / l1, -(p[0] - a[0]) / l1], n2 = [(b[1] - p[1]) / l2, -(b[0] - p[0]) / l2];
-        const bx = n1[0] + n2[0], bz = n1[1] + n2[1], bl = Math.hypot(bx, bz) || 1, cs = Math.max(0.5, (bx * n1[0] + bz * n1[1]) / bl);
-        return [p[0] + bx / bl * (d / cs), p[1] + bz / bl * (d / cs)];
-      });
-      const oR = offR(ring, 0.35), iR = offR(ring, -Math.min(4.5, Math.min(o.L, o.W) * 0.24)), pts = [];
-      for (let k = 0; k < oR.length; k++) { const k2 = (k + 1) % oR.length;
-        pts.push(...quad([oR[k][0], EAVE + 0.1, oR[k][1]], [oR[k2][0], EAVE + 0.1, oR[k2][1]], [iR[k2][0], EAVE + 3.0, iR[k2][1]], [iR[k][0], EAVE + 3.0, iR[k][1]])); }
-      LMK.putC(stallLM, tris(pts), fid, 0x763229);
-      /* Dark recessed valley deck + pitched hip ridge cap (ELIMINATES giant naked beige slabs on w493602901 / w493602893!) */
-      LMK.putC(stallLM, ext([iR], EAVE + 2.55, EAVE + 3.00), fid, 0x4b3f39);
-      const uM = (o.u0 + o.u1) * 0.5, vM = (o.v0 + o.v1) * 0.5;
-      const rL = Math.max(6, (o.u1 - o.u0) * 0.62), rW = Math.max(5, (o.v1 - o.v0) * 0.56);
-      LMK.putC(stallLM, hip(o, uM - rL * 0.5, uM + rL * 0.5, vM - rW * 0.5, vM + rW * 0.5, EAVE + 2.95, EAVE + 4.85), fid, 0x723027);
+      // A rectangular ridge cap used to bridge open air between concave wings.
+      LMK.putC(stallLM, wingRoof([ring], EAVE, rise), fid, 0x763229);
     }
     FT[fid].top = EAVE + rise + 1;
-  }
-
-  /* ===== MAHKAMAH AGUNG REPUBLIK INDONESIA (w28703035, Jl. Medan Merdeka Utara No. 9–13):
-     Gedung Utama Neoklasik 20 sisi berkolom 8 Korintia agung, pediment Garuda emas, tangga marmer 8 undakan, atap mansard & kubah lentera peradilan,
-     plus Menara Mahkamah Agung 15 lantai (w122152278), Masjid Al Mahkamah (w493608133), pelataran upacara & kolam air mancur depan ===== */
-  const ma = REC.b.find(r => r.n === 'Mahkamah Agung');
-  if (ma) {
-    const fid = BID.get(ma.id), ring = orient(ma.r.map(pts2))[0], o = obbOf(ring), [cx, cz] = centroid(ring);
-    const PL0 = 2.0, EAVE = 15.2;
-    LMK.put(stoneLM, ext([ring], 0, PL0), fid);
-    LMK.put(monasMarble, ext([ring], PL0, EAVE), fid);
-    for (const e of edges(ring, 2.8)) {
-      const n = Math.max(1, Math.floor((e.l - 1.4) / 3.9)), sp = e.l / n, ef = e.fr;
-      for (let i = 0; i < n; i++) { const s = (i + 0.5) * sp;
-        /* 3 lapis jendela peradilan tinggi berbingkai marmer klasik + pilaster penuh */
-        for (const [wy, wh] of [[PL0 + 0.9, 3.0], [PL0 + 4.9, 2.9], [PL0 + 8.7, 2.6]]) {
-          LMK.put(winIstana, box(ef, s, -0.11, wy, 1.5, wh, 0.14), fid);
-          LMK.put(monasMarble, box(ef, s, -0.15, wy - 0.14, 1.82, 0.18, 0.28), fid);
-          LMK.put(monasMarble, box(ef, s, -0.18, wy + wh + 0.04, 1.9, 0.22, 0.3), fid);
-        }
-        if (i) {
-          LMK.put(monasMarble, box(ef, s - sp / 2, -0.2, PL0, 0.62, EAVE - PL0 - 0.9, 0.36), fid);
-          LMK.put(monasMarble, box(ef, s - sp / 2, -0.26, EAVE - 1.45, 0.84, 0.52, 0.46), fid);
-        }
-      }
-      for (const by of [PL0 + 4.35, PL0 + 8.2]) LMK.put(stoneLM, box(ef, e.l / 2, -0.16, by, e.l + 0.4, 0.22, 0.3), fid);
-      LMK.put(monasMarble, box(ef, e.l / 2, -0.3, EAVE - 0.96, e.l + 0.78, 0.46, 0.58), fid);
-      LMK.put(monasMarble, box(ef, e.l / 2, -0.46, EAVE - 0.5, e.l + 1.15, 0.5, 0.9), fid);
-      ORN.balustrade(ef, 0.3, e.l - 0.3, 0.2, EAVE, 1.15, fid, monasMarble, e.l > 7);
-    }
-    /* atap mansard perisai 20 sisi memeluk tapak asli + kubah lentera peradilan sentral berpuncak emas 24K */
-    { const offR = (rg, d) => rg.map((p, i) => {
-        const a = rg[(i - 1 + rg.length) % rg.length], b = rg[(i + 1) % rg.length];
-        const l1 = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1, l2 = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1;
-        const n1 = [(p[1] - a[1]) / l1, -(p[0] - a[0]) / l1], n2 = [(b[1] - p[1]) / l2, -(b[0] - p[0]) / l2];
-        const bx = n1[0] + n2[0], bz = n1[1] + n2[1], bl = Math.hypot(bx, bz) || 1, cs = Math.max(0.5, (bx * n1[0] + bz * n1[1]) / bl);
-        return [p[0] + bx / bl * (d / cs), p[1] + bz / bl * (d / cs)];
-      });
-      const oR = offR(ring, 0.4), iR = offR(ring, -5.2), pts = [];
-      for (let k = 0; k < oR.length; k++) { const k2 = (k + 1) % oR.length;
-        pts.push(...quad([oR[k][0], EAVE + 0.15, oR[k][1]], [oR[k2][0], EAVE + 0.15, oR[k2][1]], [iR[k2][0], EAVE + 3.9, iR[k2][1]], [iR[k][0], EAVE + 3.9, iR[k][1]])); }
-      LMK.put(roofLM, tris(pts), fid);
-      LMK.put(stoneLM, ext([iR], EAVE + 3.4, EAVE + 3.92), fid);
-      /* Menara Utama Mahkamah Agung RI (part OSM w1251158690, 68 m): menggantikan balok beton abu-abu dengan menara neoklasik marmer putih + kaca perunggu + kubah rotunda emas */
-      LMSKIP.add('w1251158689'); LMSKIP.add('w1251158690');
-      const twPart = REC.p.find(p => p.id === 'w1251158690');
-      if (twPart) {
-        const tr = orient(twPart.r.map(pts2))[0], [tcx, tcz] = centroid(tr), T0 = EAVE + 3.8, T1 = 68.0;
-        LMK.put(monasMarble, ext([tr], T0, T1), fid);
-        for (const e of edges(tr, 2.2)) {
-          const ef = e.fr, nBay = Math.max(1, Math.floor(e.l / 3.4)), sp = e.l / nBay;
-          LMK.put(winIstana, box(ef, e.l / 2, -0.11, T0 + 1.2, e.l - 0.9, T1 - T0 - 4.2, 0.14), fid);
-          for (let i = 0; i <= nBay; i++) LMK.put(monasMarble, box(ef, i * sp, -0.3, T0, 0.44, T1 - T0, 0.62), fid);
-          for (let fy = T0 + 3.6; fy <= T1 - 2.4; fy += 3.6) LMK.put(monasMarble, box(ef, e.l / 2, -0.22, fy, e.l + 0.4, 0.34, 0.46), fid);
-          LMK.put(monasMarble, box(ef, e.l / 2, -0.58, T1 - 1.8, e.l + 1.2, 1.1, 1.15), fid);
-          LMK.put(goldM, box(ef, e.l / 2, -0.62, T1 - 0.62, e.l + 1.25, 0.22, 1.2), fid);
-          ORN.balustrade(ef, 0.3, e.l - 0.3, 0.18, T1, 1.1, fid, monasMarble, e.l > 6);
-        }
-        /* lentera kubah rotunda peradilan berpuncak emas 24K di mahkota menara 68 m */
-        const cY = T1 + 0.1;
-        LMK.put(monasMarble, new THREE.CylinderGeometry(8.8, 9.4, 3.8, 16).translate(tcx, cY + 1.9, tcz), fid);
-        for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2;
-          ORN.col(tcx + Math.cos(a) * 9.0, tcz + Math.sin(a) * 9.0, cY, 3.7, 0.28, 'ionic', fid, monasMarble, -a); }
-        LMK.put(monasMarble, new THREE.CylinderGeometry(9.8, 9.8, 0.55, 16).translate(tcx, cY + 4.0, tcz), fid);
-        LMK.put(roofLM, new THREE.SphereGeometry(8.6, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.48).scale(1, 0.72, 1).translate(tcx, cY + 4.2, tcz), fid);
-        LMK.put(goldM, cyl(tcx, tcz, cY + 10.2, 3.0, 0.18, 0.06, 8), fid);
-        LMK.put(goldM, new THREE.SphereGeometry(0.5, 10, 8).translate(tcx, cY + 11.3, tcz), fid);
-      }
-    }
-    /* serambi agung selatan menghadap Monas (8 kolom Korintia monumental + pediment Garuda 24K + tangga marmer 8 undakan) */
-    { const px = -114.0, pzBack = -1424.0, W = 29.0, Dp = 9.2, colH = EAVE - 1.75 - PL0;
-      const pf = frame(px, pzBack, Math.PI / 2); // +u mengarah ke selatan (+z)
-      LMK.put(stoneLM, box(pf, Dp / 2, 0, 0, Dp + 0.4, PL0, W + 1.4), fid);
-      LMK.put(monasPlazaMat, box(pf, Dp / 2, 0, PL0 - 0.04, Dp, 0.12, W + 0.6), fid);
-      for (let k = 0; k < 8; k++) { const dv = -W / 2 + 1.2 + (W - 2.4) * k / 7, [qx, qz] = pf.P(Dp - 0.9, dv);
-        ORN.col(qx, qz, PL0, colH, 0.5, 'corinthian', fid, monasMarble, pf.ry); }
-      ORN.pediment(pf, 0, Dp + 0.25, 0, PL0 + colH, W + 0.4, fid, { entH: 1.55, pH: 4.5, garuda: true, roofMat: roofLM });
-      /* True 3D extruded channel letters "MAHKAMAH AGUNG" on the south entablature + golden circular MA crest in glazed lobby (Apr 2025 Street View step_45_shot_1!) */
-      put3DText(LMK, goldM, 'MAHKAMAH AGUNG', px, PL0 + colH + 0.36, pzBack + Dp + 0.36, 0, 1, 0.92, 0.20, fid, 0.14, 0.10);
-      LMK.put(goldM, new THREE.CylinderGeometry(1.15, 1.15, 0.16, 18).rotateX(Math.PI / 2).translate(px, PL0 + 4.2, pzBack + 0.22), fid);
-      /* pintu agung Mahkamah Agung + tangga marmer 8 undakan + pipi tangga ber-urn emas & lampu klasik */
-      LMK.put(woodLM, box(pf, 0.06, 0, PL0, 0.18, 5.8, 4.4), fid);
-      LMK.put(winIstana, box(pf, 0.08, 0, PL0 + 5.8, 0.14, 2.0, 4.4), fid);
-      for (let k = 0; k < 8; k++) LMK.put(k % 2 === 0 ? monasMarble : stoneLM, box(pf, Dp + 0.3 + k * 0.52, 0, 0, 0.54, PL0 - k * (PL0 / 8), W - 4.2), fid);
-      for (const sd of [-1, 1]) {
-        const sv = sd * (W / 2 - 1.55);
-        LMK.put(monasMarble, box(pf, Dp + 2.35, sv, 0, 4.7, PL0 + 0.45, 0.9), fid);
-        ORN.urn(...pf.P(Dp + 0.7, sv), PL0 + 0.45, 0.6, fid, goldM);
-        const [lx, lz] = pf.P(Dp + 4.2, sv);
-        LMK.put(spireM, cyl(lx, lz, PL0 + 0.45, 1.9, 0.12, 0.07, 8), fid);
-        LMK.put(lampLM, new THREE.SphereGeometry(0.25, 8, 6).translate(lx, PL0 + 2.45, lz), fid);
-        LMK.put(goldM, new THREE.ConeGeometry(0.28, 0.2, 8).translate(lx, PL0 + 2.72, lz), fid);
-      }
-      /* Deeply embedded (-0.18..0.16 m) curbed stone plazas for Mahkamah Agung (zero floating PlaneGeometry or Z-fighting!) */
-      LMK.put(monasPlazaMat, new THREE.BoxGeometry(102, 0.34, 44).translate(-115, -0.01, -1402.5), fid);
-      LMK.put(monasPlazaMat, new THREE.BoxGeometry(106, 0.34, 36).translate(-115, -0.01, -1532), fid);
-      LMK.put(monasPlazaMat, new THREE.BoxGeometry(29, 0.34, 28).translate(-190.5, -0.01, -1528), fid);
-      const fx = -114.0, fz = -1396.5, R = 4.4;
-      LMK.put(stoneLM, new THREE.CylinderGeometry(R + 0.45, R + 0.58, 0.42, 24).translate(fx, 0.34, fz), fid);
-      LMK.put(monasMarble, new THREE.TorusGeometry(R + 0.16, 0.24, 8, 28).rotateX(Math.PI / 2).translate(fx, 0.68, fz), fid);
-      LMK.put(waterMat, new THREE.CircleGeometry(R + 0.04, 24).rotateX(-Math.PI / 2).translate(fx, 0.66, fz), fid);
-      LMK.put(monasMarble, cyl(fx, fz, 0.45, 1.5, 0.52, 0.28, 12), fid);
-      LMK.put(monasMarble, new THREE.CylinderGeometry(1.4, 0.5, 0.3, 16).translate(fx, 1.9, fz), fid);
-      LMK.put(monasMarble, cyl(fx, fz, 1.98, 1.35, 0.08, 0.02, 8), fid);
-      /* tiang bendera Merah Putih Mahkamah Agung (16 m) di utara air mancur */
-      const flX = -114.0, flZ = -1404.5;
-      LMK.put(monasMarble, new THREE.CylinderGeometry(1.6, 1.9, 0.55, 8).rotateY(Math.PI / 8).translate(flX, 0.42, flZ), fid);
-      LMK.put(monasMarble, cyl(flX, flZ, 0.68, 15.2, 0.12, 0.07, 10), fid);
-      LMK.put(goldM, new THREE.SphereGeometry(0.24, 10, 8).translate(flX, 16.02, flZ), fid);
-      for (const sd of [-1, 1]) {
-        LMK.putC(stallLM, new THREE.BoxGeometry(18, 0.72, 2.2).translate(fx + sd * 21, 0.5, -1392), fid, 0x2f6028);
-        LMK.putC(stallLM, new THREE.BoxGeometry(14, 0.46, 1.1).translate(fx + sd * 21, 0.85, -1392), fid, sd > 0 ? 0xc83a32 : 0xe0a626);
-        for (const lx of [fx + sd * 9.5, fx + sd * 24, fx + sd * 38]) {
-          LMK.put(spireM, cyl(lx, -1387.5, 0.14, 3.8, 0.12, 0.07, 6), fid);
-          LMK.put(lampLM, new THREE.SphereGeometry(0.24, 8, 6).translate(lx, 4.08, -1387.5), fid);
-          LMK.put(goldM, new THREE.ConeGeometry(0.27, 0.18, 8).translate(lx, 4.32, -1387.5), fid);
-        }
-      }
-    }
-    FT[fid].top = 80;
   }
 
   /* ===== MENARA MAHKAMAH AGUNG RI (w122152278, 15 lantai di utara gedung utama): neoklasik modern berpilaster marmer putih, kaca perunggu & mahkota klasik ===== */

@@ -342,3 +342,28 @@ test('a surface burst is handed to its own score, never the meteor sample, and r
   sound.reset();
   assert.equal(sound.nuclearStats().events, 0);
 });
+
+test('meteor sizes synthesize distinct layered waveforms and choreograph spatial layers in sequence', () => {
+  const durations = {}, pcms = {};
+  for (const size of ['kecil', 'besar', 'raksasa']) {
+    const { sound, sources, tick } = world();
+    sound.impact({ ...event, size, x: 10, time: 0 });
+    tick(0.06);
+    assert.equal(sources.length, 1);
+    durations[size] = sources[0].buffer.duration;
+    pcms[size] = sources[0].buffer.getChannelData(0);
+  }
+  assert.ok(durations.kecil < durations.besar && durations.besar < durations.raksasa,
+    `distinct durations: ${JSON.stringify(durations)}`);
+  assert.notDeepEqual(pcms.kecil.slice(0, 1000), pcms.besar.slice(0, 1000));
+  assert.notDeepEqual(pcms.besar.slice(0, 1000), pcms.raksasa.slice(0, 1000));
+  // Physical giant strike at 360 m choreographs seismic precursor -> impact crack -> blast wind -> debris -> aftermath.
+  const { sound, sources, tick } = world();
+  sound.impact({ ...event, size: 'raksasa', x: 360, y: 0, z: 0, crater: 102, reach: 540, speed: 158, time: 0 });
+  tick(0.45);
+  assert.equal(sources.length, 1, 'seismic ground-wave rumble arrives first ahead of airborne shock');
+  tick(1.1);
+  assert.ok(sources.length >= 2, 'airborne shock crack arrives after acoustic travel delay');
+  for (let t = 1.2; t <= 6.5; t += 0.1) tick(t);
+  assert.ok(sources.length >= 6, `choreographed multi-layer sequence fires over time: ${sources.length}`);
+});

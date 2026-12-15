@@ -1,3 +1,5 @@
+import { GAMBIR_ROOF, gambirFrame, gambirSpans, gambirCanopy } from './gambir-station.js';
+import { registerScreens, attachmentBatch } from '../../disaster/attachments.js';
 import * as THREE from 'three';
 import { instanceCells } from '../spatial-split.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -120,7 +122,7 @@ export async function initTransitDecor(ctx) {
         TIDAK PERNAH masuk ke dalam halaman/courtyard gedung seperti bug lama di belakang Hotel Indonesia!).
      2) Videotron tepi jalan khas Jakarta: berdiri gagah di trotoar/tepi jalan dengan FONDASI HITAM matte bertingkat + pilar baja hitam pekat +
         kabinet bezel hitam + layar LED animasi terang (di sekitar Bundaran HI, Grand Indonesia, Jl. Teluk Betung, Thamrin, Sudirman, Kebon Sirih, dsb.) ---------- */
-  { const P = [], UV = [], SZ = [], SD = [], FR = [];
+  { const P = [], UV = [], SZ = [], SD = [], FR = [], panels = [];
     const inRingAny = (x, z, pad = 0.0) => inBld(x, z, pad);
     const isSterileVT = (x, z) => {
       if (inRing(x, z, ISTANA_BOUND) || inRing(x, z, MA_BOUND) || (ctx.state.MONAS && Math.abs(x - ctx.state.MONAS.c[0]) < 270 && Math.abs(z - ctx.state.MONAS.c[1]) < 270) || (ctx.state.HIREC && Math.hypot(x - ctx.state.HI.c[0], z - ctx.state.HI.c[1]) < 165)) return true;
@@ -135,6 +137,7 @@ export async function initTransitDecor(ctx) {
     };
     /* kabinet videotron menempel di LUAR dinding (standoff +1,35 m ke arah normal luar nx,nz, bingkai baja hitam) */
     const panel = (cx, y0, cz, tx, tz, w, h, seed, id, off = 1.35, doubleSide = false, noFrame = false) => {
+      panels.push({ x: cx, z: cz, y: y0, w, h, tx, tz, fid: id, face: P.length / 3, frame: FR.length });
       const nx = tz, nz = -tx;
       const emitFace = (dir) => {
         const dOff = dir > 0 ? (off + 0.04) : -0.04;
@@ -152,8 +155,10 @@ export async function initTransitDecor(ctx) {
         FR.push(setMeta(clean(g), id ?? -1));
       }
     };
-    const curvedPanel = (cx, y0, cz, radius, arcStart, arcSpan, h, seed, segs = 12) => {
+    const curvedPanel = (cx, y0, cz, radius, arcStart, arcSpan, h, seed, segs, fid) => {
       const arcLen = Math.abs(arcSpan) * radius;
+      const mid = arcStart + arcSpan * .5, tx = -Math.sin(mid), tz = Math.cos(mid);
+      panels.push({ x: cx + tz * radius, z: cz - tx * radius, y: y0, w: arcLen, h, tx, tz, fid, face: P.length / 3, frame: FR.length });
       const triOrder = arcSpan >= 0 ? [0, 3, 2, 0, 2, 1] : [0, 1, 2, 0, 2, 3];
       for (let s = 0; s < segs; s++) {
         const t0 = s / segs, t1 = (s + 1) / segs;
@@ -171,6 +176,7 @@ export async function initTransitDecor(ctx) {
       const tx = fz, tz = -fx; // sehingga nx = tz = -fx? Wait: nx = tz, nz = -tx -> agar (nx, nz) = (fx, fz), maka tx = -fz, tz = fx!
       const utx = -fz, utz = fx; // cek: nx = utz = fx, nz = -utx = fz → tepat menghadap (fx, fz)!
       const B3 = new THREE.Matrix4().makeBasis(new THREE.Vector3(utx, 0, utz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(fx, 0, fz));
+      const frame = FR.length;
       const putB = (bw, bh, bd, ly, lz = 0) => {
         const g = new THREE.BoxGeometry(bw, bh, bd);
         g.applyMatrix4(B3.clone().setPosition(cx + fx * lz, ly, cz + fz * lz));
@@ -192,6 +198,7 @@ export async function initTransitDecor(ctx) {
       /* 3) KABINET & LAYAR LED BERBEZEL HITAM (menghadap depan & belakang jalan bila doubleSide) */
       const cabD = 0.88;
       panel(cx - fx * (cabD / 2), colH, cz - fz * (cabD / 2), utx, utz, w, h, sd, -1, cabD, doubleSide);
+      Object.assign(panels.at(-1), { frame, x: cx, z: cz });
     };
     const onWall = (re, target, w, h, y0, seed) => { let best = null, bs = -1e9;
       for (const B of MODB) { if (!re.test(B.r.n || '')) continue; for (const [ring, fy0, fy1] of B.fac) { const yb = Math.max(fy0 + 1.5, Math.min(y0, fy1 - h - 0.8)); if (yb < fy0 + 0.8 || yb + h > fy1 - 0.3) continue;
@@ -208,6 +215,7 @@ export async function initTransitDecor(ctx) {
 
     const n0 = { n: 0, at: [] }, GLOW_P = [], GLOW_UV = [], GLOW_SD = [];
     const addGroundGlare = (gx, gz, rad, sd) => {
+      panels.at(-1).glow = GLOW_P.length / 3;
       const q = [[-rad, -rad, 0, 0], [rad, -rad, 1, 0], [rad, rad, 1, 1], [-rad, rad, 0, 1]];
       for (const k of [0, 2, 1, 0, 3, 2]) { GLOW_P.push(gx + q[k][0], 0.255, gz + q[k][1]); GLOW_UV.push(q[k][2], q[k][3]); GLOW_SD.push(sd); }
     };
@@ -223,7 +231,7 @@ export async function initTransitDecor(ctx) {
     if (window.__PI_VTRONS) {
       for (const v of window.__PI_VTRONS) {
         if (v.curved) {
-          curvedPanel(v.cx, v.y0, v.cz, v.radius, v.arcStart, v.arcSpan, v.h, v.sd, v.segs || 12);
+          curvedPanel(v.cx, v.y0, v.cz, v.radius, v.arcStart, v.arcSpan, v.h, v.sd, v.segs || 12, v.fid);
           const aMid = v.arcStart + v.arcSpan * 0.5;
           addGroundGlare(v.cx + Math.cos(aMid) * (v.radius + 9.0), v.cz + Math.sin(aMid) * (v.radius + 9.0), 16, v.sd);
         } else {
@@ -376,6 +384,7 @@ export async function initTransitDecor(ctx) {
       const vtBlackM = patch(new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.46, metalness: 0.36 }), 'vtBlack', hoverable);
       const fm = new THREE.Mesh(mergeGeometries(FR), vtBlackM); fm.castShadow = true; fm.receiveShadow = true; scene.add(fm); PICK.push(fm);
       /* pendaran pantulan warna videotron di trotoar & aspal malam hari (halus, additive, nol z-fighting) */
+      let glowMesh;
       if (GLOW_P.length) {
         const gg = new THREE.BufferGeometry();
         gg.setAttribute('position', new THREE.Float32BufferAttribute(GLOW_P, 3));
@@ -389,15 +398,16 @@ export async function initTransitDecor(ctx) {
               if (a < 0.004) discard;
               float tt = uTime / 15.0 + vSd; vec3 col = mix(pal(floor(tt) * 1.3 + vSd), pal((floor(tt) + 1.0) * 1.3 + vSd), smoothstep(0.93, 1.0, fract(tt)));
               gl_FragColor = vec4(col * a, a); }` });
-        const glowMesh = new THREE.Mesh(gg, gm); glowMesh.frustumCulled = false; glowMesh.renderOrder = 2; glowMesh.layers.set(1); scene.add(glowMesh);
+        glowMesh = new THREE.Mesh(gg, gm); glowMesh.frustumCulled = false; glowMesh.renderOrder = 2; glowMesh.layers.set(1); scene.add(glowMesh);
       }
+      registerScreens(ctx, panels, m, fm, glowMesh, FR);
     }
     window.__led = n0; }
   /* MAHKOTA & PAPAN NAMA MENARA BERNAMA (≥ 90 m, selain Menara BCA yang sudah punya aset): sirip mahkota tegak keliling ring atap teratas (rangka baja),
      lis puncak, dan papan nama gedung (huruf putih, menyala malam) di muka atas yang menghadap jalan utama terdekat. Teks = nama OSM, bukan logo resmi */
   { const TW = MODB.filter(B => !B.r.lm && B.r.n && B.r.h >= 90 && !/Menara BCA|Wisma Nusantara|Mandarin|Kempinski|Plaza Indonesia|Grand Hyatt|The Plaza|Keraton|Deutsche Bank|Autograph|Luminary|UOB|City Tower|Indonesia-1/i.test(B.r.n) && B.top && B.top.length >= 4 && B.top.length <= 8).slice(0, 24), cv = document.createElement('canvas'); cv.width = 1024; const slotH = 80; cv.height = slotH * Math.max(1, TW.length); const g2 = cv.getContext('2d');
     g2.clearRect(0, 0, cv.width, cv.height); g2.fillStyle = '#fff'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
-    const crown = [], sign = [], SUV = [];
+    const crown = [], sign = [], SUV = [], labels = [];
     TW.forEach((B, i) => { const lab = B.r.n.toUpperCase().replace(/,.*$/, '').replace(/\b(JAKARTA|TOWER|MENARA|GEDUNG|HOTEL|THE)\b/g, '').replace(/\s+/g, ' ').trim().slice(0, 16) || B.r.n.slice(0, 12); g2.font = 'bold 42px Helvetica, Arial'; g2.fillText(lab, 512, i * slotH + slotH * 0.5, 980);
       const rawRing = B.top, H = B.r.h, ct = centroid(rawRing), At = Math.abs(areaR(rawRing));
       const ring = ARCH.inset(rawRing, ct, At, 0.55) || rawRing; let best = null, bl = 0;
@@ -407,6 +417,8 @@ export async function initTransitDecor(ctx) {
         const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; let n = [t[1], -t[0]]; if (inRing(m[0] + n[0] * 0.5, m[1] + n[1] * 0.5, ring)) n = [-n[0], -n[1]];
         const rs = roadNear(m[0] + n[0] * 30, m[1] + n[1] * 30, -1, 25), sc = l + (rs ? 40 : 0); if (l > 10 && sc > bl) { bl = sc; best = { m, t, n, l }; } }
       if (!best) return; const w = Math.min(best.l * 0.88, 44), h = Math.min(6.5, w / 5.2), y = H - h - 1.6, o = 0.75, /* papan nama lebih besar: terbaca dari zoom kota */ P0 = (u, v) => [best.m[0] + best.t[0] * u + best.n[0] * o, y + v, best.m[1] + best.t[1] * u + best.n[1] * o];
+      labels.push({ id: 'towerSign:' + i, kind: 'towerSign', x: best.m[0], z: best.m[1], tx: best.t[0], tz: best.t[1],
+        w, h, y, fid: BID.get(B.r.pid || B.r.id) });
       const flip = best.n[0] * best.t[1] - best.n[1] * best.t[0] > 0 ? -1 : 1; const q = [P0(-w / 2 * flip, 0), P0(w / 2 * flip, 0), P0(w / 2 * flip, h), P0(-w / 2 * flip, h)], v0 = 1 - (i * slotH + slotH - 6) / cv.height, v1 = 1 - (i * slotH + 6) / cv.height;
       for (const [k, uv] of [[0, [0, v0]], [1, [1, v0]], [2, [1, v1]], [0, [0, v0]], [2, [1, v1]], [3, [0, v1]]]) { sign.push(...q[k]); SUV.push(...uv); } });
     if (crown.length) { const cm = new THREE.Mesh(mergeGeometries(crown), spireM); cm.castShadow = cm.receiveShadow = true; scene.add(cm); }
@@ -417,7 +429,10 @@ export async function initTransitDecor(ctx) {
       g2.putImageData(img, 0, 0);
       const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const gm = new THREE.BufferGeometry(); gm.setAttribute('position', new THREE.Float32BufferAttribute(sign, 3)); gm.setAttribute('uv', new THREE.Float32BufferAttribute(SUV, 2)); gm.computeVertexNormals();
       const sm = patch(new THREE.MeshStandardMaterial({ map: tex, transparent: false, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -5 }), 'towerSign', sh => { sh.fragmentShader = rep(sh.fragmentShader, '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * mix(0.15, 2.6, uNight);'); });
-      const smMesh = new THREE.Mesh(gm, sm); smMesh.receiveShadow = true; scene.add(smMesh); }
+      const smMesh = new THREE.Mesh(gm, sm); smMesh.receiveShadow = true; scene.add(smMesh);
+      const set = attachmentBatch(smMesh);
+      labels.forEach((label,i) => (ctx.damageAttachments ??= []).push({ ...label, setBroken: value => set(i*6, i*6+6, value) })); }
+    ctx.disaster?.props?.attachmentsReady?.();
     window.__crown = { towers: TW.length, signs: sign.length / 18 }; }
 
   let FLAGX = null;
@@ -685,6 +700,9 @@ for (const ST of ctx.state.ELEVST) { const { r, rings, c, id } = ST, ring = ring
   const G = [], Q = new THREE.Quaternion(), M = new THREE.Matrix4(), Yv = new THREE.Vector3(0, 1, 0), yaw = Math.atan2(-ax[1], ax[0]);
   const bx = (lu, h, lv, u, y, v, col) => { const g = new THREE.BoxGeometry(lu, h, lv); const [x, z] = W2(u, v); Q.setFromAxisAngle(Yv, yaw); g.applyMatrix4(M.compose(new THREE.Vector3(x, y, z), Q, new THREE.Vector3(1, 1, 1))); G.push(colorize((g.index ? g.toNonIndexed() : g), () => col)); };
   const isGambir = ST === ctx.state.GAMBIR;
+  const envelope = isGambir && REC.b.find(b=>b.id===GAMBIR_ROOF);
+  const gFrame = envelope && gambirFrame(ring);
+  const spans = gFrame && gambirSpans(gFrame,pts2(envelope.r[0]));
   /* Gondangdia (Google photo Nov 2019 + satellite): one long red-brown gable over both tracks on yellow steel columns and
      trusses, polycarbonate ridge skylight. It stays opaque at close zoom: the roof is the station's identity, not clutter. */
   const isGd = /Gondangdia/.test(r?.n || '');
@@ -694,9 +712,17 @@ for (const ST of ctx.state.ELEVST) { const { r, rings, c, id } = ST, ring = ring
   for (const [a, b] of PLAT) { const w = b - a, vm = (a + b) / 2;
     bx(Lp, TOP - CON - 0.5, w, um, (CON + 0.5 + TOP) / 2, vm, CONC);
     for (const e of [a + 0.35, b - 0.35]) if (TV.some(t => Math.abs(t - e) < CLR + 1.2)) bx(Lp, 0.03, 0.5, um, TOP + 0.015, e, YEL); /* garis taktil hanya di tepi yang menghadap sepur */
-    for (let u = u0 + 6; u < u1 - 4; u += 12) bx(isGd ? 0.45 : 0.6, 7.6, isGd ? 0.45 : 0.6, u, TOP + 3.8, vm, isGd ? YEL : WHT); /* kolom tengah peron */
-    for (let u = u0 + 12; u < u1 - 10; u += 36) { bx(2.4, 0.9, 0.12, u, TOP + 3.0, vm, DK); bx(1.2, 0.45, 0.5, u + 3, TOP + 0.25, vm + w * 0.25, DK); } /* papan info & bangku */ }
+    if (!spans) for (let u = u0 + 6; u < u1 - 4; u += 12) bx(isGd ? 0.45 : 0.6, 7.6, isGd ? 0.45 : 0.6, u, TOP + 3.8, vm, isGd ? YEL : WHT); /* kolom tengah peron */
+    for (let u = u0 + 12; u < u1 - 10; u += 36) { if (!spans) bx(2.4, 0.9, 0.12, u, TOP + 3.0, vm, DK); bx(1.2, 0.45, 0.5, u + 3, TOP + 0.25, vm + w * 0.25, DK); } /* papan info & bangku */ }
   if (PLAT.length) { const [a] = PLAT[0], [, b] = PLAT[PLAT.length - 1]; if (!TV.some(t => t < a)) bx(Lp, 1.1, 0.08, um, TOP + 0.55, a + 0.05, DK); if (!TV.some(t => t > b)) bx(Lp, 1.1, 0.08, um, TOP + 0.55, b - 0.05, DK); }
+  if (spans) {
+    const stationPart = batch => (g,hex)=>{
+      const col=[(hex>>16)/255,((hex>>8)&255)/255,(hex&255)/255];
+      batch.push(colorize(g.index?g.toNonIndexed():g,()=>col));
+    };
+    gambirCanopy(gFrame,spans,stationPart(RG),stationPart(G));
+    FT[id].top = 25.35;
+  } else
   /* atap kanopi melengkung: 20 lajur miring, puncak 19,3 m, tepi 16,6 m, menjorok 3 m dari footprint; lajur tengah = skylight */
   { const hw = (v1 - v0) / 2 + 3, vc = (v0 + v1) / 2, N = 20, H0 = isGd ? 15.4 : 16.6, H1 = isGd ? 20.4 : 19.3, hy = isGd ? (v => H1 - (H1 - H0) * Math.abs(v) / hw) : (v => H0 + (H1 - H0) * (1 - (v / hw) ** 2)), A3 = new THREE.Vector3(ax[0], 0, ax[1]);
     const GD_ROOF = [0.70, 0.30, 0.20], GD_SKY = [0.86, 0.90, 0.86], OUT = isGd ? GDR : RG;

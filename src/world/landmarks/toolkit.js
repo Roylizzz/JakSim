@@ -619,6 +619,11 @@ const LMK = { bins: new Map(), lat: [],
         const dx = bb.max.x - bb.min.x, dy = bb.max.y - bb.min.y, dz = bb.max.z - bb.min.z;
         const fid = g.userData?.fid ?? (g.attributes.aMeta ? g.attributes.aMeta.getX(0) : -1);
         if (fid >= 0 && dy >= 3.2 && dx >= 2.8 && dz >= 2.8) {
+          // Record built structural height separately from OSM and the
+          // picking margin. Later district batches can raise an existing host.
+          const owner = FT?.[fid];
+          if (owner?.kind === 'b' && Number.isFinite(bb.max.y))
+            owner.structureTop = Math.max(owner.structureTop || 0, bb.max.y);
           let list = fidTrunks.get(fid);
           if (!list) { list = []; fidTrunks.set(fid, list); }
           list.push({ cx, cz, minX: bb.min.x, maxX: bb.max.x, minY: bb.min.y, maxY: bb.max.y, minZ: bb.min.z, maxZ: bb.max.z });

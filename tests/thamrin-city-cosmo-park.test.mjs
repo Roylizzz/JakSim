@@ -1,3 +1,5 @@
+import { initLandmarkToolkit } from '../src/world/landmarks/toolkit.js';
+import { initMath } from '../src/core/math.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -52,7 +54,7 @@ test('Thamrin City Stage-1 runtime execution proof: zero ReferenceError, zero nu
     const orient = (rgs) => rgs.map((rg, i) => (i === 0 ? areaR(rg) < 0 : areaR(rg) > 0) ? [...rg].reverse() : rg);
     const centroid = (rg) => { let x = 0, z = 0; for (const p of rg) { x += p[0]; z += p[1]; } return [x / rg.length, z / rg.length]; };
     const inRing = (x, z, rg) => { let ins = false; for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) { const [xi, zi] = rg[i], [xj, zj] = rg[j]; if (((zi > z) !== (zj > z)) && (x < (xj - xi) * (z - zi) / ((zj - zi) || 1e-9) + xi)) ins = !ins; } return ins; };
-    const frame = (cx, cz, a) => { const c = Math.cos(a), s = Math.sin(a); return { cx, cz, a, ang: a, ry: -a, u: [c, s], v: [-s, c], P: (du, dv) => [cx + du * c - dv * s, cz + du * s + dv * c] }; };
+    const frame = (cx, cz, a) => { const c = Math.cos(a), s = Math.sin(a); return { cx, cz, a, ang: a, ry: -a, u: [c, s], v: [-s, c], P: (du, dv) => [cx + du * c - dv * s, cz + du * s + dv * c], P3: (du,dv,y)=>[cx+du*c-dv*s,y,cz+du*s+dv*c] }; };
     const obbOf = (rg) => {
       let bestL = 0, ang = 0;
       for (let i = 0; i < rg.length; i++) { const [ax, az] = rg[i], [bx, bz] = rg[(i + 1) % rg.length], L = Math.hypot(bx - ax, bz - az); if (L > bestL) { bestL = L; ang = Math.atan2(bz - az, bx - ax); } }
@@ -62,7 +64,7 @@ test('Thamrin City Stage-1 runtime execution proof: zero ReferenceError, zero nu
       return { cx, cz, a: ang, ang, ry: -ang, u, v, u0, u1, v0, v1, L: u1 - u0, W: v1 - v0, P: (du, dv) => [cx + du * u[0] + dv * v[0], cz + du * u[1] + dv * v[1]] };
     };
     const scaleR = (rg, k) => { const [cx, cz] = centroid(rg); return rg.map(([x, z]) => [cx + (x - cx) * k, cz + (z - cz) * k]); };
-    const edges = (rg, minL = 0) => { const out = []; for (let i = 0; i < rg.length; i++) { const a = rg[i], b = rg[(i + 1) % rg.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < minL) continue; const ang = Math.atan2(b[1] - a[1], b[0] - a[0]); out.push({ a, b, l, n: [-Math.sin(ang), Math.cos(ang)], fr: frame(a[0], a[1], ang) }); } return out; };
+    const edges = (rg, minL = 0) => { const out = []; for (let i = 0; i < rg.length; i++) { const a = rg[i], b = rg[(i + 1) % rg.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < minL) continue; const ang = Math.atan2(b[1] - a[1], b[0] - a[0]); out.push({ a, b, l, t: [Math.cos(ang), Math.sin(ang)], n: [Math.sin(ang), -Math.cos(ang)], fr: frame(a[0], a[1], ang) }); } return out; };
     const box = (fr, u, v, y0, w, h, d) => { const g = new THREE.BoxGeometry(Math.max(0.01, w), Math.max(0.01, h), Math.max(0.01, d)); g.rotateY(fr.ry); const [x, z] = fr.P(u, v); g.translate(x, y0 + h * 0.5, z); return g; };
     const cyl = (x, z, y0, h, rB, rT, seg = 8) => { const g = new THREE.CylinderGeometry(Math.max(0.001, rT), Math.max(0.001, rB), Math.max(0.01, h), seg); g.translate(x, y0 + h * 0.5, z); return g; };
     const ext = (rgs, y0, y1) => { const rg = rgs[0] || [[0, 0], [1, 0], [1, 1]]; const [cx, cz] = centroid(rg); return cyl(cx, cz, y0, Math.max(0.05, y1 - y0), 1, 1, 6); };
@@ -82,13 +84,15 @@ test('Thamrin City Stage-1 runtime execution proof: zero ReferenceError, zero nu
       },
     };
     const mkM = () => new THREE.MeshStandardMaterial({ color: 0xcccccc });
-    const FT = [{}];
+    const FT = [{}], math={REC,Qd,state:{},patch:m=>m};
+    initMath(math);
+    await initLandmarkToolkit(math);
     const baseCtx = {
-      BID: new Map(), FT, REC, ROADS: [], OCC: [], SLAB_CLIP: [], Qd, LMK, LMSKIP: new Set(),
+      BID: new Map(), FT, REC, PL:math.PL, ROADS: [], OCC: [], SLAB_CLIP: [], Qd, LMK, LMSKIP: new Set(),
       state: { EXTRA_TREES: [] },
       WORLD_ANCHORS: { parkedVehicles: [] },
       scene: { add() {} },
-      LK: { frame, hollowParapet, polyLimasan, safeInset, offR, obbOf, orient, pts2, centroid, areaR, scaleR, edges, box, cyl, ext, hip, inRing },
+      LK: math.LK,
       frame, hollowParapet, polyLimasan, safeInset, offR, obbOf, orient, pts2, centroid, areaR, scaleR, edges, box, cyl, ext, hip, inRing,
       addFeat: () => { FT.push({}); return FT.length - 1; },
       addDet(id, fn) {
@@ -100,7 +104,7 @@ test('Thamrin City Stage-1 runtime execution proof: zero ReferenceError, zero nu
       w1PO: { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 },
       hoverable: () => {},
     };
-    const ctx = new Proxy(baseCtx, { get(t, k) { if (k in t) return t[k]; if (typeof k === 'string' && /^(mat|w1|stone|wood|tile|gold|lamp|lb|monas|spire)/.test(k)) return mkM(); return undefined; } });
+    const ctx = new Proxy(baseCtx, { get(t, k) { if (k in t) return t[k]; if (typeof k === 'string' && /^(mat|w1|stone|wood|tile|gold|lamp|lb|monas|spire|win|roof)/.test(k)) return mkM(); return undefined; } });
     initThamrinCfdShowcase(ctx);
     assert.ok(puts > 15000, `Expected >15k geometry puts from initThamrinCfdShowcase, got ${puts}`);
     assert.equal(nans, 0, `Expected 0 NaN vertices, got ${nans}`);

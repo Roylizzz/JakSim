@@ -31,6 +31,7 @@ const edges = new Map([
   // Existing north row: first four walking doors, then four carports.
   // Centerline + side for these older splayed parcel entrances.
   ['w652015785',[
+    [-2190.24,5265.773,-2,1], // w124080236, westmost entry along Belitung I
     [-2174.98,5272.19,-.95,1],[-2162.81,5277.37,-.95,1],
     [-2150.32,5282.69,-.95,1],[-2137.29,5288.24,-.95,1],
     [-2127.26,5292.87,1.64,1],[-2110.50,5300.74,1.64,1],
@@ -89,6 +90,14 @@ for (const [x,z,w,id] of balitungGates) {
 // Both street passes use the same filtered intervals on the live filleted
 // polyline. On the wrong atlas, a moved or missing carrier fails closed.
 export function gunawarmanCuts({r,pl}, side, includeWalk = false) {
+  // Rear lane behind the bakery. One existing longitudinal parking strip
+  // on the south, separate motorcycle and walking landings to the north.
+  if (r.id==='w1047091107' && balitungLane(r) && pl.p[0][0]===-2347 && pl.p[0][1]===5220.5 &&
+      Math.abs(pl.L-134.95)<.1) {
+    if (side===-1) return [[106.25,119.45,true]];
+    return includeWalk ? [[70.02,74.38,true],[120.2,123.4,true],[123.7,126.54,true]]
+                       : [[120.2,123.4,true]];
+  }
   const hosts = edges.get(r.id);
   if (!hosts || !gunawarmanSection(r)) return;
   const cuts=[], local=balitungLane(r);

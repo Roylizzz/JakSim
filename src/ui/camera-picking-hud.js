@@ -354,7 +354,7 @@ addEventListener('keydown', e => { if (_isTxtIn(e.target)) return; const k = e.k
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const _projV = new THREE.Vector3(), _hudG = new THREE.Vector3();
 ctx.state.hoverF = -1; ctx.state.rawHoverF = -1; ctx.state.pinnedF = -1;
-const focus = { cur: 0.5, goal: 0.5, cx: 0.5, gx: 0.5, lockF: -1, lockWorld: null, lockY: null, lockMouseX: 0, lockMouseY: 0, lockTimer: 0, clickPulse: 0 };
+const focus = { cur: 0.5, goal: 0.5, cx: 0.5, gx: 0.5, worldCur: new THREE.Vector3(), worldGoal: new THREE.Vector3(), worldReady: false, lockF: -1, lockWorld: null, lockY: null, lockMouseX: 0, lockMouseY: 0, lockTimer: 0, clickPulse: 0 };
 function groundAt(sx, sy, out = new THREE.Vector3()) {
   const vpW = Math.max(1, innerWidth), vpH = Math.max(1, innerHeight);
   ndc.set(sx / vpW * 2 - 1, -(sy / vpH) * 2 + 1);

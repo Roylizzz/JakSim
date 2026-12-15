@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { registerParcelExclusion } from '../arch/parcel-ledger.js';
+import { placeGunawarmanContext } from './gunawarman-context-detail.js';
 import { put3DText } from './text-3d.js';
 import { submitScbdPlanting } from './scbd-planting-batch.js';
 
@@ -9,6 +11,8 @@ export function buildBraudFronts(ctx, ids, m) {
   const {frame,box,cyl,quad,tris,ext,edges,safeInset,hollowParapet}=ctx.LK;
   const f=frame(-2255.25,5202.5,Math.atan2(6,15));
   const rows=[];
+  const lip=u=>[u,-24.17496-.00176059*u];
+  const context={...m,dark:m.iron,steel:m.metal};
   ids.forEach(([id,site])=>ctx.addDet(id,({ring,fid})=>{
     const put=(mat,g,role='facade')=>ctx.LMK.put(mat,g,fid,{owner:id,role});
     const b=(mat,u,v,y,w,h,d,role)=>put(mat,box(f,u,v,y,w,h,d),role);
@@ -33,10 +37,35 @@ export function buildBraudFronts(ctx, ids, m) {
       }
     };
     const forecourt=(points,top,mat)=>put(mat,ext([points.map(p=>f.P(...p))],-.13,top),'ground');
+    const exclude=(u,v,w,d)=>registerParcelExclusion(ctx,...f.P(u,v),w*.5,d*.5,f.a,'senopati-'+id);
+    const items=(door,walk,zones)=>placeGunawarmanContext(ctx,context,{
+      id,fid,frame:frame(f.cx,f.cz,f.a+Math.PI),plants:rows,
+      door:door.map(x=>-x),walk:walk.map(x=>-x),zones,
+    });
+    const stripes=(us,v,depth)=>{
+      const paint=[];
+      for(const u of us) paint.push(...quad(...[[-.04,0],[.04,0],[.04,depth],[-.04,depth]]
+        .map(([x,z])=>f.P3(u+x,v+z,.477))));
+      put(m.white,tris(paint),'bay');
+    };
     if(site==='bakery'){
       // Continuous pedestrian approach; leave the two vehicle entrances to
       // the neighbors. Recess the entire shopfront behind the roofed loggia.
-      forecourt([[-7.83,-24.14],[7.83,-24.21],[7.83,-7.87],[-7.83,-7.87]],.56,m.paver);
+      forecourt([lip(-7.83),lip(-3.76),[3.853,-24.267],[7.001,-24.341],[7.83,-24.242],
+        [7.83,-7.87],[-7.83,-7.87]],.56,m.paver);
+      // Guide to the real recessed entrance, not the middle of the gable.
+      // No cars across the walk or billboard across the operator's sign.
+      exclude(0,-17.83,15.5,12.43);
+      b(m.cream,-5.37,-15.67,.559,2.42,.018,15.38,'path');
+      for(const u of [-6.61,-4.13])b(m.stone,u,-15.67,.559,.085,.022,15.38,'path');
+      bed(6.04,-18.34,.56,2.5,.5,1.55);
+      bed(6.04,-20,.56,2.5,.5,1.55);
+      b(m.teak,4.38,-19.17,.943,.477,.082,2.76,'bench');
+      for(const v of [-18.2,-20.2])b(m.stone,4.38,v,.56,.371,.384,.132,'bench');
+      items([-5.37,-4.21],lip(-5.37),[
+        {bounds:[1.68,3.14,12.89,14.04],y:.56,kinds:['menu']},
+        {bounds:[-3.24,-1.49,18.46,19.46],y:.56,kinds:['garden']},
+      ]);
       // A shallow strip drain spans the sloping-sidewalk join. Keep its
       // grating flush and away from the heavy door return.
       b(m.stone,0,-23.65,.56,15.5,.024,.17,'ground');
@@ -78,7 +107,7 @@ export function buildBraudFronts(ctx, ids, m) {
       const e=f.P3(-4.66,-4.2,.56),g=f.P3(-7.29,-4.2,.56);
       put(m.cream,tris([...quad(a,b0,c,d),a,d,g,b0,e,c],true),'entrance');
       // Tiled return to the neighbour's lower auto court.
-      const join=[[-9.30,-23.95,.46],[-7.83,-24.14,.56],[-7.83,-12.29,.56],[-9.30,-12.29,.46]];
+      const join=[[...lip(-9.30),.46],[...lip(-7.83),.56],[-7.83,-12.29,.56],[-9.30,-12.29,.46]];
       put(m.stone,tris(quad(...join.map(p=>f.P3(...p)))),'ground');
       b(m.cream,0,-.9,3.13,15.26,.23,14.31,'deck');
       b(m.glass,0,-5.47,3.36,15.24,2.6,.12,'glass');
@@ -118,7 +147,7 @@ export function buildBraudFronts(ctx, ids, m) {
       // The photographed white-on-white sign needs a satin, darker return
       // to stay visible when sunlight nearly clips the white cladding.
       const face=front-.045;
-      mark('BR',1.105,face,7.27,.79,m.stone); mark('UD',-1.105,face,7.27,.79,m.stone);
+      mark('BR',1.205,face,7.27,.79,m.stone); mark('UD',-1.205,face,7.27,.79,m.stone);
       plate(m.stone,[[-.38,7.45],[-.115,8.06],[.115,8.06],[.38,7.45],[.15,7.45],[0,7.78],[-.15,7.45]],face-.088,.145,'sign');
       b(m.stone,0,face-.015,7.27,.78,.104,.148,'sign');
       return;
@@ -126,8 +155,23 @@ export function buildBraudFronts(ctx, ids, m) {
     if(site==='kopitiam'){
       // The source OSM outbuilding predates the new frontage. Keep the
       // original centre, fit the four window bays between the two party gaps.
-      const c=-13.93,v=-12.35,w=7.66;
-      forecourt([[-18.04,-23.95],[-9.3,-23.95],[-9.3,-12.29],[-18.04,-12.29]],.46,m.paver);
+      const c=-13.93,v=-12.35,w=7.66,k=-10.31;
+      forecourt([lip(-18.04),lip(-9.3),[-9.3,-12.29],[-18.04,-12.29]],.46,m.paver);
+      exclude(-13.67,-18.27,8.71,11.68);
+      stripes([-17.87,-15.39],-19.03,4.79);
+      stripes([-12.17,-11.22,-10.27],-16.4,2.31);
+      b(m.stone,-16.63,-13.97,.46,1.55,.126,.173,'stop');
+      // Projecting disk and blue shade at the small booth in the street
+      // photograph. Keep a direct open route to the steps between the bays.
+      b(m.iron,-17.79,-18.62,.46,.077,2.96,.077,'post');
+      const disc=cyl(0,0,-.078,.156,.43,.43,16).rotateX(-Math.PI/2)
+        .rotateY(f.ry).translate(...f.P3(-17.79,-18.62,3.39));
+      put(m.navy,disc,'blade');
+      mark('Z',-17.79,-18.704,3.14,.477);
+      const shade=f.P(-10.72,-19.64);
+      put(m.iron,cyl(...shade,.46,2.09,.045,.036,6),'umbrella');
+      put(m.navy,cyl(...shade,2.31,.389,.985,.066,10),'umbrella');
+      b(m.teak,k,-18.806,1.46,1.84,.085,.371,'shelf');
       b(m.cream,c,-7.72,-.14,w,10.34,9.26);
       b(m.cream,c,-7.72,10.20,w+.28,.20,9.54,'roof');
       b(m.slate,c,-7.72,10.4,w-.15,.06,9.02,'roof');
@@ -165,7 +209,6 @@ export function buildBraudFronts(ctx, ids, m) {
       mark('UNCLE Z',c,v-.301,3.84,.383);
       mark('KOPITIAM',c,v-.301,3.545,.172);
       // Compact blue-trimmed kiosk and off-street parking from #34 photo.
-      const k=-10.31;
       b(m.cream,k,-17.73,.46,1.79,1.05,1.84);
       b(m.glass,k,-17.73,1.51,1.7,1.17,1.73,'glass');
       b(m.navy,k,-17.73,2.68,1.9,.107,1.95);
@@ -184,14 +227,62 @@ export function buildBraudFronts(ctx, ids, m) {
     // No corroborated tenant for the six-sided bend. Retain the actual
     // chamfers and give each road-facing bay its own returns and shading.
     const [outline]=ctx.orient([ring]),upper=safeInset(outline,.57);
-    forecourt([[9.23,-18.7],[16.3,-18.7],[18,-22.3],[22,-22.3],[23.5,-18.7],[28,-18.7],[33.0,-14.1],[36.24,-8.0],[37.8,-1.2],[30.0,3],[10.3,2]],.46,m.paver);
+    // Follow the inner bend rather than a freestanding rectangle in the
+    // grass. Keep the five-metre curb cut free at u=18…23. The public
+    // walk, the two private approaches and the arcade have distinct owners.
+    const west=[[7.83,-24.242],[9.591,-24.031],[14.536,-23.193],[17.998,-22.659]];
+    const east=[[22.999,-21.887],[26.282,-21.38],[26.667,-21.299],[27.041,-21.177],
+      [33.824,-18.563],[34.325,-18.325],[34.783,-18.014],[36.306,-16.805],
+      [36.76,-16.377],[39.15,-13.68],[39.48,-13.22],[39.78,-12.66],[41.213,-9.112],[45,2.32]];
+    forecourt([...west,...east,[38.75,2.91],[37.28,4.55],[30,3],[10.3,2],[8.46,-.75],[8.46,-12.1],[7.83,-15.61]],.46,m.paver);
+    // Street-level planted cheeks, tapering down behind the public walk.
+    const slope=(points,back)=>{
+      const q=[];
+      for(let i=1;i<points.length;i++){
+        const a=points[i-1],b=points[i];
+        q.push(...quad(f.P3(...a,.56),f.P3(...b,.56),
+          f.P3(...back(b),.461),f.P3(...back(a),.461)));
+      }
+      put(m.stone,tris(q),'threshold');
+    };
+    slope(west,([u,v])=>[u,v+1.2]);
+    slope(east,([u,v])=>[u-Math.min(1.12,(u-23)*.06),v+Math.max(.39,1.2-(u-31)*.065)]);
+    exclude(21,-14.98,24.6,8.81);
+    exclude(33.86,-8.6,7.94,11.8);
+    // Leave a clear turning strip across the apron. Bays, planter rims
+    // and the narrow rest seat sit behind, not across, the driveway.
+    stripes([11.34,14.02,16.7],-16.67,4.96);
+    for(const u of [12.68,15.36]) b(m.stone,u,-12.21,.46,1.57,.116,.164,'stop');
+    if(ctx.WORLD_ANCHORS){
+      const [x,z]=f.P(12.68,-14.2);
+      (ctx.WORLD_ANCHORS.parkedVehicles ||= []).push({x,z,y:.46,yaw:f.ry+Math.PI/2,kind:'car',r:.17,g:.183,b:.21});
+    }
+    for(const u of [10.16,15.06,27.14,31.74]) bed(u,u<17?-20.46:u<30?-18.58:-16.81,.46,u<17?3.72:3.04,.48,1.15);
+    for(const [u,v] of [[35.22,-13.72],[37.07,-11.96],[38.64,-9.99],[39.34,-7.78],[40.05,-5.63],[40.76,-3.47]])
+      bed(u,v,.46,1.77,.46,1.84);
+    b(m.teak,32.36,-9.73,.851,2.53,.085,.471,'bench');
+    for(const u of [31.51,33.21])b(m.stone,u,-9.73,.46,.17,.39,.424,'bench');
+    // Walk around the drop-off instead of walking down its axis.
+    forecourt([[23.86,-20.34],[25.56,-20.08],[25.56,-12.36],[23.52,-7.94],
+      [21.74,-7.88],[23.86,-12.73]],.483,m.cream);
+    items([22.65,-6.62],[24.68,-21.62],[
+      {bounds:[-29.14,-26.24,10.64,13.76],y:.46,kinds:['garden']},
+      {bounds:[-31.61,-29.71,10.64,13.76],y:.46,kinds:['garden']},
+    ]);
     put(m.stone,ext([outline],-.14,.51),'ground');
     put(m.glass,ext([safeInset(outline,1.44)],.51,4.65),'glass');
     put(m.cream,ext([outline],4.65,5.16));
     put(m.glass,ext([upper],5.16,9.68),'glass');
     put(m.cream,ext([outline],9.68,10.04),'roof');
-    put(m.slate,ext([safeInset(outline,.14)],10.04,10.12),'roof');
-    put(m.cream,hollowParapet(outline,10.04,10.8,0,.235),'roof');
+    put(m.iron,ext([safeInset(outline,.14)],10.04,10.12),'roof');
+    put(m.stone,hollowParapet(outline,10.04,10.65,0,.235),'roof');
+    put(m.cream,hollowParapet(outline,10.65,10.8,0,.31),'roof');
+    // Dark inset strips and the short rooftop return seen from above.
+    for(const u of [17.38,27.42]){
+      b(m.slate,u,4.39,10.111,6.99,.151,1.97,'roof');
+      b(m.glass,u,4.39,10.26,6.69,.056,1.69,'roof');
+      for(const d of [-1.74,0,1.74]) b(m.metal,u+d,4.39,10.303,.089,.056,1.79,'roof');
+    }
     for(const e of edges(outline,3.5)){
       const street=e.n[0]*f.v[0]+e.n[1]*f.v[1]<-.25;
       const n=Math.max(2,Math.round(e.l/(street?3.6:5.4)));
@@ -208,12 +299,15 @@ export function buildBraudFronts(ctx, ids, m) {
       }
       for(let i=0;i<n;i++){
         const u=(i+.5)*e.l/n;
-        put(m.stone,box(e.fr,i*e.l/n+.49,.55,.51,.32,4.14,.62));
+        // Four bays placed the middle pier 49 cm inside the door opening.
+        const pier=i*e.l/n+.49;
+        if(!street || e.l<=13 || Math.abs(pier-e.l*.5)>1.48)
+          put(m.stone,box(e.fr,pier,.55,.51,.32,4.14,.62));
         put(m.metal,box(e.fr,u,.46,5.16,.136,4.52,.51));
         if(street)put(m.teak,box(e.fr,u,.31,8.33,e.l/n-.12,.15,.88));
       }
     }
-    for(const u of [14.3,26.55])bed(u,-15.1,.46,3.42);
+
   }));
   submitScbdPlanting(ctx,'senopati-braud-fronts',rows);
 }

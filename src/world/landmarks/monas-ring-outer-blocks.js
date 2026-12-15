@@ -1,3 +1,5 @@
+import { gambirPublicRealm } from './gambir-public-realm.js';
+import { veteranFrontage } from './veteran-frontage.js';
 import { prasastiSurroundings } from './prasasti-surroundings.js';
 import * as THREE from 'three';
 import { put3DText } from './text-3d.js';
@@ -48,11 +50,13 @@ export const MONAS_RING_OUTER_BLOCKS_CURATION = {
   w292266497:  { n: 'Lembaga Administrasi Negara Republik Indonesia (LAN RI)', h: 38.5, st: 3, t: 'government_office', own: true, note: 'Kantor Pusat LAN RI (Jl. Veteran No. 10): menara modernis 11 lantai ber-kisi horizontal putih-biru, dak MEP gelap, & huruf 3D LAN RI.' },
   w122152235:  { n: 'Kementerian Hukum dan HAM · Ditjen Pemasyarakatan', h: 21.0, st: 3, t: 'government_office', own: true, note: 'Gedung Ditjen Pemasyarakatan (Jl. Veteran No. 11): gedung kantor negara 6 lantai ber-pita kaca biru gelap & parapet putih.' },
   w121706058:  { n: 'Menara Instansi Negara Veteran Timur', h: 56.0, st: 3, t: 'government_office', own: true, note: 'Menara perkantoran negara 15 lantai kawasan Veteran ber-fasad tirai kaca biru-abu & sirip batu terang.' },
-  w493608112:  { n: 'Gedung Krida Bakti Sekretariat Negara RI', h: 24.5, st: 3, t: 'government_office', own: true, note: 'Gedung Krida Bakti Setneg RI (Jl. Veteran): gedung serbaguna & kantor negara 7 lantai ber-pilaster krem & dak atap gelap.' },
-  r7247047:    { n: 'Kompleks Gedung Arsip & Dinas Veteran', h: 14.0, st: 3, t: 'government_office', own: true, note: 'Bangunan dinas ber-courtyard kawasan Veteran beratap limasan terakota.' },
+  w493608112:  { n: 'Gedung Krida Bhakti Sekretariat Negara', h: 24.5, st: 3, t: 'government_office', own: true, note: 'Krida Bhakti, Jl. Veteran 12A. Fasad bawah mengacu pada foto Kemensetneg; 7 lantai dari peta. Ukuran dan penempatan elemen merupakan interpretasi.' },
+  w122152127:  { n: 'Gedung Perkantoran Veteran III', h: 42, st: 3, t: 'government_office', own: true, note: 'Menara di koridor Veteran III; 12 lantai dari peta. Fasad perkiraan, identitas penyewa belum dipastikan.' },
+  w493608148:  { n: 'Bangunan rendah Veteran III', h: 7, st: 3, t: 'government_office', own: true, note: 'Massa rendah mengikuti tapak peta, ketinggian dan fasad perkiraan.' },
+  r7247047:    { n: 'Gedung berpelataran Veteran', h: 14, st: 3, t: 'government_office', own: true, note: 'Pelataran terbuka sesuai poligon dalam OSM. Ketinggian, fasad dan bentuk atap perkiraan.' },
   w493611544:  { n: 'Masjid At Taqwa · Kompleks Mabes TNI AD', h: 9.5, st: 3, t: 'mosque', own: true, note: 'Masjid At Taqwa Mabesad: masjid bergaya Nusantara modern berkubah hijau zamrud, bingkai putih lengkung, & menara ramping.' },
   w493608089:  { n: 'Masjid Al-Ikhlas · Kompleks Kemendagri / Veteran', h: 8.0, st: 3, t: 'mosque', own: true, note: 'Masjid kompleks perkantoran Veteran–Kemendagri berkubah hijau zamrud & serambi putih.' },
-  w157489872:  { n: 'Paviliun Dinas & Protokol Veteran', h: 8.5, st: 3, t: 'government_office', own: true, note: 'Paviliun protokol 2 lantai beratap limasan terakota di koridor Jl. Veteran.' },
+  w157489872:  { n: 'Paviliun Dinas & Protokol Veteran', h: 8.5, st: 3, t: 'government_office', own: true, note: 'Paviliun protokol 2 lantai beratap limasan kelabu tua berdasarkan citra udara; rincian muka dan tinggi belum terverifikasi.' },
 
   /* ---- 5) NE / EAST MERDEKA TIMUR: PERTAMINA ANNEX, PRAMUKA, KOSTRAD, SMPN 4, GAMBIR ---- */
   w328302014:  { n: 'PT Pertamina (Persero) · Gedung Annex Barat & Perwira', h: 16.5, st: 3, t: 'office', own: true, note: 'Kompleks Annex Barat PT Pertamina (Persero) di sudut Jl. Perwira–Medan Merdeka Timur: gedung kantor modernis kaca-batu terang 4 lantai ber-aksen merah-biru-hijau halus, panel surya atap, & taman depan.' },
@@ -637,15 +641,19 @@ export function initMonasRingOuterBlocks(ctx) {
      ============================================================================ */
   buildHeritageVilla('w493611565', 12.5, matCream, tileM, { rise: 3.4 });
   buildCivicModern('w153748556',   28.0, matWhite, matDarkGls, { bay: 3.8, accentMat: matNavy, solar: true });
-  buildCivicModern('w122152230',   42.0, matWhite, matBlueGls, { bay: 3.8, accentMat: matRoofDk, solar: true });
+  buildCivicModern('w122152230',   42.0, matWhite, matBlueGls, { bay: 3.5, spH: 1.58, pilW: .74, pilD:.96, accentMat: matRoofDk, noMep:true });
   buildCivicModern('w292266497',   38.5, matWhite, matBlueGls, { bay: 3.6, accentMat: matNavy, solar: true, label: 'LAN RI', labelDir: [0, 1], labelMat: goldM, labelSize: 1.35 });
   buildCivicModern('w122152235',   21.0, matCream, matBlueGls, { bay: 3.6, accentMat: matNavy, solar: true });
   buildCivicModern('w121706058',   56.0, matWhite, matBlueGls, { bay: 4.0, accentMat: matNavy, solar: true });
-  buildCivicModern('w493608112',   24.5, matCream, matDarkGls, { bay: 3.6, accentMat: matBronze });
-  buildHeritageVilla('r7247047',   14.0, matCream, tileM, { rise: 3.4 });
+  const veteran = { grey: matWallGrey, white: matWhite, cream: matCream, glass: matDarkGls, blue: matBlueGls,
+    stone: matAndesite, alu: matAlu, roof: matRoofDk, walk: matCurb, soil: matLawn, tile: tileM };
+  addDet('w493608112', b => veteranFrontage(ctx, b, veteran, 'krida'));
+  addDet('w122152127', b => veteranFrontage(ctx, b, veteran, 'tower'));
+  addDet('w493608148', b => veteranFrontage(ctx, b, veteran, 'low'));
+  addDet('r7247047', b => veteranFrontage(ctx, b, veteran, 'court'));
   buildCivicMosque('w493611544',    9.5);
   buildCivicMosque('w493608089',    8.0);
-  buildHeritageVilla('w157489872',  8.5, matWhite, tileM, { rise: 2.8 });
+  buildHeritageVilla('w157489872',  8.5, matWhite, matRoofDk, { rise: 2.15, inStep:5.5 });
 
   /* ============================================================================
      5) NE / EAST MERDEKA TIMUR: PERTAMINA ANNEX, PRAMUKA, KOSTRAD, SMPN 4, GAMBIR (10)
@@ -1369,40 +1377,23 @@ export function initMonasRingOuterBlocks(ctx) {
     const bays=gambirBays(plot && pts2(plot.r[0]),ctx.roadIntel,obstacles);
     for (const [i,{x,z,bus,half,depth}] of bays.entries()) {
       LMK.put(matWhite,box(frame(x,z,0),0,-depth,.105,2*half,.025,.09),-1);
-      if (i%5!==2) putVehicle(x,z,0,bus?matCarBlu:carPalette[i%carPalette.length],.12,bus);
-    }
-    const station=ctx.state.GAMBIR;
-    if (station) {
-      const wall=pickFacingEdge(station.rings[0],...station.c,-1,0,80);
-      if (wall) {
-        const fid=station.id, f=frame(wall.mx,wall.mz,Math.atan2(-wall.ox,wall.oz));
-        const part=(m,...args)=>LMK.put(m,box(f,...args),fid);
-        part(matTrav,0,.14,4.7,42,.98,.36);
-        part(matEmerald,0,.24,5.68,42,1.52,.53);
-        const [sx,sz]=f.P(0,.505);
-        put3DText(LMK,matWhite,'STASIUN GAMBIR',sx,5.91,sz,...f.v,.93,.14,fid,.16,.04);
-        for (let i=-3;i<=3;i++) {
-          const u=i*6.5;
-          part(matDarkGls,u,.05,.18,6.26,4.5,.14);
-          for (const j of [-2,-1,0,1,2]) part(matAlu,u+j*1.05,.14,.18,.065,4.5,.08);
-          part(lbGlow,u,1.26,4.27,4.2,.07,.14);
-        }
-        for (let i=-3.5;i<=3.5;i++) {
-          const u=i*6.5;
-          LMK.put(matGreen,cyl(...f.P(u,.3),-.15,7.55,.37,.35,12),fid);
-          part(matEmerald,u,1.45,4.37,.18,.25,2.9);
-        }
-        for (let i=0;i<9;i++) {
-          const v=(i+.5)/3, slope=Math.atan((1.5-v)*.55);
-          const [x,z]=f.P(0,v);
-          LMK.put(matAlu,new THREE.BoxGeometry(46,.13,.336/Math.cos(slope))
-            .rotateX(-slope).rotateY(f.ry).translate(x,5.23-.275*(v-1.5)**2,z),fid);
-        }
-        part(matEmerald,0,2.98,4.33,46,.33,.14);
-        part(matYellow,0,2.38,.15,45,.022,.32);
-        part(monasPlazaMat,0,1.5,-.15,46,.30,3);
+      const f=frame(x,z,0);
+      LMK.put(matWhite,box(f,0,depth,.105,2*half,.025,.09),-1);
+      LMK.put(matCurb,box(f,-half+.3,0,.092,.19,.16,bus?1.9:1.48),-1);
+      if (i%5===2) continue;
+      putVehicle(x,z,0,bus?matBusCream:carPalette[i%carPalette.length],.12,bus);
+      if(bus) for(const side of [-1,1]) {
+        LMK.put(matNavy,box(f,0,side*1.23,.59,10.45,.48,.052),-1);
+        LMK.put(matYellow,box(f,0,side*1.23,1.10,10.45,.12,.052),-1);
       }
     }
+    gambirPublicRealm(ctx,{
+      white:matWhite,cream:matCream,ink:matIron,navy:matNavy,glass:matDarkGls,
+      green:matEmerald,lime:archSolidPBR(new THREE.MeshStandardMaterial({
+        color:0x99ae3c,roughness:.51,metalness:.06}),'gambirLime',{scale:.38,wetK:.20}),
+      alu:matAlu,amber:matYellow,orange:matOrange,pave:matConblock,
+      stone:matCurb,lawn:matLawn,tile:matTerra,light:lbGlow,
+    });
   }
 
   /* 7B2) PERTAMINA HQ CAMPUS COURTYARD & VISITOR PARKING (x = 408..490, z = -1206..-1128)
