@@ -80,7 +80,7 @@ export function createSimulation(ctx) {
         (x-event.x)**2 + (z-event.z)**2 <= Math.min(radius, sim.wave(event))**2);
     }, pressure, field, advanceFrame,
     launch, reset, stats, damage, landing, fragmentContact, dispose, install, airburst, landed, obstruct: rubble.add, wave: e => frontRadius(e, sim.time - e.time), arrival,
-    blocked: (x, z, pad = 0) => !!sim.terrain?.blocked(x, z, pad) || rubble.blocked(x, z, pad) };
+    blocked: (x, z, pad = 0) => !!sim.terrain?.blocked(x, z, pad) || rubble.blocked(x, z, pad) || !!sim.quake?.blocked?.(x, z, pad) };
   Object.assign(sim, createContacts(ctx, sim));
 
   function install(name, module) {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createResourceRegistry } from '../src/core/resource-registry.js';
-import { BLOWN, CELL, ENVELOPE, FID_PAGES, damageUniforms, envelopeClass, installDamageShader, stampDamageOwners } from '../src/disaster/damage-gpu.js';
+import { CELL, ENVELOPE, FID_PAGES, damageUniforms, envelopeClass, installDamageShader, stampDamageOwners } from '../src/disaster/damage-gpu.js';
 import { BLACKOUT_RADII, installCraterShader } from '../src/disaster/crater-shader.js';
 import { createDamageView } from '../src/disaster/damage-view.js';
 import { initLandmarkToolkit } from '../src/world/landmarks/toolkit.js';
@@ -140,16 +140,13 @@ test('real LMK macro and micro flush release CPU owners after upload', async t =
   }
 });
 
-test('the shell answers overpressure by envelope: curtain glass first, light roofs strip, the class rides in the atlas', () => {
+test('the envelope class rides in the atlas with the seed', () => {
   const box = h => ({ y0: 0, y1: h });
   assert.equal(envelopeClass({ facing: 'glass', material: 'concrete', entity: box(120) }), ENVELOPE.glass);
   assert.equal(envelopeClass({ facing: 'masonry', material: 'masonry', entity: box(8) }), ENVELOPE.light);
   assert.equal(envelopeClass({ facing: 'timber', material: 'timber', entity: box(4) }), ENVELOPE.light);
   assert.equal(envelopeClass({ facing: 'concrete', material: 'concrete', entity: box(40) }), ENVELOPE.solid);
   assert.equal(envelopeClass({ facing: 'steel', material: 'steel', entity: box(9) }), ENVELOPE.steel);
-  // Glazing fails at the lowest overpressure, and every class loses more at state 2+.
-  for (const [light, heavy] of BLOWN) assert.ok(heavy > light);
-  assert.ok(BLOWN[ENVELOPE.glass][0] > Math.max(BLOWN[ENVELOPE.solid][0], BLOWN[ENVELOPE.steel][0], BLOWN[ENVELOPE.light][0]));
   const { view, owner } = fixture();
   view.damage({ fid: 9, state: 1, cutY: 30, seed: 0x1f3, facing: 'glass', material: 'concrete', entity: { ...box(30), rings: [] } });
   view.damage({ fid: 10, state: 2, cutY: 6, seed: 0x105, facing: 'masonry', material: 'masonry', entity: { ...box(8), rings: [] } });

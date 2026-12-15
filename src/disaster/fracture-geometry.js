@@ -80,6 +80,17 @@ function partitions(frame, rings, detail, emit) {
   }
 }
 
+// A collapsed concrete or masonry frame leaves a heap about a seventh of its
+// height (slabs stacked with their voids crushed out). Light steel and timber
+// frames leave a low tangle; a shaft or statue is not storeys of mass.
+const HEAP = { concrete: .14, masonry: .13, steel: .03, timber: .04, glass: .1 };
+export function heapRise(record) {
+  const { entity, floors = 1, arch, material } = record;
+  const legacy = Math.min(2.2, 0.56 + floors * 0.13);
+  if (arch?.snap || arch?.kind === 'monument' || arch?.kind === 'statue') return legacy;
+  const k = HEAP[material] ?? .1;
+  return Math.max(legacy, Math.min(12, 0.6 + (entity.y1 - entity.y0) * k));
+}
 export function fractureGeometry(record, ground, detail = 2) {
   const { entity, cutY, seed, state, pitch, material, dx, dz } = record;
   const mesh = stream(), random = rng(seed ^ 0x97c4);
@@ -91,7 +102,7 @@ export function fractureGeometry(record, ground, detail = 2) {
   const frame = computeWallAlignedOBB(entity.rings[0]);
   const [ux, uz] = frame.u;
   const extent = Math.max(1, Math.abs(ux * dx + uz * dz) * frame.len + Math.abs(ux * dz - uz * dx) * frame.wid);
-  const rise = collapsed ? Math.min(2.2, 0.56 + record.floors * 0.13) : Math.min(pitch, entity.y1 - cutY);
+  const rise = collapsed ? heapRise(record) : Math.min(pitch, entity.y1 - cutY);
   const offset = (collapsed ? 0.01 : state === 3 ? 0.12 : -0.03) + random() * 0.12;
   const thickness = Math.min(0.29, rise * 0.18);
   const depth = detail > 0 && indices.length <= 8 ? detail : detail > 0 && indices.length <= 28 ? 1 : 0;

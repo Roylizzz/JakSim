@@ -7,7 +7,7 @@ import { pointInRing } from '../src/world/arch/tectonic-kernel.js';
 import { PROFILES } from '../src/disaster/meteor.js';
 import { createSimulation } from '../src/disaster/simulation.js';
 import { createStructures } from '../src/disaster/structures.js';
-import { fractureGeometry } from '../src/disaster/fracture-geometry.js';
+import { fractureGeometry, heapRise } from '../src/disaster/fracture-geometry.js';
 import { contact, solve } from '../src/disaster/fracture-support.js';
 
 function rect(x, z, width, length) {
@@ -123,7 +123,11 @@ test('one supported height drives intermediary cut, collision and final collapse
   assert.equal(probe(), null);
   assert.equal(lane.stats().surfaces, 1);
   assert.equal(lane.stats().triangles, geo.drawRange.count / 3);
-  assert.ok(Math.max(...ys()) < 0);
+  // The collapse heap sits on the ground, far below the old 30 m cut: a
+  // seventh of the frame's height for concrete, never the standing stump.
+  const heap = heapRise(changes[1]);
+  assert.ok(heap > 3 && heap < first.cutY - ground, `heap ${heap}`);
+  assert.ok(Math.max(...ys()) < ground + heap + .5);
   const count = debris.length;
   assert.ok(count > 1);
   for (const piece of debris) {
@@ -135,7 +139,8 @@ test('one supported height drives intermediary cut, collision and final collapse
   lane.impact(wave({ seed: 7, time: 2 }));
   step(3);
   assert.equal(debris.length, count);
-  assert.ok(Math.max(...ys()) < -9);
+  // The heap follows the later excavation down; nothing stays at the old ground.
+  assert.ok(Math.max(...ys()) < -12 + heap + .5 && Math.max(...ys()) < -3);
   let disposed = 0;
   geo.addEventListener('dispose', () => disposed++);
   mesh.material.addEventListener('dispose', () => disposed++);

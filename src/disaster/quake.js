@@ -8,6 +8,7 @@ import { craterUniforms, installCraterShader, QUAKE_SLIP_BINS } from './crater-s
 import { construction } from './fracture-support.js';
 import { archetype } from './archetype.js';
 import { hash, rng } from './random.js';
+import { buildRifts, createRiftMesh, packRifts, riftAt } from './quake-rift.js';
 
 // The earthquake disaster: one physical event per trigger, routed through
 // the city's existing damage, debris, collapse, prop, traffic, audio and
@@ -34,12 +35,10 @@ const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 //   megathrust  prolonged, massive, regional: long rolling, towers sway most
 //   intraslab   deep, broad: strong vertical, even shaking over a wide area
 export const QUAKE_STYLE = Object.freeze({
-  crustal:    { sway: 1.0, jolt: 1.6, roll: 1.0, heave: .8, severity: 1.45 },
-  megathrust: { sway: 1.5, jolt: .55, roll: 1.6, heave: .7, severity: 1.35 },
-  intraslab:  { sway: .9,  jolt: .9,  roll: .8,  heave: 1.5, severity: 1.3 },
+  crustal:    { sway: 1.0, jolt: 1.6, roll: 1.0, heave: .8, severity: 1.7, collapse: 3.2 },
+  megathrust: { sway: 1.5, jolt: .55, roll: 1.6, heave: .7, severity: 2.2, collapse: 2.8 },
+  intraslab:  { sway: .9,  jolt: .9,  roll: .8,  heave: 1.5, severity: 1.9, collapse: 2.6 },
 });
-// Visible fissure opening per metre of slip, on top of the physical slip.
-const FISSURE_GAIN = 2.5;
 // Visible block offset across a surface rupture, times the physical slip.
 export const SCARP_GAIN = 4;
 export function quakeGains(kind, span, reduced) {
@@ -175,7 +174,7 @@ export function createQuake(ctx, sim) {
   }
   function writeUniforms() {
     const s = main?.shaking, q = main?.q;
-    if (!q) { U.uQk.value[3] = 0; U.uQkL.value[3] = 0; U.uQkF2.value[3] = 0; U.uQkGap.value[2] = U.uQkGap.value[3] = 0; return; }
+    if (!q) { U.uQk.value[3] = 0; U.uQkL.value[3] = 0; U.uQkF2.value[3] = 0; U.uQkGap.value[2] = U.uQkRiftM.value[0] = 0; return; }
     const live = !!s && sim.time < s.until;
     if (s && !live) {
       main.shaking = null;
@@ -188,8 +187,15 @@ export function createQuake(ctx, sim) {
     U.uQkT.value.set([s?.Ts ?? 1, .05, s?.phase ?? 0, gain.ground]);
     U.uQkL.value.set([main.F.fL, s?.scale ?? 0, sim.time - q.time, live && !ctx.REDUCED ? 1 : 0]);
     U.uQkF2.value[2] = gain.sway;
-    // Cracks and the fissure stay after the shaking: the ground is broken.
-    U.uQkGap.value.set([FISSURE_GAIN, q.wigPhase, 1, q.surface ? 1 : 0]);
+    // Cracks and rifts stay after the shaking: the ground is broken.
+    U.uQkGap.value.set([0, 0, 1, 0]);
+    const since = sim.time - q.time;
+    U.uQkRiftM.value.set([main.rifts.length, since, 0, 0]);
+    // The cached city shadow must follow the ground as the rifts open.
+    if (since < main.riftsOpen + 1 && sim.time - (main.riftShadowAt ?? -1) > .3 && ctx.SH) {
+      main.riftShadowAt = sim.time;
+      ctx.SH.localCutDirty = ctx.SH.damageDirty = true;
+    }
     U.uQkH.value.set([q.hypo.x, q.hypo.z, q.hypo.depth, q.vs]);
     U.uQkR.value.set([main.crackR[0], main.crackR[1], ctx.REDUCED ? 1 : SCARP_GAIN, .5 * Math.max(...q.slip)]);
   }
@@ -201,73 +207,6 @@ export function createQuake(ctx, sim) {
     U.uQkF3.value.set([Math.cos(r), Math.sin(r), Math.sin(d), Math.cos(d)]);
     const slip = U.uQkSlip.value;
     for (let i = 0; i < QUAKE_SLIP_BINS; i++) slip[i] = slipAt(q, (i + .5) / QUAKE_SLIP_BINS);
-  }
-
-  // ---- surface rupture fissure --------------------------------------------
-  // The trench the ground opens into along the trace. Vertices sit on the
-  // trace; the vertex shader opens them to the same half-width, wiggle and
-  // rupture timing the ground shader discards (crater-shader.js), so the
-  // walls always meet the torn ground edge. Strata bands down the walls.
-  function buildFissure(q) {
-    const f = q.fault, pos = [], side = [], depth = [], along = [], idx = [];
-    const step = 3;
-    let row = 0;
-    for (let sm = 0; sm <= f.L; sm += step) {
-      const x = f.ax + f.sx * sm, z = f.az + f.sz * sm;
-      if (x < ctx.SX0 || x > ctx.SX1 || z < ctx.SZ0 || z > ctx.SZ1 || sm < f.L * .01 || sm > f.L * .99) { row = 0; continue; }
-      const y = ctx.getGroundY?.(x, z) ?? 0;
-      // left top, left bottom, right bottom, right top
-      for (const [k, d] of [[-1, 0], [-1, 1], [1, 1], [1, 0]]) { pos.push(x, y + .05, z); side.push(k); depth.push(d); along.push(sm); }
-      const n = pos.length / 3 - 4;
-      if (row > 0) for (let c = 0; c < 3; c++) idx.push(n - 4 + c, n + c, n - 4 + c + 1, n - 4 + c + 1, n + c, n + c + 1);
-      row++;
-    }
-    if (idx.length < 6) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('aSide', new THREE.Float32BufferAttribute(side, 1));
-    g.setAttribute('aDepth', new THREE.Float32BufferAttribute(depth, 1));
-    g.setAttribute('aAlong', new THREE.Float32BufferAttribute(along, 1));
-    g.setIndex(idx);
-    // Normals come from screen derivatives (flat shading): the rest pose is
-    // a line, so vertex normals would be undefined.
-    const mat = new THREE.MeshStandardMaterial({ color: 0x5a4636, roughness: .97, metalness: 0, side: THREE.DoubleSide, flatShading: true });
-    mat.onBeforeCompile = sh => {
-      installCraterShader(ctx, sh);
-      sh.vertexShader = 'attribute float aSide, aDepth, aAlong;\nvarying float vDepth;\n' +
-        sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-        {
-          float sc = aAlong / uQkF1.z;
-          float tr = clamp((uQkL.z - abs(sc - uQkF2.x) * uQkF1.z / uQkF2.y) / 1.6, 0.0, 1.0);
-          tr = tr * tr * (3.0 - 2.0 * tr);
-          float D = qkSlipVis(sc);
-          float hw = (0.4 + 2.2 * D) * uQkGap.x * tr;
-          float wig = sin(aAlong * .11 + uQkGap.y) * .6 + sin(aAlong * .037 + uQkGap.y * .3) * 1.3;
-          // V-shaped: the walls lean in toward a rubble-choked floor.
-          float n = wig + aSide * hw * (1.0 - .45 * aDepth);
-          transformed.xz += uQkF1.xy * n;
-          transformed.y -= aDepth * (4.0 + 6.0 * D * uQkGap.x) * tr;
-          vDepth = aDepth;
-        }`);
-      sh.fragmentShader = '#define QUAKE_FISSURE_WALL\nvarying float vDepth;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-        {
-          // Topsoil, then alternating silt and clay bands, wet and dark below.
-          float band = fract(vDepth * 7.0 + .13 * sin(vDepth * 31.0));
-          vec3 soil = mix(vec3(.30, .23, .16), vec3(.46, .38, .28), smoothstep(.45, .55, band));
-          soil = mix(vec3(.22, .2, .17), soil, smoothstep(.0, .08, vDepth));
-          diffuseColor.rgb = soil * mix(1.0, .28, smoothstep(.35, 1.0, vDepth));
-        }`);
-    };
-    const mesh = new THREE.Mesh(g, mat);
-    mesh.name = 'disaster:fissure';
-    mesh.userData.dyn = true;
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    scope.trackObject?.(mesh);
-    scope.trackGeometry?.(g);
-    scope.trackMaterial?.(mat);
-    ctx.scene.add(mesh);
-    return mesh;
   }
 
   // ---- liquefaction sand boils -------------------------------------------
@@ -341,7 +280,9 @@ export function createQuake(ctx, sim) {
       return plan;
     }
     if (state <= 2) return plan;
-    const collapsed = state === 4 && random() < QUAKE_CLASSES[cls].collapse;
+    // Share of complete-damage cases that collapse (HAZUS), scaled up for
+    // the sim: a strong event must bring whole blocks down, not crack them.
+    const collapsed = state === 4 && random() < Math.min(.95, QUAKE_CLASSES[cls].collapse * (QUAKE_STYLE[main.q.kind]?.collapse ?? 1));
     // Bespoke structural systems fail the way their system fails under
     // cyclic shaking, which is not how they fail to a blast.
     const kind = arch.kind;
@@ -363,6 +304,12 @@ export function createQuake(ctx, sim) {
       // Hualien 2018 lean). It never snaps and topples whole.
       if (!collapsed) {
         plan.cutY = Math.max(y0, y1 - pitch * (1 + Math.floor(random() * 2))); plan.mode = 'shed'; plan.tag = 'crown-shed';
+        return plan;
+      }
+      if (random() < .45) {
+        // Progressive collapse: a failed lower storey takes every floor above
+        // down through the frame (Antakya 2023, Rana Plaza 2013).
+        plan.cutY = y0; plan.mode = 'pancake'; plan.splay = 2.2; plan.tag = 'progressive-collapse';
         return plan;
       }
       plan.state = 3; plan.cutY = y0 + Math.max(2, Math.floor(floors * (.25 + .35 * random()))) * pitch;
@@ -421,15 +368,6 @@ export function createQuake(ctx, sim) {
     return plan;
   }
 
-  function onTrace(q, entity) {
-    if (!q.surface) return 0;
-    const f = q.fault, dx = entity.x - f.ax, dz = entity.z - f.az;
-    const s = (dx * f.sx + dz * f.sz) / f.L, n = Math.abs(dx * f.dipX + dz * f.dipZ);
-    if (s < 0 || s > 1) return 0;
-    const half = .5 * Math.hypot(entity.x1 - entity.x0, entity.z1 - entity.z0);
-    return n < half + 1.5 ? slipAt(q, s) : 0;
-  }
-
   // Evaluate one building for one shaking event and schedule its failure.
   function evaluate(entity, m, src, scale, seed, liqAllowed) {
     const H = entity.y1 - entity.y0;
@@ -454,8 +392,14 @@ export function createQuake(ctx, sim) {
     const p = fragility(cls, H, drift, old?.state ?? 0);
     const random = rng(hash(`${entity.id}:${seed}`));
     let state = sampleState(p, random());
-    const slip = scale === 1 ? onTrace(main.q, entity) : 0;
-    if (slip > .15) { state = Math.max(state, slip > .7 ? 4 : 3); sheared++; }
+    // Very strong shaking turns extensive damage into collapse.
+    if (state === 3 && motion.mmi >= 8.3 && random() < clamp((motion.mmi - 8.3) / 1.2) * .7) state = 4;
+    // Ground opening under or beside the footprint (quake-rift.js).
+    const half = .5 * Math.hypot(entity.x1 - entity.x0, entity.z1 - entity.z0);
+    const rift = scale === 1 && main.rifts.length ? riftAt(main.rifts, entity.x, entity.z) : null;
+    const swallowed = !!rift && rift.gap < half * .55;
+    const onLip = !!rift && !swallowed && rift.gap < rift.hw * 1.2 + half;
+    if (swallowed) { state = 4; sheared++; } else if (onLip) state = Math.max(state, 3);
     const shallow = H < 24 && cls !== 'c2' && cls !== 's1';
     // Only part of a liquefied footprint fails in bearing; deep piles ride it out.
     const liquefied = liqAllowed && shallow && m.pga > .07 && random() < m.liq * .25 && !old?.lean;
@@ -464,7 +408,7 @@ export function createQuake(ctx, sim) {
     const plan = grammar(entity, cls, state, H, profile, arch, random, motion, liquefied);
     // A severed footing or a second loss of bearing can bring down a
     // structure that survived the first shaking with a permanent lean.
-    if (!arch.ground && !arch.root && (slip > .7 || (old?.lean && state === 4) ||
+    if (!arch.ground && !arch.root && (swallowed || (old?.lean && state === 4) ||
         (state === 4 && quality < .18 && drift/H > .026))) {
       plan.state = 4;
       plan.lean = null;
@@ -487,11 +431,16 @@ export function createQuake(ctx, sim) {
     if (plan.tag) modes.set(plan.tag, (modes.get(plan.tag) || 0) + 1);
     if (plan.lean) tilted++;
     damaged[plan.state]++;
-    const [dx, dz] = shakeDir(entity, src, random);
+    if (swallowed) plan.tag = 'rift-swallowed';
+    let [dx, dz] = shakeDir(entity, src, random);
+    // Lost ground falls into the rift: that side gives way.
+    if (rift && (swallowed || onLip)) { dx = rift.dx; dz = rift.dz; if (plan.state >= 3 && !plan.lean && plan.mode !== 'shed') plan.mode = H > 1.6 * Math.sqrt(area) ? 'topple' : plan.mode ?? 'pancake'; }
     // Damage accumulates through the strong phase: the most fragile go first.
     const margin = p[Math.max(0, state - 1)] ?? .5;
     const arrive = src.time + sDelay(src,Math.hypot(entity.x-src.x,entity.z-src.z,src.depth),main.q.vs);
-    const t = arrive + motion.td * (.1 + .55 * (1 - margin) * random());
+    let t = arrive + motion.td * (.1 + .55 * (1 - margin) * random());
+    // A footprint over a rift goes when the ground under it opens.
+    if (rift && (swallowed || onLip)) t = Math.max(t, main.q.time + rift.tOpen + (swallowed ? .35 : .9) + .6 * random());
     const crack = plan.state >= 3 ? Math.max(arrive, t - .3 * motion.td * random() - .6) : t;
     sim.structures.seismic(entity, { ...plan, cls, arch: { ...arch, splay: plan.splay ?? arch.splay }, profile, dx, dz,
       demand: drift, time: t, crack, seed, intensity: motion.mmi });
@@ -586,7 +535,6 @@ export function createQuake(ctx, sim) {
     q.time = time;
     q.target = { ...target };
     q.clock = phaseClock(q,q.hypo);
-    q.wigPhase = (q.seed % 997) * .37;
     const F = computeField(q);
     const t2 = performance.now();
     let maxR = 0;
@@ -613,7 +561,10 @@ export function createQuake(ctx, sim) {
     queueBuildings(src, 1, q.seed, true);
     propsAndTraffic(src, 1);
     blackout(src, 1);
-    if (q.surface) ribbon = buildFissure(q);
+    main.rifts = buildRifts(q, { bounds: { x0: ctx.SX0, z0: ctx.SZ0, x1: ctx.SX1, z1: ctx.SZ1 }, cells: site.cells, field: F.field });
+    main.riftsOpen = main.rifts.reduce((t, r) => Math.max(t, r.tA, r.tB), 0) + 3;
+    packRifts(main.rifts, U.uQkRift.value);
+    ribbon = createRiftMesh(ctx, scope, main.rifts);
     boils = buildBoils(q, F);
     listen(src, clamp(.5 + .5 * (F.field[cellIndex(ctx.CAM?.cur?.x ?? q.target.x, ctx.CAM?.cur?.z ?? q.target.z)].mmi - 4) / 5), F.ev.Ts);
     if (ctx.SH) ctx.SH.needStatic = true;
@@ -658,7 +609,7 @@ export function createQuake(ctx, sim) {
     const D0 = Math.max(1e-4, ((m.pgv / 100) / (2 * Math.PI * m.fS) + .35 * m.pgd / 100) * scale);
     const V0 = Math.max(1e-4, (m.pgv / 100) * scale);
     const mmiNow = s.scale === 1 ? m.mmi : m.mmi + 2 * Math.log10(Math.max(1e-3, s.scale));
-    const felt = camFelt = clamp((mmiNow - 3.2) / 5.3);
+    const felt = camFelt = clamp((mmiNow - 2.8) / 4.6);
     if (!(felt > 0)) return;
     right.set(1, 0, 0).applyQuaternion(cam.quaternion);
     up.set(0, 1, 0).applyQuaternion(cam.quaternion);
@@ -666,12 +617,16 @@ export function createQuake(ctx, sim) {
     const vx = clamp((a.x - prev.x) / dt / V0, -2, 2), vz = clamp((a.z - prev.z) / dt / V0, -2, 2), vy = clamp((a.y - prev.y) / dt / V0, -2, 2);
     const dr = nx * right.x + nz * right.z, vr = vx * right.x + vz * right.z;
     const du = ny * style.heave + .3 * (nx * up.x + nz * up.z);
-    // Peak about 3% of the view across and 2% up, a few degrees of roll:
-    // the frame is thrown around, the city stays readable.
-    camShake.a = clamp((dr * .55 + vr * .45 * style.jolt) * felt * .045, -.035, .035);
-    camShake.b = clamp((du * .6 + vy * .4 * style.jolt * style.heave) * felt * .03, -.022, .022);
-    camShake.roll = clamp((dr * .6 + vr * .25 * style.jolt) * felt * .045 * style.roll, -.06, .06);
-    camShake.pitch = clamp((ny * .5 + vy * .2) * felt * .02 * style.heave, -.03, .03);
+    // Peak about 6% of the view across and 4% up, up to ~6 degrees of roll:
+    // the frame is thrown around hard, the city still readable between
+    // jolts. A fine rattle (glass, frames, the camera mount) rides on top.
+    const t = sim.time, rattle = felt * felt * (.0035 + .003 * style.jolt);
+    const rx = rattle * (Math.sin(t * 113.1 + 1.3) * .6 + Math.sin(t * 71.7) * .4);
+    const ry = rattle * (Math.sin(t * 97.3 + .4) * .6 + Math.sin(t * 59.9 + 2.1) * .4);
+    camShake.a = clamp((dr * .55 + vr * .45 * style.jolt) * felt * .08, -.06, .06) + rx;
+    camShake.b = clamp((du * .6 + vy * .4 * style.jolt * style.heave) * felt * .05, -.04, .04) + ry;
+    camShake.roll = clamp((dr * .6 + vr * .25 * style.jolt) * felt * .09 * style.roll, -.1, .1) + rx * 2;
+    camShake.pitch = clamp((ny * .5 + vy * .2) * felt * .035 * style.heave, -.05, .05);
     const span = Math.min(viewSpan, 6000);
     cam.position.addScaledVector(right, camShake.a * span).addScaledVector(up, camShake.b * span);
     cam.rotateZ(camShake.roll);
@@ -686,7 +641,7 @@ export function createQuake(ctx, sim) {
     damaged = [0, 0, 0, 0, 0];
     if (ribbon) { ribbon.removeFromParent(); ribbon.geometry.dispose(); ribbon.material.dispose(); ribbon = null; }
     if (boils) { boils.mesh.removeFromParent(); boils.mesh.geometry.dispose(); boils.mesh.material.dispose(); boils = null; }
-    U.uQk.value[3] = 0; U.uQkL.value[3] = 0; U.uQkF2.value[3] = 0; U.uQkGap.value[2] = U.uQkGap.value[3] = 0;
+    U.uQk.value[3] = 0; U.uQkL.value[3] = 0; U.uQkF2.value[3] = 0; U.uQkGap.value[2] = U.uQkRiftM.value[0] = 0;
     if (!keepSite) quakes.length = 0;
   }
 
@@ -710,6 +665,13 @@ export function createQuake(ctx, sim) {
 
   return {
     trigger, step, render, reset: () => reset(false), dispose: () => { reset(false); scope.dispose(); },
+    // An open rift closes roads and paths across it.
+    blocked: (x, z, pad = 0) => {
+      if (!main?.rifts?.length) return false;
+      const r = riftAt(main.rifts, x, z, sim.time - main.q.time);
+      return !!r && r.gap < pad;
+    },
+    rifts: () => main?.rifts ?? [],
     at, groundMotion, shakingAt, slipAlong: s => main ? slipAt(main.q, s) : 0, get main() { return main; }, quakes,
     stats: () => main ? {
       kind: main.q.kind, Mw: +main.q.Mw.toFixed(2), depthKm: +(main.q.hypo.depth / 1000).toFixed(1), mechanism: main.q.mechanism,

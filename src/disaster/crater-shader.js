@@ -47,10 +47,17 @@ export function craterUniforms(ctx) {
     // Ground-crack falloff: full inside .x, none past .y (m from the
     // epicentre); .z scarp gain on the permanent fault offset.
     uQkR: { value: new Float32Array([0, 1, 1, 0]) },
+    uQkRift: { value: new Float32Array(RIFT_MAX * 8) },
+    // Rift count, seconds since the main shock (aftershocks never reset it).
+    uQkRiftM: { value: new Float32Array(4) },
   };
 }
 
 export const QUAKE_SLIP_BINS = 24;
+// Rift segments (quake-rift.js): per segment two vec4, (a.xz, b.xz) and
+// (half-width, negative to taper; depth; open time at a; at b).
+export const RIFT_MAX = 12;
+export const RIFT_OPEN = 2.5;
 function emptyQuakeTexture() {
   const tex = new DataTexture(new Uint16Array(4), 1, 1, RGBAFormat, HalfFloatType);
   tex.magFilter = tex.minFilter = LinearFilter;
@@ -70,6 +77,9 @@ const QK_B = (-.2 * Math.log(.05) / (1 + .2 * (Math.log(.2) - 1))).toFixed(6);
 // the trace.
 export const QUAKE_GLSL = `
   uniform vec4 uQkClock, uQk, uQkP, uQkT, uQkL, uQkBox, uQkF0, uQkF1, uQkF2, uQkF3, uQkR;
+  uniform vec4 uQkRift[${RIFT_MAX * 2}];
+  uniform vec4 uQkRiftM;
+  float qkRiftJit(float s, float side, float k) { return 1.0 + .18 * sin(s * .071 + k + side * 2.3) + .09 * sin(s * .23 + 2.0 * k - side); }
   uniform float uQkSlip[${QUAKE_SLIP_BINS}];
   uniform sampler2D uQkTex;
   float qkEnv(float tau, float td) {
@@ -131,6 +141,18 @@ export const QUAKE_GLSL = `
         // Diorama exaggeration, capped at 5% drift so towers whip without
         // shearing apart; low buildings barely rack.
         float drift = h*.05;
+        #ifdef QK_SWAY_CLASS
+        // Per building, from the damage atlas: the envelope class sets how
+        // flexible the frame is, and every damage state softens it (period
+        // lengthens, drift grows). Amplitude only: the phase never jumps
+        // when a record lands mid-shake.
+        vec4 dk = qkDamageV(p.xz);
+        if (dk.b > 0.5) {
+          float cls = floor(dk.a / 64.0);
+          float k = cls < 0.5 ? 0.8 : cls < 1.5 ? 1.35 : cls < 2.5 ? 1.1 : 1.25;
+          rel *= k * (1.0 + 0.35 * max(0.0, dk.b - 1.0));
+        }
+        #endif
         vec2 sway = rel*st*flex*3.5*uQkF2.z;
         off.xz += sway*min(1.,drift/max(.001,length(sway)));
       }
@@ -217,7 +239,7 @@ const QUAKE_ABOVE_DECL = `
   varying float vQkAbove;`;
 const QUAKE_ABOVE_VERT = `
   vQkAbove = 1e4;
-  if (uQkGap.z > 0.0 || uQkGap.w > 0.0) {
+  if (uQkGap.z > 0.0) {
     vec4 qa = vec4(transformed, 1.0);
     #ifdef USE_BATCHING
       qa = batchingMatrix * qa;
@@ -301,57 +323,63 @@ export function installCraterShader(ctx, sh, { power = true } = {}) {
       }
       return c;
     }
-    // Earthquake ground damage. Cracks open where and when the S wave has
-    // shaken the ground hard; a surface rupture opens a fissure along the
-    // trace (the trench walls are quake.js's fissure mesh).
-    uniform vec4 uQkF0, uQkF1, uQkF2, uQkL, uQkGap, uQkH, uQkR;
-    uniform float uQkSlip[${QUAKE_SLIP_BINS}];
+    // Earthquake ground damage. Rifts (quake-rift.js) remove the ground they
+    // open under; the trench mesh fills the recess. The torn band around a
+    // rift and the strongly shaken districts crack and heave.
+    uniform vec4 uQkGap, uQkH, uQkR;
+    uniform vec4 uQkRift[${RIFT_MAX * 2}];
+    uniform vec4 uQkRiftM;
     #ifdef QUAKE_ABOVE
     varying float vQkAbove;
     #else
     const float vQkAbove = 1e4;
     #endif
-    float qkSlipF(float s) {
-      float f = clamp(s * ${QUAKE_SLIP_BINS}.0 - 0.5, 0.0, ${QUAKE_SLIP_BINS - 1}.0);
-      int i = int(floor(f));
-      int j = min(${QUAKE_SLIP_BINS - 1}, i + 1);
-      return mix(uQkSlip[i], uQkSlip[j], f - float(i));
+    float qkRiftJitF(float s, float side, float k) { return 1.0 + .18 * sin(s * .071 + k + side * 2.3) + .09 * sin(s * .23 + 2.0 * k - side); }
+    // Distance (m) outside the nearest open rift edge; negative inside.
+    // Mirrors riftAt() in quake-rift.js.
+    float qkRiftGap(vec2 p) {
+      float best = 1e9;
+      for (int i = 0; i < ${RIFT_MAX}; i++) {
+        if (float(i) >= uQkRiftM.x) break;
+        vec4 A = uQkRift[2 * i], B = uQkRift[2 * i + 1];
+        vec2 ab = A.zw - A.xy;
+        float L = max(1.0, length(ab));
+        vec2 dir = ab / L, nrm = vec2(-dir.y, dir.x);
+        float along = dot(p - A.xy, dir), u = along / L, e = abs(B.x) / L;
+        if (u < -e || u > 1.0 + e) continue;
+        float uc = clamp(u, 0.0, 1.0), lat = dot(p - A.xy, nrm), side = lat >= 0.0 ? 1.0 : -1.0;
+        float tOpen = mix(B.z, B.w, uc);
+        float open = smoothstep(tOpen, tOpen + ${RIFT_OPEN.toFixed(1)}, uQkRiftM.y);
+        float taper = B.x < 0.0 ? sqrt(max(0.0, sin(3.14159265 * uc))) : 1.0;
+        best = min(best, abs(lat) - abs(B.x) * open * taper * qkRiftJitF(along, side, float(i) * 1.7));
+      }
+      return best;
     }
-    // Fissure half-width at a trace point, opening behind the rupture front.
-    float qkGapHalf(float sc) {
-      float tr = clamp((uQkL.z - abs(sc - uQkF2.x) * uQkF1.z / uQkF2.y) / 1.6, 0.0, 1.0);
-      float D = max(qkSlipF(sc), uQkR.w * smoothstep(0.0, 0.06, sc) * (1.0 - smoothstep(0.94, 1.0, sc)));
-      return (0.4 + 2.2 * D) * uQkGap.x * tr * tr * (3.0 - 2.0 * tr);
-    }
-    float qkTraceWig(float sm) { return sin(sm * .11 + uQkGap.y) * .6 + sin(sm * .037 + uQkGap.y * .3) * 1.3; }
-    bool inQuakeFissure(vec3 p) {
-      if (uQkGap.w <= 0.0) return false;
-      vec2 q = p.xz - uQkF0.xy;
-      float sm = dot(q, uQkF0.zw), sc = sm / uQkF1.z;
-      if (sc < 0.0 || sc > 1.0) return false;
-      if (vQkAbove > 2.5) return false;
-      return abs(dot(q, uQkF1.xy) - qkTraceWig(sm)) < qkGapHalf(sc);
+    // Everything standing in the recess goes with the ground: soil, paving,
+    // roads, trees, props and vehicles (buildings on it fail in quake.js).
+    bool inQuakeRift(vec3 p) {
+      if (uQkRiftM.x < 0.5 || vQkAbove > 40.0) return false;
+      return qkRiftGap(p.xz) < 0.0;
     }
     vec3 quakeCracks(vec3 c, vec3 p) {
-      #ifdef QUAKE_FISSURE_WALL
+      #ifdef QUAKE_RIFT_WALL
       return c;
       #endif
       if (uQkGap.z <= 0.0) return c;
       if (vQkAbove > 1.2) return c;
       float re = length(p.xz - uQkH.xy);
-      float grow = clamp((uQkL.z - length(vec2(re, uQkH.z)) / uQkH.w) / 3.5, 0.0, 1.0);
+      float grow = clamp((uQkRiftM.y - length(vec2(re, uQkH.z)) / uQkH.w) / 3.5, 0.0, 1.0);
       float I = (1.0 - smoothstep(uQkR.x, uQkR.y, re)) * grow * uQkGap.z;
-      // Near a surface trace the ground tears in en-echelon sets along strike.
-      vec2 q = p.xz - uQkF0.xy;
-      float sm = dot(q, uQkF0.zw), n = dot(q, uQkF1.xy);
-      float trace = uQkGap.w * exp(-abs(n) / 45.0) * step(0.0, sm) * step(sm, uQkF1.z) * clamp(uQkL.z / 4.0, 0.0, 1.0);
-      I = max(I, trace);
+      // The torn band beside a rift: heaved, broken and dusty for tens of m.
+      float gap = uQkRiftM.x > 0.5 ? qkRiftGap(p.xz) : 1e9;
+      float torn = 1.0 - smoothstep(0.0, 28.0, gap);
+      I = max(I, torn);
       if (I <= 0.0) return c;
       float a = scarNoise(p.xz * .055), b = scarNoise(p.xz * .21 + 7.3);
-      float e = scarNoise(vec2(sm * .018, n * .3) + 3.1);
+      float e = scarNoise(p.xz * .05 + 3.1);
       float wide = .012 + .05 * I;
       float crack = max(1.0 - smoothstep(0.0, wide, abs(a - .5)), .7 * (1.0 - smoothstep(0.0, wide * .6, abs(b - .5))) * step(.35, I));
-      crack = max(crack, trace * (1.0 - smoothstep(0.0, .05, abs(e - .5))));
+      crack = max(crack, torn * (1.0 - smoothstep(0.0, .05, abs(e - .5))));
       // Heaved, broken paving around the cracks: dust and spalled edges.
       c = mix(c, c * vec3(.82, .78, .72), .35 * I * scarNoise(p.xz * .7));
       return c * (1.0 - .82 * crack * min(1.0, I * 1.6));
@@ -383,8 +411,8 @@ export function installCraterShader(ctx, sh, { power = true } = {}) {
       if (abs(dot(delta.xz,axis.xy)) < axis.z &&
           abs(dot(delta.xz,vec2(-axis.y,axis.x))) < deck.w) discard;
     }
-    #if !defined(DISASTER_GHOST) && !defined(QUAKE_FISSURE_WALL)
-    if (inQuakeFissure(cutPos)) discard;
+    #if !defined(DISASTER_GHOST) && !defined(QUAKE_RIFT_WALL)
+    if (inQuakeRift(cutPos)) discard;
     #endif
     #ifdef DISASTER_GHOST
     if (false &&

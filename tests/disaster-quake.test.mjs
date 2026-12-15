@@ -181,16 +181,62 @@ test('quake shaking reads at any zoom: sway grows with the view span, the ground
   for (const k of Object.values(QUAKE_STYLE)) assert.ok(k.severity > 1);
 });
 
-test('the fissure shader and the rupture geometry share one trace wiggle, and the GLSL avoids reserved words', async () => {
+test('the GLSL quake and rift code avoids reserved words and shares the rift edge jitter with the CPU', async () => {
   const { readFile } = await import('node:fs/promises');
+  const { riftJit } = await import('../src/disaster/quake-rift.js');
   const shader = await readFile(new URL('../src/disaster/crater-shader.js', import.meta.url), 'utf8');
   const quake = await readFile(new URL('../src/disaster/quake.js', import.meta.url), 'utf8');
-  const wig = 'sin(sm * .11 + uQkGap.y) * .6 + sin(sm * .037 + uQkGap.y * .3) * 1.3';
-  assert.ok(shader.includes(wig));
-  assert.ok(quake.includes(wig.replaceAll('sm', 'aAlong')));
+  const rift = await readFile(new URL('../src/disaster/quake-rift.js', import.meta.url), 'utf8');
+  const jit = 'return 1.0 + .18 * sin(s * .071 + k + side * 2.3) + .09 * sin(s * .23 + 2.0 * k - side);';
+  assert.equal(shader.split(jit).length - 1, 2, 'vertex and fragment carry the same edge jitter');
+  // The CPU mirror evaluates to the same numbers.
+  for (const [x, side, k] of [[0, 1, 0], [137.5, -1, 3.4], [912, 1, 18.7]])
+    assert.ok(Math.abs(riftJit(x, side, k) - (1 + .18 * Math.sin(x * .071 + k + side * 2.3) + .09 * Math.sin(x * .23 + 2 * k - side))) < 1e-12);
   // GLSL ES 3.0 reserves these; a shader using one fails to compile on every device.
-  for (const src of [shader, quake]) for (const word of ['half', 'input', 'output', 'filter', 'sizeof', 'cast', 'namespace', 'common', 'partition', 'active'])
+  for (const src of [shader, quake, rift]) for (const word of ['half', 'input', 'output', 'filter', 'sizeof', 'cast', 'namespace', 'common', 'partition', 'active'])
     assert.ok(!new RegExp(`\\bfloat\\s+${word}\\b|\\bvec[234]\\s+${word}\\b`).test(src), `reserved GLSL word ${word}`);
+});
+
+test('rifts: deterministic, inside the map, closed before the rupture reaches them, open after, each source its own pattern', async () => {
+  const { buildRifts, riftAt, packRifts } = await import('../src/disaster/quake-rift.js');
+  const { RIFT_MAX } = await import('../src/disaster/crater-shader.js');
+  const bounds = { x0: -6000, z0: -6000, x1: 6000, z1: 6000 };
+  const cells = [], field = [];
+  for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
+    const x = -5600 + i * 750, z = -5600 + j * 750;
+    cells.push({ x, z });
+    field.push({ mmi: 9 - Math.hypot(x, z) / 2500, liq: z > 2000 ? .6 : .05, tS: 4 + Math.hypot(x, z) / 3500, td: 8 });
+  }
+  const make = (kind, surface) => {
+    const q = generateQuake(kind, T0, 4242);
+    q.time = 0; q.surface = surface;
+    return [q, buildRifts(q, { bounds, cells, field })];
+  };
+  const [q, crust] = make('crustal', 1);
+  assert.deepEqual(make('crustal', 1)[1], crust, 'deterministic for a seed');
+  assert.ok(crust.length >= 3 && crust.length <= RIFT_MAX, `rift count ${crust.length}`);
+  const main = crust.filter(r => !r.taper), splays = crust.filter(r => r.taper);
+  assert.ok(main.length >= 2 && splays.length >= 1, 'a main chain with splays');
+  for (const r of crust) for (const [x, z] of [[r.ax, r.az], [r.bx, r.bz]])
+    assert.ok(x >= bounds.x0 - 1e-6 && x <= bounds.x1 + 1e-6 && z >= bounds.z0 - 1e-6 && z <= bounds.z1 + 1e-6);
+  // Main rift: crater-scale recess, tens of metres wide and deep.
+  for (const r of main) { assert.ok(r.hw >= 5 && r.depth > r.hw, `main rift ${r.hw} x ${r.depth}`); }
+  const m = main[0], cx = (m.ax + m.bx) / 2, cz = (m.az + m.bz) / 2;
+  const before = riftAt(crust, cx, cz, Math.min(m.tA, m.tB) - .5), after = riftAt(crust, cx, cz, Math.max(m.tA, m.tB) + 5);
+  assert.ok(before.gap >= 0, 'closed before the rupture front');
+  assert.ok(after.gap < -m.hw * .5, 'open after it');
+  // Beside the rift the fall direction points into it.
+  const ex = m.bx - m.ax, ez = m.bz - m.az, L = Math.hypot(ex, ez), nx = -ez / L, nz = ex / L;
+  const lip = riftAt(crust, cx + nx * (m.hw * 2), cz + nz * (m.hw * 2));
+  assert.ok(lip.gap > 0 && lip.dx * nx + lip.dz * nz < -.99, 'lip falls toward the rift');
+  const packed = new Float32Array(RIFT_MAX * 8);
+  packRifts(crust, packed);
+  assert.ok(Math.abs(packed[4]) > 0 && (crust.length === RIFT_MAX || packed[8 * crust.length] === 0));
+  // Without surface rupture: tapered fissure sets in the soft, strongly shaken ground.
+  const [, mega] = make('megathrust', 0), [, slab] = make('intraslab', 0);
+  assert.ok(mega.length > slab.length, `megathrust is regional: ${mega.length} vs ${slab.length}`);
+  for (const r of [...mega, ...slab]) assert.ok(r.taper && r.hw < 7);
+  assert.ok(mega.every(r => r.tA > 0), 'fissures open with the strong shaking, not before');
 });
 
 test('the crater/quake fragment injection adds no sampler: the city colour pass sits at the 16-unit floor', async () => {

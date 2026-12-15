@@ -16,9 +16,6 @@ export function envelopeClass(record) {
   return ENVELOPE.solid;
 }
 export const packSeed = (seed, cls) => ((seed >>> 0) & 63) | ((cls & 3) << 6);
-// Share of openings blown in, by envelope class, for an exposed wall at
-// state 1 and at state 2+. Leeward walls lose a third as many.
-export const BLOWN = [[0.22, 0.6], [0.62, 0.92], [0.3, 0.7], [0.12, 0.45]];
 
 
 export function damageUniforms(ctx) {
@@ -54,6 +51,27 @@ export function stampDamageOwners(merged, parts) {
   }
   merged.setAttribute('aDamageId', new THREE.BufferAttribute(ids, stride));
 }
+
+// Vertex-stage lookup for the earthquake sway (crater-shader.js QUAKE_GLSL):
+// the spatial pages only, so any building geometry finds its owner's class
+// and state by world position. Declared before QUAKE_GLSL in the source.
+const vertexLookup = `
+#define QK_SWAY_CLASS
+uniform sampler2D uDamageAtlas;
+uniform vec4 uDamageGrid;
+uniform bool uDamageOn;
+vec4 qkDamageFetchV(int i) {
+  return floor(texelFetch(uDamageAtlas, ivec2(i % ${WIDTH}, i / ${WIDTH}), 0) * 255.0 + 0.5);
+}
+vec4 qkDamageV(vec2 xz) {
+  if (!uDamageOn) return vec4(0.0);
+  ivec2 p = ivec2(floor((xz - uDamageGrid.xy) / ${CELL}.0));
+  if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p / 16, ivec2(uDamageGrid.zw)))) return vec4(0.0);
+  int key = ${FID_PAGES} + p.x / 16 + p.y / 16 * int(uDamageGrid.z);
+  int off = int(dot(qkDamageFetchV(key).rgb, vec3(1.0, 256.0, 65536.0)));
+  return off == 0 ? vec4(0.0) : qkDamageFetchV(off * 256 + p.x % 16 + (p.y % 16) * 16);
+}
+`;
 
 const lookup = `
 uniform sampler2D uDamageAtlas;
@@ -91,18 +109,6 @@ float fractureAt(vec3 p) {
   if (!uDamageOn) return 0.0;
   vec4 d = damageAt(p.xz);
   if (d.b < 0.5) return 0.0;
-  vec2 blast = vec2(0.0);
-#ifdef JAKSIM_CRATER_CUT
-  // The strongest excavation (r^2/d^2) sets the blast side. Damaged cells only.
-  float best = 0.0;
-  for (int ci = 0; ci < uCraterCount; ci++) {
-    vec4 c = uCraterCuts[ci];
-    vec2 q = p.xz - c.xy;
-    float k = 1.0 / (c.z * c.z * max(1.0, dot(q, q)));
-    if (k > best) { best = k; blast = c.xy; }
-  }
-#endif
-  float cls = floor(d.a / 64.0);
   vec2 xz = p.xz + mod(d.a, 64.0);
   float coarse = fractureNoise(floor(xz * 0.56));
   float chip = fractureNoise(floor(xz * 3.8));
@@ -115,37 +121,13 @@ float fractureAt(vec3 p) {
     if (p.y > cut) discard;
     rim = 1.0 - smoothstep(0.0, 1.9 + coarse, cut - p.y);
   }
-  float bay = fractureNoise(floor(vec2(xz.x + xz.y, p.y) / vec2(2.6, 3.3)));
   // Only the torn edge is dirty: broken concrete, exposed rebar, dust caught
   // on the fracture. The standing facade keeps its own material and keeps
-  // answering the time of day and the weather; damage reads as form (lost
-  // floors, blown openings, falling sections and their dust), never as a
-  // building painted dark.
-  float soot = rim * (0.34 + 0.18 * bay + 0.06 * chip);
-  // Openings blown in: dark voids on a 2.6 m bay x 3.3 m storey grid, most
-  // on the walls facing the blast. Walls only; roofs of light construction
-  // lose sheets instead.
-  vec3 n = normalize(cross(dFdx(p), dFdy(p)));
-  float facing = length(blast) > 0.0 ? dot(n.xz, normalize(blast - p.xz)) : 0.0;
-  vec2 g = vec2((abs(n.x) > abs(n.z) ? xz.y : xz.x), p.y) / vec2(2.6, 3.3);
-  vec2 f = fract(g);
-  float cell = fractureNoise(floor(g) + 17.0 * cls);
-  float share = cls < 0.5 ? (d.b > 1.5 ? ${BLOWN[0][1]} : ${BLOWN[0][0]})
-    : cls < 1.5 ? (d.b > 1.5 ? ${BLOWN[1][1]} : ${BLOWN[1][0]})
-    : cls < 2.5 ? (d.b > 1.5 ? ${BLOWN[2][1]} : ${BLOWN[2][0]})
-    : (d.b > 1.5 ? ${BLOWN[3][1]} : ${BLOWN[3][0]});
-  share *= facing > 0.2 ? 1.0 : 0.33;
-  float frame = cls > 0.5 && cls < 1.5 ? 0.06 : 0.2;
-  bool wall = abs(n.y) < 0.35;
-  bool opening = all(greaterThan(f, vec2(frame, frame * 1.3))) && all(lessThan(f, vec2(1.0 - frame, 1.0 - frame * 0.9)));
-  if (wall && opening && cell < share) return 0.985;
-  // Torn roofing on light construction: pitched tile or sheet roofs lose
-  // courses along the slope. A flat slab (dak beton) does not strip.
-  if (!wall && n.y > 0.5 && n.y < 0.97 && cls > 1.5 && cls < 2.5) {
-    vec2 down = normalize(n.xz);
-    vec2 course = vec2(dot(xz, vec2(-down.y, down.x)) / 2.4, dot(xz, down) / 0.9);
-    if (fractureNoise(floor(course)) < (d.b > 1.5 ? 0.5 : 0.24)) return 0.9;
-  }
+  // answering the time of day; damage reads as form (lost floors, falling
+  // sections, their dust and rubble). No per-pixel window or roof-course
+  // patterns: a screen-derivative normal and a noise grid flicker under
+  // motion and TAA, and a dark square is not a broken window.
+  float soot = rim * (0.34 + 0.18 * coarse + 0.06 * chip);
   return soot;
 }`;
 
@@ -157,6 +139,7 @@ export function installDamageShader(ctx, sh) {
   sh.vertexShader = `${meta}
     attribute vec3 aDamageId;
     flat varying float vDamageId;
+    ${vertexLookup}
   ` + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
     vDamageId = aMeta == vec4(0.0, 0.0, 0.0, 1.0) ? dot(aDamageId, vec3(1.0, 256.0, 65536.0)) : aMeta.x + 1.0;`);
   // installCraterShader supplies the depth world position as well.
