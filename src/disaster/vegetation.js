@@ -3,6 +3,7 @@ import { computeTreeInstanceScale } from '../world/vegetation/tree-clearance.js'
 import { treeAspect } from '../world/vegetation/tree-wind.js';
 import { hash, rng } from './random.js';
 import { STEP } from './meteor.js';
+import { createLastWave, isMeteorRoll, lastWaveGain, lastWaveTime } from './meteor-dust.js';
 
 // Gameplay thresholds, not surveyed root strengths. Trunk section and root
 // volume resist overturning; narrow crowns spill wind and palms flex.
@@ -63,7 +64,8 @@ export function createVegetation(ctx, sim) {
     if (!hits.length) return;
     hits.sort((a, b) => a.distance - b.distance || a.index - b.index);
     const budget = event.secondary ? 4 : ctx.CFG?.mobileLite ? 16 : 48;
-    enqueueSweeps(fronts, { event, hits, next: 0, budget, stride: Math.max(1, Math.floor(hits.length / budget)) });
+    const roll = isMeteorRoll(event) ? { wave: createLastWave(event), candidates: [], cursor: 0 } : null;
+    enqueueSweeps(fronts, { event, hits, roll, next: 0, budget, stride: Math.max(1, Math.floor(hits.length / budget)) });
   }
 
   // One site sample per tile, resolved at the strong phase. Only individual
@@ -136,6 +138,17 @@ export function createVegetation(ctx, sim) {
       fallen, broken: true, drop, time, pressure, dx, dz, seed: hash(`${e.seed}/${id}`) };
     trees.set(id, record);
 
+    // Only trunks weakened by this exact pulse can subsequently give way.
+    // The sorted hit list also gives increasing times on the slower crest.
+    if (front.roll && broken && !fallen && !drop) {
+      const { wave, candidates } = front.roll;
+      const roll = .58 * lastWaveGain(distance / wave.reach);
+      if (roll > .05 && treeResponse(spec, Math.hypot(pressure, pressure * roll),
+          scale, roof, ctx.hj(x + 3, z), true).fallen) {
+        candidates.push({ record, batch, slot, force, at: lastWaveTime(wave, distance) });
+      }
+    }
+
     if (front.budget && sim.time - time < .1 && (front.next - 1) % front.stride === 0) {
       for (const wood of [true, false]) {
         if (!front.budget) break;
@@ -143,6 +156,21 @@ export function createVegetation(ctx, sim) {
         front.budget--;
       }
     }
+  }
+
+  function follow(roll) {
+    while (roll.cursor < roll.candidates.length) {
+      const { record, batch, slot, force, at } = roll.candidates[roll.cursor];
+      if (at > sim.time) return false;
+      roll.cursor++;
+      if (trees.get(record.id) !== record || record.fallen || batch.attr?.getZ(slot) > record.time + .001) continue;
+      record.fallen = true;
+      record.lastWaveAt = at;
+      // Keep the spring's phase and the stripped branches during the handoff.
+      wind.pulse(batch, slot, record.dx * force, record.dz * force, record.time, 3 + at - record.time);
+      settleAt = Math.max(settleAt, at + 1.2);
+    }
+    return true;
   }
 
   function invalidate(immediate) {
@@ -156,7 +184,8 @@ export function createVegetation(ctx, sim) {
       while (front.next < (front.end ?? front.hits.length) && (front.hits[front.next].due ?? front.hits[front.next].distance) <= radius) {
         strike(front, front.hits[front.next++]);
       }
-      if (front.next === (front.end ?? front.hits.length)) fronts.splice(i, 1);
+      const caughtUp = !front.roll || follow(front.roll);
+      if (caughtUp && front.next === (front.end ?? front.hits.length)) fronts.splice(i, 1);
       else i++;
     }
     if (recoverAt && sim.time >= recoverAt) {

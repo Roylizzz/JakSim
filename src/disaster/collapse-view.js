@@ -351,8 +351,10 @@ export function createCollapses(ctx, sim) {
       b.floor = ground - 0.6;
       resting++;
     }
-    // Bespoke architecture falls as its own geometry; the prism is the fallback.
-    if ((arch.bespoke || event?.fid === entity.fid && entity.fid >= 0) && ghosts.attach(b, entity)) {
+    // Every owned building falls as its own geometry (facade, windows, roof,
+    // signage): the batch is drawn again for that owner only. The banded
+    // prism remains only for a body no resident batch draws.
+    if (ghosts.attach(b, entity)) {
       b.ghost = true;
     } else {
       const tall = entity.y1 - entity.y0 > 12;

@@ -209,3 +209,25 @@ test('a collapse the body pool could not take sinks its cut from the roofline, m
   view.render();
   assert.equal(view.stats().sinking, 0);
 });
+
+test('an ensemble owner defers to the spatial cells and breaks patch by patch, never as one cut', () => {
+  const { view, spatial, owner } = fixture();
+  const entity = { id: 'realm', rings: [[[0, 0], [30, 0], [30, 30], [0, 30]]], x0: 0, x1: 30, z0: 0, z1: 30, y0: -7.5, y1: 8.5 };
+  const record = { id: 'realm', fid: 300, entity, state: 4, cutY: -7.5, seed: 99, arch: { ensemble: true } };
+  view.damage(record);
+  view.render();
+  assert.equal(owner(300)[1], 5, 'the fid says: follow the cells');
+  const cuts = new Set();
+  let broken = 0, total = 0;
+  for (let x = 1; x < 30; x += 2) for (let z = 1; z < 30; z += 2) {
+    total++;
+    const c = spatial(x, z);
+    if (!c) continue;
+    broken++;
+    assert.equal(c[1], 3);
+    assert.ok(c[0] > -7.5 + .3 && c[0] < -7.5 + 6, `a stub or a torn top, never below ground: ${c[0]}`);
+    cuts.add(Math.round(c[0] * 4));
+  }
+  assert.ok(broken > total * .6, `most of a totally failed realm breaks: ${broken}/${total}`);
+  assert.ok(cuts.size > 8, 'heights vary patch by patch');
+});

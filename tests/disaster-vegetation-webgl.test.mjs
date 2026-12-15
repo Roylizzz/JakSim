@@ -79,8 +79,15 @@ test('tree wind WebGL2: generated trunk and leaf silhouettes fall in colour and 
         wind.pulse(tile.wind.get(0), 0, .7, 0, 0, -1);
         wind.clock.value = 4;
         const fallen = measure();
+        wind.pulse(tile.wind.get(0), 0, .7, 0, 0, 2);
+        wind.clock.value = .8;
+        const first = measure();
+        wind.pulse(tile.wind.get(0), 0, .7, 0, 0, 3.8);
+        const handoff = measure();
+        wind.clock.value = 4;
+        const late = measure();
         wind.reset();
-        results.push({ key, upright, fallen, restored: measure() });
+        results.push({ key, upright, fallen, first, handoff, late, restored: measure() });
         scene.remove(mesh);
       }
     }
@@ -90,6 +97,8 @@ test('tree wind WebGL2: generated trunk and leaf silhouettes fall in colour and 
   for (const sample of samples) {
     const { key, upright, fallen, restored } = sample;
     assert.ok(fallen.pixels && fallen.top < upright.top && fallen.centerX > upright.centerX, JSON.stringify(sample));
+    assert.deepEqual(sample.first, sample.handoff, key);
+    assert.deepEqual(sample.late, fallen, key);
     assert.deepEqual(restored, upright, key);
   }
 });

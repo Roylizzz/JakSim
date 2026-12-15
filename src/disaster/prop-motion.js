@@ -19,6 +19,12 @@ export function installPropMotion(ctx, shader) {
       return v;
     }
     float fallProgress() {
+      // Flex out from the pivot, then return to neutral exactly where
+      // the original mesh hands off to the rigid body or hinge animation.
+      if (aPropFall.z < 0.) {
+        float phase = clamp((uPropTime + aPropFall.z + 1.) / max(.001, aPropFall.w), 0., 1.);
+        return sin(3.14159265 * phase);
+      }
       float t = max(0.,uPropTime-aPropFall.z);
       if (t < .6) return t*t/.36;
       float bounce = clamp((t-.6)/.32,0.,1.);
@@ -37,7 +43,7 @@ export function installPropMotion(ctx, shader) {
           vec3 pivot = aStrAnchor.xyz * vec3(.25,.05,.25);
           float progress = fallProgress();
           transformed = pivot + rotateProp(transformed - pivot, progress);
-          transformed.y += progress * aPropFall.w;
+          if (aPropFall.z >= 0.) transformed.y += progress * aPropFall.w;
         }
       #endif
       #include <project_vertex>`);

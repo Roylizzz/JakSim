@@ -1,5 +1,7 @@
 import { craterUniforms } from './crater-shader.js';
 import { hash } from './random.js';
+import { createLastWave, isMeteorRoll, lastWaveGain, lastWaveTime } from './meteor-dust.js';
+import { riftAt } from './quake-rift.js';
 // Keep actors in their real lane, tile and render pool. Only the damage and
 // temporary route decisions belong to the disaster clock.
 const BODIES = {
@@ -31,6 +33,7 @@ export const sweepThreshold = type => type === 'moto' || /^moto/.test(type || ''
 
 export function createMobility(ctx, sim) {
   const { roads, wrecks } = sim.ledger;
+  const rolls = new Map();
   const events = [], edges = [], parked = [], damaged = [], fleeing = new Set(), thrown = [], swept = [];
   const from = { x: 0, y: 0, z: 0 }, to = { x: 0, y: 0, z: 0 };
   // Earthquake: one live shaking source at a time (main shock, then each
@@ -40,34 +43,90 @@ export function createMobility(ctx, sim) {
   const edgeAt = [0, 0, 0, 0];
   const pendingCuts = [], brokenSpans = new Set();
   const decks = craterUniforms(ctx);
+  const PIER = 30, CHUNK = 15;
+  // A quake unseats the span over the rupture or the one that walked off its
+  // bearings: the whole bay between its two piers falls, not a notch.
   function unseat(e, s, seed) {
     const key = e.r?.id ?? e.i;
     if (brokenSpans.has(key)) return;
     brokenSpans.add(key);
-    e.pl.atInto(s,edgeAt);
-    const [x,z,tx,tz] = edgeAt, y = e.yat(s);
-    const width = Math.min(12,Math.max(2.5,(e.lanes?.length || 1)*(e.lw || 3.4)*.6));
-    const span = Math.min(9,e.pl.L*.28);
-    const slot = decks.uDeckCount.value;
-    if (slot < decks.uDeckCut.value.length/8) {
-      decks.uDeckCut.value.set([x,y,z,width,tx,tz,span,0],slot*8);
-      decks.uDeckCount.value++;
-      if (ctx.SH) ctx.SH.localCutDirty = ctx.SH.damageDirty = true;
-    }
-    sim.effects?.billow?.(x,y,z,width*2,tx,tz,.82);
-    for (let i=-1;i<=1;i++) sim.debris?.spawn?.({
-      x:x+tx*i*span*.65,y,z:z+tz*i*span*.65,angle:-Math.atan2(tz,tx),
-      sx:span*.64,sy:.44,sz:width*1.8, vx:tz*i,vy:-1,vz:-tx*i,
-      seed:hash(key+':'+seed+':'+i),material:'concrete',color:0x777470,
-    });
+    const phase = (hash(String(key)) % 1000) / 1000 * PIER, L = e.pl.L;
+    const a = Math.max(0, phase + Math.floor((s - phase) / PIER) * PIER);
+    dropSpan(e, [a, Math.min(L, a + PIER)], seed);
   }
   function applyCuts() {
     while (pendingCuts.length && pendingCuts.at(-1).due <= sim.time) {
-      const {e,s,reason,seed} = pendingCuts.pop();
+      const {e,s,reason,seed,span} = pendingCuts.pop();
       close(e,s,reason);
       if (!e._hazard) { e._hazard = true; edges.push(e); }
       if (reason === 'bridge') unseat(e,s,seed);
+      if (reason === 'span') dropSpan(e,span,seed);
     }
+  }
+
+  // A deck is a chain of simply supported spans between piers. Where the
+  // ground under a pier is excavated, or the blast lifts a span off its
+  // bearings, that span has nothing to stand on: the whole length to the
+  // next surviving pier comes down, never a cantilever hanging over the
+  // hole. Piers are not mapped, so they are assumed every PIER metres
+  // along the deck, phased by the road's own hash.
+  function lostSpans(e, event) {
+    const L = e.pl.L, key = String(e.r?.id ?? e.i);
+    const phase = (hash(key) % 1000) / 1000 * PIER;
+    const hole = event.crater > 0 ? event.crater * 1.04 : 0;
+    const lift = event.nuclear ? .85 : .8;
+    const out = [];
+    // Pier stations along this edge, then each bay between two stations.
+    const stations = [0];
+    for (let p = phase; p < L; p += PIER) if (p > 1 && p < L - 1) stations.push(p);
+    stations.push(L);
+    for (let k = 1; k < stations.length; k++) {
+      const a = stations[k - 1], b = stations[k];
+      let lost = false, worst = 0;
+      for (const t of [a, (a + b) / 2, b]) {
+        e.pl.atInto(t, edgeAt);
+        const d = Math.hypot(edgeAt[0] - event.x, edgeAt[1] - event.z);
+        if (hole && d < hole) lost = true;
+        worst = Math.max(worst, sim.pressure(event, edgeAt[0], edgeAt[1]));
+      }
+      const bay = hash(key + ':' + k + ':' + event.seed) % 1000 / 1000;
+      // The uplifted rim and the ejecta blanket shear the bearings well
+      // past the bowl's edge: certain to 1.3 R, fading out by 1.6 R.
+      if (!lost && hole) {
+        let near = Infinity;
+        for (const t of [a, (a + b) / 2, b]) { e.pl.atInto(t, edgeAt); near = Math.min(near, Math.hypot(edgeAt[0] - event.x, edgeAt[1] - event.z)); }
+        if (near < hole * 1.3 || (near < hole * 1.6 && bay < (hole * 1.6 - near) / (hole * .3))) lost = true;
+      }
+      if (!lost && worst >= lift && bay < .35 + .65 * Math.min(1, (worst - lift) / .3)) lost = true;
+      if (lost) out.push([a, b]);
+    }
+    return out;
+  }
+  function dropSpan(e, [a, b], seed) {
+    const key = String(e.r?.id ?? e.i);
+    const width = Math.min(12, Math.max(2.5, (e.lanes?.length || 1) * (e.lw || 3.4) * .6));
+    const n = Math.max(1, Math.ceil((b - a) / CHUNK)), len = (b - a) / n;
+    for (let i = 0; i < n; i++) {
+      const s = a + (i + .5) * len;
+      e.pl.atInto(s, edgeAt);
+      const [x, z, tx, tz] = edgeAt, y = e.yat(s);
+      if (!(y > 2.5)) continue;
+      const slot = decks.uDeckCount.value;
+      if (slot < decks.uDeckCut.value.length / 8) {
+        decks.uDeckCut.value.set([x, y, z, width, tx, tz, len * .5 + .4, 0], slot * 8);
+        decks.uDeckCount.value++;
+      }
+      // The span itself falls as one slab per chunk: hinged at the surviving
+      // pier it tips, free at both ends it drops flat into the cut.
+      const tip = i === 0 ? -1 : i === n - 1 ? 1 : 0;
+      sim.debris?.spawn?.({
+        x, y: y - .45, z, angle: -Math.atan2(tz, tx), sx: len * .96, sy: .9, sz: width * 1.8,
+        vx: tx * tip * .8, vy: -1.5, vz: tz * tip * .8,
+        seed: hash(key + ':span:' + seed + ':' + i), material: 'concrete', color: 0x8a8782,
+      });
+      if (i % 2 === 0) sim.effects?.billow?.(x, y, z, width * 2, tx, tz, .7);
+    }
+    if (ctx.SH) ctx.SH.localCutDirty = ctx.SH.damageDirty = true;
   }
 
   // Drivers brake and stop once the S wave reaches their street and stay
@@ -92,9 +151,46 @@ export function createMobility(ctx, sim) {
       if (unseated || crossing != null) pendingCuts.push({ e, s, seed:src.seed,
         due:m.tS+(unseated ? m.td*(.13+.18*weakness) : .15), reason:unseated ? 'bridge' : 'rupture' });
     }
+    if (src.main) riftSpans(q);
     pendingCuts.sort((a,b)=>b.due-a.due);
     const warn = src.time + Math.max(0,src.depth / q.vp - (src.clock?.p ?? 0)) + .45;
     quake = { q, src, at, warn, warned: false, until: Math.max(longest, src.time + 30) + 60 };
+  }
+  // A deck whose pier stands where a rift opens loses that bay when the
+  // ground parts under it: the trench takes the pier, the span drops in.
+  function riftSpans(q) {
+    const segs = sim.quake?.rifts?.() ?? [];
+    if (!segs.length) return;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const r of segs) {
+      const pad = Math.abs(r.hw) * 1.6 + PIER;
+      x0 = Math.min(x0, r.ax - pad, r.bx - pad); x1 = Math.max(x1, r.ax + pad, r.bx + pad);
+      z0 = Math.min(z0, r.az - pad, r.bz - pad); z1 = Math.max(z1, r.az + pad, r.bz + pad);
+    }
+    for (const tile of ctx.EDGE_TILES) {
+      if (tile.cx + tile.radius < x0 || tile.cx - tile.radius > x1 || tile.cz + tile.radius < z0 || tile.cz - tile.radius > z1) continue;
+      for (const e of tile.edges) {
+        if (!e.r?.y || e.r.underpass || e._spansDropped || !(e.pl.L > 4)) continue;
+        const key = String(e.r?.id ?? e.i), L = e.pl.L;
+        const phase = (hash(key) % 1000) / 1000 * PIER;
+        const stations = [0];
+        for (let p = phase; p < L; p += PIER) if (p > 1 && p < L - 1) stations.push(p);
+        stations.push(L);
+        for (let k = 1; k < stations.length; k++) {
+          const a = stations[k - 1], b = stations[k];
+          let open = Infinity;
+          for (const t of [a, (a + b) / 2, b]) {
+            e.pl.atInto(t, edgeAt);
+            const r = riftAt(segs, edgeAt[0], edgeAt[1]);
+            if (r && r.gap < 0) open = Math.min(open, r.tOpen);
+          }
+          if (!Number.isFinite(open) || !(e.yat?.((a + b) / 2) > 2.5)) continue;
+          e._spansDropped = true;
+          if (!e._hazard) { e._hazard = true; edges.push(e); }
+          pendingCuts.push({ e, s: (a + b) / 2, seed: q.seed ?? 0, span: [a, b], reason: 'span', due: (q.time ?? 0) + open + .4 });
+        }
+      }
+    }
   }
   function crossRupture(q, e) {
     const f = q.fault, L = e.pl.L;
@@ -159,10 +255,30 @@ export function createMobility(ctx, sim) {
     }
   }
 
+  // Catch an already moving body at its current location, not at the
+  // parking anchor. One kick, never a second wreck or lane release.
+  function catchRoll(w, gx, gz) {
+    const { x, z, wave } = w.rollFront;
+    const dx = gx - x, dz = gz - z, distance = Math.hypot(dx, dz);
+    if (sim.time < lastWaveTime(wave, distance) && sim.time < wave.start + wave.span) return;
+    w.rollFront = null;
+    const boost = .62 * w.power * lastWaveGain(distance / wave.reach);
+    if (boost < .015 || distance < .01) return;
+    const body = vehicleBody(w.type), kick = boost * body.throw;
+    const tilt = Math.sign(w.yawRate);
+    w.vx += kick * dx / distance;
+    w.vz += kick * dz / distance;
+    w.vy += kick * .56 * body.loft;
+    w.spin += tilt * kick * body.spin;
+    w.rest = restingRoll(w.type, Math.hypot(w.power, boost), tilt);
+    w.lastWaveAt = sim.time;
+  }
+
   // Ballistic flight, ground bounce with Coulomb friction, and walls. Returns
   // false once the body is at rest on one of its stable faces.
   function fly(w, dt) {
     const gx = w.x + w.ox, gz = w.z + w.oz;
+    if (w.rollFront) catchRoll(w, gx, gz);
     const ground = sim.terrain?.blocked(gx, gz, 0) ? ctx.getGroundY(gx, gz) : w.base;
     const airborne = w.lift > 0.02 || w.vy > 0;
     if (airborne) {
@@ -202,7 +318,7 @@ export function createMobility(ctx, sim) {
     w.yaw += w.yawRate * dt * (airborne ? 1 : Math.min(1, Math.hypot(w.vx, w.vz) / 3));
     w.y = ground + w.lift + rollLift(w.roll, w.w, w.h);
     w.moving = airborne || Math.hypot(w.vx, w.vz) > 0.05 || Math.abs(w.rest - w.roll) > 0.01;
-    return w.moving;
+    return w.moving || !!w.rollFront;
   }
   const at = new Float64Array(4), pulse = { x: 0, z: 0, p: 0 };
   let until = 0, cursor = 0, reroutes = 0, emergencyStops = 0, casualties = 0, derailed = 0;
@@ -237,6 +353,7 @@ export function createMobility(ctx, sim) {
   function impact(event) {
     ctx.disasterMobility = api;
     events.push(event);
+    if (isMeteorRoll(event)) rolls.set(event, { x: event.x, z: event.z, wave: createLastWave(event) });
     until = Math.max(until, event.time + sim.arrival(event, event.reach) + 0.65);
     for (const tile of ctx.EDGE_TILES) {
       if (Math.hypot(tile.cx - event.x, tile.cz - event.z) > tile.radius + event.reach + 40) continue;
@@ -246,6 +363,20 @@ export function createMobility(ctx, sim) {
         if (!e._hazard) {
           e._hazard = true;
           edges.push(e);
+        }
+        if (!event.secondary && e.r?.y && !e.r.underpass && e.pl.L > 4 && !e._spansDropped) {
+          const lost = lostSpans(e, event);
+          if (lost.length) {
+            e._spansDropped = true;
+            for (const span of lost) {
+              e.pl.atInto((span[0] + span[1]) / 2, edgeAt);
+              const d = Math.hypot(edgeAt[0] - event.x, edgeAt[1] - event.z);
+              // The hole takes the pier at once; the blast lifts at the front.
+              pendingCuts.push({ e, s: (span[0] + span[1]) / 2, seed: event.seed, span, reason: 'span',
+                due: event.time + (event.crater > 0 && d < event.crater * 1.04 + PIER ? .25 : sim.arrival(event, d) + .1) });
+            }
+            pendingCuts.sort((a, b) => b.due - a.due);
+          }
         }
         if (distance <= event.crater + 5) inspect(e);
         // Close when the front gets there, not before: debris, wrecks, glass.
@@ -273,7 +404,7 @@ export function createMobility(ctx, sim) {
     }
   }
 
-  function wreck(v, x, y, z, power, stationary, dirX = 0, dirZ = 0) {
+  function wreck(v, x, y, z, power, stationary, dirX, dirZ, source) {
     if (v._wreck) return;
     const type = stationary ? v.kind || 'car' : v.type;
     const tilt = Math.sin(x * 71 + z * 13) < 0 ? -1 : 1;
@@ -289,6 +420,9 @@ export function createMobility(ctx, sim) {
       vy: speed * (0.22 + 0.3 * power) * body.loft, spin: tilt * speed * body.spin, yawRate: tilt * (0.4 + 1.6 * power),
       rest: restingRoll(type, power, tilt), w: body.w, h: body.h, moving: true,
     };
+    const roll = rolls.get(source);
+    if (roll && sim.time < lastWaveTime(roll.wave, Math.hypot(x - roll.x, z - roll.z)) &&
+        sim.time < roll.wave.start + roll.wave.span) damage.rollFront = roll;
     v._wreck = damage;
     damaged.push(v);
     wrecks.push(damage);
@@ -306,7 +440,7 @@ export function createMobility(ctx, sim) {
     if (v._wreck) return;
     const p = sim.field(x, z, pulse).p;
     if (p >= sweepThreshold(v.type) || (p > 0 && sim.terrain.blocked(x, z, 0))) {
-      wreck(v, x, y, z, p, false, pulse.x, pulse.z);
+      wreck(v, x, y, z, p, false, pulse.x, pulse.z, pulse.source);
     } else if (p > 0.02) {
       // Drivers at the edge of the swept zone stop and stay stopped a while.
       v._shockUntil = Math.max(v._shockUntil || 0, sim.time + 4 + p * 40);
@@ -350,7 +484,7 @@ export function createMobility(ctx, sim) {
       if (sim.wave(event) < distance) continue;
       const power = sim.pressure(event, p.x, p.z);
       if (power >= sweepThreshold(p.kind || 'car') || sim.terrain.blocked(p.x, p.z, 0)) {
-        wreck(p, p.x, p.y, p.z, power, true, p.x - event.x, p.z - event.z);
+        wreck(p, p.x, p.y, p.z, power, true, p.x - event.x, p.z - event.z, event);
       }
       parked[i] = parked[parked.length - 1];
       parked.pop();
@@ -613,7 +747,7 @@ export function createMobility(ctx, sim) {
     pendingCuts.length = decks.uDeckCount.value = 0;
     brokenSpans.clear();
     for (const e of edges) {
-      e._hazard = e._cut = false;
+      e._hazard = e._cut = e._spansDropped = false;
       roads.delete(e.i);
     }
     for (const v of damaged) {
@@ -633,6 +767,7 @@ export function createMobility(ctx, sim) {
     quake = null;
     quakeEdges = false;
     thrown.length = 0;
+    rolls.clear();
     for (const p of fleeing) {
       p._detour = null;
       p._knock = null;

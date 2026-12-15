@@ -1,3 +1,4 @@
+import { createLastWave, lastWaveTime } from '../src/disaster/meteor-dust.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BoxGeometry, InstancedMesh, Scene } from 'three';
@@ -187,4 +188,33 @@ test('outward gust bends the outer canopy without changing the damage ledger and
   assert.equal(batch.attr.getW(1), 0);
   assert.equal(sim.ledger.trees.size, 0);
   assert.ok(ctx.SH.needStatic && ctx.SH.damageDirty);
+});
+
+test('only the primary meteor roll finishes weakened roots, preserving spring time and debris budget', t => {
+  const { sim, veg, advance, pieces, batch } = park(t, [5, 27, 79]);
+  const e = { ...event, energy: undefined, size: 'kecil', crater: 19, reach: 105 };
+  const wave = createLastWave(e), crest = lastWaveTime(wave, 27);
+  sim.ledger.impacts.push(e);
+  veg.impact(e);
+  advance(sim.arrival(e, 27) + .001);
+  const tree = sim.ledger.trees.get('tree:1');
+  assert.ok(tree.broken && !tree.fallen);
+  const z = batch.attr.getZ(1), count = pieces.length;
+  assert.ok(batch.attr.getX(1) > 0);
+  advance(crest - .001);
+  assert.equal(tree.fallen, false);
+  advance(crest + .001);
+  assert.equal(tree.fallen, true);
+  assert.equal(tree.lastWaveAt, crest);
+  assert.equal(batch.attr.getZ(1), z);
+  assert.equal(batch.attr.getW(1), batch.city.attr.getW(4));
+  assert.equal(pieces.length, count);
+  advance(9);
+  assert.equal(veg.stats().fronts, 0);
+  assert.equal(sim.ledger.trees.size, 2);
+  assert.equal(sim.ledger.trees.get('tree:0').lastWaveAt, undefined);
+  sim.reset();
+  veg.impact({ ...e, secondary: true });
+  advance(9);
+  assert.equal(sim.ledger.trees.get('tree:1').fallen, false);
 });

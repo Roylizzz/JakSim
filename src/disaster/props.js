@@ -1,4 +1,5 @@
 import { sweepArrival } from './sweep.js';
+import { createLastWave, isMeteorRoll, lastWaveGain, lastWaveTime } from './meteor-dust.js';
 import { BufferAttribute, DynamicDrawUsage, Vector3, Quaternion, Box3 } from 'three';
 import { hash } from './random.js';
 import { cableUniforms, MAX_CABLE_CUTS } from './crater-shader.js';
@@ -84,7 +85,12 @@ export function createProps(ctx, sim) {
       }
       spin.addUpdateRange(offset*4,count*4);
       spin.needsUpdate = true;
-    } else for (let i = offset; i < offset + count; i++) a.setXYZW(i, dx * angle, dz * angle, time, lift);
+    } else {
+      // Negative z stores an elastic lead-in without a second GPU attribute.
+      const start = record.releaseAt ? -1 - time : time;
+      const height = record.releaseAt ? record.releaseAt - time : lift;
+      for (let i = offset; i < offset + count; i++) a.setXYZW(i, dx * angle, dz * angle, start, height);
+    }
     a.addUpdateRange(offset * 4, count * 4);
     a.needsUpdate = true;
   }
@@ -144,6 +150,7 @@ export function createProps(ctx, sim) {
       }
     }
     const hits = [];
+    const wave = isMeteorRoll(e) ? createLastWave(e) : null;
     for (const unit of ctx.damageAttachments ?? []) {
       if (records.has(unit.id)) continue;
       const distance = Math.hypot(unit.x-e.x, unit.z-e.z, unit.y-(e.y ?? 0));
@@ -171,6 +178,18 @@ export function createProps(ctx, sim) {
             delay = sweepArrival(e,distance,true);
             demand = Math.hypot(demand,pressure*.66);
           }
+        }
+      }
+      // Overloaded mounts go at once. Near their threshold, a first
+      // outward flex can be followed by release on the visible crest.
+      if (wave && pressure < resistance * 1.4 && distance > e.crater * 1.14) {
+        const roll = .62 * lastWaveGain(distance / wave.reach);
+        const combined = Math.hypot(pressure, pressure * roll);
+        const releaseAt = lastWaveTime(wave, distance);
+        if (roll > .08 && combined >= resistance && releaseAt > e.time + delay) {
+          const hit = { id, entry, unit, offset, o, x, z, pressure, resistance, distance, time: e.time + delay };
+          hits.push({ ...hit, releaseAt }, { ...hit, time: releaseAt, pressure: combined, release: true });
+          return;
         }
       }
       if (demand < resistance || !Number.isFinite(delay)) return;
@@ -253,23 +272,32 @@ export function createProps(ctx, sim) {
     e = hit.e ?? e;
     if (hit.attachment) return detach(hit.attachment, e, hit.pressure);
     const { id, entry, unit, offset, o, x, z, pressure, resistance, distance, time } = hit;
-    if (records.has(id)) return;
+    const previous = records.get(id);
+    if (hit.release ? previous?.releaseAt !== time : previous) return;
     const dx = distance ? (x - e.x) / distance : 1, dz = distance ? (z - e.z) / distance : 0;
-    const angle = Math.min(1.56, .38 + 2.6 * (pressure / resistance - 1));
+    const angle = hit.releaseAt ? .16 * pressure / resistance : Math.min(1.56, .38 + 2.6 * (pressure / resistance - 1));
     const { lift, end } = support(unit, entry.qBuf, o, dx, dz, angle);
-    const record = { id, kind: unit.kind, material: bases[unit.kind][0], x, z, dx, dz, angle, pressure,
+    const record = Object.assign(previous ?? {}, { id, kind: unit.kind, material: bases[unit.kind][0], x, z, dx, dz, angle, pressure,
       offset, count: unit.vCnt, time, offsetY: lift-entry.qBuf[o+1],
-      lift: lift+(ctx.getGroundY?.(x,z) ?? entry.qBuf[o+1])-entry.qBuf[o+1], obstacle: null };
+      lift: lift+(ctx.getGroundY?.(x,z) ?? entry.qBuf[o+1])-entry.qBuf[o+1], obstacle: null });
     records.set(id, record);
-    // A felled pole drops the spans to both neighbours (poles stand <= 42 m apart).
-    if (unit.kind === 'pole' && (!e.quake || angle > 1)) cutCables(e, e.x, e.z, distance + 24);
     if (!cells.has(entry)) {
       cells.set(entry, []);
       ctx.streetStreamer.reserveMotion(entry, true);
     }
-    cells.get(entry).push(record);
-    const meteor = !e.nuclear && !e.secondary && !e.water && !e.chainDepth &&
-      (e.size === 'kecil' || e.size === 'besar' || e.size === 'raksasa');
+    if (!previous) cells.get(entry).push(record);
+    if (hit.releaseAt) {
+      record.releaseAt = hit.releaseAt;
+      if (entry.mesh) write(entry.mesh.geometry, record);
+      return;
+    }
+    if (hit.release) {
+      record.lastWaveAt = time;
+      record.releaseAt = null;
+    }
+    // A felled pole drops the spans to both neighbours (poles stand <= 42 m apart).
+    if (unit.kind === 'pole' && (!e.quake || angle > 1)) cutCables(e, e.x, e.z, distance + 24);
+    const meteor = isMeteorRoll(e);
     if ((e.nuclear || meteor || (e.quake && angle > 1)) && loose.has(unit.kind) && launchProp(record,entry,unit,o,e)) {
       if (!entry.propSpin) {
         entry.propSpin = true;

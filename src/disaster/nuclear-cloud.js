@@ -25,19 +25,23 @@ export function seedThermal(e, lite, emit, reserve) {
     footX: 0, footZ: 0, footVX: 0, footVZ: 0, volume: false,
     dx: 0, dz: 0, heat: 1, rotation: 0, feed: 0, spread: 0 };
   const shape = rng(e.seed ^ 0x9845);
-  column.skew = e.regional ? .12+.13*shape() : .05;
-  column.breadth = e.regional ? 1.12+.17*shape() : .98;
+  // Class II has more overhang, not a different silhouette. Broadening the
+  // ring and skewing its lobes too far opens gaps in the fallback billows.
+  column.skew = e.regional ? .065+.055*shape() : .05;
+  column.breadth = e.regional ? 1.11+.065*shape() : .98;
   column.growth *= e.regional ? 1.07+.14*shape() : 1;
   reserve(n);
   COLUMNS.set(e, column);
   let i = 0;
   for (const [share, role] of ROLES) {
     const m = Math.round(n * share);
+    const rim = role === 2 ? Math.round(m * .64) : 0;
     for (let k = 0; k < m && i < n; k++, i++) {
       const p = emit(CROWN, e.x, e.y, e.z, 0, 0, 0, 1, e.lifetime, 0);
       if (!p) return column;
-      p.event = { column, role, stem: role < 3, core: k % 6 === 1,
-        angle: k * 2.39996, phase: tau * random(), level: (k + .5) / m, jitter: random(),
+      const collar = k < rim;
+      p.event = { column, role, stem: role < 3, core: k % 6 === 1, collar,
+        angle: collar ? tau*k/rim : k * 2.39996, phase: tau * random(), level: (k + .5) / m, jitter: random(),
         width: (.8 + .4 * random()) * (lite ? 1.26 : 1) };
     }
   }
@@ -45,7 +49,7 @@ export function seedThermal(e, lite, emit, reserve) {
 }
 
 export function circulate(p, dt, tick, weather, shear, reduced) {
-  const { column: c, role, core, angle, phase, level, jitter, width } = p.event;
+  const { column: c, role, core, collar, angle, phase, level, jitter, width } = p.event;
   const { e } = c, t = p.age, scale = e.altitude;
   advanceColumn(c,t,dt,tick,weather,shear);
   const spin = phase + c.rotation * (.9 + .2 * jitter);
@@ -77,37 +81,47 @@ export function circulate(p, dt, tick, weather, shear, reduced) {
   } else if (role === 2) {
     // Shoulder: the column flares along a curved path into the ring's
     // inner underside, so stem and head read as one body.
-    const u = (level + c.feed * .8) % 1, f = u * u * (3 - 2 * u);
-    const R = c.wide * .42;
-    r = (c.stemR * .8 + (R - c.minor * .6 - c.stemR * .8) * f) * (1 + wob);
-    y = neck + (c.capY - c.minor * .35 - neck) * Math.sqrt(u);
-    az += 1.2 * u + .3 * c.rotation;
-    p.radius = (c.stemR * .95 + c.minor * .7 * f) * width;
-    p.intensity = c.roll * unit(u * 10) * c.source;
-    // The underside of the flare sits in the head's shadow: the dark collar.
-    if (level < .42) {
-      const roll = spin+angle;
-      r = c.stemR*(1.39+.48*Math.cos(roll));
-      y = c.capY*c.belt+c.stemR*.32*Math.sin(roll);
-      p.radius = c.stemR*.71*width;
-      p.intensity = c.roll*c.source;
+    if (collar) {
+      // Reuse shoulder billows for the pale roll under the lip. Its inside
+      // always overlaps the stem; it never hangs halfway down the column.
+      const roll = spin + angle, turn = Math.sin(roll);
+      az = angle + .3 * c.rotation + .046 * turn;
+      r = c.stemR * (1.74 + .14 * Math.cos(roll));
+      y = c.collarY + c.stemR * .17 * turn;
+      p.radius = c.stemR * .82 * width;
+      p.intensity = c.roll * c.source;
+      shade = .8 + .18 * turn;
+      heat = c.glow * .29 + c.ember * .24;
+    } else {
+      const u = (level + c.feed * .8) % 1, f = u * u * (3 - 2 * u);
+      const R = c.wide * .42;
+      r = (c.stemR * .8 + (R - c.minor * .6 - c.stemR * .8) * f) * (1 + wob);
+      y = neck + (c.capY - c.minor * .35 - neck) * Math.sqrt(u);
+      az += 1.2 * u + .3 * c.rotation;
+      p.radius = (c.stemR * .78 + c.minor * .34 * f) * width;
+      p.intensity = c.roll * unit(u * 10) * unit((1-u) * 10) * c.source;
+      shade = .32 + .25 * u;
+      heat = c.glow * .49 + c.ember * .89 * (1 - u * .5);
+      intake = .15 * (1 - u);
     }
-    shade = .32 + .25 * u;
-    heat = c.glow * .6 + c.ember * 1.3 * (1 - u * .5);
-    intake = .15 * (1 - u);
   } else {
     // Cap: a vortex ring. phi turns so material rises through the centre
     // (inner side) and sinks on the outside.
-    const R = c.wide * .42, phi = spin * (core ? .6 : 1);
-    const tube = c.minor * (core ? .45 : .8 + .3 * jitter) * (1 + .6 * wob);
-    const ringR = R + Math.cos(phi) * tube, ringY = c.capY + Math.sin(phi) * tube * (.7 + .3 * c.flat);
+    // Low-discrepancy angles cover the rim even with the lite budget.
+    // Billboards have their own radius: keep the centres inside the cap
+    // so the lower row cannot bury the collar when viewed from a street.
+    const R = c.wide * .46;
+    const phi = angle * .558 + .22 * Math.sin(phase) + c.rotation * (.96 + .08 * jitter);
+    const tube = c.minor * (.78 + .21 * jitter) * (1 + .6 * wob);
+    const ringR = R + Math.cos(phi) * tube;
+    const ringY = c.capY + Math.sin(phi) * tube * (.42 + .19 * c.flat);
     // Before the ring forms the head is a fireball: points in a ball.
     const ct = 1 - 2 * level, st = Math.sqrt(Math.max(0, 1 - ct * ct));
     const ball = c.span * (core ? .25 : .5);
     r = (ball * st) * (1 - c.roll) + (core ? R * .55 * jitter : ringR) * c.roll;
     y = (c.capY + ball * ct * .8) * (1 - c.roll) + (core ? c.capY + c.minor * .35 : ringY) * c.roll;
     // Fill the dome over the hollow of the ring so the head is never a donut.
-    p.radius = (core ? c.minor * 1.25 + R * .2 : c.minor * (.62 + .3 * jitter)) * width + c.spread * .08;
+    p.radius = (core ? c.minor * .87 + R * .13 : c.minor * (.53 + .22 * jitter)) * width + c.spread * .08;
     if (c.roll < 1) p.radius = p.radius * c.roll + c.span * width * (core ? .5 : .36) * (1 - c.roll);
     p.intensity = .9 - .35 * t / p.life;
     // Crest and outer rim catch the light; the rolled-under lip and the
@@ -127,8 +141,10 @@ export function circulate(p, dt, tick, weather, shear, reduced) {
   p.z = e.z + p.vz + Math.sin(az) * r;
   p.y = e.y + y;
   p.heat = (reduced ? .22 : .62) * (c.heat ** 3 * (role === 3 ? (core ? 1.45 : 1) : .46) + heat);
-  // Encode: integer part column occlusion (0..31), fraction base dirt.
-  p.haze = Math.round(unit(shade) * 31) + Math.min(.99, intake);
+  if (role === 3) p.heat *= 1 - (e.regional ? .27 : .14) * c.roll;
+  // CROWN: bit 6 selects the coarser Class II grain; bit 5 marks the
+  // collar. The lower 5 bits are occlusion and the fraction is dirt.
+  p.haze = (e.regional ? 64 : 0) + (collar ? 32 : 0) + Math.round(unit(shade) * 31) + Math.min(.99, intake);
 }
 
 // Advance independently of sprite-pool eviction so a later event cannot
@@ -161,7 +177,7 @@ export function advanceColumn(c,t,dt,tick,weather,shear) {
     c.x += c.dx * dt;
     c.z += c.dz * dt;
     // The ring spins fast while hot, then slows as it cools and mixes.
-    c.rotation += dt * (.12 + 1.1 * c.heat);
+    c.rotation += dt * (.12 + 1.1 * c.heat) * (e.regional ? .78 : 1);
     // Feeding: material keeps climbing the stem, fastest while it is hot.
     c.feed += dt * (.035 + .9 * c.speed + .05 * c.heat);
     c.source = (1 - unit((t / e.lifetime - .54) / .44)) * (1 - .38 * c.rain);
@@ -175,7 +191,8 @@ export function advanceColumn(c,t,dt,tick,weather,shear) {
     c.capY = scale * c.height + c.span * (.32 - .22*c.roll);
     c.top = c.capY + c.minor;
     c.stemR = c.span * ((e.regional ? .19 : .168) + .055 * c.heat) * Math.sqrt(c.roll);
-    c.belt = .5+.058*Math.sin(c.phase+c.feed*2.2);
+    // Keep this shoulder anchor in step with mushField in post/dust-wake.js.
+    c.collarY = c.capY - .9*c.minor - c.stemR*(.72 + .08*Math.sin(c.phase+c.feed*2.2));
     // Incandescence: white-hot at ignition, orange by 3 s, dull red by 10 s;
     // a residual glow survives deep inside the ring long after.
     c.glow = Math.exp(-t / (e.regional ? 22 : 16));

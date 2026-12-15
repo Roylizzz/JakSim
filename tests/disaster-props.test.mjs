@@ -1,3 +1,4 @@
+import { createLastWave, lastWaveTime } from '../src/disaster/meteor-dust.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerScreens } from '../src/disaster/attachments.js';
@@ -97,4 +98,41 @@ test('a severed host removes the matching screen, frame and light once, then res
   sim.props.step();
   assert.equal(sim.ledger.props.size,2);
   sim.dispose();
+});
+
+test('a loose meteor prop flexes, survives rebind and hands off once to the solver on the dust crest', () => {
+  const lifted = [], unit = { kind: 'tent', p: [0,0,0, 2,0,1, 1,2,2], vCnt: 3 };
+  const entry = { bm: { name: 'roof' }, cx: 0, cz: 0, qBuf: [55,0,0,0,1,1,1,1,1,1] };
+  const ctx = { analyticalPicker: { setSupportedHeight() {} }, streetStreamer: {
+    visitFurniture(x,z,r,fn) { fn(entry, unit, 0, 0, 55); }, reserveMotion() {},
+  }};
+  const sim = createSimulation(ctx);
+  sim.install('debris', { spawn: p => lifted.push(p) });
+  sim.install('terrain', { blocked: () => false });
+  sim.install('props', createProps(ctx, sim));
+  const e = { x: 0, z: 0, time: 0, size: 'kecil', crater: 19, reach: 105, speed: 76, seed: 8 };
+  sim.pressure = () => .145; // below initial release for this mount
+  sim.props.impact(e);
+  sim.time = sim.arrival(e, 55) + .001;
+  sim.props.step();
+  const r = sim.ledger.props.get('roof:0:0:0');
+  const at = lastWaveTime(createLastWave(e), 55);
+  assert.equal(r.releaseAt, at);
+  const g = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(unit.p, 3));
+  sim.props.bind(entry, g);
+  assert.ok(g.attributes.aPropFall.getX(0) > 0 && g.attributes.aPropFall.getZ(0) < 0);
+  sim.time = at - .001; sim.props.step();
+  assert.equal(lifted.length, 0);
+  sim.time = at + .001; sim.props.step();
+  assert.equal(lifted.length, 1);
+  assert.equal(r.lastWaveAt, at);
+  assert.ok(r.rotation && lifted[0].vx > 0);
+  sim.props.impact(e);
+  sim.props.step();
+  assert.equal(lifted.length, 1);
+  assert.equal(sim.ledger.props.size, 1);
+  sim.reset();
+  assert.equal(sim.props.stats().fronts, 0);
+  sim.dispose();
+  g.dispose();
 });

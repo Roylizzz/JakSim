@@ -103,15 +103,17 @@ test('ghost falls share the batch buffers, filter by owner and release without d
   assert.ok(ghost.castShadow);
   const depth = { uniforms: {}, vertexShader: '#include <project_vertex>', fragmentShader: 'void main() {}' };
   ghost.customDepthMaterial.onBeforeCompile(depth);
-  assert.match(depth.vertexShader, /uFallMat\[slot\]/);
+  assert.match(depth.vertexShader, /fallFind\(owner\)/);
   assert.match(depth.fragmentShader, /vFallY < vFallFloor/);
   assert.equal(ghost.geometry.attributes.position, source.geometry.attributes.position, 'no copy, no upload');
   const sh = { uniforms: {}, vertexShader: 'void main() {\n#include <project_vertex>\n}', fragmentShader: 'void main() {\n#include <opaque_fragment>\n}' };
   ghost.material.onBeforeCompile(sh);
   assert.match(sh.vertexShader, /aMeta\.x \+ 1\.0/);
   assert.equal(sh.uniforms.uFallCount.value, 1);
-  assert.equal(sh.uniforms.uFallFid.value[0], 8);
-  assert.equal(depth.uniforms.uFallMat, sh.uniforms.uFallMat);
+  assert.equal(sh.uniforms.uFallKeys.value[0], 8);
+  assert.equal(sh.uniforms.uFallKeys.value[1], 1e9, 'unused keys sort past every owner');
+  assert.equal(sh.uniforms.uFallRows.value[0], body.row);
+  assert.equal(depth.uniforms.uFallBodies, sh.uniforms.uFallBodies, 'colour and depth read one table');
   // A parked batch (cold store) hides the wrapper with it.
   source.geometry.boundingSphere = new Sphere(new Vector3(0, -1e9, 0), 1);
   assert.ok(ghost.geometry.boundingSphere.center.y < -1e8);
@@ -215,13 +217,17 @@ test('overlapping drops of the same owner keep independent floor spans and trans
   lower.pose.makeTranslation(0,-3,0);
   ghosts.update();
   assert.equal(ghosts.stats().ghostBatches,2);
+  assert.notEqual(upper.row, lower.row);
   for (const body of [upper,lower]) {
     const g = body.ghosts[0];
     const sh = { uniforms:{}, vertexShader:'#include <project_vertex>', fragmentShader:'void main() {}' };
     g.mesh.customDepthMaterial.onBeforeCompile(sh);
-    assert.equal(sh.uniforms.uFallInfo.value[0].x,body.cut);
-    assert.equal(sh.uniforms.uFallSpan.value[0].x,body.top);
-    assert.deepEqual(sh.uniforms.uFallMat.value[0],body.pose);
+    assert.equal(sh.uniforms.uFallCount.value, 1);
+    assert.equal(sh.uniforms.uFallRows.value[0], body.row);
+    const d = sh.uniforms.uFallBodies.value.image.data, o = body.row * 24;
+    assert.equal(d[o + 16], body.cut);
+    assert.equal(d[o + 20], body.top);
+    assert.deepEqual([...d.subarray(o, o + 16)], body.pose.elements);
   }
   ghosts.detach(upper);
   assert.equal(ghosts.stats().ghostBatches,1);
@@ -311,4 +317,53 @@ test('a shaft whose base fails breaks at its root; the plinth and foundation nev
     assert.ok(Math.abs(hit.cutY - .13 * 132) < 1e-6, `root break at ${hit.cutY}`);
   }
   sim.dispose();
+});
+
+test('one pass serves many owners of a batch: sorted keys, binary search, rows recycled', async () => {
+  const { SLOTS, ROWS } = await import('../src/disaster/ghost-fall.js');
+  const scene = new Scene(), source = ownedBatch(3);
+  scene.add(source);
+  const ghosts = createGhostFalls({ scene, resources: createResourceRegistry() });
+  const host = fid => ({ fid, x0: -1, x1: 1, z0: -1, z1: 1 });
+  const bodies = [];
+  // Attach in reverse so the pass must sort.
+  for (let k = 99; k >= 0; k--) { const b = { cut: k, top: k + 3 }; assert.ok(ghosts.attach(b, host(k * 7))); bodies.push(b); }
+  assert.equal(ghosts.stats().ghostBatches, 1, `${bodies.length} owners, one pass (SLOTS ${SLOTS})`);
+  const g = bodies[0].ghosts[0];
+  const sh = { uniforms: {}, vertexShader: '#include <project_vertex>', fragmentShader: 'void main() {}' };
+  g.mesh.customDepthMaterial.onBeforeCompile(sh);
+  const keys = [...sh.uniforms.uFallKeys.value.subarray(0, 100)];
+  assert.deepEqual(keys, [...keys].sort((a, b) => a - b));
+  // The GLSL search is mirrored here on the same arrays.
+  const find = owner => {
+    let lo = 0, hi = sh.uniforms.uFallCount.value - 1;
+    for (let k = 0; k < 8 && lo <= hi; k++) {
+      const mid = (lo + hi) >> 1, key = sh.uniforms.uFallKeys.value[mid];
+      if (Math.abs(key - owner) < .5) return sh.uniforms.uFallRows.value[mid];
+      if (key < owner) lo = mid + 1; else hi = mid - 1;
+    }
+    return -1;
+  };
+  for (const b of bodies) assert.equal(find(b.fid + 1), b.row);
+  assert.equal(find(2), -1);
+  assert.ok(2 ** 8 >= SLOTS, 'eight steps cover a full pass');
+  const row = bodies[5].row;
+  ghosts.detach(bodies[5]);
+  const again = { cut: 0, top: 1 };
+  ghosts.attach(again, host(1000));
+  assert.equal(again.row, row, 'a freed row is reused');
+  assert.ok(ROWS >= 128 * 2);
+  ghosts.reset();
+});
+
+test('node owners: a figure is a statue, a station entrance a light portal, a realm an ensemble', async () => {
+  const { nodeKind, archetype } = await import('../src/disaster/archetype.js');
+  assert.equal(nodeKind({ n: 'Monumen Selamat Datang', t: 'monument' }), 'statue');
+  assert.equal(nodeKind({ n: 'Patung Kuda', t: '' }), 'statue');
+  assert.equal(nodeKind({ n: 'MRT Bundaran HI · Pintu D', t: 'train_station' }), 'portal');
+  assert.equal(nodeKind({ n: 'Bundaran SCBD, Kanopi Daun SCBD Park & Fasilitas EV Hub', t: 'streetscape' }), 'ensemble');
+  assert.equal(nodeKind({ n: 'Median Jl. Majapahit', t: 'streetscape' }), 'ensemble');
+  const a = archetype({ kind: 'm', rec: { n: 'Taman', t: 'park' } }, 16, 900, {});
+  assert.equal(a.kind, 'ensemble');
+  assert.ok(a.ensemble && !a.persist && !a.snap, 'never one rigid body');
 });

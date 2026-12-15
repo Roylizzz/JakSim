@@ -1,11 +1,22 @@
 import * as THREE from 'three';
-import { craterUniforms, CRATER_COLUMN_TOP, MAX_CRATERS } from './crater-shader.js';
+import { craterUniforms, CRATER_COLUMN_TOP, CRATER_CUT_EDGE, MAX_CRATERS } from './crater-shader.js';
+import { breachPoints, setDryBasins } from './fountain-basins.js';
+import { PROFILES } from './meteor.js';
 import { rng } from './random.js';
 
 // World-aligned metre lattice. One owner per quad, even when bowls intersect.
 const SIDE = 40, ROW = SIDE + 1, COUNT = ROW * ROW;
 // Above this many tiles a crater mesh is built across frames.
 const DEFER_TILES = 36;
+// 1 - .047 - .033 is the smallest possible ragged-edge multiplier.
+// A tile outside this conservative circle can only hold ejecta, never a cut.
+const MIN_EDGE_FACTOR = .92;
+const cutReach = (radius, pad = 0) => (radius * CRATER_CUT_EDGE + pad) / MIN_EDGE_FACTOR;
+function meetsCut(i, j, c) {
+  const dx = Math.max(0, Math.abs((i + .5) * SIDE - c.x) - SIDE / 2);
+  const dz = Math.max(0, Math.abs((j + .5) * SIDE - c.z) - SIDE / 2);
+  return dx * dx + dz * dz <= cutReach(c.radius) ** 2;
+}
 const tileKey = (i, j) => i * 65536 + j;
 const cell = x => Math.floor(x / SIDE);
 const clamp = x => Math.max(0, Math.min(1, x));
@@ -52,7 +63,7 @@ function soilMaterial(ctx, clock) {
 // Albedo of the city's lake/canal water (ground.js water4), linear.
 export const FLOOD_ALBEDO = [0.012, 0.034, 0.042];
 // Beyond this normalised edge the city's own water surface survives the cut.
-export const CITY_WATER_EDGE = 1.04;
+export const CITY_WATER_EDGE = CRATER_CUT_EDGE;
 function waterMaterial(ctx, clock) {
   const m = new THREE.MeshStandardMaterial({ roughness: .1, metalness: 0 });
   m.color.setRGB(...FLOOD_ALBEDO, THREE.LinearSRGBColorSpace);
@@ -217,23 +228,50 @@ export function createTerrain(ctx, sim) {
   const root = new THREE.Group();
   root.name = 'disaster:terrain';
   root.userData.dyn = true;
-  const tiles = new Map(), polygons = new Map();
-  for (const p of ctx.waterSurfaces || []) {
-    for (let j = cell(p.z0); j <= cell(p.z1); j++) for (let i = cell(p.x0); i <= cell(p.x1); i++) {
-      const key = tileKey(i, j);
-      if (!polygons.has(key)) polygons.set(key, []);
-      polygons.get(key).push(p);
+  const tiles = new Map(), polygons = new Map(), dryBasins = new Set();
+  let indexed = 0, waterSurfaces;
+  function syncWaterSurfaces() {
+    const list = ctx.waterSurfaces;
+    if (list !== waterSurfaces || (list && indexed > list.length)) {
+      polygons.clear();
+      indexed = 0;
+      waterSurfaces = list;
     }
+    if (!list || indexed === list.length) return;
+    let changed = false;
+    for (; indexed < list.length; ++indexed) {
+      const p = list[indexed];
+      for (let j = cell(p.z0); j <= cell(p.z1); j++) for (let i = cell(p.x0); i <= cell(p.x1); i++) {
+        const key = tileKey(i, j);
+        if (!polygons.has(key)) polygons.set(key, []);
+        polygons.get(key).push(p);
+      }
+      // If the chunk containing a bespoke fountain arrives after impact,
+      // replay just its structural state, not debris or an impact effect.
+      if (p.index != null && !dryBasins.has(p.index) && craters.some(c => basinBreak(p,c).length)) {
+        dryBasins.add(p.index);
+        changed = true;
+      }
+    }
+    if (changed) setDryBasins(ctx, dryBasins);
+  }
+  syncWaterSurfaces();
+
+  function basinBreak(basin, c) {
+    if (c.nuclear || (c.impactY ?? basin.y) > Math.max(basin.y, engine.getBaseY(c.x,c.z)) + 2) return [];
+    return breachPoints(basin, c, ctx.inRing, (px,pz) => radiusAt(c, (px-c.x)/c.radius, (pz-c.z)/c.radius) < .97);
   }
 
-  function baseWater(x, z) {
+  function baseWater(x, z, excludeBasins = false, detectBasin = false) {
     const list = polygons.get(tileKey(cell(x), cell(z)));
     if (list) for (const p of list) {
+      if (p.index == null ? detectBasin : !detectBasin && (excludeBasins || dryBasins.has(p.index))) continue;
       if (x < p.x0 || z < p.z0 || x > p.x1 || z > p.z1) continue;
       let wet = false;
       for (const ring of p.rings) if (ctx.inRing(x, z, ring)) wet = !wet;
       if (wet) return p.y;
     }
+    if (detectBasin) return null;
     return engine.inRiver(x, z) ? engine.getWaterY(0, 0, true) : null;
   }
 
@@ -264,17 +302,29 @@ export function createTerrain(ctx, sim) {
   }
   const heightAt = (x, z) => sample(x, z, false);
   function waterY(x, z) {
+    syncWaterSurfaces();
+    // The ejecta apron is wider than the visible cut. Outside it, the static
+    // water mesh is still authoritative even when a terrain tile covers it.
+    const cut = craters.some(c => {
+      const dx = (x - c.x) / c.radius, dz = (z - c.z) / c.radius;
+      return dx * dx + dz * dz < 1.3 && radiusAt(c, dx, dz) < CITY_WATER_EDGE;
+    });
+    if (!cut) return baseWater(x, z);
     const y = sample(x, z, true);
     if (y === undefined) return baseWater(x, z);
     return y != null && y > heightAt(x, z) ? y : null;
   }
   const waterAt = (x, z) => waterY(x, z) != null;
+  const containedWaterAt = (x, z) => {
+    syncWaterSurfaces();
+    return baseWater(x, z, false, true) != null && baseWater(x, z, true) == null;
+  };
 
-  function blocked(x, z, pad = 0) {
-    for (let i = 0; i < craters.length; i++) {
-      const c = craters[i], dx = x - c.x, dz = z - c.z, limit = c.radius * 1.12 + pad;
+  function blocked(x, z, pad = 0, cuts = craters) {
+    for (let i = 0; i < cuts.length; i++) {
+      const c = cuts[i], dx = x - c.x, dz = z - c.z, limit = cutReach(c.radius, pad);
       if (dx * dx + dz * dz <= limit * limit &&
-          radiusAt(c, dx / c.radius, dz / c.radius) <= 1.01 + pad / c.radius) return true;
+          radiusAt(c, dx / c.radius, dz / c.radius) < CRATER_CUT_EDGE + pad / c.radius) return true;
     }
     return false;
   }
@@ -368,12 +418,14 @@ export function createTerrain(ctx, sim) {
       // thinner blanket dissolves into the ground instead of z-fighting it.
       // Solid out to one lattice diagonal past the city cut (edge 1.04), so a
       // triangle straddling the cut never dissolves over the hole it closes.
-      const sealed = edge < 1.04 + 1.5 / owner.radius;
+      const sealed = edge < CRATER_CUT_EDGE + 1.5 / owner.radius;
       crust[k * 4] = sealed ? (owner.radius < 10 ? 2 : 1) : clamp((y - .06) / .22);
       crust[k * 4 + 1] = bitumen ? 1 : 0;
       pos[n + 1] = base + y + bump(bitumen, edge, grain);
       soilColor(color, n, edge, y, grain, bitumen, owner);
-      level = (wetCandidate ? baseWater(x, z) : null) ?? (edge < .88 ? level : null);
+      // An excavated fountain is a broken container. Only open water can
+      // feed a lasting replacement sheet at its pre-impact elevation.
+      level = (wetCandidate ? baseWater(x, z, !owner.nuclear) : null) ?? (edge < .88 ? level : null);
       crust[k * 4 + 2] = owner.time;
       crust[k * 4 + 3] = level == null ? (1 - smooth((edge - .32) / .59)) * (owner.secondary ? .36 : 1) : 0;
       if (level == null) continue;
@@ -423,6 +475,8 @@ export function createTerrain(ctx, sim) {
     box.fill(0);
     const ready = craters.filter(c => !c.pending);
     uniforms.uCraterCount.value = ready.length;
+    ctx.apillRegistry?.syncGroundCuts?.(ready.length ? (x, z) => blocked(x, z, 0, ready) : null);
+    if (ctx.SH) ctx.SH.damageDirty = ctx.SH.localCutDirty = true;
     // Excavation is a column: masts, poles, decks and signs above the bowl go
     // with it. Debris rigid bodies use their own material and keep flying.
     uniforms.uCraterCeiling.value = ready.length ? CRATER_COLUMN_TOP : 2.2;
@@ -445,67 +499,105 @@ export function createTerrain(ctx, sim) {
       queued.set(key, waiting=[]);
       queue.push([i,j]);
     }
-    waiting.push(c);
+    if (c) waiting.push(c);
   }
 
   function impact(e) {
     const { x, z, crater: radius, depth } = e;
     if (scope.disposed || !(radius >= 1 && radius <= 256 && depth > 0)
       || !Number.isFinite(x + z + depth) || x < west || x > east || z < north || z > south) return;
+    syncWaterSurfaces();
     // The GPU cut list is bounded, the launch history is not. Retire
     // satellite pits before primary cuts and refresh their old mesh tiles.
     if (craters.length >= MAX_CRATERS) {
       const index = craters.findIndex(c => c.secondary);
       if (index < 0 && e.secondary) return;
       const [old] = craters.splice(Math.max(0,index),1);
-      const cleanup = {pending:0};
       for (let j=cell(old.z-old.extent); j<=cell(old.z+old.extent); j++) {
         for (let i=cell(old.x-old.extent); i<=cell(old.x+old.extent); i++) {
           const key = tileKey(i,j);
           if (queued.has(key)) continue;
-          cleanup.pending++;
-          enqueue(cleanup,i,j);
+          enqueue(null,i,j);
         }
       }
     }
-    const level = baseWater(x, z) ?? (e.water ? engine.getWaterY() : null);
+    const isBasinHit = !e.nuclear && baseWater(x, z, false, true) != null;
+    const level = baseWater(x, z, !e.nuclear) ?? (e.water && !isBasinHit ? engine.getWaterY() : null);
     const c = { id: e.id, seed: e.seed, nuclear: !!e.nuclear, x, z, radius, depth, level, water: level != null,
-      bearing: Math.atan2(e.vz || 0, e.vx || 0), time: e.time ?? sim.time, phase: rng(e.seed)() * Math.PI * 2, secondary: !!e.secondary };
+      impactY: e.y, bearing: Math.atan2(e.vz || 0, e.vx || 0), time: e.time ?? sim.time, phase: rng(e.seed)() * Math.PI * 2, secondary: !!e.secondary };
+    let debrisBudget = 18;
+    const broken = [];
+    if (!e.nuclear) for (const basin of ctx.fountainBasins || []) {
+      const points = basinBreak(basin, c);
+      if (!points.length) continue;
+      if (!dryBasins.has(basin.index) && basin.foundation && debrisBudget) {
+        const n = Math.min(points.length, 4, debrisBudget);
+        debrisBudget -= n;
+        for (let i = 0; i < n; ++i) {
+          const p = points[Math.floor(i * points.length / n)];
+          // The same fountain can have both an OSM water polygon and a
+          // tagged fountain overlay. Don't spawn the same rim stone twice.
+          if (!broken.some(([,q]) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 1)) broken.push([basin, p]);
+        }
+      }
+      dryBasins.add(basin.index);
+    }
+    setDryBasins(ctx, dryBasins);
     // Sub-two-metre fragments need a skirt at least half a cell wide. Without
     // it a subpixel shift of the centre can uncover the diagonal at the cut.
-    c.support = Math.max(c.nuclear ? 1.44 : EJECTA_REACH, 1.04 + .75 / radius);
-    c.support2 = (c.support / .92) ** 2;
-    c.extent = radius * c.support / .92 + 1;
+    c.support = Math.max(c.nuclear ? 1.44 : EJECTA_REACH, CRATER_CUT_EDGE + .75 / radius);
+    c.support2 = (c.support / MIN_EDGE_FACTOR) ** 2;
+    c.extent = radius * c.support / MIN_EDGE_FACTOR + 1;
     craters.push(c);
     const list = [];
     for (let j = cell(z - c.extent); j <= cell(z + c.extent); j++) {
       for (let i = cell(x - c.extent); i <= cell(x + c.extent); i++) list.push([i, j]);
     }
-    // Ground heights change at once (engine deformation is analytic); only
-    // the crater mesh is built. A surface burst touches ~10^5 lattice
-    // vertices, so its tiles are built over a few frames, centre first, and
-    // the city ground is cut only once the crater mesh is there to show.
-    if (list.length > DEFER_TILES) {
+    // Open every in-game meteor cut in the impact frame. Asphalt, markings
+    // and their shadows must not cap a sunken road while distant dust tiles
+    // wait for the 4ms render budget. Keep oversized events on the lazy path.
+    if (!c.nuclear && list.length > DEFER_TILES && radius <= PROFILES.raksasa.crater) {
+      for (const [i, j] of list) {
+        if (meetsCut(i, j, c)) buildQueued(i, j);
+        else if (!queued.has(tileKey(i, j))) enqueue(null, i, j);
+      }
+    } else if (list.length > DEFER_TILES) {
       const mid = (a, b) => Math.hypot((a + .5) * SIDE - x, (b + .5) * SIDE - z);
       list.sort((a, b) => mid(b[0], b[1]) - mid(a[0], a[1]));
       c.pending = list.length;
       for (const [i, j] of list) enqueue(c,i,j);
-    } else for (const [i, j] of list) rebuild(tileKey(i, j), i, j);
+    } else for (const [i, j] of list) buildQueued(i, j);
     engine.setDeformation(field);
     syncCuts();
+    for (let i = 0; i < broken.length; ++i) {
+      const [basin, p] = broken[i], dist = Math.hypot(p.x - x, p.z - z);
+      const angle = dist > .1 ? Math.atan2(p.z - z, p.x - x) : c.bearing + i;
+      const speed = Math.min(14, Math.sqrt(depth) * 3.6), len = Math.min(2.8, Math.max(.65, p.len));
+      sim.debris?.spawn?.({ x: p.x, y: basin.y + .16, z: p.z, sx: len, sy: .34, sz: .55,
+        vx: Math.cos(angle) * speed, vy: speed * .43, vz: Math.sin(angle) * speed, angle: p.angle,
+        material: 'masonry', color: 0x807c73, seed: (e.seed ^ Math.imul(basin.index + i, 31337)) >>> 0 });
+    }
     clock.value = sim.time;
     if (!root.parent) ctx.scene.add(root);
+  }
+
+  // An immediate road cut can consume a tile queued by an older impact.
+  // Wake its waiters once; the stale queue entry later costs only a lookup.
+  function buildQueued(i, j) {
+    const key = tileKey(i, j), waiting = queued.get(key);
+    rebuild(key, i, j);
+    if (!waiting) return false;
+    let ready = false;
+    for (const c of waiting) if (--c.pending === 0) ready = true;
+    queued.delete(key);
+    return ready;
   }
 
   function drain(budget) {
     const until = performance.now() + budget;
     while (queue.length && (budget === Infinity || performance.now() < until)) {
-      const [i,j] = queue.pop(), key = tileKey(i,j);
-      rebuild(key,i,j);
-      let ready = false;
-      for (const c of queued.get(key)) if (--c.pending === 0) ready = true;
-      queued.delete(key);
-      if (ready) syncCuts();
+      const [i, j] = queue.pop();
+      if (queued.has(tileKey(i, j)) && buildQueued(i, j)) syncCuts();
     }
   }
 
@@ -516,6 +608,8 @@ export function createTerrain(ctx, sim) {
     root.removeFromParent();
     engine.setDeformation(null);
     craters.length = 0;
+    dryBasins.clear();
+    setDryBasins(ctx, dryBasins);
     syncCuts();
   }
   scope.trackCleanup(reset);
@@ -527,9 +621,9 @@ export function createTerrain(ctx, sim) {
     }
     return { craters: craters.length, tiles: tiles.size, wetTiles, triangles };
   }
-  return { impact, blocked, waterAt, waterY, heightAt, reset, dispose: scope.dispose, stats,
+  return { impact, blocked, waterAt, waterY, containedWaterAt, heightAt, reset, dispose: scope.dispose, stats,
     flush: () => drain(Infinity),
-    render() { clock.value = sim.time; if (queue.length) drain(4); } };
+    render() { syncWaterSurfaces(); clock.value = sim.time; if (queue.length) drain(4); } };
 }
 
 function gridStep(x, dx) {

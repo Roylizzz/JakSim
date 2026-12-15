@@ -25,6 +25,14 @@ export const ARCHETYPES = {
   // A cast figure on a plinth (node monuments): the figure is anchored at its
   // feet, so it breaks off at the plinth top long before the plinth fails.
   statue: { resist: 0.55, mode: 'topple', snap: [0.62, 0.74], section: 0.5, persist: true, pitch: 4, hold: 0, yields: 0.16 },
+  // A landmark's realm (bundaran island, median, park furniture, kiosks,
+  // canopies, fountain basins) drawn under one owner. It is many small
+  // free-standing things, never one rigid body: each 2 m patch of it breaks
+  // on its own (damage-view.js), the pieces fly as debris, nothing tips as
+  // a whole.
+  ensemble: { resist: 0.8, mode: null, pitch: null, hold: 0, ensemble: true },
+  // A station entrance or lift: a light roof on posts.
+  portal: { resist: 0.72, mode: 'shed', fold: [0.35, 0.8], pitch: 3, hold: 0 },
   // Bespoke structural systems. Each fails the way its system fails, not by
   // the box rule; the geometry that falls is still the builder's own.
   // Core-wall high-rise: the curtain wall sheds first, the stiff core holds
@@ -85,10 +93,25 @@ export const isBespoke = (rec = {}) => !!(rec.mon || rec.isq || rec.hp || rec.lm
 // Node monuments ('m') and the Bundaran HI plaza ('hi') are landmark-built.
 export const isBespokeEntity = e => e?.kind === 'm' || e?.kind === 'hi' || isBespoke(e?.rec);
 
+// Node owners are not all figures: a station entrance or a landmark's whole
+// streetscape is registered the same way. Only a cast or carved figure,
+// column or memorial is a statue.
+const FIGURE_T = /^(monument|memorial|artwork|statue|sculpture|obelisk|column|tugu)$/;
+export function nodeKind(rec = {}) {
+  const t = String(rec.t || ''), n = String(rec.n || '');
+  if (FIGURE_T.test(t) || (!t && MONUMENT.test(n))) return 'statue';
+  if (/station|entrance|subway|lift|elevator/.test(t) || /^MRT |pintu|lift/i.test(n)) return 'portal';
+  return 'ensemble';
+}
+
 export function archetype(entity, height, area, profile) {
   const rec = entity?.rec || {};
   const bespoke = isBespokeEntity(entity);
-  const tagged = entity?.kind === 'hi' ? { ...rec, plaza: true } : entity?.kind === 'm' ? { ...rec, statue: true } : bespoke && !isBespoke(rec) ? { ...rec, bespoke: true } : rec;
+  if (entity?.kind === 'm') {
+    const kind = nodeKind(rec);
+    return { kind, bespoke, ...ARCHETYPES[kind] };
+  }
+  const tagged = entity?.kind === 'hi' ? { ...rec, plaza: true } : bespoke && !isBespoke(rec) ? { ...rec, bespoke: true } : rec;
   const kind = classify(tagged, height, area, profile?.facing, profile?.material);
   return { kind, bespoke, ...ARCHETYPES[kind] };
 }

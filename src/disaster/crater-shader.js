@@ -2,13 +2,17 @@ import { DataTexture, HalfFloatType, LinearFilter, RGBAFormat } from 'three';
 // Keep boot shaders and the lazy simulation on the same uniform objects.
 // Do not consume another sampler in the mobile ground pass.
 export const MAX_CRATERS = 32;
+// Shared by city colour/depth, ghost caps, replacement water and road support.
+export const CRATER_CUT_EDGE = 1.04;
 // Absolute height of the excavated column, above Jakarta's highest DEM ground
 // and below the aviation layer.
 export const CRATER_COLUMN_TOP = 180;
+// Fallen deck spans: one oriented box per span chunk, at the deck's own level.
+export const DECK_MAX = 32;
 export function craterUniforms(ctx) {
   return ctx.craterUniforms ??= {
     uDeckCount: { value: 0 },
-    uDeckCut: { value: new Float32Array(8*8) },
+    uDeckCut: { value: new Float32Array(DECK_MAX*8) },
     uCraterCount: { value: 0 },
     uCraterCeiling: { value: 2.2 },
     uCraterBox: { value: new Float32Array(4) },
@@ -255,6 +259,17 @@ const QUAKE_ABOVE_VERT = `
 // zone (reach is ~5.3 crater radii for every size). Battery-lit actors keep
 // their lights: pass { power: false } for vehicles, people and aircraft.
 export const BLACKOUT_RADII = 4.5;
+// The streetlight's additive halo must follow the same feeder as the bulb.
+export const CRATER_POWER_GLSL = `
+    float craterPower(vec3 p) {
+      float power = 1.0;
+      for (int ci = 0; ci < uCraterCount; ci++) {
+        vec4 c = uCraterCuts[ci];
+        power = min(power, smoothstep(${(BLACKOUT_RADII - 0.6).toFixed(1)}, ${BLACKOUT_RADII.toFixed(1)}, length(p.xz - c.xy) * c.z));
+      }
+      return power;
+    }
+`;
 
 export function installCraterShader(ctx, sh, { power = true } = {}) {
   if (sh.fragmentShader.includes('uniform int uCraterCount;')) return;
@@ -287,7 +302,7 @@ export function installCraterShader(ctx, sh, { power = true } = {}) {
     uniform vec4 uCraterBox;
     uniform vec4 uCraterCuts[${MAX_CRATERS}];
     uniform int uDeckCount;
-    uniform vec4 uDeckCut[16];
+    uniform vec4 uDeckCut[${DECK_MAX * 2}];
     #define JAKSIM_CRATER_CUT
     uniform int uScarCount;
     uniform vec4 uScars[4];
@@ -384,14 +399,7 @@ export function installCraterShader(ctx, sh, { power = true } = {}) {
       c = mix(c, c * vec3(.82, .78, .72), .35 * I * scarNoise(p.xz * .7));
       return c * (1.0 - .82 * crack * min(1.0, I * 1.6));
     }
-    float craterPower(vec3 p) {
-      float power = 1.0;
-      for (int ci = 0; ci < uCraterCount; ci++) {
-        vec4 c = uCraterCuts[ci];
-        power = min(power, smoothstep(${(BLACKOUT_RADII - 0.6).toFixed(1)}, ${BLACKOUT_RADII.toFixed(1)}, length(p.xz - c.xy) * c.z));
-      }
-      return power;
-    }
+    ${CRATER_POWER_GLSL}
   ` + sh.fragmentShader.replace(/(vec3 outgoingLight = [^;]*?)totalEmissiveRadiance;/,
       power ? `$1totalEmissiveRadiance * craterPower(${world ? 'vWPos' : 'vCutWorld'});` : '$&')
     .replace('#include <lights_physical_fragment>', `diffuseColor.rgb = quakeCracks(scarAlbedo(diffuseColor.rgb, ${world ? 'vWPos' : 'vCutWorld'}), ${world ? 'vWPos' : 'vCutWorld'});
@@ -428,7 +436,7 @@ export function installCraterShader(ctx, sh, { power = true } = {}) {
         if (d2 > 2.89) continue;
         float edge = sqrt(d2) * (1.0 + 0.047 * sin(9.0*d.x + 5.0*d.y + cut.w)
                                      + 0.033 * sin(19.0*d.y - 13.0*d.x + cut.w));
-        if (edge < 1.04) discard;
+        if (edge < ${CRATER_CUT_EDGE.toFixed(2)}) discard;
         if (edge < craterEdge) { craterEdge = edge; craterDelta = d; }
       }
     }`);
@@ -452,7 +460,7 @@ export const CRATER_HOLE_GLSL = `
       if (d2 > 2.89) continue;
       float edge = sqrt(d2) * (1.0 + 0.047 * sin(9.0*d.x + 5.0*d.y + cut.w)
                                     + 0.033 * sin(19.0*d.y - 13.0*d.x + cut.w));
-      if (edge < 1.04) return true;
+      if (edge < ${CRATER_CUT_EDGE.toFixed(2)}) return true;
     }
     return false;
   }`;

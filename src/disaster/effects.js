@@ -304,17 +304,18 @@ export function createEffects(ctx, sim) {
       const d = r * (jet ? rand() * 0.24 : 0.25 + rand() * 0.68);
       const x = e.x + d * dx, z = e.z + d * dz;
       const radius = (0.09 + rand() * 0.16) * r;
+      const splash = wet || (e.basinWater && jet && i % 2 === 0 && d < 3.6);
       if (!e.nuclear || wet) {
-        emit(wet ? MIST : jet ? SMOKE : DUST, x, e.y, z, dx * speed, lift, dz * speed,
-          radius, (wet ? 3 : jet ? 14 : 8) * (0.65 + rand()), jet ? 1 : 0.83);
+        emit(splash ? MIST : jet ? SMOKE : DUST, x, e.y, z, dx * speed, lift, dz * speed,
+          radius, (splash ? 3 : jet ? 14 : 8) * (0.65 + rand()), jet ? 1 : 0.83);
       }
       for (let j = 0; j < (e.nuclear ? (i%4 === 0 ? 3 : 0) : 5); j++) {
         const v = force * (3 + rand() * 12) * bias;
-        const vy = force * (1 + rand() * (wet ? 8 : 6));
+        const vy = force * (1 + rand() * (splash ? 8 : 6));
         const dir = a + rand() * 0.12;
-        emit(wet ? SPRAY : SPARK, x, e.y + 0.5, z, Math.cos(dir) * v, vy,
+        emit(splash ? SPRAY : SPARK, x, e.y + 0.5, z, Math.cos(dir) * v, vy,
           Math.sin(dir) * v, force * (0.032 + rand() * 0.081),
-          Math.min(vy / 5, (wet ? 1.9 : 0.6) + rand() * 2), 1);
+          Math.min(vy / 5, (splash ? 1.9 : 0.6) + rand() * 2), 1);
       }
     }
     if (e.nuclear) {

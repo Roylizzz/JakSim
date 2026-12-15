@@ -1,3 +1,4 @@
+import { createLastWave, lastWaveTime } from '../src/disaster/meteor-dust.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Scene } from 'three';
@@ -310,5 +311,23 @@ test('late custom structure height is shared by flight contact and blast without
   assert.equal(sim.query(0,0,3)[0].y1,128);
   assert.equal(sim.sweep({x:0,y:145,z:0},{x:0,y:110,z:0},0).y,128);
   assert.equal(ft.rec.h,18);
+  sim.dispose();
+});
+
+test('partial meteor failure follows the visible roll without solving or showering the roof twice', () => {
+  const profile = PROFILES.besar, d = profile.reach * .31;
+  const { lane, sim, step, changes, debris } = setup([feature('block',[rect(d,-8,20,16)],48)]);
+  const e = wave({ ...profile, size: 'besar', vy: -230 });
+  const at = lastWaveTime(createLastWave(e), d);
+  lane.impact(e);
+  step(sim.arrival(e, d) + .001);
+  assert.equal(changes.length, 1);
+  step(at - .001);
+  assert.equal(changes.length, 1);
+  step(at + .001);
+  assert.equal(changes.length, 2);
+  assert.equal(changes[1].lastWaveAt, at);
+  assert.ok(changes[0].cutY > changes[1].cutY);
+  assert.equal(debris.filter(p => p.sheet).length, 2);
   sim.dispose();
 });

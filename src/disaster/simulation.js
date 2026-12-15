@@ -89,6 +89,7 @@ export function createSimulation(ctx) {
     ready = !!sim.terrain && !!sim.debris;
   }
   function field(x, z, out) {
+    out.source = null;
     out.surfaceWind = false;
     out.x = out.z = out.p = out.wind = out.wx = out.wz = 0;
     for (let i = 0; i < fronts.length; i++) {
@@ -108,6 +109,7 @@ export function createSimulation(ctx) {
         out.x = p * dx / Math.max(.01, dist);
         out.z = p * dz / Math.max(.01, dist);
         out.p = p;
+        out.source = e;
       }
       if (wind <= out.wind) continue;
       out.surfaceWind = !!e.nuclear;
@@ -163,6 +165,12 @@ export function createSimulation(ctx) {
     for (const mod of modules.values()) mod.landed?.(p);
   }
   function publish(e) {
+    // A fountain has water at first contact but no continuing supply. Keep
+    // its splash and couple the same impact to the ground below the basin.
+    if (!e.nuclear && e.water && e.crater >= 1 && sim.terrain?.containedWaterAt?.(e.x, e.z)) {
+      e.basinWater = true;
+      e.water = false;
+    }
     e.energy = impactEnergy(e);
     ledger.impacts.push(e);
     fronts.push(e);

@@ -88,8 +88,39 @@ export function createDamageView(ctx, sim) {
     }
     paint(record, record.cutY);
   }
+  // An ensemble owner (a realm of kerbs, kiosks, canopies, basins) defers
+  // to the spatial cells (state DEFER on its fid), and every 4 m patch of
+  // its ground gets its own broken height: a stub where the blast took it,
+  // a torn top where it only lost the upper part, untouched in a lee.
+  const DEFER = 5, ENSEMBLE_PAD = 12;
+  function ensemble(record) {
+    const { fid, entity, state } = record;
+    if (Number.isInteger(fid) && fid >= 0 && fid < FID_PAGES * 256) write(fid >> 8, fid & 255, 0, DEFER, 0);
+    const severe = state >= 4 ? 1 : state === 3 ? .7 : state === 2 ? .4 : 0;
+    if (!severe) return;
+    const x0e = entity.x0 - ENSEMBLE_PAD, x1e = entity.x1 + ENSEMBLE_PAD, z0e = entity.z0 - ENSEMBLE_PAD, z1e = entity.z1 + ENSEMBLE_PAD;
+    const seed = packSeed(record.seed, ENVELOPE.light);
+    for (let row = Math.max(0, Math.floor((z0e - z0) / CELL)); row <= Math.min(nz * 16 - 1, Math.floor((z1e - z0) / CELL)); row++) {
+      const z = z0 + (row + .5) * CELL;
+      for (let col = Math.max(0, Math.floor((x0e - x0) / CELL)); col <= Math.min(nx * 16 - 1, Math.floor((x1e - x0) / CELL)); col++) {
+        const x = x0 + (col + .5) * CELL;
+        const h = patchHash(record.seed, col >> 1, row >> 1);
+        if (h > severe + .15) continue;
+        const ground = ctx.getGroundY(x, z);
+        const lift = h < severe * .6 ? .35 + 1.3 * h : 1.4 + 4.5 * h;
+        write(FID_PAGES + (row >> 4) * nx + (col >> 4), (row & 15) * 16 + (col & 15), roundY(ground + lift), 3, seed);
+      }
+    }
+    recast = true;
+  }
+  const patchHash = (seed, a, b) => {
+    let h = (seed ^ Math.imul(a, 0x27d4eb2d) ^ Math.imul(b, 0x165667b1)) >>> 0;
+    h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); h = Math.imul(h ^ h >>> 12, 0x297a2d39);
+    return ((h ^ h >>> 15) >>> 0) / 4294967296;
+  };
   function paint(record, cutY) {
     const { fid, entity, state } = record;
+    if (record.arch?.ensemble) { if (state > 0) ensemble(record); return; }
     if (!(state > 0) || !Number.isFinite(cutY)) return;
     const seed = packSeed(record.seed, envelopeClass(record));
     const cut = roundY(cutY);

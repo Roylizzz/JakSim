@@ -91,7 +91,11 @@ test('damage cuts match colour/depth pixels and fit WebGL2 sampler floor', {
       const lmkMatch = mask(plain) === cut && mask(depth) === cut;
       damage.damage({ fid: 0, state: 4, seed: 199, cutY: 0 });
       damage.render();
-      const gone = !mask(plain).includes('1');
+      // A total collapse leaves only the ragged ground-storey stubs: far
+      // less than the 9 m cut, never the facade standing.
+      const ones = m => m.split('1').length - 1;
+      const stubs = ones(mask(plain));
+      const gone = stubs < ones(cut) * .45;
       geo.deleteAttribute('aDamageId');
       const propBefore = mask(plain);
       damage.impact({ x: 0, z: 0, crater: 4, radius: 1 });
@@ -124,6 +128,11 @@ test('damage cuts match colour/depth pixels and fit WebGL2 sampler floor', {
       ctx.propTime.value = 3;
       const fallen = mask(street);
       const propFall = held && fallen.includes('1') && fallen !== standing && mask(streetDepth) === fallen;
+      for (let i = 0; i < count; i++) motion.setXYZW(i, .18, 0, -3, 2);
+      motion.needsUpdate = true;
+      const flex = mask(street), flexDepth = mask(streetDepth);
+      ctx.propTime.value = 4;
+      const propFlex = flex !== standing && flex === flexDepth && mask(street) === standing;
       mesh.geometry.dispose();
       mesh.geometry = geo;
       const { installCraterShader } = await import('/src/disaster/crater-shader.js');
@@ -138,7 +147,7 @@ test('damage cuts match colour/depth pixels and fit WebGL2 sampler floor', {
       const visible = mask(beacon) === baseline;
       damage.damage({ fid: 250000, state: 4, cutY: 0, seed: 1 });
       damage.render();
-      const beaconMatch = visible && !mask(beacon).includes('1');
+      const beaconMatch = visible && ones(mask(beacon)) < ones(baseline) * .3;
       const samplers = renderer.info.programs.map(p => {
         const names = [];
         for (let i = 0; i < gl.getProgramParameter(p.program, gl.ACTIVE_UNIFORMS); i++) {
@@ -150,7 +159,7 @@ test('damage cuts match colour/depth pixels and fit WebGL2 sampler floor', {
       return { baseline: !baseline.includes('0'), remaining: cut.split('1').length - 1,
         quakeMatch, depthMatch, lmkMatch, gone, propBefore: propBefore === baseline,
         prop: propCut.includes('0') && propCut.includes('1'), propMatch, restored,
-        craterMatch, beaconMatch, propFall, samplers, error: gl.getError() };
+        craterMatch, beaconMatch, propFall, propFlex, samplers, error: gl.getError() };
     }, mobile);
     t.diagnostic(JSON.stringify({ mobile, ...result }));
     assert.deepEqual(errors, []);

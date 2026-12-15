@@ -1,6 +1,6 @@
 import { enqueueSweeps, radiusAt } from './sweep.js';
 import { contact, solve } from './fracture-support.js';
-import { createLastWave } from './meteor-dust.js';
+import { createLastWave, isMeteorRoll, lastWaveGain, lastWaveTime } from './meteor-dust.js';
 import { createFractures } from './fracture-view.js';
 import { createCollapses } from './collapse-view.js';
 import { rng } from './random.js';
@@ -180,8 +180,7 @@ export function createStructures(ctx, sim) {
       falls.probe(hits.filter(h => h.direct || isBespokeEntity(h.entity)).map(h => h.entity));
     }
     if (hits.length) {
-      const meteor = !event.secondary && !event.water && !event.nuclear && !event.chainDepth &&
-        Object.hasOwn(METEOR_SHEETS, event.size);
+      const meteor = isMeteorRoll(event);
       const roll = meteor ? { event, wave: createLastWave(event) } : null;
       enqueueSweeps(waves, { event, hits: hits.sort(compare), cursor: 0, pieces: event.secondary ? 22 : 192, roll });
     }
@@ -215,13 +214,15 @@ export function createStructures(ctx, sim) {
     // Running out of decorative rubble cannot restore a failed support.
     // Intact roofs already have geometry. Never draw a second roof or
     // section cap during the pre-collapse crack phase.
-    const opened = record.cutY < record.entity.y1-.01 || record.state === 4;
+    const ensemble = !!record.arch?.ensemble;
+    const opened = !ensemble && (record.cutY < record.entity.y1-.01 || record.state === 4);
     if (opened && !view.replace(record)) skipped++;
     // Release first: a collapse the body pool cannot take still comes down,
     // as a sinking cut (damage-view.js), never as an instant disappearance.
-    const body = falls.release(record, top, wave.event);
+    // An ensemble breaks patch by patch in the atlas; no body, no prism.
+    const body = ensemble ? null : falls.release(record, top, wave.event);
     const lost = top - record.cutY;
-    if (!body && record.state >= 3 && lost > 1.2 && !record.excavated) {
+    if (!body && !ensemble && record.state >= 3 && lost > 1.2 && !record.excavated) {
       record.sink = { from: top, t0: sim.time, dur: Math.sqrt(2 * lost / (9.81 * .55)) + .4 };
       sinked++;
     }
@@ -272,7 +273,15 @@ export function createStructures(ctx, sim) {
         // Blow out the base as load paths fail, before floors stack up.
         sim.effects?.billow?.(hit.x, hit.entity.y0, hit.z, hit.length, result.dx, result.dz, result.pressure);
       }
-      const due = sim.time + Math.min(1.35, 0.11 + 0.12 * Math.sqrt(first.cutY - result.cutY));
+      // A weakened band can still stand until the trailing crest reaches
+      // its wall. Never hold up a direct hit or an unsupported foundation,
+      // and never solve the whole structure a second time.
+      let due = sim.time + Math.min(1.35, 0.11 + 0.12 * Math.sqrt(first.cutY - result.cutY));
+      if (wave.roll && !hit.direct && !queued && result.state === 3 && result.graph.failedAt !== 0 &&
+          result.shield >= .65 && lastWaveGain(hit.distance / wave.roll.wave.reach) > .2) {
+        const crest = lastWaveTime(wave.roll.wave, hit.distance);
+        if (crest > sim.time) due = result.lastWaveAt = crest;
+      }
       commit(first, hit, wave, top);
       const failure = { hit, wave, first, result, due: Math.min(due, queued?.due ?? Infinity) };
       pending.set(result.id, failure);

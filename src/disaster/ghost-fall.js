@@ -1,4 +1,4 @@
-import { BackSide, BufferGeometry, Color, DoubleSide, InstancedMesh, Matrix4, Mesh, MeshDepthMaterial, RGBADepthPacking, MeshStandardMaterial, OrthographicCamera, Scene, ShaderMaterial, Sphere, Vector4, WebGLRenderTarget } from 'three';
+import { BackSide, BufferGeometry, Color, DataTexture, DoubleSide, FloatType, InstancedMesh, Matrix4, Mesh, MeshDepthMaterial, RGBADepthPacking, RGBAFormat, MeshStandardMaterial, OrthographicCamera, Scene, ShaderMaterial, Sphere, WebGLRenderTarget } from 'three';
 import { CRATER_HOLE_GLSL, craterUniforms, QUAKE_GLSL } from './crater-shader.js';
 
 // Bespoke architecture falls as itself. Every batch that draws the owner is
@@ -8,15 +8,21 @@ import { CRATER_HOLE_GLSL, craterUniforms, QUAKE_GLSL } from './crater-shader.js
 // the same fragments above the cut, so the halves meet at the fracture plane.
 // Caps reuse the trick on the stump: its back faces seen through the opened
 // top are shaded as the broken section, the classic clipped-solid cap.
-export const SLOTS = 16;
+// One pass serves up to SLOTS owners of a batch. The owner keys are sorted
+// per pass and searched in log2 steps, so the per-vertex cost stays flat
+// whether one building or a hundred fall out of the same city batch; the
+// pose, span and crumble of every falling section live in one shared float
+// table (ROWS rows of TEXELS texels), written once per frame.
+export const SLOTS = 128;
+export const ROWS = 512;
+export const TEXELS = 6;
 const FRACTURE = new Color(0x5d5852);
 
 const VERT_HEAD = `
 uniform int uFallCount;
-uniform float uFallFid[${SLOTS}];
-uniform mat4 uFallMat[${SLOTS}];
-uniform vec4 uFallInfo[${SLOTS}];
-uniform vec4 uFallSpan[${SLOTS}];
+uniform vec4 uFallKeys[${SLOTS / 4}];
+uniform vec4 uFallRows[${SLOTS / 4}];
+uniform highp sampler2D uFallBodies;
 varying float vFallOrigY;
 varying float vFallY;
 varying float vFallCut;
@@ -24,6 +30,18 @@ varying float vFallTop;
 varying float vFallFloor;
 varying float vFallCrumble;
 float fallHash(float b) { return fract(sin(b * 12.9898 + 4.1) * 43758.5453); }
+int fallFind(float owner) {
+  int lo = 0, hi = uFallCount - 1;
+  for (int k = 0; k < 8; k++) {
+    if (lo > hi) break;
+    int mid = (lo + hi) >> 1;
+    float key = uFallKeys[mid >> 2][mid & 3];
+    if (abs(key - owner) < 0.5) return int(uFallRows[mid >> 2][mid & 3] + 0.5);
+    if (key < owner) lo = mid + 1; else hi = mid - 1;
+  }
+  return -1;
+}
+vec4 fallTexel(int row, int i) { return texelFetch(uFallBodies, ivec2(i, row), 0); }
 `;
 
 // Same owner rule as installDamageShader: GB/setMeta carry FT.x in aMeta,
@@ -31,29 +49,25 @@ float fallHash(float b) { return fract(sin(b * 12.9898 + 4.1) * 43758.5453); }
 const VERT_BODY = `#include <project_vertex>
   {
     float owner = aMeta == vec4(0.0, 0.0, 0.0, 1.0) ? dot(aDamageId, vec3(1.0, 256.0, 65536.0)) : aMeta.x + 1.0;
-    int slot = -1;
-    for (int i = 0; i < ${SLOTS}; i++) {
-      if (i >= uFallCount) break;
-      if (abs(uFallFid[i] - owner) < 0.5) { slot = i; break; }
-    }
-    if (slot < 0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
+    int row = owner > 0.5 ? fallFind(owner) : -1;
+    if (row < 0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
     vec4 w = vec4(transformed, 1.0);
     #ifdef USE_INSTANCING
       w = instanceMatrix * w;
     #endif
     w = modelMatrix * w;
-    vec4 info = uFallInfo[slot];
+    vec4 info = fallTexel(row, 4), span = fallTexel(row, 5);
     vFallOrigY = w.y;
     vFallCut = info.x;
     vFallFloor = info.y;
     vFallCrumble = info.z;
-    vFallTop = uFallSpan[slot].x;
+    vFallTop = span.x;
     // Courses separate as the mass breaks up: each band shoves downwind,
     // twists on its own seed and drops, growing with crumble squared.
     float band = floor(max(0.0, w.y - info.x) / max(1.0, info.w));
-    float hb = fallHash(band + uFallFid[slot] * 0.013), c2 = info.z * info.z;
-    vec4 f = uFallMat[slot] * w;
-    f.xz += (uFallSpan[slot].yz * (0.6 + hb * 2.2) + vec2(hb - 0.5, 0.5 - fract(hb * 7.0)) * 3.0) * c2 * (1.0 + band * 0.25);
+    float hb = fallHash(band + owner * 0.013), c2 = info.z * info.z;
+    vec4 f = mat4(fallTexel(row, 0), fallTexel(row, 1), fallTexel(row, 2), fallTexel(row, 3)) * w;
+    f.xz += (span.yz * (0.6 + hb * 2.2) + vec2(hb - 0.5, 0.5 - fract(hb * 7.0)) * 3.0) * c2 * (1.0 + band * 0.25);
     f.y -= c2 * band * 0.7 * hb;
     vFallY = f.y;
     mvPosition = viewMatrix * f;
@@ -98,13 +112,21 @@ float fallFacingUp() {
 }`;
 const FACING_FLAT = 'float fallFacingUp() { return 1.0; }';
 
-export function ghostMaterial(source, mode = 'fall', crater = null) {
+// The shared table: TEXELS RGBA32F texels per row (pose columns, info, span).
+export function fallTable() {
+  const data = new Float32Array(ROWS * TEXELS * 4);
+  const texture = new DataTexture(data, TEXELS, ROWS, RGBAFormat, FloatType);
+  texture.name = 'Disaster falling sections';
+  texture.needsUpdate = true;
+  return { data, texture, uniform: { value: texture } };
+}
+
+export function ghostMaterial(source, mode = 'fall', crater = null, table = null) {
   const uniforms = {
     uFallCount: { value: 0 },
-    uFallFid: { value: new Float32Array(SLOTS) },
-    uFallMat: { value: Array.from({ length: SLOTS }, () => new Matrix4()) },
-    uFallInfo: { value: Array.from({ length: SLOTS }, () => new Vector4()) },
-    uFallSpan: { value: Array.from({ length: SLOTS }, () => new Vector4()) },
+    uFallKeys: { value: new Float32Array(SLOTS) },
+    uFallRows: { value: new Float32Array(SLOTS) },
+    uFallBodies: table?.uniform ?? { value: null },
     uFracture: { value: FRACTURE },
   };
   // The falling half keeps the city's own compile hooks (facade windows,
@@ -232,7 +254,12 @@ function visibleChain(o) {
 }
 
 export function createGhostFalls(ctx) {
-  let candidates = null, scope;
+  let candidates = null, scope, table = null;
+  // Rows of the shared table: a section keeps its row while any pass draws it.
+  const freeRows = [];
+  let nextRow = 0;
+  const live = new Set();
+  function takeRow() { return freeRows.length ? freeRows.pop() : nextRow < ROWS ? nextRow++ : -1; }
   const ghosts = new Map();
   // source batch -> Set of fids it holds; absent means not probed yet.
   const holds = new Map();
@@ -260,7 +287,8 @@ export function createGhostFalls(ctx) {
     if (g) return g;
     scope ??= ctx.resources.createScope('disaster-ghost-fall');
     const srcMats = Array.isArray(source.material) ? source.material : [source.material];
-    const made = srcMats.map(m => ghostMaterial(m, key, craterUniforms(ctx)));
+    if (!table) { table = fallTable(); scope.trackTexture(table.texture); }
+    const made = srcMats.map(m => ghostMaterial(m, key, craterUniforms(ctx), table));
     for (const { material } of made) scope.trackMaterial(material);
     const geometry = wrap(source, key === 'cap' ? 2 : 240);
     const material = Array.isArray(source.material) ? made.map(x => x.material) : made[0].material;
@@ -392,9 +420,13 @@ export function createGhostFalls(ctx) {
     if (!Number.isInteger(entity?.fid) || entity.fid < 0 || !ctx.scene) return false;
     scan();
     const key = mode === 'cap' ? 'cap' : 'fall';
-    const list = [];
     body.fid = entity.fid;
     body.pose ??= new Matrix4();
+    if (!(body.row >= 0)) {
+      body.row = takeRow();
+      if (body.row < 0) { body.row = undefined; return false; }
+    }
+    const list = [];
     for (const o of candidates) {
       if (!o.parent || !overlaps(o, entity) || absent(o, entity.fid)) continue;
       const g = ghostFor(o, key, body.fid);
@@ -402,21 +434,23 @@ export function createGhostFalls(ctx) {
       list.push(g);
     }
     body[key === 'cap' ? 'caps' : 'ghosts'] = list;
+    if (!list.length) { freeRows.push(body.row); body.row = undefined; return false; }
+    live.add(body);
     for (const g of list) write(g);
-    return list.length > 0;
+    pack(body);
+    if (table) table.texture.needsUpdate = true;
+    return true;
   }
 
+  // Per pass: owner keys sorted for the binary search, each with its row.
   function write(g) {
+    g.bodies.sort((a, b) => a.fid - b.fid);
     const n = g.bodies.length;
     for (const { uniforms: u } of g.made) {
       u.uFallCount.value = n;
-      for (let i = 0; i < n; i++) {
-        const b = g.bodies[i];
-        u.uFallFid.value[i] = b.fid + 1;
-        u.uFallMat.value[i].copy(b.pose);
-        u.uFallInfo.value[i].set(b.cut, b.floor ?? -1e6, b.crumble ?? 0, b.pitch ?? 3.5);
-        u.uFallSpan.value[i].set(b.top ?? 1e6, (b.dx ?? 0) * (b.spread ?? 1), (b.dz ?? 0) * (b.spread ?? 1), 0);
-      }
+      const keys = u.uFallKeys.value, rows = u.uFallRows.value;
+      for (let i = 0; i < n; i++) { keys[i] = g.bodies[i].fid + 1; rows[i] = g.bodies[i].row; }
+      keys.fill(1e9, n);
     }
     const s = g.source;
     g.mesh.visible = n > 0 && visibleChain(s);
@@ -425,10 +459,22 @@ export function createGhostFalls(ctx) {
     if (s.isInstancedMesh) g.mesh.count = s.count;
   }
 
+  function pack(b) {
+    if (!table || !(b.row >= 0)) return;
+    const o = b.row * TEXELS * 4, d = table.data;
+    d.set(b.pose.elements, o);
+    d[o + 16] = b.cut; d[o + 17] = b.floor ?? -1e6; d[o + 18] = b.crumble ?? 0; d[o + 19] = b.pitch ?? 3.5;
+    d[o + 20] = b.top ?? 1e6; d[o + 21] = (b.dx ?? 0) * (b.spread ?? 1); d[o + 22] = (b.dz ?? 0) * (b.spread ?? 1); d[o + 23] = 0;
+  }
+
+  // Poses change every frame: one small table upload, not a uniform write
+  // per pass. Pass membership changes only on attach/detach.
   function update() {
+    for (const b of live) pack(b);
+    if (table && live.size) table.texture.needsUpdate = true;
     for (const byMode of ghosts.values()) {
-      for (const g of byMode.fall) write(g);
-      for (const g of byMode.cap) write(g);
+      for (const g of byMode.fall) { g.mesh.visible = g.bodies.length > 0 && visibleChain(g.source); g.mesh.matrix.copy(g.source.matrixWorld); g.mesh.matrixWorld.copy(g.source.matrixWorld); }
+      for (const g of byMode.cap) { g.mesh.visible = g.bodies.length > 0 && visibleChain(g.source); g.mesh.matrix.copy(g.source.matrixWorld); g.mesh.matrixWorld.copy(g.source.matrixWorld); }
     }
   }
 
@@ -452,13 +498,19 @@ export function createGhostFalls(ctx) {
       if (!g.bodies.length) release(g); else write(g);
     }
     body[key] = null;
+    if (body.row >= 0 && !body.ghosts && !body.caps) { freeRows.push(body.row); body.row = undefined; live.delete(body); }
   }
 
   function reset() {
     for (const byMode of [...ghosts.values()]) for (const g of [...byMode.fall, ...byMode.cap]) release(g);
     ghosts.clear();
+    for (const b of live) b.row = undefined;
+    live.clear();
+    freeRows.length = 0;
+    nextRow = 0;
     scope?.dispose();
     scope = null;
+    table = null;
     candidates = null;
     holds.clear();
   }

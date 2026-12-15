@@ -1,3 +1,4 @@
+import { createLastWave, lastWaveTime } from '../src/disaster/meteor-dust.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initMath } from '../src/core/math.js';
@@ -308,10 +309,77 @@ test('a bridge loses its deck and traffic route together only after local shakin
   sim.time = 5;
   m.step();
   assert.equal(sim.ledger.roads.get(road.i).reason,'bridge');
-  assert.equal(slabs.length,3);
-  assert.equal(ctx.craterUniforms.uDeckCount.value,1);
+  // The whole bay between two piers falls, one slab per cut chunk, and
+  // the cut boxes together cover it: no deck left hanging over the gap.
+  const cuts = ctx.craterUniforms.uDeckCount.value;
+  assert.ok(cuts >= 1);
+  assert.equal(slabs.length, cuts);
+  let covered = 0;
+  for (let k = 0; k < cuts; k++) covered += 2 * ctx.craterUniforms.uDeckCut.value[k * 8 + 6];
+  assert.ok(covered >= Math.min(road.pl.L, 30) - 1, `cut covers ${covered} m of the bay`);
   sim.reset();
   assert.equal(ctx.craterUniforms.uDeckCount.value,0);
   assert.equal(sim.ledger.roads.size,0);
   sim.dispose();
+});
+
+test('a crater under a viaduct drops every span that stood on it: no cantilever over the hole', () => {
+  const { ctx, sim, m, road, launch } = city();
+  road.r = { id:'viaduct', y:1 };
+  road.yat = () => 9;
+  const slabs = [];
+  sim.debris.spawn = p => slabs.push(p);
+  const e = launch();
+  sim.advanceFrame(3);
+  const cuts = ctx.craterUniforms.uDeckCount.value, d = ctx.craterUniforms.uDeckCut.value;
+  assert.ok(cuts >= 1, 'spans over the crater came down');
+  assert.equal(slabs.length, cuts);
+  // Every deck point inside the hole is inside some fallen span's box.
+  const at = [0,0,0,0];
+  for (let s = 0; s <= road.pl.L; s += 1) {
+    road.pl.atInto(s, at);
+    if (Math.hypot(at[0] - e.x, at[1] - e.z) >= e.crater * 1.04) continue;
+    let held = false;
+    for (let k = 0; k < cuts; k++) {
+      const o = k * 8, dx = at[0] - d[o], dz = at[1] - d[o + 2];
+      if (Math.abs(dx * d[o + 4] + dz * d[o + 5]) < d[o + 6] + 1e-6) held = true;
+    }
+    assert.ok(held, `deck at s=${s} still stands over the hole`);
+  }
+  sim.reset();
+  assert.equal(ctx.craterUniforms.uDeckCount.value, 0);
+  sim.dispose();
+});
+
+test('one meteor roll catches the displaced car and parked bike, never the old anchor or a second wreck', () => {
+  const { ctx, sim, launch, releases, road } = city();
+  const car = { e: road, type: 'car', s: 228, lane: 0, uid: 71 };
+  const bike = { x: -25, z: 0, kind: 'moto', y: .1 };
+  ctx.VEH.push(car);
+  ctx.WORLD_ANCHORS.parkedVehicles.push(bike);
+  const e = launch(), wave = createLastWave(e);
+  sim.advanceFrame(.25);
+  assert.equal(sim.ledger.wrecks.length, 2);
+  const seen = new Set();
+  for (let tick = 0; tick < 185; tick++) {
+    const tracked = sim.ledger.wrecks.map(w => ({
+      x: w.x + w.ox - e.x, z: w.z + w.oz - e.z, vx: w.vx, vz: w.vz,
+    }));
+    sim.advanceFrame(STEP);
+    sim.ledger.wrecks.forEach((w, i) => {
+      const { x, z, vx, vz } = tracked[i];
+      if (seen.has(w) || w.lastWaveAt == null) return;
+      assert.ok(w.lastWaveAt > lastWaveTime(wave, Math.hypot(w.x - e.x, w.z - e.z)));
+      const at = lastWaveTime(wave, Math.hypot(x, z));
+      assert.ok(w.lastWaveAt >= at && w.lastWaveAt <= at + STEP);
+      assert.ok((w.vx - vx) * x + (w.vz - vz) * z > 0);
+      seen.add(w);
+    });
+  }
+  assert.equal(seen.size, 2);
+  assert.equal(sim.ledger.wrecks.length, 2);
+  assert.deepEqual(releases, [71]);
+  sim.reset();
+  assert.equal(car._wreck, null);
+  assert.equal(bike._wreck, null);
 });

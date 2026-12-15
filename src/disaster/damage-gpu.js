@@ -81,21 +81,27 @@ flat varying float vDamageId;
 vec4 damageFetch(int i) {
   return floor(texelFetch(uDamageAtlas, ivec2(i % ${WIDTH}, i / ${WIDTH}), 0) * 255.0 + 0.5);
 }
-vec4 damageAt(vec2 xz) {
-  int key, cell;
-  if (vDamageId > 0.5) {
-    int fid = int(vDamageId) - 1;
-    key = fid / 256;
-    cell = fid % 256;
-  } else {
-    ivec2 p = ivec2(floor((xz - uDamageGrid.xy) / ${CELL}.0));
-    if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p / 16, ivec2(uDamageGrid.zw)))) return vec4(0.0);
-    key = ${FID_PAGES} + p.x / 16 + p.y / 16 * int(uDamageGrid.z);
-    cell = p.x % 16 + (p.y % 16) * 16;
-  }
+bool damageSpatial;
+vec4 damageCell(int key, int cell) {
   vec3 page = damageFetch(key).rgb;
   int off = int(dot(page, vec3(1.0, 256.0, 65536.0)));
   return off == 0 ? vec4(0.0) : damageFetch(off * 256 + cell);
+}
+vec4 damageSpatialAt(vec2 xz) {
+  damageSpatial = true;
+  ivec2 p = ivec2(floor((xz - uDamageGrid.xy) / ${CELL}.0));
+  if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p / 16, ivec2(uDamageGrid.zw)))) return vec4(0.0);
+  return damageCell(${FID_PAGES} + p.x / 16 + p.y / 16 * int(uDamageGrid.z), p.x % 16 + (p.y % 16) * 16);
+}
+vec4 damageAt(vec2 xz) {
+  damageSpatial = false;
+  if (vDamageId > 0.5) {
+    int fid = int(vDamageId) - 1;
+    vec4 d = damageCell(fid / 256, fid % 256);
+    // An ensemble owner breaks patch by patch: follow the spatial cells.
+    return d.b > 4.5 ? damageSpatialAt(xz) : d;
+  }
+  return damageSpatialAt(xz);
 }
 float fractureNoise(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -118,6 +124,10 @@ float fractureAt(vec3 p) {
     // Torn wall stubs rise from the unsupported floor, not below it: the
     // exposed slab and members in fracture-geometry start at exactly cutY.
     if (d.b < 3.5) cut += (0.82 * coarse + 0.18 * chip) * (d.b - 1.0) * 0.58;
+    // A total collapse still leaves its foundation and the ground storey's
+    // broken wall stubs standing round the heap: ragged, patch by patch,
+    // never the whole building erased to a clean slab.
+    else if (!damageSpatial) cut += step(0.42, coarse) * (0.5 + 2.7 * coarse) + 0.25 * chip;
     if (p.y > cut) discard;
     rim = 1.0 - smoothstep(0.0, 1.9 + coarse, cut - p.y);
   }

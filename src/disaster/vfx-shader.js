@@ -190,7 +190,9 @@ vec4 cloud(vec2 uv, float chord, int kind) {
   bool coherentVolume = kind == 14 || kind == 11 || kind == 0 || kind == 12 || kind == 16;
   // Changing the frequency with each expanding radius makes world-space
   // noise swim at city coordinates and introduces seams between neighbours.
-  float freq = kind == 14 ? .04 : kind == 11 ? .115 : .068;
+  // One grain scale per CROWN event, not per billboard. Larger art needs
+  // larger billows to avoid turning the whole head into high-frequency grit.
+  float freq = kind == 14 ? (vFx.w >= 64. ? .022 : .04) : kind == 11 ? .115 : .068;
   vec3 flowOrigin = (kind == 11 || kind == 16) ? vPos : vCentre;
   if (kind == 14) flowOrigin.xz -= vPos.yz;
   vec3 evolution = kind == 11 ? vec3(0., -.032 * clock, 0.) : vec3(0., -.21 * clock, .07 * clock);
@@ -254,7 +256,9 @@ vec4 cloud(vec2 uv, float chord, int kind) {
     // Incandescence lives in the dense interior; thin, sunlit edges are
     // already soot, so the fireball reads as a mottled volume, not a disc.
     float heat = min(1.3, max(0.,vPos.x) * smoothstep(.12, 1.5, mass) * mix(1.25, .4, sun));
-    float intake = fract(vFx.w), occl = floor(vFx.w) / 31.;
+    float shade = mod(floor(vFx.w),64.);
+    float collar = step(32.,shade);
+    float intake = fract(vFx.w), occl = (shade-32.*collar) / 31.;
     // Hard-edged, self-shadowed billows: deep creases between rolls, lit
     // crowns, an opaque body with a crisp silhouette rather than haze.
     // Column-scale occlusion (ring underside, collar, inner folds) darkens
@@ -266,6 +270,10 @@ vec4 cloud(vec2 uv, float chord, int kind) {
     colour = ash * (.65*skyCol + .75*sunCol * sun + .035 + min(glow,vec3(1.)) * .12);
     colour += vec3(.62,.18,.03)*intake*exp(-vFacing*.08);
     colour += mix(vec3(1.6,.155,.009), vec3(3.,.72,.08), smoothstep(.66,1.2,heat)) * heat * heat;
+    // A cool, light-catching fold in the same volume, not an additive halo.
+    vec3 pearl = vec3(.78,.75,.69)*(.55*skyCol + sunCol*sun*.82 + .038);
+    pearl += vec3(.80,.55,.35)*max(0.,vPos.x);
+    colour = mix(colour,pearl*(.47+.53*sun),collar*.88);
   }
   if (kind == 0 || kind == 11) alpha = 1. - pow(max(0.,1.-alpha),1.65);
   if (kind == 10) {

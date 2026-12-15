@@ -7,8 +7,8 @@ const TAU = 2 * Math.PI;
 const smooth = v => { const t = clamp(v); return t*t*(3-2*t); };
 
 // The trailing roll shares the contact clock and a terrain-following mesh
-// with the fast refractive shock. This is an optical and airborne-dust
-// response only: no second impact, ground damage, or gameplay event.
+// with the fast refractive shock. Dust and object motion share this clock,
+// without publishing a second impact or cutting another crater.
 export function createLastWave(e) {
   const energy = e.energy ?? impactEnergy(e);
   return {
@@ -19,12 +19,31 @@ export function createLastWave(e) {
   };
 }
 
+// Only the primary dry meteor carries an object roll. Never give a shard,
+// a falling building or another disaster a fresh meteor response.
+export function isMeteorRoll(e) {
+  return !e.nuclear && !e.secondary && !e.water && !e.chainDepth && !e.quake &&
+    (e.size === 'kecil' || e.size === 'besar' || e.size === 'raksasa');
+}
+
+// Inverse of the animated crest. Fixed contacts need just one timestamp;
+// moving bodies evaluate this against their current position.
+export function lastWaveTime(wave, distance) {
+  if (distance >= wave.reach) return Infinity;
+  const u = .1 + .9 * distance / wave.reach;
+  return wave.start + wave.span * ((u * u - .01) / .99);
+}
+
+export function lastWaveGain(progress) {
+  return smooth(progress / .17) * (1 - smooth((progress - .65) / .35));
+}
+
 export function advanceLastWave(wave, time) {
   const t = clamp((time - wave.start) / wave.span);
   const progress = (Math.sqrt(.01 + .99 * t) - .1) / .9;
   wave.radius = wave.reach * progress;
   wave.width = Math.min(wave.radius * .65, 4 + wave.reach * .12);
-  wave.gain = smooth(progress / .17) * (1 - smooth((progress - .65) / .35));
+  wave.gain = lastWaveGain(progress);
   wave.done = t === 1;
 }
 

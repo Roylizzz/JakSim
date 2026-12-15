@@ -66,6 +66,35 @@ test('WebGL2: the same hole cuts large ground, asphalt, pavement, water and dept
     root.visible = true;
     const closed = mask(ground) === baseline;
     api.reset();
+
+    // Two intersecting cuts, while the Giant's apron is still queued.
+    // Cover the whole rim, including four signed tile quadrants. At this
+    // angle the raised paint, pavement and asphalt masks should be identical.
+    const roads = [2, 3, 10, 11].map(k => ctx.groundMat(k));
+    camera.zoom = .22;
+    camera.updateProjectionMatrix();
+    plane.scale.setScalar(2);
+    api.impact({ ...event, crater: 102, depth: 33 });
+    api.impact({ ...event, x: 95, z: 19, crater: 49, depth: 15, seed: 614 });
+    root.visible = false;
+    const roadCut = mask(roads[0]);
+    const roadMatches = roads.every((mat, i) => {
+      plane.position.y = .18 + .03 * i;
+      return mask(mat) === roadCut;
+    });
+    root.visible = true;
+    const roadClosed = mask(roads[0]) === baseline;
+    api.flush();
+    root.visible = false;
+    const stable = mask(roads[0]) === roadCut;
+    root.visible = true;
+    api.reset();
+    const roadRestored = mask(roads[0]) === baseline;
+    const roadHole = roadCut.split('0').length - 1;
+    plane.position.y = 0;
+    plane.scale.setScalar(1);
+    camera.zoom = 1;
+    camera.updateProjectionMatrix();
     api.impact({ ...event, water: true });
     const flooded = mask(ground) === baseline;
     api.reset();
@@ -98,6 +127,7 @@ test('WebGL2: the same hole cuts large ground, asphalt, pavement, water and dept
     lake.dispose();
     ctx.waterSurfaces.length = 0;
     return { filled: !baseline.includes('0'), hole: cut.split('0').length - 1, matches, closed,
+      roadMatches, roadClosed, roadRestored, roadHole, stable,
       fragments, flooded, restored: mask(ground) === baseline, floods: floods.length, wet, outside, bright,
       glError: renderer.getContext().getError() };
   });
@@ -105,6 +135,8 @@ test('WebGL2: the same hole cuts large ground, asphalt, pavement, water and dept
   assert.deepEqual(errors, []);
   assert.ok(result.filled && result.closed && result.flooded && result.fragments && result.restored);
   assert.ok(result.hole > 6500 && result.hole < 8800);
+  assert.ok(result.roadMatches && result.roadClosed && result.roadRestored && result.stable);
+  assert.ok(result.roadHole > 10000 && result.roadHole < 14000);
   assert.ok(result.floods > 0 && result.wet > 4000, 'the bowl floods');
   assert.ok(result.outside <= result.wet * 0.01, `flood sheet outside the cut: ${result.outside}/${result.wet}`);
   assert.equal(result.bright, 0, 'flood water is as dark as the lake, not bright teal');
