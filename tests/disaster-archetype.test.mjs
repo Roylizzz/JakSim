@@ -7,7 +7,7 @@ import { pointInRing } from '../src/world/arch/tectonic-kernel.js';
 import { createSimulation } from '../src/disaster/simulation.js';
 import { createStructures } from '../src/disaster/structures.js';
 import { contact, solve } from '../src/disaster/fracture-support.js';
-import { classify } from '../src/disaster/archetype.js';
+import { classify, ARCHETYPES } from '../src/disaster/archetype.js';
 import { createCollapses } from '../src/disaster/collapse-view.js';
 import { createGhostFalls, ghostMaterial, isOwnedBatch } from '../src/disaster/ghost-fall.js';
 
@@ -100,13 +100,18 @@ test('ghost falls share the batch buffers, filter by owner and release without d
   const body = { cut: 0.2, top: 1e6, floor: -1, crumble: 0, pitch: 3, dx: 1, dz: 0 };
   assert.equal(ghosts.attach(body, { fid: 7, x0: -1, x1: 1, z0: -1, z1: 1 }), true);
   const ghost = scene.children.find(o => o.name === 'disaster-ghost-fall');
-  assert.ok(ghost);
+  assert.ok(ghost.castShadow);
+  const depth = { uniforms: {}, vertexShader: '#include <project_vertex>', fragmentShader: 'void main() {}' };
+  ghost.customDepthMaterial.onBeforeCompile(depth);
+  assert.match(depth.vertexShader, /uFallMat\[slot\]/);
+  assert.match(depth.fragmentShader, /vFallY < vFallFloor/);
   assert.equal(ghost.geometry.attributes.position, source.geometry.attributes.position, 'no copy, no upload');
   const sh = { uniforms: {}, vertexShader: 'void main() {\n#include <project_vertex>\n}', fragmentShader: 'void main() {\n#include <opaque_fragment>\n}' };
   ghost.material.onBeforeCompile(sh);
   assert.match(sh.vertexShader, /aMeta\.x \+ 1\.0/);
   assert.equal(sh.uniforms.uFallCount.value, 1);
   assert.equal(sh.uniforms.uFallFid.value[0], 8);
+  assert.equal(depth.uniforms.uFallMat, sh.uniforms.uFallMat);
   // A parked batch (cold store) hides the wrapper with it.
   source.geometry.boundingSphere = new Sphere(new Vector3(0, -1e9, 0), 1);
   assert.ok(ghost.geometry.boundingSphere.center.y < -1e8);
@@ -152,7 +157,7 @@ test('a toppled monument comes to rest on the ground, lands once, stays until re
   for (let i = 0; i < 60 * 30; i++) { sim.time += 1 / 60; falls.step(1 / 60); }
   assert.equal(b.rest, true);
   assert.ok(Math.abs(b.theta - Math.PI / 2) < 1e-6, 'lies flat');
-  assert.ok(Math.abs(b.py - b.drop - 0.25) < 1e-6, 'on the ground');
+  assert.ok(Math.abs(b.py - b.drop - ctx.getGroundY(b.px+b.dx*b.L*.5,b.pz+b.dz*b.L*.5)) < 1e-6, 'on the ground');
   // Pushed away from the strike, whatever heading the solver recorded.
   const away = falls.release({ id: 'm2', state: 3, cutY: 50, pressure: 0.8, pitch: 7.5, facing: 'masonry', seed: 5, dx: 1, dz: 0, arch,
     entity: { id: 'm2', rings: [rect(100, -22, 44, 44)], x0: 100, x1: 144, z0: -22, z1: 22, y0: 0, y1: 132 } }, 132, { x: 160, z: 0 });
@@ -195,5 +200,115 @@ test('node monuments get a plinth ring and break at the figure; the HI plaza cra
   const deck = solve(sim, wave({ x: 70, z: 0, fid: 1, crater: 19 }), contact(p, wave({ x: 70, z: 0, fid: 1 })));
   assert.equal(deck.arch.kind, 'plaza');
   assert.ok(deck.state <= 2 && deck.cutY === p.y1, `plaza keeps its deck: ${deck.state} ${deck.cutY}`);
+  sim.dispose();
+});
+
+test('overlapping drops of the same owner keep independent floor spans and transforms in colour and depth', () => {
+  const scene = new Scene(), source = ownedBatch(7);
+  scene.add(source);
+  const ghosts = createGhostFalls({ scene, resources: createResourceRegistry() });
+  const host = { fid:7, x0:-2, x1:2, z0:-2, z1:2 };
+  const upper = { cut:60, top:185 }, lower = { cut:0, top:60 };
+  ghosts.attach(upper,host);
+  ghosts.attach(lower,host);
+  upper.pose.makeTranslation(0,-20,0);
+  lower.pose.makeTranslation(0,-3,0);
+  ghosts.update();
+  assert.equal(ghosts.stats().ghostBatches,2);
+  for (const body of [upper,lower]) {
+    const g = body.ghosts[0];
+    const sh = { uniforms:{}, vertexShader:'#include <project_vertex>', fragmentShader:'void main() {}' };
+    g.mesh.customDepthMaterial.onBeforeCompile(sh);
+    assert.equal(sh.uniforms.uFallInfo.value[0].x,body.cut);
+    assert.equal(sh.uniforms.uFallSpan.value[0].x,body.top);
+    assert.deepEqual(sh.uniforms.uFallMat.value[0],body.pose);
+  }
+  ghosts.detach(upper);
+  assert.equal(ghosts.stats().ghostBatches,1);
+  ghosts.reset();
+});
+
+test('bespoke architecture gets its structural system, never the generic box', () => {
+  const own = (n, t) => ({ n, t, lm: { kind: 'own' } });
+  assert.equal(classify(own('Autograph Tower · Thamrin Nine', 'office'), 402, 52 * 52, 'glass', 'concrete'), 'tower');
+  assert.equal(classify(own('Menara BCA (Grand Indonesia)', 'office'), 234, 74 * 74, 'glass', 'concrete'), 'tower');
+  assert.equal(classify(own('Mangkuluhur City Apartment', 'apartments'), 80, 33 * 33, 'concrete', 'concrete'), 'tower');
+  assert.equal(classify(own('Apartemen Menteng', 'apartments'), 45, 40 * 40, 'concrete', 'concrete'), 'slab');
+  assert.equal(classify(own('Grand Indonesia West Mall', 'mall'), 40, 200 * 120, 'concrete', 'concrete'), 'longspan');
+  assert.equal(classify(own('Stasiun Gambir', 'train_station'), 22, 180 * 40, 'concrete', 'concrete'), 'longspan');
+  assert.equal(classify(own('Kantor Gubernur DKI', 'government_office'), 30, 60 * 40, 'concrete', 'concrete'), 'civic');
+  assert.equal(classify(own('RSCM', 'hospital'), 28, 80 * 60, 'concrete', 'concrete'), 'civic');
+  assert.equal(classify(own('Ruko Sabang 12', 'commercial'), 11, 5 * 18, 'concrete', 'concrete'), 'frame');
+  assert.equal(classify(own('Alfamart', 'convenience'), 6, 10 * 14, 'masonry', 'masonry'), 'frame');
+  assert.equal(classify(own('Gedung DPR', 'government'), 12, 60 * 40, 'masonry', 'masonry'), 'civic');
+  assert.equal(classify(own('Museum Tekstil Jakarta', 'museum'), 10, 30 * 40, 'masonry', 'masonry'), 'heritage');
+  assert.equal(classify(own('Bangunan Jl. Belitung I', 'building'), 9, 15 * 20, 'masonry', 'masonry'), 'heritage');
+  // The procedural city is unchanged: no bespoke flag, no structural system.
+  assert.equal(classify({ n: 'Ruko', t: 'commercial' }, 11, 5 * 18, 'concrete', 'concrete'), 'block');
+  assert.equal(classify({ n: 'Kantor', t: 'office' }, 160, 45 * 45, 'glass', 'concrete'), 'curtain');
+  for (const kind of ['tower', 'slab', 'longspan', 'civic', 'frame']) {
+    assert.ok(ARCHETYPES[kind].resist > 0 && ARCHETYPES[kind].pitch > 0, kind);
+  }
+});
+
+test('a tower keeps its core: the upper floors go, never the whole shaft from a far blast', () => {
+  const tags = { n: 'Menara Uji', t: 'office', lm: { kind: 'own' } };
+  const { sim } = setup([feature('twr', [rect(60, -10, 20, 20)], 240, tags)]);
+  const e = wave({ reach: 400, crater: 19, strength: 4 });
+  const body = sim.query(0, 0, 400).find(b => b.id === 'twr');
+  for (let s = 0; s < 24; s++) {
+    const r = solve(sim, { ...e, seed: s }, contact(body, e));
+    if (!r) continue;
+    assert.equal(r.arch.kind, 'tower');
+    if (r.state === 3) assert.ok(r.cutY >= .42 * 240 - 1e-9 && r.cutY <= .76 * 240 + 1e-9, `core stands to ${r.cutY}`);
+  }
+  sim.dispose();
+});
+
+test('a shopfront storey either holds or drops the whole ruko, never half of it', () => {
+  const tags = { n: 'Ruko Uji', t: 'commercial', lm: { kind: 'own' } };
+  const { sim } = setup([feature('ruko', [rect(30, -3, 6, 16)], 12, tags)]);
+  const body = sim.query(0, 0, 160).find(b => b.id === 'ruko');
+  let seen = 0;
+  for (let s = 0; s < 40; s++) {
+    const e = wave({ seed: s, strength: .4 + s * .05 });
+    const r = solve(sim, e, contact(body, e));
+    if (!r) continue;
+    seen++;
+    assert.equal(r.arch.kind, 'frame');
+    assert.notEqual(r.state, 3);
+    if (r.state === 4) assert.equal(r.cutY, body.y0);
+  }
+  assert.ok(seen > 0);
+  sim.dispose();
+});
+
+test('a surface burst excavates a monument standing in its bowl; a plaza wider than the bowl only cracks', () => {
+  const { sim } = setup([
+    feature('mon', [rect(96, -20, 40, 40)], 140, { mon: 1, n: 'Monumen Nasional' }),
+    feature('deck', [rect(-260, -260, 520, 520)], 1, { plaza: 1, n: 'Plaza' }),
+  ]);
+  const e = wave({ reach: 900, crater: 150, nuclear: true });
+  const bodies = sim.query(0, 0, 400);
+  const mon = solve(sim, e, contact(bodies.find(b => b.id === 'mon'), e));
+  assert.equal(mon.state, 4);
+  assert.equal(mon.cutY, 0);
+  assert.equal(mon.arch.persist, false, 'nothing is left lying in the crater');
+  assert.equal(mon.arch.mode, 'pancake', 'it goes straight down with the ground, never tipping on its footing');
+  const deck = solve(sim, e, contact(bodies.find(b => b.id === 'deck'), e));
+  assert.ok(!deck || deck.state <= 2);
+  sim.dispose();
+});
+
+test('a shaft whose base fails breaks at its root; the plinth and foundation never tip', () => {
+  const { sim } = setup([feature('mon', [rect(96, -20, 40, 40)], 132, { mon: 1, n: 'Monumen Nasional' })]);
+  const body = sim.query(0, 0, 400).find(b => b.id === 'mon');
+  // A burst just outside the bowl, and a strike at the foot of the shaft.
+  for (const e of [wave({ nuclear: true, crater: 150, reach: 900, x: -60 }), wave({ fid: 0, y: 2, x: 96, crater: 30 })]) {
+    const hit = solve(sim, e, contact(body, e));
+    assert.equal(hit.graph.failedAt, 0, 'the base fails');
+    assert.equal(hit.state, 3, 'the shaft breaks; the record is not a whole-body failure');
+    assert.ok(Math.abs(hit.cutY - .13 * 132) < 1e-6, `root break at ${hit.cutY}`);
+  }
   sim.dispose();
 });

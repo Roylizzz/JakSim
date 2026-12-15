@@ -116,7 +116,12 @@ float fractureAt(vec3 p) {
     rim = 1.0 - smoothstep(0.0, 1.9 + coarse, cut - p.y);
   }
   float bay = fractureNoise(floor(vec2(xz.x + xz.y, p.y) / vec2(2.6, 3.3)));
-  float soot = min(0.96, rim * 0.61 + d.b * (0.09 + 0.17 * bay + 0.055 * chip));
+  // Only the torn edge is dirty: broken concrete, exposed rebar, dust caught
+  // on the fracture. The standing facade keeps its own material and keeps
+  // answering the time of day and the weather; damage reads as form (lost
+  // floors, blown openings, falling sections and their dust), never as a
+  // building painted dark.
+  float soot = rim * (0.34 + 0.18 * bay + 0.06 * chip);
   // Openings blown in: dark voids on a 2.6 m bay x 3.3 m storey grid, most
   // on the walls facing the blast. Walls only; roofs of light construction
   // lose sheets instead.

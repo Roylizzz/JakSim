@@ -1,4 +1,5 @@
-import { BufferAttribute, BufferGeometry, Color, FrontSide, Matrix4, Mesh, MeshStandardMaterial, ShapeUtils, Vector2, Vector3 } from 'three';
+import { craterUniforms, QUAKE_GLSL } from './crater-shader.js';
+import { BufferAttribute, BufferGeometry, Color, Frustum, MeshDepthMaterial, Sphere, RGBADepthPacking, FrontSide, Matrix4, Mesh, MeshStandardMaterial, ShapeUtils, Vector2, Vector3 } from 'three';
 import { rng } from './random.js';
 import { createGhostFalls } from './ghost-fall.js';
 
@@ -16,6 +17,10 @@ const MAX_BANDS = 14;
 const FLOOR_EPS = 0.08;
 // Fallen landmark shafts stay where they land; generic bodies sink and go.
 export const MAX_RESTING = 6;
+// A quake leaves many blocks standing out of true (soft storeys, tilted
+// foundations): a separate allowance, still bounded.
+export const QUAKE_RESTING = 32;
+const QUAKE_RESTING_LITE = 10;
 
 // sRGB. Plastered walls and exposed frames, not the dark glazing: the bay
 // rhythm in the shader already supplies the voids.
@@ -38,6 +43,16 @@ export function collapseMode(record, loss, width) {
 
 // Advance one body. Pure, so tests can drive it without a renderer.
 export function advanceBody(b, dt) {
+  // Nothing may hang in the air: when what held the hinge goes (the stump
+  // failed to the ground, the crater took it), the section drops in free fall
+  // until it meets whatever is left, then crushes as before.
+  const free = b.support != null && b.py - b.drop > b.support + 0.3;
+  if (free) {
+    b.rest = false;
+    b.wait = 0;
+    b.lag = Math.min(b.lag, b.t);
+    if (b.persist) b.restDrop = Math.max(b.restDrop ?? 0, b.py - b.support);
+  }
   if (b.rest) return b;
   // Curtain panes and dome drums go first; the main mass waits for them.
   if (b.wait > 0) { b.wait -= dt; return b; }
@@ -51,15 +66,17 @@ export function advanceBody(b, dt) {
     b.theta = Math.min(b.maxTheta, b.theta + b.omega * dt);
     if (b.theta >= b.maxTheta) b.omega = 0;
   }
-  const crush = mode === 'topple' ? Math.max(0, b.t - b.lag) : b.t;
-  b.vy = Math.min(b.vy + G * CRUSH * dt, 38);
+  const crush = free ? 1 : mode === 'topple' ? Math.max(0, b.t - b.lag) : b.t;
+  b.vy = Math.min(b.vy + G * (free ? 1 : CRUSH) * dt, free ? 60 : 38);
   if (crush > 0) b.drop += b.vy * dt;
+  // Landing on the support ends the free fall; crushing resistance resumes.
+  if (free && b.py - b.drop <= b.support) b.vy = Math.min(b.vy, 12);
   b.crumble = Math.min(1, b.t / b.duration);
   if (b.persist) {
     // Lie on the ground at the landing point; the courses break apart but
     // the length still reads as the structure it was.
     b.drop = Math.min(b.drop, b.restDrop);
-    b.crumble = Math.min(b.crumble, 0.42);
+    b.crumble = Math.min(b.crumble, b.crumbleMax ?? (b.lean ? 0.24 : 0.42));
     if (b.theta >= b.maxTheta && b.drop >= b.restDrop) { b.rest = true; b.vy = b.omega = 0; }
     b.done = false;
     return b;
@@ -131,7 +148,29 @@ export function createCollapses(ctx, sim) {
   const caps = new Map();
   let resting = 0;
   const limit = ctx.CFG?.mobileLite ? LITE_BODIES : MAX_BODIES;
-  let scope, spawned = 0, dropped = 0;
+  const quakeResting = ctx.CFG?.mobileLite ? QUAKE_RESTING_LITE : QUAKE_RESTING;
+  let scope, spawned = 0, dropped = 0, evicted = 0;
+  const frustum = new Frustum(), view = new Matrix4(), ball = new Sphere();
+  let viewTime = -1;
+  function priority(entity, L) {
+    const cam = ctx.state?.cam;
+    let { x0, x1, z0, z1 } = entity;
+    if (!Number.isFinite(x0 + x1 + z0 + z1)) {
+      x0 = z0 = Infinity; x1 = z1 = -Infinity;
+      for (const [x, z] of entity.rings[0]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    }
+    const w = Math.max(3, Math.sqrt(Math.max(1, (x1 - x0) * (z1 - z0))));
+    if (!cam) return L * w;
+    if (viewTime !== sim.time) {
+      viewTime = sim.time;
+      view.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(view);
+    }
+    ball.center.set((x0 + x1) / 2, (entity.y0 + entity.y1) / 2, (z0 + z1) / 2);
+    ball.radius = Math.hypot(x1 - x0, entity.y1 - entity.y0, z1 - z0) / 2;
+    const seen = frustum.intersectsSphere(ball) ? 1 : .06;
+    return seen * L * w / (1 + cam.position.distanceTo(ball.center) / 400);
+  }
   const mat = new Matrix4(), rot = new Matrix4(), axis = new Vector3(), tmp = new Matrix4();
   const tint = new Color();
 
@@ -145,8 +184,8 @@ export function createCollapses(ctx, sim) {
     m.color.copy(tint);
     m.customProgramCacheKey = () => 'disaster-collapse';
     m.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, u);
-      sh.vertexShader = `attribute float aBand;
+      Object.assign(sh.uniforms, craterUniforms(ctx), u);
+      sh.vertexShader = QUAKE_GLSL + `attribute float aBand;
         uniform float uCrumble; uniform vec2 uDir; uniform float uCut;
         varying vec3 vCollapseWorld; varying float vLocalY;
         float bandHash(float b) { return fract(sin(b * 12.9898 + 4.1) * 43758.5453); }
@@ -157,7 +196,11 @@ export function createCollapses(ctx, sim) {
         float hb = bandHash(aBand), c2 = uCrumble * uCrumble;
         transformed.xz += (uDir * (0.6 + hb * 2.2) + vec2(hb - 0.5, 0.5 - fract(hb * 7.0)) * 3.0) * c2 * (1.0 + aBand * 0.35);
         transformed.y -= c2 * aBand * 0.9 * hb;`).replace('#include <project_vertex>', `#include <project_vertex>
-        vCollapseWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+        vCollapseWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        if (uQk.w > 0.) {
+          mvPosition.xyz += (viewMatrix * vec4(quakeOffset(vCollapseWorld),0.)).xyz;
+          gl_Position = projectionMatrix * mvPosition;
+        }`);
       sh.fragmentShader = `uniform float uFloor; uniform float uPitch; uniform float uCrumble;
         varying vec3 vCollapseWorld; varying float vLocalY;
       ` + sh.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, `$&
@@ -176,8 +219,46 @@ export function createCollapses(ctx, sim) {
   // event: the strike, so the mass is pushed away from where it actually hit.
   function release(record, top, event) {
     const entity = record.entity;
+    if (record.state === 4) {
+      for (let i=bodies.length-1;i>=0;i--) {
+        const b = bodies[i];
+        if (b.id !== record.id || !b.lean) continue;
+        // The upper section already exists. Resume it where it came to
+        // rest rather than leaving a second floating copy over the cut.
+        b.lean = b.persist = b.rest = false;
+        resting--;
+        b.mode = 'pancake';
+        b.t = 0;
+        b.floor = record.cutY-.1;
+        b.sink = 2+Math.max(0,b.cut-record.cutY);
+        b.duration = Math.sqrt(2*(b.L+b.sink)/(G*CRUSH))+.6;
+        if (b.u) b.u.uFloor.value = b.floor;
+      }
+    }
     if (!entity?.rings?.length || !(top - record.cutY > 1.2)) return null;
-    if (bodies.length >= limit) { dropped++; return null; }
+    // A lower failure removes the landing plane under an already
+    // falling section. Keep its momentum and extend its path to the new cut.
+    for (const upper of bodies) {
+      if (upper.id !== record.id || upper.persist || upper.floor <= record.cutY) continue;
+      upper.floor = record.cutY - .1;
+      upper.sink = 2 + Math.max(0, upper.cut - record.cutY);
+      upper.duration = Math.max(upper.duration, Math.sqrt(2 * (upper.L + upper.sink) / (G * CRUSH)) + .6);
+      if (upper.u) upper.u.uFloor.value = upper.floor;
+    }
+    // A full pool gives its slot to what the viewer can see best: a falling
+    // tower in frame outranks a shed behind the camera, which finishes as
+    // rubble (its stump already stands) under a puff of dust.
+    const rank = priority(entity, top - (record.state === 4 ? entity.y0 : record.cutY));
+    if (bodies.length >= limit) {
+      let low = -1;
+      for (let i = 0; i < bodies.length; i++)
+        if (!bodies[i].persist && (low < 0 || bodies[i].rank < bodies[low].rank)) low = i;
+      if (low < 0 || bodies[low].rank >= rank) { dropped++; return null; }
+      const old = bodies[low];
+      sim.effects?.billow?.(old.px, Math.max(old.floor, old.cut - old.drop), old.pz, old.w, old.dx, old.dz, Math.min(1, .35 + old.L / 60));
+      free(low);
+      evicted++;
+    }
     scope ??= ctx.resources.createScope('disaster-collapse');
     const arch = record.arch || {};
     const cut = record.state === 4 ? entity.y0 : record.cutY;
@@ -208,10 +289,16 @@ export function createCollapses(ctx, sim) {
       w = Math.max(2, Math.min(w, plinth, 0.1 * H * (1 - 0.5 * up)));
       far = w / 2;
     }
-    const mode = arch.mode && record.state >= 2 ? arch.mode : collapseMode(record, L, w);
+    const crushBase = record.graph?.failedAt === 0 && !arch.snap;
+    // Lateral failure can rotate a slender released section even after
+    // its base has failed. Broad podiums still crush vertically.
+    const lateral = event?.nuclear && radial && L > 1.65*w && record.pressure > .38 && record.state >= 3;
+    const mode = lateral && !record.excavated && !arch.root && !arch.ground ? 'topple' :
+      arch.mode && record.state >= 2 ? arch.mode :
+      crushBase ? 'pancake' : collapseMode(record, L, w);
     const spread = arch.splay || 1;
     const b = {
-      id: record.id, mode, t: 0, theta: 0, omega: 0, drop: 0, vy: 0, crumble: 0, done: false, rest: false,
+      id: record.id, chainDepth: event?.chainDepth || 0, seed: record.seed, base: entity.y0, mode, t: 0, theta: 0, omega: 0, drop: 0, vy: 0, crumble: 0, done: false, rest: false,
       L, w, alpha: Math.atan2(w, L), cut, top, pitch: record.pitch || 3.4, facing: record.facing, random,
       // Topple keeps its base until it has rotated through; shed crowns tip a little.
       maxTheta: mode === 'topple' ? 1.42 : mode === 'shed' ? 0.22 + 0.3 * random() : 0.05 + 0.08 * random(),
@@ -226,17 +313,46 @@ export function createCollapses(ctx, sim) {
     // Blast impulse grows with the face (~L) but inertia with L^3, so the
     // kick a tall mass gets falls off as 1/L; gravity does the rest.
     b.omega = Math.min(1.1, (0.15 + record.pressure * 0.9) * (mode === 'pancake' ? 0.15 : 1) * Math.min(1, 14 / L));
+    if (record.state === 4 && entity.y0 > record.cutY + 1) {
+      b.sink += entity.y0 - record.cutY;
+      b.duration += Math.sqrt(2 * (entity.y0 - record.cutY) / (G * CRUSH));
+    }
     b.floor = mode === 'pancake' ? cut - 0.1 : entity.y0 + FLOOR_EPS;
-    if (arch.persist && mode === 'topple' && resting < MAX_RESTING) {
+    if (record.state === 4) b.floor = Math.min(b.floor, record.cutY + FLOOR_EPS);
+    // A slender block whose storey gave way on one side under a long nuclear
+    // push hinges on its leeward edge and stays leaning: it settles into the
+    // crushed storey and stops once the remaining columns take the load.
+    const quakeLean = !!record.lean && resting < quakeResting;
+    const leans = quakeLean || (event?.nuclear && !event.secondary && record.state === 3 && !arch.persist && !arch.section
+      && L > 1.3 * w && record.pressure < .95 && resting < MAX_RESTING && random() < .45);
+    if (leans) {
+      b.mode = 'lean';
+      b.lean = b.persist = true;
+      b.maxTheta = 0.07 + 0.19 * random();
+      b.restDrop = Math.min(3, (record.pitch || 3.4) * (.35 + .5 * random()));
+      b.omega = Math.max(.12, Math.min(b.omega / (mode === 'pancake' ? .15 : 1), .35));
+      b.floor = entity.y0 + FLOOR_EPS;
+      b.lag = 0;
+      if (quakeLean) {
+        // The plan fixes the residual tilt and settlement; the hinge only
+        // gets there. Liquefaction tilts a sound block: it barely cracks.
+        b.maxTheta = record.lean.theta;
+        b.restDrop = record.lean.drop;
+        b.omega = .05 + .25 * record.lean.theta;
+        b.crumbleMax = record.lean.crumble ?? .2;
+      }
+      resting++;
+    }
+    if (!leans && arch.persist && mode === 'topple' && resting < MAX_RESTING) {
       const ground = ctx.getGroundY?.(b.px + dx * L * 0.5, b.pz + dz * L * 0.5) ?? entity.y0;
       b.persist = true;
       b.maxTheta = Math.PI / 2;
-      b.restDrop = Math.max(0, cut - ground - 0.25);
+      b.restDrop = Math.max(0, cut - ground);
       b.floor = ground - 0.6;
       resting++;
     }
     // Bespoke architecture falls as its own geometry; the prism is the fallback.
-    if (arch.bespoke && ghosts.attach(b, entity)) {
+    if ((arch.bespoke || event?.fid === entity.fid && entity.fid >= 0) && ghosts.attach(b, entity)) {
       b.ghost = true;
     } else {
       const tall = entity.y1 - entity.y0 > 12;
@@ -255,10 +371,16 @@ export function createCollapses(ctx, sim) {
       mesh.name = `disaster-collapse-${record.id}`;
       mesh.matrixAutoUpdate = false;
       mesh.userData.dyn = mesh.userData.noCold = mesh.userData.noSplit = true;
-      mesh.castShadow = mesh.receiveShadow = false;
+      mesh.castShadow = mesh.receiveShadow = true;
+      // The depth pass must use the same crushing offsets and floor cut.
+      mesh.customDepthMaterial = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+      mesh.customDepthMaterial.onBeforeCompile = m.onBeforeCompile;
+      mesh.customDepthMaterial.customProgramCacheKey = () => 'disaster-collapse-depth';
       ctx.scene.add(mesh);
+      ctx.shadowRegistry?.trackDynamic?.(mesh, { trackCleanup(fn) { b.untrack = fn; } });
       b.mesh = mesh; b.u = u; b.geo = geo; b.mat = m;
     }
+    b.rank = rank;
     bodies.push(b);
     spawned++;
     pose(b);
@@ -298,23 +420,68 @@ export function createCollapses(ctx, sim) {
   function free(i) {
     const b = bodies[i];
     if (b.ghost) ghosts.detach(b);
-    else { b.mesh.removeFromParent(); b.geo.dispose(); b.mat.dispose(); }
+    else { b.untrack?.(); b.mesh.customDepthMaterial.dispose(); b.mesh.removeFromParent(); b.geo.dispose(); b.mat.dispose(); }
     if (b.persist) resting--;
     bodies.splice(i, 1);
   }
 
+  // Trace the free end of a toppling shaft against live neighbouring
+  // footprints. A side contact bleeds angular momentum before ground contact.
+  function tip(b, out) {
+    const arm = b.L*Math.sin(b.theta)-.5*b.w*Math.cos(b.theta);
+    out.set(b.px+b.dx*arm,b.py-b.drop+b.L*Math.cos(b.theta)+.5*b.w*Math.sin(b.theta),b.pz+b.dz*arm);
+  }
+  const before = new Vector3(), after = new Vector3();
+  // Highest surface under a body's hinge: its own stump while that stands,
+  // else the ground there (crater floors included).
+  function support(b) {
+    const rec = sim.ledger?.entities?.get(b.id);
+    // No committed record: nothing is known to have failed under it.
+    if (!rec) return null;
+    const ground = sim.terrain?.heightAt?.(b.px, b.pz) ?? ctx.getGroundY?.(b.px, b.pz) ?? b.base;
+    const stump = rec.state < 4 && !rec.excavated ? Math.min(rec.cutY, b.cut) : -Infinity;
+    return Math.max(ground, stump);
+  }
   function step(dt) {
     for (let i = bodies.length - 1; i >= 0; i--) {
-      const was = bodies[i].rest;
-      const b = advanceBody(bodies[i], dt);
+      const b = bodies[i], was = b.rest;
+      b.support = support(b);
+      if (b.persist && !b.lean && ctx.getGroundY) {
+        const y = ctx.getGroundY(b.px+b.dx*b.L*.5,b.pz+b.dz*b.L*.5);
+        b.restDrop = Math.max(0,b.py-y);
+        if (b.drop < b.restDrop-.02) b.rest = false;
+        b.drop = Math.min(b.drop,b.restDrop);
+        b.floor = y-.6;
+        if (b.u) b.u.uFloor.value = b.floor;
+      }
+      const trace = !b.rest && !b.struck && b.mode === 'topple' && b.theta > .04 &&
+        b.chainDepth < 2 && ctx.analyticalPicker?.buildingsInBox && sim.sweep && sim.fragmentContact;
+      if (trace) tip(b,before);
+      advanceBody(b,dt);
+      if (trace && dt>0) {
+        tip(b,after);
+        const hit = sim.sweep(before,after,Math.min(4,b.w*.3),{entityId:b.id});
+        if (hit) {
+          b.struck = true;
+          b.omega *= .55;
+          const speed = after.clone().sub(before).multiplyScalar(1/dt);
+          const power = Math.min(.95,speed.length()*.04)*(.65**b.chainDepth);
+          if (power>.12) sim.fragmentContact({speed,entityId:b.id,chainDepth:b.chainDepth,
+            seed:b.seed,radius:b.w*.5,scale:{x:b.w,z:b.w},material:'masonry'},hit,power);
+        }
+      }
+      if (!was && !b.landed && (b.rest || b.done) && b.cut <= b.base + .5) {
+        b.landed = true;
+        sim.landing?.(b);
+      }
       if (b.rest) {
-        if (!was) land(b);
+        if (!was) b.lean ? sim.effects?.billow?.(b.px, b.cut - b.drop, b.pz, b.w, b.dx, b.dz, .6) : land(b);
         continue;
       }
       // Dust jets out of the crush plane while the body is still going in.
       if (!b.done && b.t >= b.dust) {
         b.dust = b.t + 0.22;
-        const crushY = Math.max(b.floor, b.cut + Math.min(b.L, b.drop) * 0.1);
+        const crushY = Math.max(b.floor, b.cut - b.drop) + Math.min(3, b.drop * .1);
         sim.effects?.billow?.(b.px - b.dx * b.w * 0.5, crushY, b.pz - b.dz * b.w * 0.5, b.w, b.dx, b.dz, Math.min(1, 0.35 + b.L / 60));
       }
       if (b.done) free(i);
@@ -348,11 +515,12 @@ export function createCollapses(ctx, sim) {
     resting = 0;
     scope?.dispose();
     scope = null;
-    spawned = dropped = 0;
+    spawned = dropped = evicted = 0;
   }
 
   return {
     release, section, step, render, reset, bodies, rescan: ghosts.rescan, probe: ghosts.probe,
-    stats: () => { const rested = bodies.reduce((n, b) => n + (b.rest ? 1 : 0), 0); return { falling: bodies.length - rested, resting: rested, spawned, dropped, sections: caps.size, ...ghosts.stats() }; },
+    canLean: (queued = 0) => resting + queued < quakeResting,
+    stats: () => { const rested = bodies.reduce((n, b) => n + (b.rest ? 1 : 0), 0); return { falling: bodies.length - rested, resting: rested, spawned, dropped, evicted, sections: caps.size, ...ghosts.stats() }; },
   };
 }

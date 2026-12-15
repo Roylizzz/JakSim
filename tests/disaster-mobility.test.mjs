@@ -293,3 +293,25 @@ test('the swept zone takes out every vehicle class, closes its roads and leaves 
   sim.reset();
   assert.equal(m.stats().casualties, 0);
 });
+
+test('a bridge loses its deck and traffic route together only after local shaking arrives', () => {
+  const { ctx, sim, m, road } = city();
+  road.r = { id:'span', y:1 };
+  road.yat = () => 8;
+  const slabs = [];
+  sim.debris.spawn = p => slabs.push(p);
+  m.quake({vp:6000,surface:false},{time:0,main:true,depth:6000,seed:19},
+    () => ({mmi:9,pga:1.2,pgv:90,liq:.1,tS:2,td:6}));
+  sim.time = 1;
+  m.step();
+  assert.equal(sim.ledger.roads.size,0);
+  sim.time = 5;
+  m.step();
+  assert.equal(sim.ledger.roads.get(road.i).reason,'bridge');
+  assert.equal(slabs.length,3);
+  assert.equal(ctx.craterUniforms.uDeckCount.value,1);
+  sim.reset();
+  assert.equal(ctx.craterUniforms.uDeckCount.value,0);
+  assert.equal(sim.ledger.roads.size,0);
+  sim.dispose();
+});

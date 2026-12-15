@@ -17,8 +17,8 @@ test('damage cuts match colour/depth pixels and fit WebGL2 sampler floor', {
     await page.route('**/*', async route => {
       const path = new URL(route.request().url()).pathname;
       if (path === '/') return route.fulfill({ contentType: 'text/html', body:
-        '<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script><canvas id="gl"></canvas>' });
-      if (!/^\/(src|node_modules\/three\/build)\/.*\.js$/.test(path)) return route.abort();
+        '<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script><canvas id="gl"></canvas>' });
+      if (!/^\/(src|node_modules\/three\/(build|examples\/jsm))\/.*\.js$/.test(path)) return route.abort();
       return route.fulfill({ contentType: 'text/javascript', body: await readFile(new URL('..' + path, import.meta.url)) });
     });
     await page.goto('https://jaksim.invalid/?debugShader');
@@ -66,6 +66,22 @@ test('damage cuts match colour/depth pixels and fit WebGL2 sampler floor', {
         return bits;
       }
       const baseline = mask(bld);
+      // No orbit/camera updates. The displacement itself must move pixels
+      // in both passes, and the original silhouette must return on reset.
+      const { createQuake } = await import('/src/disaster/quake.js');
+      const clock = {time:0, query:()=>[], ledger:{zones:[]}};
+      const quake = createQuake(ctx,clock);
+      quake.trigger({kind:'crustal'},{x:0,y:0,z:0},37,0);
+      let sway = false, aligned = true;
+      for (const time of [3,4,5,6]) {
+        clock.time = time;
+        quake.render();
+        const moving = mask(bld);
+        sway ||= moving !== baseline && moving.includes('1');
+        aligned &&= moving === mask(depth);
+      }
+      quake.reset();
+      const quakeMatch = sway && aligned && mask(bld) === baseline;
       damage.damage({ fid: 0, state: 3, seed: 119, cutY: 9 });
       damage.render();
       const cut = mask(bld);
@@ -132,7 +148,7 @@ test('damage cuts match colour/depth pixels and fit WebGL2 sampler floor', {
         return names;
       });
       return { baseline: !baseline.includes('0'), remaining: cut.split('1').length - 1,
-        depthMatch, lmkMatch, gone, propBefore: propBefore === baseline,
+        quakeMatch, depthMatch, lmkMatch, gone, propBefore: propBefore === baseline,
         prop: propCut.includes('0') && propCut.includes('1'), propMatch, restored,
         craterMatch, beaconMatch, propFall, samplers, error: gl.getError() };
     }, mobile);

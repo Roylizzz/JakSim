@@ -4,7 +4,7 @@ import { OrthographicCamera, PerspectiveCamera } from 'three';
 import { createAnalyticalPicker } from '../src/core/analytical-picker.js';
 import { initMath } from '../src/core/math.js';
 import { createSimulation } from '../src/disaster/simulation.js';
-import { STEP } from '../src/disaster/meteor.js';
+import { PROFILES, STEP } from '../src/disaster/meteor.js';
 
 function city() {
   const ctx = { state: {}, SX0: -2000, SZ0: -2000, SX1: 2000, SZ1: 2000,
@@ -21,7 +21,7 @@ function city() {
 function fly(size, stride, seed = 81) {
   const { sim } = city();
   assert.ok(sim.launch(size, { x: 0, y: 0, z: 0 }, seed));
-  assert.equal(sim.launch(size, { x: 1, y: 0, z: 1 }), false);
+  assert.equal(sim.launch(size, { x: 1, y: NaN, z: 1 }), false);
   for (let t = 0; t < 600; t += stride) sim.advanceFrame(STEP * stride);
   assert.equal(sim.projectiles.length, 0);
   const main = sim.ledger.impacts.find(e => !e.secondary);
@@ -121,7 +121,7 @@ test('delayed pressure pulse, settled road obstacle and full ledger reset', () =
 
 test('interactive approaches vary after reset and the logged seed reproduces the exact path', () => {
   const { sim } = city(), target = { x: 0, y: 0, z: 0 };
-  for (const size of Object.keys(sim.profiles)) {
+  for (const size of Object.keys(PROFILES)) {
     let angle, minSlope = Infinity, maxSlope = 0;
     for (let i = 0; i < 32; i++) {
       assert.ok(sim.launch(size, target));
@@ -144,4 +144,19 @@ test('interactive approaches vary after reset and the logged seed reproduces the
     }
     assert.ok(maxSlope-minSlope > .45);
   }
+});
+
+test('rapid mixed launches keep every primary, even beyond the terrain cut budget', () => {
+  const { sim } = city();
+  const target = { x:0, y:0, z:0 };
+  for (let i=0; i<40; i++) {
+    assert.ok(sim.launch('kecil', target));
+    assert.ok(sim.launch(i%2 ? 'localized' : 'regional', target));
+  }
+  assert.equal(sim.projectiles.length,40);
+  assert.equal(new Set(sim.ledger.launches.map(e=>e.seed)).size,80);
+  sim.advanceFrame(11);
+  assert.equal(sim.ledger.impacts.filter(e=>!e.secondary).length,80);
+  assert.equal(sim.ledger.zones.length,40);
+  sim.dispose();
 });

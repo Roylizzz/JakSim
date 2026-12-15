@@ -35,7 +35,7 @@ export function contact(entity, e) {
     nearest(ring, e.x, e.z, edge);
   }
   const { d2, x, z, tx, tz, along, length } = edge;
-  const direct = e.fid === entity.fid;
+  const direct = e.fid >= 0 && e.fid === entity.fid;
   const distance = inside || direct ? 0 : Math.sqrt(d2);
   if (!Number.isFinite(d2) || distance > e.reach) return null;
   const radial = distance || !(e.vx || e.vz);
@@ -69,7 +69,7 @@ function transmission(sim, e, hit) {
   return low || high ? 0.72 : 1;
 }
 
-function construction(entity, height) {
+export function construction(entity, height) {
   const r = entity.rec || {};
   const finish = String(r.m || r['building:material'] || r.material || '').toLowerCase();
   const type = r.typ || r.t || '';
@@ -92,7 +92,7 @@ function construction(entity, height) {
 const CORE = 16;
 function foundationLoss(box, hit, event) {
   const { rings } = hit.entity;
-  const radius = event.crater * 0.84;
+  const radius = event.water ? 0 : (event.crater || 0) * 0.84;
   if (hit.distance > radius) return 0;
   function undermined(u, v) {
     // Never put bearing points inside an atrium or outside a re-entrant wing.
@@ -118,7 +118,7 @@ function foundationLoss(box, hit, event) {
   return lost;
 }
 
-function supports(profile, box, hit, demand, random, roof, event, prior) {
+function supports(profile, box, hit, demand, random, roof, event, prior, baseLoad) {
   const bands = Math.min(12, profile.floors);
   const masks = [];
   let previous = 31, failedAt = -1;
@@ -128,12 +128,15 @@ function supports(profile, box, hit, demand, random, roof, event, prior) {
   const sides = [u + v, -u + v, -u - v, u - v];
   // Foundation paths sitting over the excavation lose bearing even for
   // rooftop contact. This also keeps short buildings off the crater void.
-  const undermined = foundationLoss(box, hit, event);
+  const undermined = foundationLoss(box, hit, event) | (prior?.undermined ?? 0);
   previous &= ~undermined;
   for (let level = 0; level < bands; level++) {
     previous &= prior?.masks[level] ?? 31;
     const fraction = bands > 1 ? level / (bands - 1) : 0.5;
-    const load = demand * (roof ? 0.51 + 0.83 * fraction : 0.88 + 0.38 * fraction);
+    // Reflected ground impulse and lost bearings load the lowest bands
+    // even if the initial contact was high on another tower.
+    const lateral = demand * (roof ? 0.51 + 0.83 * fraction : 0.88 + 0.38 * fraction);
+    const load = Math.hypot(lateral, baseLoad * (1 - level / bands) ** 2);
     let mask = 0, intact = 0, lost = 0;
     for (let bay = 0; bay < 4; bay++) {
       const left = 1 << ((bay + 3) % 4), right = 1 << ((bay + 1) % 4);
@@ -152,14 +155,14 @@ function supports(profile, box, hit, demand, random, roof, event, prior) {
     masks.push(mask);
     previous = mask;
   }
-  return { masks, failedAt, undermined };
+  return { masks, failedAt, undermined, baseLoad };
 }
 
 const resistance = { concrete: 1.08, steel: 0.9, masonry: 0.81, timber: 0.66 };
 
-export function solve(sim, e, hit, old) {
+export function solve(sim, e, hit, old, gain = 1) {
   const { entity, distance, direct, dx, dz, tx, tz } = hit;
-  const pressure = sim.pressure(e, distance ? hit.x : e.x, distance ? hit.z : e.z);
+  const pressure = sim.pressure(e, distance ? hit.x : e.x, distance ? hit.z : e.z) * gain;
   if (pressure < 0.07 && !direct) return null;
   const height = entity.y1 - entity.y0;
   const profile = construction(entity, height);
@@ -175,12 +178,25 @@ export function solve(sim, e, hit, old) {
   const wind = (dx * e.vx + dz * e.vz) / (Math.hypot(e.vx, e.vz) || 1);
   const shield = transmission(sim, e, hit);
   const exposure = shield * (0.77 + 0.23 * incidence) * (distance ? 1 + 0.13 * wind : 1);
-  const roof = e.y > entity.y0 + height * 0.65;
+  const roof = direct && e.y > entity.y0 + height * 0.65;
   const coupling = 0.72 + 0.28 * clamp(2 * e.crater / Math.sqrt(box.len * box.wid));
-  const load = pressure * exposure * coupling * (0.94 + random() * 0.18) / (resistance[profile.material] * arch.resist);
-  const demand = Math.hypot(old?.demand || 0, direct ? Math.max(0.55, load * 1.21) : load);
+  // A nuclear positive phase lasts far longer than a building's natural
+  // period, so the frame sees a step load: its elastic response peaks near
+  // twice the static pressure (dynamic load factor ~2). A meteor's pulse is
+  // short against that period and stays impulsive (factor ~1).
+  const dlf = e.nuclear ? 1.9 : 1;
+  const load = dlf * pressure * exposure * coupling * (0.94 + random() * 0.18) / (resistance[profile.material] * arch.resist);
+  const demand = Math.hypot(old?.demand || 0, direct && e.targetId == null ? Math.max(0.55, load * 1.21) : load);
   if (demand < (profile.facing === 'glass' ? 0.09 : 0.125)) return null;
-  const graph = supports(profile, box, hit, demand, random, roof, e, old?.graph);
+  // The excavation couples through the ground even behind a shielding
+  // facade. Use actual edge distance, not the owner's label or roof height.
+  const radius = e.water ? 0 : e.crater || 0;
+  const proximity = radius ? clamp(1 - distance / (1.55 * radius)) : 0;
+  const footprint = Math.sqrt(Math.max(1, box.len * box.wid));
+  const bearing = clamp(2.4 * radius / footprint);
+  const ground = pressure * clamp(radius / 15) * proximity * (.18 + 1.32 * bearing) / (arch.resist * resistance[profile.material]);
+  const baseLoad = Math.hypot(old?.graph?.baseLoad || 0, ground);
+  const graph = supports(profile, box, hit, demand, random, roof, e, old?.graph, baseLoad);
   const failed = graph.failedAt;
   const collapse = failed === 0;
   const state = collapse ? 4 : failed >= 0 && failed < profile.floors * 0.7 ? 3 :
@@ -198,6 +214,29 @@ export function solve(sim, e, hit, old) {
   // A shaft does not lose floors one by one: once its section yields, the
   // whole length above the weakest course goes in one piece.
   // A figure's anchorage yields at a low demand, without any floor failing.
+  // A soft storey has no partial state: lose it and everything above drops.
+  if (arch.soft && state === 3) { final = 4; cutY = entity.y0; }
+  // Whatever stands over the bowl goes with the ground under it: a
+  // monument inside the crater is excavated, not left lying in it.
+  // Only a surface burst digs, and only a footprint the bowl can swallow:
+  // a strike high on a shaft, or a plaza wider than the crater, does not.
+  const halfDiag = Math.hypot(entity.x1 - entity.x0, entity.z1 - entity.z0) / 2;
+  const excavated = radius > 0 && (e.y ?? 0) <= entity.y0 + 2 && halfDiag < radius * .6
+    && Math.hypot(entity.x - e.x, entity.z - e.z) < radius * .9 && Number.isFinite(entity.x + entity.z);
+  // Swallowed straight down with the ground: a foundation does not tip.
+  if (excavated) return {
+    id: entity.id, fid: entity.fid, entity, seed, state: 4, cutY: entity.y0, pressure, exposure, shield,
+    arch: { ...arch, persist: false, mode: 'pancake', snap: null, section: 0 },
+    demand: Math.max(demand, 1), graph, ...profile, dx, dz, distance, time: sim.time, excavated: true,
+  };
+  // A shaft's footing is a mass of embedded masonry: it never rotates. When
+  // the base fails, the bending moment peaks at the root of the shaft (the
+  // top of the plinth), so the shaft breaks there and falls; the plinth and
+  // foundation stay where they were built.
+  if (arch.snap && arch.root && state === 4) {
+    final = 3;
+    cutY = Math.min(old?.cutY ?? entity.y1, entity.y0 + height * arch.root);
+  }
   const yielded = arch.yields && demand >= arch.yields && state < 4;
   if (arch.snap && (yielded || (state >= 2 && state < 4))) {
     const [lo, hi] = arch.snap;

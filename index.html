@@ -74,8 +74,8 @@ html:not(.css-ok) #loader *{transition:none!important;animation:none!important}
   <div id="dockMore"><div>
   <div class="row">
     <div class="seg" id="wx" role="group" aria-label="Weather"><span class="pill"></span>
-      <button aria-pressed="true" data-v="0" aria-label="Automatic local weather" title="Auto: passing clouds may bring local rain"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 11a4 4 0 1 0-5 4M9 2v1M2 9h1m1-5 1 1m9-1-1 1M8 20a4 4 0 1 1 2-7 5 5 0 0 1 9 1 3 3 0 0 1 0 6Z"/></svg><span>Auto</span></button>
-      <button aria-pressed="false" data-v="1" aria-label="Clear" title="Clear skies"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/></svg><span>Clear</span></button>
+      <button aria-pressed="false" data-v="0" aria-label="Automatic local weather" title="Auto: passing clouds may bring local rain"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 11a4 4 0 1 0-5 4M9 2v1M2 9h1m1-5 1 1m9-1-1 1M8 20a4 4 0 1 1 2-7 5 5 0 0 1 9 1 3 3 0 0 1 0 6Z"/></svg><span>Auto</span></button>
+      <button aria-pressed="true" data-v="1" aria-label="Clear" title="Clear skies"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/></svg><span>Clear</span></button>
       <button aria-pressed="false" data-v="2" aria-label="Local rain" title="Heavy rain from nearby clouds"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14a4 4 0 1 1 1-8 6 6 0 0 1 11 1 3.5 3.5 0 0 1 0 7Z"/><path class="drops" d="m8 17-1 2m6-2-2 4m6-4-1 2"/></svg><span>Rain</span></button>
       <button aria-pressed="false" data-v="3" aria-label="Thunderstorm" title="Heavy rain and lightning"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14a4 4 0 1 1 1-8 6 6 0 0 1 11 1 3.5 3.5 0 0 1 0 7"/><path class="bolt" fill="currentColor" stroke="none" d="m14 8-7 9h5l-2 6 7-10h-5Z"/></svg><span>Storm</span></button>
     </div>
@@ -125,12 +125,22 @@ html:not(.css-ok) #loader *{transition:none!important;animation:none!important}
   <button id="disaster-meteor" aria-controls="disaster-sizes" aria-expanded="false">
     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 16 3-6 6-1 4 5-2 6-7 2Z M5 10l7-7m2 4 5-5m-4 12 7-7 M6 15l2 2"/></svg>
     Meteor
-    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>
+  </button>
+  <button id="disaster-nuclear" aria-controls="disaster-sizes" aria-expanded="false">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 13c-7 0-7-8-2-8 2-4 10-4 12 0 5 0 5 8-2 8M6 21c4-2 4-6 3-10m6 0c-1 4-1 8 3 10M4 17q8-3 16 0"/></svg> Nuclear
+  </button>
+  <button id="disaster-quake" aria-controls="disaster-sizes" aria-expanded="false">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 17h8l1.5 2.5L13 15l1.5 3H22 M4 17V9l3-1.5L10 9v8 M14.5 15.5l2.6-8.7 3.4 1-2.3 7.7 M1.5 6.5l1.5-1 M21.5 4l-1.5 1.2"/></svg> Earthquake
   </button>
   <div id="disaster-sizes" role="group" aria-label="Meteor size" hidden>
     <button type="button" data-size="kecil" aria-label="Small" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><g transform="translate(12 12) scale(.70) translate(-12 -12)"><path d="m12 11-8-6 5 7-3-1 7 5"/><path class="meteor-rock" d="m12 12 4-2 4 3 1 4-3 4-5-1-3-4Z"/></g></svg><span>Small</span><span class="meteor-diameter"></span></button>
     <button type="button" data-size="besar" aria-label="Large" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><g transform="translate(12 12) scale(.90) translate(-12 -12)"><path d="m12 11-8-6 5 7-3-1 7 5"/><path class="meteor-rock" d="m12 12 4-2 4 3 1 4-3 4-5-1-3-4Z"/></g></svg><span>Large</span><span class="meteor-diameter"></span></button>
     <button type="button" data-size="raksasa" aria-label="Giant" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 11-8-6 5 7-3-1 7 5"/><path class="meteor-rock" d="m12 12 4-2 4 3 1 4-3 4-5-1-3-4Z"/></svg><span>Giant</span><span class="meteor-diameter"></span></button>
+    <button type="button" data-size="localized" aria-label="Localized" aria-pressed="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 13c-7 0-7-8-2-8 2-4 10-4 12 0 5 0 5 8-2 8M6 21c4-2 4-6 3-10m6 0c-1 4-1 8 3 10M4 17q8-3 16 0"/></svg><span>Localized</span><span class="meteor-diameter">Class I</span></button>
+    <button type="button" data-size="regional" aria-label="Regional" aria-pressed="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 13c-7 0-7-8-2-8 2-4 10-4 12 0 5 0 5 8-2 8M6 21c4-2 4-6 3-10m6 0c-1 4-1 8 3 10M4 17q8-3 16 0"/></svg><span>Regional</span><span class="meteor-diameter">Class II</span></button>
+    <button type="button" data-size="crustal" aria-label="Crustal fault" aria-pressed="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h8l2 3h8M3 16h8l2-3h8M12 3l-1 18"/></svg><span>Crustal</span><span class="meteor-diameter">Fault</span></button>
+    <button type="button" data-size="megathrust" aria-label="Megathrust" aria-pressed="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 9h9l11-4M2 9l9 3 11 7M11 12v9"/></svg><span>Megathrust</span><span class="meteor-diameter">Subduction</span></button>
+    <button type="button" data-size="intraslab" aria-label="Intraslab" aria-pressed="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6h20M4 9l16 10M12 15m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/></svg><span>Intraslab</span><span class="meteor-diameter">Deep</span></button>
   </div>
   <div id="disaster-status" role="status" aria-atomic="true"></div>
 </section>

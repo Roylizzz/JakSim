@@ -139,10 +139,16 @@ function renderCityShadow(L, shRefreshed = false) {
     scene.background = null; renderer.shadowMap.autoUpdate = false; renderer.autoClear = true;
     renderer.setRenderTarget(CITYSH.rt);
     if (REV_Z) renderer.setClearColor(0x000000, 0); else renderer.setClearColor(0xffffff, 1);
+    // A cached city shadow must never freeze one random oscillation
+    // into the texture. Keep the permanent slip and all structural cuts.
+    const transient = ctx.craterUniforms?.uQkL?.value;
+    const live = transient?.[3];
+    if (transient) transient[3] = 0;
     const _cityTimed = !ctx.state.__warming && gpuTimerBegin('cityShadow');
     try {
       renderer.clear(true, true, false); renderer.render(scene, C);
     } finally {
+      if (transient) transient[3] = live;
       if (_cityTimed) gpuTimerEnd();
     }
     U.uCityShMat.value.copy(CITYSH.bias).multiply(C.projectionMatrix).multiply(C.matrixWorldInverse);

@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "rate": 32000,
+  "generator": "scripts/audio/synth-nuclear.mjs",
+  "order": "ACN/SN3D W Y Z X; a = W X, b = Y Z",
+  "classes": {
+    "localized": {
+      "k": 1,
+      "positivePhase": 1.5415,
+      "travel": 4.2413,
+      "foa": {
+        "a": "localized_a.mp3",
+        "b": "localized_b.mp3",
+        "stems": {
+          "ground": {
+            "at": 0.4,
+            "dur": 6.5,
+            "loop": false
+          },
+          "shock_near": {
+            "at": 7.3,
+            "dur": 5.5,
+            "loop": false
+          },
+          "blast": {
+            "at": 13.2,
+            "dur": 9.24916,
+            "loop": false
+          },
+          "negative": {
+            "at": 22.84916,
+            "dur": 11,
+            "loop": false
+          },
+          "rumble": {
+            "at": 34.24916,
+            "dur": 20,
+            "loop": false
+          },
+          "afterwind": {
+            "at": 54.64916,
+            "dur": 11.2,
+            "loop": true
+          }
+        }
+      },
+      "mono": {
+        "file": "localized_mono.mp3",
+        "stems": {
+          "crack_near": {
+            "at": 0.4,
+            "dur": 3.4,
+            "loop": false
+          },
+          "crack_far": {
+            "at": 4.2,
+            "dur": 2.8,
+            "loop": false
+          },
+          "fireball": {
+            "at": 7.4,
+            "dur": 9.2,
+            "loop": true
+          }
+        }
+      }
+    },
+    "regional": {
+      "k": 1.3299,
+      "positivePhase": 2.05,
+      "travel": 5.5,
+      "foa": {
+        "a": "regional_a.mp3",
+        "b": "regional_b.mp3",
+        "stems": {
+          "ground": {
+            "at": 0.4,
+            "dur": 8.64403,
+            "loop": false
+          },
+          "shock_near": {
+            "at": 9.44403,
+            "dur": 7.31419,
+            "loop": false
+          },
+          "blast": {
+            "at": 17.15822,
+            "dur": 12.3,
+            "loop": false
+          },
+          "negative": {
+            "at": 29.85822,
+            "dur": 14.62838,
+            "loop": false
+          },
+          "rumble": {
+            "at": 44.88659,
+            "dur": 26.59706,
+            "loop": false
+          },
+          "afterwind": {
+            "at": 71.88366,
+            "dur": 11.2,
+            "loop": true
+          }
+        }
+      },
+      "mono": {
+        "file": "regional_mono.mp3",
+        "stems": {
+          "crack_near": {
+            "at": 0.4,
+            "dur": 4.5215,
+            "loop": false
+          },
+          "crack_far": {
+            "at": 5.3215,
+            "dur": 3.72359,
+            "loop": false
+          },
+          "fireball": {
+            "at": 9.44509,
+            "dur": 9.2,
+            "loop": true
+          }
+        }
+      }
+    }
+  },
+  "ears": {
+    "file": "ears.mp3",
+    "dur": 16
+  }
+}

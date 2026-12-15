@@ -1,3 +1,5 @@
+import { craterUniforms } from './crater-shader.js';
+import { hash } from './random.js';
 // Keep actors in their real lane, tile and render pool. Only the damage and
 // temporary route decisions belong to the disaster clock.
 const BODIES = {
@@ -31,6 +33,131 @@ export function createMobility(ctx, sim) {
   const { roads, wrecks } = sim.ledger;
   const events = [], edges = [], parked = [], damaged = [], fleeing = new Set(), thrown = [], swept = [];
   const from = { x: 0, y: 0, z: 0 }, to = { x: 0, y: 0, z: 0 };
+  // Earthquake: one live shaking source at a time (main shock, then each
+  // aftershock). Never allocate per actor: one mutable threat record.
+  let quake = null, quakeEdges = false;
+  const qThreat = { quake: true, x: 0, z: 0, mmi: 0 };
+  const edgeAt = [0, 0, 0, 0];
+  const pendingCuts = [], brokenSpans = new Set();
+  const decks = craterUniforms(ctx);
+  function unseat(e, s, seed) {
+    const key = e.r?.id ?? e.i;
+    if (brokenSpans.has(key)) return;
+    brokenSpans.add(key);
+    e.pl.atInto(s,edgeAt);
+    const [x,z,tx,tz] = edgeAt, y = e.yat(s);
+    const width = Math.min(12,Math.max(2.5,(e.lanes?.length || 1)*(e.lw || 3.4)*.6));
+    const span = Math.min(9,e.pl.L*.28);
+    const slot = decks.uDeckCount.value;
+    if (slot < decks.uDeckCut.value.length/8) {
+      decks.uDeckCut.value.set([x,y,z,width,tx,tz,span,0],slot*8);
+      decks.uDeckCount.value++;
+      if (ctx.SH) ctx.SH.localCutDirty = ctx.SH.damageDirty = true;
+    }
+    sim.effects?.billow?.(x,y,z,width*2,tx,tz,.82);
+    for (let i=-1;i<=1;i++) sim.debris?.spawn?.({
+      x:x+tx*i*span*.65,y,z:z+tz*i*span*.65,angle:-Math.atan2(tz,tx),
+      sx:span*.64,sy:.44,sz:width*1.8, vx:tz*i,vy:-1,vz:-tx*i,
+      seed:hash(key+':'+seed+':'+i),material:'concrete',color:0x777470,
+    });
+  }
+  function applyCuts() {
+    while (pendingCuts.length && pendingCuts.at(-1).due <= sim.time) {
+      const {e,s,reason,seed} = pendingCuts.pop();
+      close(e,s,reason);
+      if (!e._hazard) { e._hazard = true; edges.push(e); }
+      if (reason === 'bridge') unseat(e,s,seed);
+    }
+  }
+
+  // Drivers brake and stop once the S wave reaches their street and stay
+  // stopped for the strong phase; a rupture across the carriageway closes
+  // it. Trains get a simulated early warning off the P wave (BMKG / UrEDAS
+  // style, not an existing KRL or MRT system) and brake before the S wave.
+  function shakeStreets(q, src, at) {
+    ctx.disasterMobility = api;
+    quakeEdges = true;
+    let longest = 0;
+    for (const tile of ctx.EDGE_TILES) for (const e of tile.edges) {
+      const m = at(e.midX, e.midZ);
+      if (!m || m.mmi < 5.5) continue;
+      e._qkFrom = m.tS + .4;
+      e._qkUntil = m.tS + m.td * .9 + 6 + 4 * (m.mmi - 5.5);
+      longest = Math.max(longest, e._qkUntil);
+      const crossing = src.main && q.surface ? crossRupture(q,e) : undefined;
+      const s = crossing ?? e.pl.L*.5;
+      const elevated = e.r?.y && !e.r.underpass && e.pl.L>10 && e.yat?.(s)>2.5;
+      const weakness = (hash(String(e.r?.id ?? e.i))%1000)/1000;
+      const unseated = elevated && (crossing != null || m.pga+.002*m.pgv+.3*m.liq > .42+weakness*.62);
+      if (unseated || crossing != null) pendingCuts.push({ e, s, seed:src.seed,
+        due:m.tS+(unseated ? m.td*(.13+.18*weakness) : .15), reason:unseated ? 'bridge' : 'rupture' });
+    }
+    pendingCuts.sort((a,b)=>b.due-a.due);
+    const warn = src.time + Math.max(0,src.depth / q.vp - (src.clock?.p ?? 0)) + .45;
+    quake = { q, src, at, warn, warned: false, until: Math.max(longest, src.time + 30) + 60 };
+  }
+  function crossRupture(q, e) {
+    const f = q.fault, L = e.pl.L;
+    let prev = null;
+    for (let j = 0; j <= 12; j++) {
+      const s = j*L/12;
+      e.pl.atInto(s, edgeAt);
+      const dx = edgeAt[0] - f.ax, dz = edgeAt[1] - f.az;
+      const along = (dx * f.sx + dz * f.sz) / f.L, n = dx * f.dipX + dz * f.dipZ;
+      if (prev != null && Math.sign(n) !== Math.sign(prev) && along > 0 && along < 1 && sim.quake?.slipAlong?.(along) > .15) {
+        return s - (L/12)*Math.abs(n)/(Math.abs(prev)+Math.abs(n));
+      }
+      prev = n;
+    }
+  }
+  function stepQuake() {
+    if (!quake) return;
+    if (sim.time > quake.until) { quake = null; return; }
+    if (!quake.warned && sim.time >= quake.warn) {
+      quake.warned = true;
+      for (const t of ctx.TRAINS || []) t._shockUntil = Math.max(t._shockUntil || 0, quake.until - 30);
+    }
+    for (const T of ctx.TRAINS || []) {
+      if (T._wreck || !((T.v || 0) > 8) || T._headX == null) continue;
+      const m = quake.at(T._headX, T._headZ);
+      if (!m || sim.time < m.tS || sim.time > m.tS + m.td || m.pga < .3) continue;
+      // Still at speed when the strong phase arrives: lateral rail motion
+      // lifts the flanges off the head (Joetsu Shinkansen, 2004).
+      const tx = quake.src.x - T._headX, tz = quake.src.z - T._headZ, l = Math.hypot(tx, tz) || 1;
+      T._wreck = { event: { quake: true, x: T._headX + tz / l * 5, z: T._headZ - tx / l * 5 }, time: sim.time,
+        power: Math.min(1, Math.max(.2, (m.pga - .25) * 1.6 + (T.v - 8) * .02)) };
+      T.v = T.acc = T.doorOpen = 0;
+      derailed++;
+    }
+  }
+  function quakeFlee(p, dt, e) {
+    if (!fleeing.has(p)) fleeing.add(p);
+    p.mv = 0;
+    // Drop, cover, hold on: down on the pavement until the strong phase passes.
+    if (!p._knock) {
+      p._knock = { left: 2.5 + Math.max(0, e.mmi - 5.5) * 1.6, vx: 0, vz: 0 };
+      p._knocked = true;
+      if (p._groundBefore == null) p._groundBefore = p.y;
+    }
+    p.y += (ctx.getGroundY(p.x, p.z) - 0.34 - p.y) * Math.min(1, dt * 10);
+    p.sitK = 1 + dt * 5;
+    if ((p._knock.left -= dt) <= 0) p._knock = null;
+  }
+  // Blocks that lost storeys onto the street: their approaches get the
+  // same obstruction checks a blast zone does.
+  function damage(record, event) {
+    if (!event?.quake || record.state < 3 || !record.entity) return;
+    const b = record.entity, pad = Math.hypot(b.x1 - b.x0, b.z1 - b.z0) * .5 + 30;
+    for (const tile of ctx.EDGE_TILES) {
+      if (Math.abs(tile.cx - b.x) > tile.radius + pad || Math.abs(tile.cz - b.z) > tile.radius + pad) continue;
+      for (const e of tile.edges) {
+        if (e._hazard || Math.hypot(e.midX - b.x, e.midZ - b.z) > pad + e.pl.L * .5) continue;
+        e._hazard = true;
+        edges.push(e);
+        dirty = edges.length;
+      }
+    }
+  }
 
   // Ballistic flight, ground bounce with Coulomb friction, and walls. Returns
   // false once the body is at rest on one of its stable faces.
@@ -39,6 +166,13 @@ export function createMobility(ctx, sim) {
     const ground = sim.terrain?.blocked(gx, gz, 0) ? ctx.getGroundY(gx, gz) : w.base;
     const airborne = w.lift > 0.02 || w.vy > 0;
     if (airborne) {
+      if (sim.ledger.zones?.length) {
+        sim.field(gx, gz, pulse);
+        if (pulse.surfaceWind) {
+          w.vx += pulse.wx * dt * 6;
+          w.vz += pulse.wz * dt * 6;
+        }
+      }
       w.vy -= 9.81 * dt;
       w.roll += w.spin * dt;
     } else {
@@ -82,7 +216,8 @@ export function createMobility(ctx, sim) {
 
   function blockedLane(lane, s, lat, pad) {
     lane.atInto(Math.max(0, Math.min(lane.L, s)), at);
-    return sim.blocked(at[0] + lat * at[3], at[1] - lat * at[2], pad);
+    const x = at[0] + lat * at[3], z = at[1] - lat * at[2];
+    return sim.blocked(x, z, pad);
   }
 
   function inspect(e) {
@@ -179,7 +314,9 @@ export function createMobility(ctx, sim) {
   }
 
   function step(dt = 1 / 60) {
-    if (!events.length) return;
+    if (pendingCuts.length) applyCuts();
+    if (quake) stepQuake();
+    if (!events.length && !edges.length) return;
     for (let i = thrown.length - 1; i >= 0; i--) {
       if (!fly(thrown[i], dt)) { thrown[i] = thrown[thrown.length - 1]; thrown.pop(); }
     }
@@ -274,6 +411,11 @@ export function createMobility(ctx, sim) {
         gap = Math.min(gap, Math.max(0, d - front - 1.6));
         break;
       }
+      // Temporary exclusion must not become a permanent rubble cut.
+      if (sim.ledger.zones?.length && sim.contaminated(at[0], at[1])) {
+        gap = Math.min(gap, Math.max(0, d - front - 1.6));
+        break;
+      }
     }
     return gap;
   }
@@ -333,6 +475,7 @@ export function createMobility(ctx, sim) {
   }
 
   function near(x, z, pad) {
+    if (quake && sim.time < quake.until) return true;
     for (let i = events.length - 1; i >= 0; i--) {
       const e = events[i];
       if ((x - e.x) ** 2 + (z - e.z) ** 2 <= (e.reach + 40 + pad) ** 2) return true;
@@ -341,6 +484,10 @@ export function createMobility(ctx, sim) {
   }
 
   function danger(x, z) {
+    if (quake) {
+      const mmi = sim.quake?.shakingAt?.(x, z) ?? 0;
+      if (mmi >= 5.5) { qThreat.x = x; qThreat.z = z; qThreat.mmi = mmi; return qThreat; }
+    }
     let threat = null, best = -Infinity;
     for (let i = events.length - 1; i >= 0; i--) {
       const e = events[i], d2 = (x - e.x) ** 2 + (z - e.z) ** 2;
@@ -351,6 +498,7 @@ export function createMobility(ctx, sim) {
         continue;
       }
       const p = sim.pressure(e, x, z);
+      if (e.nuclear && d <= e.reach * .46 && sim.time < e.time + e.lifetime) return e;
       // Survivors keep clear of a devastated block for minutes, not seconds.
       if ((age > 40 + p * 400 || p < 0.025) && !sim.blocked(x, z, 12)) continue;
       const score = p - age * 0.003;
@@ -388,6 +536,7 @@ export function createMobility(ctx, sim) {
   }
 
   function flee(p, dt, e, heightAt) {
+    if (e.quake) return quakeFlee(p, dt, e);
     const cfd = !!p.cfdE, seg = cfd ? p.cfdE : p.seg;
     const pl = seg.pl, lat = p.lat || 0;
     const crossing = seg.kind === 'xw';
@@ -461,6 +610,8 @@ export function createMobility(ctx, sim) {
   }
 
   function reset() {
+    pendingCuts.length = decks.uDeckCount.value = 0;
+    brokenSpans.clear();
     for (const e of edges) {
       e._hazard = e._cut = false;
       roads.delete(e.i);
@@ -478,6 +629,9 @@ export function createMobility(ctx, sim) {
       if (v._noExit) v._noExit = false;
     }
     for (const t of ctx.TRAINS || []) { t._shockUntil = 0; t._braking = false; t._wreck = null; }
+    if (quakeEdges) for (const tile of ctx.EDGE_TILES || []) for (const e of tile.edges) e._qkFrom = e._qkUntil = 0;
+    quake = null;
+    quakeEdges = false;
     thrown.length = 0;
     for (const p of fleeing) {
       p._detour = null;
@@ -497,8 +651,8 @@ export function createMobility(ctx, sim) {
   }
 
   const api = {
-    impact, step, reset, dispose: reset, roadGap, clearPath, railGap, near, danger, flee,
-    shocked: v => v._shockUntil > sim.time,
+    impact, step, reset, dispose: reset, roadGap, clearPath, railGap, near, danger, flee, damage, quake: shakeStreets,
+    shocked: v => v._shockUntil > sim.time || (v.e?._qkUntil > sim.time && v.e._qkFrom <= sim.time),
     stats: () => ({ closedRoads: roads.size, wrecks: wrecks.length, reroutes, evacuations: fleeing.size, emergencyStops, casualties, derailed }),
   };
   return api;

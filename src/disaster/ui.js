@@ -81,6 +81,15 @@ export function createDisasterUI(ctx, sim) {
   const preview = createPreview(ctx, scope);
   const view = new THREE.Matrix4(), projection = new THREE.Matrix4(), ndc = new THREE.Vector3();
   let generation = 0, ready = false, failed = false;
+  const nuclear = $('#disaster-nuclear'), quake = $('#disaster-quake');
+  // Which family the size sheet shows: meteor, nuclear or quake.
+  let family = 'meteor';
+  const familyOf = p => p.quake ? 'quake' : p.nuclear ? 'nuclear' : 'meteor';
+  const PAGES = {
+    meteor: { title: 'Meteor Impact', label: 'Meteor size', prompt: 'Choose meteor size' },
+    nuclear: { title: 'Nuclear', label: 'Nuclear class', prompt: 'Choose nuclear class' },
+    quake: { title: 'Earthquake', label: 'Earthquake source', prompt: 'Choose earthquake source' },
+  };
   let queued = false, shot = null;
   let size = null, target = null, pinned = false, dirty = false, sx = 0, sy = 0;
 
@@ -90,7 +99,7 @@ export function createDisasterUI(ctx, sim) {
     status.title = '';
     if (failed) message = 'Could not load disasters. Cancel and reopen to retry.';
     else if (!ready && !sizes.hidden) message = 'Preparing simulation…';
-    else if (!message && !sizes.hidden && !size) message = 'Choose meteor size';
+    else if (!message && !sizes.hidden && !size) message = PAGES[family].prompt;
     else if (!message && size) {
       if (!target) message = 'Pick a point inside the city';
       else if (pinned) {
@@ -150,14 +159,20 @@ export function createDisasterUI(ctx, sim) {
   // The sheet switches by sweeping its new page over the old one.
   function showSizes(open, message, outgoing = !panel.hidden && ctx.captureHudSheet?.(panel)) {
     disarm();
-    title.textContent = open ? 'Meteor Impact' : 'Disasters';
-    meteor.hidden = open;
-    meteor.setAttribute('aria-expanded', String(open));
+    title.textContent = open ? PAGES[family].title : 'Disasters';
+    meteor.hidden = nuclear.hidden = quake.hidden = open;
+    meteor.setAttribute('aria-expanded', String(open && family === 'meteor'));
+    nuclear.setAttribute('aria-expanded', String(open && family === 'nuclear'));
+    quake.setAttribute('aria-expanded', String(open && family === 'quake'));
+    sizes.setAttribute('data-family', family);
+    sizes.setAttribute('aria-label', PAGES[family].label);
+    for (const b of choices) b.hidden = familyOf(sim.profiles[b.dataset.size]) !== family;
+    const first = choices.find(b => !b.hidden);
     back.hidden = sizes.hidden = !open;
-    if (open) select(choices[0], true);
+    if (open) select(first, true);
     sync(message);
     panel.scrollTop = 0;
-    focus(open ? choices[0] : meteor);
+    focus(open ? first : family === 'quake' ? quake : family === 'nuclear' ? nuclear : meteor);
     ctx.revealHudSheet?.(panel, null, null, outgoing || null);
   }
   async function open() {
@@ -203,23 +218,24 @@ export function createDisasterUI(ctx, sim) {
     tick();
     queued = false;
     if (sim.launch(size, target)) {
+      if (sim.profiles[size].quake) shot = null;
       // Frame the airborne breakup using the existing camera spring. Any user move takes over.
-      if (ctx.CAM?.goal && !ctx.REDUCED) {
-        const g = ctx.CAM.goal, spec = sim.profiles[size];
-        const body = sim.projectiles[0];
-        const altitude = body?.y ?? spec.altitude + Math.max(0, target.y);
+      if (ctx.CAM?.goal && !ctx.REDUCED && !sim.profiles[size].quake) {
+        const g = ctx.CAM.goal, spec = sim.profiles[size], aspect = Math.min(1, innerWidth / innerHeight);
+        const body = spec.nuclear || spec.quake ? null : sim.projectiles.at(-1);
+        const altitude = body?.y ?? (spec.altitude ?? 0) + Math.max(0, target.y);
         const drift = body ? Math.hypot(body.x-target.x, body.z-target.z) : 0;
         const frame = launchFrame(altitude, spec.reach, innerWidth / innerHeight);
-        const wide = Math.max(frame.wide, 1.68 * drift / Math.min(1, innerWidth / innerHeight));
+        const wide = spec.nuclear ? Math.max(2.4 * spec.altitude, 1.6 * spec.reach / aspect) : Math.max(frame.wide, 1.68 * drift / aspect);
         g.x = target.x;
         g.z = target.z;
         g.zoom = Math.max(ctx.CFG.zoom.min, ctx.CFG.frustumH / wide);
-        shot = { ...g, start: sim.time, wide, spec, tx: target.x, tz: target.z, body,
+        shot = spec.nuclear || spec.quake ? null : { ...g, start: sim.time, wide, spec, tx: target.x, tz: target.z, body,
           cotPitch: ctx.CFG.pitch ? 1 / Math.tan(ctx.CFG.pitch) : 0 };
       }
       reset();
     }
-    else sync(sim.projectiles.length ? 'Meteor in flight. Wait for impact.' : 'Launch unavailable. Reset the city to retry.');
+    else sync('Launch unavailable. Pick another location.');
   }
   function render() {
     if (shot) {
@@ -232,7 +248,7 @@ export function createDisasterUI(ctx, sim) {
         // Frame the airborne body's projection together with its ground target.
         // Stop following on contact so fragments never pull the camera away.
         const p = shot.body;
-        const tracking = p && sim.projectiles[0] === p;
+        const tracking = p && sim.projectiles.includes(p);
         const follow = tracking ? .42 * (1 - THREE.MathUtils.smoothstep(t, .78, 1)) : 0;
         const shift = tracking ? p.y * shot.cotPitch : 0;
         g.x = shot.x = shot.tx + (tracking ? p.x - shot.tx - Math.sin(g.yaw)*shift : 0) * follow;
@@ -252,15 +268,21 @@ export function createDisasterUI(ctx, sim) {
 
   ctx.closeDisasters = reset;
   listen(trigger, 'click', open);
-  listen(meteor, 'click', () => { tick(); showSizes(true); });
+  listen(meteor, 'click', () => { tick(); family = 'meteor'; showSizes(true); });
+  listen(nuclear, 'click', () => { tick(); family = 'nuclear'; sim.acoustics?.prime?.(); showSizes(true); });
+  listen(quake, 'click', () => { tick(); family = 'quake'; showSizes(true); });
   listen(back, 'click', () => { tick(); showSizes(false); });
   listen($('#disaster-cancel'), 'click', () => { tick(); reset(); });
   listen(resetCity, 'click', () => { tick(); sim.reset(); });
   for (const button of choices) {
     const profile = sim.profiles[button.dataset.size];
-    const diameter = 2 * profile.radius;
-    button.querySelector('.meteor-diameter').textContent = '⌀ ' + diameter + ' m';
-    button.setAttribute('aria-label', button.getAttribute('aria-label') + ' meteor, ' + diameter + ' meters in diameter');
+    if (profile.quake) button.setAttribute('aria-label', button.getAttribute('aria-label') + ' earthquake');
+    else if (profile.nuclear) button.setAttribute('aria-label', button.getAttribute('aria-label') + (profile.regional ? ', Class II' : ', Class I'));
+    else {
+      const diameter = 2 * profile.radius;
+      button.querySelector('.meteor-diameter').textContent = '⌀ ' + diameter + ' m';
+      button.setAttribute('aria-label', button.getAttribute('aria-label') + ' meteor, ' + diameter + ' meters in diameter');
+    }
     button.setAttribute('aria-describedby', status.id);
     listen(button, 'click', e => select(button, false, e.detail > 0 ? { x: e.clientX, y: e.clientY } : null));
   }

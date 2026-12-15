@@ -135,7 +135,7 @@ export function createAnalyticalPicker(opts = {}) {
   const maxHeight = opts.maxHeight || 380;
   const minHeight = opts.minHeight || -12;
 
-  const grid = new Map();
+  const grid = new Map(), partParents = new Set();
   const entries = [];
   let indexedLen = 0;
   let curStamp = 0;
@@ -193,6 +193,7 @@ export function createAnalyticalPicker(opts = {}) {
     const c = f.c;
 
     if (kind === 'b' || kind === 'm' || kind === 'hi') {
+      if (rec.pid != null) partParents.add(String(rec.pid));
       let x0, z0, x1, z1, hasPoly = false;
       if (rec._bb && rec._bb.length === 4) {
         [x0, z0, x1, z1] = rec._bb;
@@ -300,12 +301,25 @@ export function createAnalyticalPicker(opts = {}) {
   // A monument mapped as an OSM node (statue, tugu) has only a pick box sized
   // for its silhouette. Give area queries a plinth-sized octagon instead.
   function pointRing(e) {
-    if (e.kind !== 'm' && e.kind !== 'hi') return null;
+    if (e.kind === 'b' && e.rec._bb && e.x1 > e.x0 && e.z1 > e.z0) {
+      // Use recorded bounds only, never the artificial picking radius.
+      return [[[e.x0,e.z0], [e.x1,e.z0], [e.x1,e.z1], [e.x0,e.z1]]];
+    }
+    // Point-only custom features use a small support proxy for simulation.
+    // Do not cache a proxy as the feature's actual picking polygon.
+    if (e.kind !== 'm' && e.kind !== 'hi' && e.kind !== 'b') return null;
     const cx = (e.x0 + e.x1) * .5, cz = (e.z0 + e.z1) * .5;
     const r = Math.max(2.5, Math.min(8, (e.x1 - e.x0) * .18));
     const ring = [];
     for (let i = 0; i < 8; i++) ring.push([cx + r * Math.cos(i * Math.PI / 4), cz + r * Math.sin(i * Math.PI / 4)]);
-    return (e.rings = [ring]);
+    return e.kind === 'b' ? [ring] : (e.rings = [ring]);
+  }
+
+  // Generic part batches update FT.top with six metres of picking margin.
+  function intactTop(e) {
+    const top = FT[e.id]?.top;
+    const built = FT[e.id]?.structureTop ?? e.y1;
+    return Math.max(built, e.y1, e.rec.hp && Number.isFinite(top) ? top - 6 : e.y1);
   }
 
   function buildingsInBox(x0, z0, x1, z1, minY, visit) {
@@ -318,21 +332,24 @@ export function createAnalyticalPicker(opts = {}) {
         for (const e of cellEntries) {
           if (e.stamp === curStamp || (e.kind !== 'b' && e.kind !== 'm' && e.kind !== 'hi')) continue;
           e.stamp = curStamp;
-          if (e.x1 < x0 || e.x0 > x1 || e.z1 < z0 || e.z0 > z1 || e.y1 < minY) continue;
+          if (e.x1 < x0 || e.x0 > x1 || e.z1 < z0 || e.z0 > z1) continue;
+          const top = intactTop(e);
+          if (top < minY) continue;
           const rec = e.rec, rings = resolveRings(e) || pointRing(e);
           if (!rings?.[0]?.length) continue;
           const f = FT[e.id];
+
           // Node monuments carry an empty OSM id: never let them share one.
           visit({ id: String(rec.id || `${e.kind}:${e.x0}:${e.z0}:${e.y1}`), fid: e.id, kind: e.kind, rec, rings,
             x: f.c?.[0] ?? (e.x0 + e.x1) * .5, z: f.c?.[1] ?? (e.z0 + e.z1) * .5,
-            x0: e.x0, x1: e.x1, z0: e.z0, z1: e.z1, y0: e.y0, y1: e.y1 });
+            x0: e.x0, x1: e.x1, z0: e.z0, z1: e.z1, y0: e.y0, y1: top });
         }
       }
     }
   }
 
   function testEntry(e, ox, oy, oz, dx, dy, dz, hits) {
-    const top = supportedHeight?.(e.id) ?? e.y1;
+    const top = supportedHeight?.(e.id) ?? intactTop(e);
     if (top <= e.y0) return;
     const tBox = rayAABB(ox, oy, oz, dx, dy, dz, e.x0, e.y0, e.z0, e.x1, top, e.z1);
     if (tBox < 0) return;
@@ -457,6 +474,7 @@ export function createAnalyticalPicker(opts = {}) {
     sync,
     pickRay,
     buildingsInBox,
+    hasParts(id) { sync(); return partParents.has(id); },
     setSupportedHeight(fn) { supportedHeight = fn; },
     getStats() { return { indexed: indexedLen, entries: entries.length, cells: grid.size }; },
   };

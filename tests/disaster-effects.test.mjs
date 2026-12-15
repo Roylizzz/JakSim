@@ -5,9 +5,11 @@ import { WebGLPrograms } from 'three/src/renderers/webgl/WebGLPrograms.js';
 import { createResourceRegistry } from '../src/core/resource-registry.js';
 import { createEffects, WAKE_LIFE, HAZE_LIFE } from '../src/disaster/effects.js';
 import { createSimulation } from '../src/disaster/simulation.js';
+import { surgeRadius } from '../src/disaster/dust-wake.js';
 import { PROFILES, STEP } from '../src/disaster/meteor.js';
-import { createOptics } from '../src/disaster/optics.js';
-import { DUST, MIST, SPRAY, SMOKE, FIREBALL, SURGE, WAKE } from '../src/disaster/vfx-view.js';
+import { dustArrival, gustLag } from '../src/disaster/energy.js';
+import { createOptics, shakeAt } from '../src/disaster/optics.js';
+import { wakeRadius, CROWN, DUST, MIST, SPRAY, SMOKE, FIREBALL, SURGE, WAKE } from '../src/disaster/vfx-view.js';
 
 const target = { x: -126, y: 0, z: 118 };
 const event = { ...target, ...PROFILES.besar, time: 0, strength: 1, seed: 23,
@@ -319,7 +321,7 @@ test('ground surge trails pressure, lands on local terrain and persists after th
     assert.ok(curtain.every(p => p.event === event && distance(p) > event.reach*.55));
     tick(90);
     assert.equal(fx.stats().fronts, 0);
-    // Ambient wind has taken over: the upwind arc is pushed back a little.
+    // The skirt has stopped expanding and settles at its radial runout.
     assert.ok(curtain.every(p => p.event === null && distance(p) > event.reach*.5 &&
       distance(p) < event.reach && p.y > ctx.getGroundY(p.x)));
     tick(900);
@@ -352,6 +354,40 @@ test('primary impact sustains a hot column and then cools to vent smoke', t => {
   assert.ok(!ledger.smoke.some(p => p.kind === FIREBALL));
   assert.ok(ledger.smoke.some(p => p.kind === SURGE));
   assert.ok(ledger.smoke.some(p => p.kind === SMOKE));
+});
+
+test('meteor bow and optical cap share one pulse, hand off to a brief land dome and reset', t => {
+  const { ctx, sim, mesh } = fixture(t, true);
+  ctx.CAM = { cur: { x: 0, z: 0 } };
+  const u = Object.fromEntries(['uEntryLight','uEntryFlow','uImpactFront','uImpactParams']
+    .map(name => [name, { value: new Vector4() }]));
+  const shells = new Vector4(0,0,0,0);
+  u.uMeteorShell = { value: shells };
+  ctx.GRADE = { uniforms: u };
+  sim.install('optics', createOptics(ctx, sim));
+  for (const size of Object.keys(PROFILES)) {
+    sim.launch(size, target, 42);
+    sim.advanceFrame(.1);
+    assert.equal(shells.x, 0);
+    sim.advanceFrame(PROFILES[size].flight - .51);
+    assert.ok(shells.x > .9 && shells.y === 0);
+    const g = mesh('meteor-plasma').geometry;
+    close(g.attributes.effect.getY(sim.projectiles.length), shells.x);
+    const flow = u.uEntryFlow.value;
+    close(Math.hypot(flow.x, flow.y, flow.z), 1);
+    ctx.REDUCED = true;
+    sim.advanceFrame(0);
+    assert.equal(shells.x, 0);
+    ctx.REDUCED = false;
+    sim.advanceFrame(.59);
+    assert.ok(shells.x === 0 && shells.y > .7 && u.uImpactFront.value.w > 0);
+    sim.advanceFrame(1.7);
+    assert.equal(shells.y, 0);
+    assert.ok(shells.z > 0 && shells.w > 0);
+    close(shells.z, sim.effects.lastWave(sim.ledger.impacts.find(e => !e.secondary)).radius);
+    sim.reset();
+    assert.deepEqual(shells.toArray(), [0, 0, 0, 0]);
+  }
 });
 
 test('first frame has a continuous, pre-aged taper and a moving entry pressure front', t => {
@@ -455,3 +491,478 @@ test('fire smoke climbs buoyantly and leans downwind more the higher it gets', t
   assert.ok(top.vx > low.vx, 'wind is stronger aloft');
 });
 
+
+test('the upper wake follows a north wind with no systematic altitude turn', t => {
+  const {ctx,sim,ledger} = fixture(t);
+  ctx.windAt = (x,z,time,out) => { out[0]=0; out[1]=-1; return out; };
+  sim.launch('besar',target,184);
+  sim.advanceFrame(PROFILES.besar.flight+1);
+  const trail = ledger.smoke.filter(p=>p.kind===WAKE && p.y>900 && p.life>50).map(p=>[p,p.x,p.z]);
+  assert.ok(trail.length>10);
+  sim.advanceFrame(8);
+  let along=0, cross=0;
+  for (const [p,x,z] of trail) {
+    assert.equal(p.kind,WAKE);
+    along += z-p.z;
+    cross += p.x-x;
+  }
+  assert.ok(along>20*trail.length && Math.abs(cross)<.2*along);
+});
+
+test('wake advection dominates diffusion, reverses with local wind and remains continuous', t => {
+  for (const lite of [false,true]) {
+    const { ctx,sim,ledger,mesh } = fixture(t,lite);
+    for (const size of Object.keys(PROFILES)) {
+      let direction = 1;
+      ctx.windAt = (x,z,time,out) => { out[0] = direction; out[1] = 0; return out; };
+      sim.launch(size,target,184);
+      sim.advanceFrame(PROFILES[size].flight+1);
+      const trail = ledger.smoke.filter(p=>p.kind===WAKE && p.life>=50 && p.birthY>300)
+        .sort((a,b)=>a.birthY-b.birthY);
+      assert.ok(trail.length>30);
+      const probe = trail[Math.floor(trail.length/2)], x = probe.x, width = 2*wakeRadius(probe);
+      sim.advanceFrame(12);
+      const drift = probe.x-x, growth = 2*wakeRadius(probe)-width;
+      t.diagnostic([size,lite?'Lite':'desktop',drift.toFixed(2)+' m drift',growth.toFixed(2)+' m widening'].join(' '));
+      assert.ok(growth>0 && drift>10*growth);
+      const g = mesh('ejecta-plumes').geometry, a = g.attributes;
+      const index = Array.from({length:g.instanceCount},(_,i)=>i).find(i=>
+        a.effect.getX(i)===WAKE && a.effect.getW(i)===Math.fround(probe.seed));
+      assert.ok(index!=null);
+      close(a.origin.getW(index),wakeRadius(probe));
+      close(a.motion.getX(index),Math.fround(probe.birthX));
+      direction = -1;
+      const before = probe.x;
+      sim.advanceFrame(8);
+      assert.ok(probe.x < before - 15);
+      for (let i=1;i<trail.length;i++) {
+        const p=trail[i], q=trail[i-1];
+        assert.equal(p.kind,WAKE);
+        const gap = Math.hypot(p.x-q.x,p.z-q.z,p.y-q.y);
+        assert.ok(gap<wakeRadius(p)+wakeRadius(q),size+' gap '+gap);
+      }
+      sim.reset();
+    }
+  }
+});
+
+test('hot crater sources converge into a single drifting column above the dust bed', t => {
+  for (const lite of [true,false]) {
+    const {fx,ledger,tick} = fixture(t,lite);
+    for (const profile of Object.values(PROFILES)) {
+      fx.impact({...event,...profile});
+      tick(1);
+      const group = ledger.smoke.filter(p=>p.vent);
+      assert.equal(group.length,lite?3:5);
+      const spread = () => Math.max(...group.flatMap(a=>group.map(b=>Math.hypot(a.x-b.x,a.z-b.z))));
+      const initial = spread();
+      tick(60*4);
+      assert.ok(spread() < initial*.35, [profile.crater,initial,spread()].join(' '));
+      assert.ok(group.every(p=>p.y>25 && p.x>event.x));
+      tick(60*10);
+      assert.ok(group.every(p=>p.y>75 && p.x>event.x+25));
+      fx.reset();
+    }
+  }
+});
+
+test('crosswind separates fines from settling ejecta without sweeping the entire impact away', t => {
+  for (const lite of [false,true]) {
+    const run = direction => {
+      const { ctx,fx,ledger,tick } = fixture(t,lite);
+      ctx.windAt = (x,z,time,out) => { out[0] = direction*3; out[1] = 0; return out; };
+      ctx.U = { uWindMeta:{ value:{z:2.8} } };
+      fx.impact(event);
+      const skirt = ledger.smoke.filter(p=>p.kind===SURGE);
+      const dust = ledger.smoke.filter(p=>p.kind===DUST);
+      tick(60*3);
+      const grains = dust.map(p=>({x:p.x, coarse:p.coarse}));
+      const coast = skirt.map(p=>[p.x,p.z]);
+      tick(60*5);
+      const stopped = skirt.map(p=>[p.x,p.y,p.z]);
+      const column = ledger.smoke.filter(p=>p.vent && p.age>6);
+      assert.ok(column.length);
+      const core = column.reduce((sum,p)=>sum+p.x,0)/column.length;
+      tick(60*2);
+      for (const [i,p] of skirt.entries()) {
+        assert.equal(p.kind,SURGE);
+        close(p.x,stopped[i][0]);
+        close(p.z,stopped[i][2]);
+        assert.ok(p.y<stopped[i][1]);
+      }
+      return {grains,coast,core};
+    };
+    const east=run(1), west=run(-1);
+    assert.deepEqual(east.coast,west.coast);
+    const offsets=east.grains.map((p,i)=>Math.abs(p.x-west.grains[i].x)/2);
+    const mean = coarse => {
+      const list=offsets.filter((_,i)=>east.grains[i].coarse===coarse);
+      assert.ok(list.length);
+      return list.reduce((a,b)=>a+b,0)/list.length;
+    };
+    assert.ok(mean(true)<1.5 && mean(false)>mean(true)*4);
+    assert.ok(east.core-west.core>25);
+    t.diagnostic([lite?'Lite':'desktop','3s wind drift (m)',mean(true).toFixed(2),'coarse',mean(false).toFixed(2),'fine'].join(' '));
+  }
+});
+
+for (const size of ['localized','regional']) test(size+' starts on the ground, rolls, cools, drifts and resets', t => {
+  const { sim, ledger, ctx } = fixture(t, size === 'localized');
+  const u = Object.fromEntries(['uEntryLight','uEntryFlow','uImpactFront','uImpactParams','uFlashLight']
+    .map(k => [k,{value:new Vector4()}]));
+  const slots = n => ({value:Array.from({length:n},()=>new Vector4(0,0,0,0))});
+  ctx.GRADE = {uniforms:Object.assign(u,{uNuclear:{value:0},uOutages:slots(4),uFireLights:slots(8),
+    uFireHeat:{value:new Float32Array(8)},uFlashK:{value:0}})};
+  ctx.CAM = {cur:target};
+  sim.install('optics', createOptics(ctx,sim));
+  assert.ok(sim.launch(size,{...target,y:125},37));
+  assert.equal(sim.projectiles.length,0);
+  const e = ledger.impacts[0];
+  assert.equal(e.y,0);
+  assert.equal(sim.pressure(e,e.x+e.reach+1,e.z),0);
+  assert.equal(sim.contaminated(e.x+100,e.z),false);
+  sim.advanceFrame(.05);
+  assert.ok(u.uFlashK.value>5);
+  assert.equal(u.uNuclear.value,e.regional?2:1);
+  assert.equal(u.uOutages.value[0].w,0);
+  sim.damage({id:1,fid:1,state:2,cutY:1},e);
+  const p = ledger.smoke.find(b=>b.kind===CROWN && !b.event.stem);
+  const c = p.event.column, initial = p.heat;
+  sim.advanceFrame(8);
+  assert.equal(u.uFlashK.value,0);
+  assert.ok(u.uOutages.value[0].w>0);
+  assert.ok(sim.contaminated(e.x+100,e.z));
+  assert.ok(!sim.contaminated(e.x+e.reach,e.z));
+  assert.ok(c.rotation>2 && p.heat<initial && c.x>e.x && Math.abs(c.z-e.z) <= .51*(c.x-e.x));
+  const x = c.x, h = c.height;
+  ctx.windAt = (x,z,time,out) => { out[0]=-1; out[1]=0; return out; };
+  sim.advanceFrame(STEP);
+  assert.ok(c.x>=x && c.x-x<1);
+  sim.advanceFrame(23);
+  assert.ok(c.height>h && c.x<x && p.y>e.altitude*.5);
+  assert.equal(ledger.smoke.filter(b=>b.kind===CROWN).length,e.regional?208:104);
+  sim.reset();
+  assert.equal(ledger.smoke.length+ledger.zones.length+u.uOutages.value[0].w+u.uNuclear.value,0);
+});
+
+test('a regional fire spreads only from a mature burning neighbour and rain prevents spread', t => {
+  const { sim, ledger, ctx } = fixture(t, true);
+  function run(rain) {
+    ctx.rainAtSafe = () => rain;
+    sim.launch('regional',target,42);
+    const e = ledger.impacts[0];
+    for (const [id, seed] of [[1,1],[2,2],[3,3]]) {
+      const x = e.x + 450 + id*6, z = e.z;
+      const entity = {x,z,x0:x-5,x1:x+5,z0:z-5,z1:z+5};
+      // First block ignites, others only receive embers.
+      const roll = s => ((Math.imul(s ^ 0x9e37, 2654435761) >>> 0) % 1000) / 1000;
+      let s = seed;
+      while (id === 1 ? roll(s)>.01 : roll(s)<.95) s++;
+      sim.damage({id,fid:id,state:3,seed:s,entity,cutY:1,pressure:.6},e);
+    }
+    const burning = () => ledger.fires.filter(f=>f.entityId).map(f=>f.entityId);
+    assert.deepEqual(burning(),[1]);
+    sim.advanceFrame(24);
+    return burning();
+  }
+  assert.deepEqual(run(0),[1,2]);
+  sim.reset();
+  assert.deepEqual(run(1),[1]);
+});
+
+test('temporary exclusion expires and airborne density clears without a city reset', t => {
+  const { sim, ledger } = fixture(t,true);
+  sim.launch('localized',target,43);
+  sim.advanceFrame(2);
+  assert.ok(sim.contaminated(target.x+50,target.z));
+  sim.advanceFrame(180);
+  assert.equal(sim.contaminated(target.x+50,target.z),false);
+  assert.ok(!ledger.smoke.some(p=>p.kind===CROWN));
+  assert.equal(ledger.impacts.length,1);
+});
+
+test('surface pressure precedes gust and street dust, then fines follow weather', t => {
+  const { sim, ledger, ctx } = fixture(t);
+  ctx.roadIntel = {
+    isOnGroundCarriageway: () => false,
+    queryGroundRoad: (x,z) => ({projX:x,projZ:z,tx:0,tz:1}),
+  };
+  sim.launch('regional',target,18);
+  const e = ledger.impacts[0], d = e.crater, front = sim.arrival(e,d);
+  const sample = () => sim.field(e.x+d,e.z,{});
+  const until = time => sim.advanceFrame(time-sim.time);
+  // One continuous density field, three layers: [surge, lifted, high].
+  const at = (r, a = 0) => sim.effects.dustAt(e.x+r*Math.cos(a), e.z+r*Math.sin(a));
+  const ring = (r, L = 0) => { let s = 0; for (let k = 0; k < 16; k++) s += at(r, k/16*Math.PI*2)[L]; return s/16; };
+  until(front-.02);
+  assert.equal(sample().p,0);
+  assert.deepEqual(shakeAt(sim.time,d,e),{a:0,b:0,roll:0,pitch:0});
+  until(front+.04);
+  assert.ok(sample().p>0 && sample().wind===0);
+  until(front+gustLag(e,d)+.12);
+  assert.ok(sample().wx>0 && sample().wz===0);
+  until(3);
+  const w = surgeRadius(e, sim.time-e.time);
+  // The surge travels behind the shock: nothing ahead of its head, a
+  // continuous body behind it (no hollow), the shock already far beyond.
+  assert.ok(sim.wave(e) > w*1.5, 'the pressure front leads the dust');
+  assert.ok(ring(w*1.15) < .01, `ahead of the surge ${ring(w*1.15)}`);
+  assert.ok(ring(w*.6) > .05, `surge body ${ring(w*.6)}`);
+  until(8);
+  const w8 = surgeRadius(e, sim.time-e.time);
+  assert.ok(w8 > w*1.4 && ring(w8*.85) > .03, 'the surge keeps spreading outward');
+  until(30);
+  // A continuous inlet exchanges material with the lifted layer.
+  const stem = e.radius*2.2;
+  assert.ok(ring(stem*.4) > .08 && ring(stem*.4,1) > .01, `stem foot ${ring(stem*.4)} vs ring ${ring(e.reach*.35)}`);
+  assert.ok(ring(e.reach*.35,1) > 0, 'material lifted into the middle layer');
+  const before = sim.effects.dustAt(e.x+e.reach*.4,e.z)[0];
+  until(60);
+  // Dust lingers a minute on and drifts downwind (+x here).
+  assert.ok(ring(e.reach*.4) > .03, `lingers ${ring(e.reach*.4)}`);
+  const f = ledger.impacts[0];
+  const down = sim.effects.dustAt(f.x+e.reach*.4+40,f.z)[0], up = sim.effects.dustAt(f.x-e.reach*.4-40,f.z)[0];
+  assert.ok(before >= 0 && down + up > 0);
+});
+
+test('upper plume keeps rolling while smoke feeds from the base late in the event', t => {
+  const { sim, ledger } = fixture(t,true);
+  sim.launch('localized',target,37);
+  const e = ledger.impacts[0];
+  sim.advanceFrame(.65);
+  const cap = ledger.smoke.filter(p=>p.kind===CROWN && !p.event.stem);
+  assert.ok(cap.every(p=>Math.hypot(p.x-e.x,p.z-e.z)+p.radius<e.crater));
+  sim.advanceFrame(e.lifetime*.64);
+  const stem = ledger.smoke.filter(p=>p.kind===CROWN && p.event.stem && p.intensity>.25);
+  const p = stem.find(p=>p.y<e.y+e.altitude*.1);
+  assert.ok(p);
+  const before = p.y, top = cap[0].event.column.rotation;
+  sim.advanceFrame(1);
+  assert.ok(p.y>before && cap[0].event.column.rotation>top);
+});
+
+test('a second trigger keeps the earlier volume advancing, including on water', t => {
+  const {sim,ctx,ledger} = fixture(t);
+  const vec = () => ({value:new Vector4(0,0,0,0)});
+  const slots = n => ({value:Array.from({length:n},()=>vec().value)});
+  const u = {uEntryLight:vec(),uEntryFlow:vec(),uImpactFront:vec(),uImpactParams:vec(),
+    uMush:slots(32),uMushCount:{value:0},uWilson:vec(),uWilsonK:vec()};
+  ctx.GRADE = {uniforms:u};
+  ctx.CAM = {cur:target};
+  ctx.cloudU = {uAirPulse:slots(2),uAirPower:{value:new Vector2()},uPlume:slots(4),uPlumeTop:slots(4)};
+  sim.install('optics',createOptics(ctx,sim));
+  sim.launch('localized',target,9);
+  sim.advanceFrame(2);
+  const m = u.uMush.value, height = m[0].w, seed = m[6].w;
+  assert.equal(u.uMushCount.value,1);
+  sim.terrain.waterAt = () => true;
+  sim.launch('regional',{...target,x:450},33);
+  sim.advanceFrame(.25);
+  assert.equal(u.uMushCount.value,2);
+  assert.ok(ctx.cloudU.uPlume.value[1].w>0);
+  assert.ok(ctx.cloudU.uAirPower.value.x>0 && ctx.cloudU.uAirPower.value.y>0);
+  const old = m[0].x===target.x ? 0 : 8;
+  assert.ok(m[old].w>height && m[old+4].x===1);
+  assert.equal(m[old+6].w,seed);
+  assert.notEqual(m[8-old+6].w,seed);
+  assert.ok(u.uWilsonK.value.x>0);
+  assert.equal(ledger.smoke.filter(p=>p.kind===CROWN && p.event.column.volume).length,416);
+  sim.reset();
+  assert.equal(u.uMushCount.value+u.uWilsonK.value.x,0);
+});
+
+test('the atmospheric shock clears cloud as a growing shell, holds the hole, then refills it', t => {
+  const {sim,ctx} = fixture(t);
+  const vec = () => ({value:new Vector4(0,0,0,0)});
+  const slots = n => ({value:Array.from({length:n},()=>vec().value)});
+  ctx.GRADE = {uniforms:{uEntryLight:vec(),uEntryFlow:vec(),uImpactFront:vec(),uImpactParams:vec()}};
+  ctx.CAM = {cur:target};
+  ctx.cloudU = {uAirPulse:slots(2),uAirPower:{value:new Vector2()},uPlume:slots(4),uPlumeTop:slots(4),uAirClear:vec(),uAirClearP:vec()};
+  sim.install('optics',createOptics(ctx,sim));
+  sim.launch('localized',target,9);
+  const e = sim.ledger.impacts[0], [C, P] = [ctx.cloudU.uAirClear.value, ctx.cloudU.uAirClearP.value];
+  sim.advanceFrame(.3);
+  assert.ok(P.z === 1 && C.w > 0 && C.w < e.reach, `inside the ground reach the shell is the blast front ${C.w}`);
+  const before = C.w;
+  sim.advanceFrame(.3);
+  assert.ok(C.w > before, 'the shell grows');
+  while (sim.wave(e) < e.reach*.999) sim.advanceFrame(.1);
+  const t0 = sim.time;
+  sim.advanceFrame(1);
+  assert.ok(Math.abs(C.w - Math.min(P.x, e.reach + 343*(sim.time-t0+.1))) < 40, `beyond the reach it runs at the speed of sound ${C.w}`);
+  sim.advanceFrame(10);
+  assert.equal(C.w, P.x, 'stops where the overpressure can no longer evaporate droplets');
+  assert.equal(P.y, 1, 'the hole holds while the layer is still');
+  sim.advanceFrame(e.lifetime*.7);
+  assert.ok(P.y > 0 && P.y < 1, `refilling from the edges ${P.y}`);
+  sim.reset();
+  assert.equal(P.z, 0);
+});
+
+test('the rock and plasma batches grow together across rapid launches',t=>{
+  const {sim,mesh,fx}=fixture(t);
+  const count=mesh('meteor-rock').geometry.attributes.origin.count+1;
+  for(let i=0;i<count;i++) assert.ok(sim.launch('kecil',target,i+1));
+  fx.render(.5);
+  assert.equal(mesh('meteor-rock').geometry.instanceCount,count);
+  assert.equal(mesh('meteor-plasma').geometry.instanceCount,count*2);
+  sim.reset();
+  fx.render(1);
+  assert.equal(mesh('meteor-rock').geometry.instanceCount,0);
+});
+
+test('saturated volume slots preserve earlier columns in the particle fallback', t => {
+  const {ctx,sim,ledger} = fixture(t);
+  const vec = () => ({value:new Vector4(0,0,0,0)});
+  const slots = n => ({value:Array.from({length:n},()=>vec().value)});
+  const u = {uEntryLight:vec(),uEntryFlow:vec(),uImpactFront:vec(),uImpactParams:vec(),
+    uMush:slots(32),uMushCount:{value:0}};
+  ctx.GRADE={uniforms:u};
+  ctx.CAM={cur:target};
+  sim.install('optics',createOptics(ctx,sim));
+  for(let i=0;i<7;i++){
+    sim.launch('localized',{...target,x:i*170},18+i);
+    sim.advanceFrame(.12);
+  }
+  assert.equal(u.uMushCount.value,4);
+  const old = ledger.smoke.filter(p=>p.kind===CROWN && !p.event.column.volume);
+  assert.equal(new Set(old.map(p=>p.event.column)).size,3);
+  const c=old[0].event.column, height=c.height;
+  sim.advanceFrame(.2);
+  assert.ok(c.height>height);
+});
+
+test('meteor inner dust lifts only behind the shock, moves outward despite opposing weather and settles', t => {
+  for (const lite of [false, true]) {
+    const { ctx, fx, ledger, tick, sim } = fixture(t, lite);
+    ctx.windAt = (_x, _z, _t, out) => { out[0] = -2; out[1] = 0; return out; };
+    const tagged = () => ledger.smoke.filter(p => p.sweep === event);
+    const d = (x, z) => Math.hypot(x - event.x, z - event.z);
+    fx.impact(event);
+    assert.equal(tagged().length, 0);
+    for (let i = 0; i < 85; i++) {
+      tick(1);
+      for (const p of tagged()) {
+        assert.ok(sim.time - p.age >= event.time + sim.arrival(event, d(p.birthX, p.birthZ)) - STEP);
+      }
+    }
+    const packets = tagged();
+    assert.ok(packets.length > 24 && packets.length <= (lite ? 64 : 104));
+    assert.ok(packets.some(p => d(p.birthX, p.birthZ) < event.reach * .2));
+    assert.ok(packets.some(p => d(p.birthX, p.birthZ) > event.reach * .43));
+    assert.ok(packets.filter(p => p.birthX > event.x + 25 && p.x > p.birthX + 2).length > 7);
+    assert.ok(packets.every(p => p.kind === DUST && p.y >= ctx.getGroundY(p.x, p.z)));
+    tick(60 * 9);
+    const suspended = tagged();
+    assert.ok(suspended.length >= packets.length * .8, 'fine dust must outlive the first gust');
+    assert.ok(suspended.filter(p => p.vx < -1).length > suspended.length * .8,
+      'the opposing wind takes over from the radial motion');
+    tick(60 * 12);
+    assert.equal(tagged().length, 0);
+  }
+});
+
+test('meteor dust skirts a facade and does not lift dry grit over water or for fragments', t => {
+  const { ctx, fx, ledger, tick, sim } = fixture(t);
+  ctx.inRing = () => true;
+  sim.sweep = () => ({ nx: -1, ny: 0, nz: 0 });
+  sim.terrain.waterAt = x => x < event.x;
+  fx.impact(event);
+  tick(90);
+  const packets = ledger.smoke.filter(p => p.sweep);
+  assert.ok(packets.length > 8);
+  assert.ok(packets.every(p => p.birthX >= event.x && p.nx === -1));
+  assert.ok(packets.some(p => p.vy > .9 && Math.abs(p.vz) > .3));
+  fx.reset();
+  fx.impact({ ...event, time: sim.time, secondary: true });
+  tick(90);
+  assert.ok(!ledger.smoke.some(p => p.sweep));
+});
+
+
+test('a fast terrain shock precedes one wider fading roll, with no duplicate impact', t => {
+  for (const profile of Object.values(PROFILES)) {
+    const { fx, tick, mesh, sim, ctx } = fixture(t);
+    const e = { ...event, ...profile };
+    ctx.getGroundY = (x, z) => x * .045 + z * .01;
+    fx.impact(e);
+    const draw = () => {
+      fx.render();
+      const g = mesh('shock-front').geometry, a = g.attributes, passes = new Map();
+      for (let i = 0; i < g.instanceCount; i++) {
+        const k = a.effect.getX(i);
+        close(a.origin.getX(i), e.x);
+        close(a.origin.getZ(i), e.z);
+        if (!passes.has(k)) {
+          const radius = a.origin.getW(i);
+          close(a.origin.getY(i), ctx.getGroundY(e.x + radius, e.z));
+          passes.set(k, { radius, width: a.motion.getW(i), gain: a.effect.getY(i) });
+        }
+      }
+      return passes;
+    };
+    tick(6);
+    assert.deepEqual([...draw().keys()], [8]);
+    const travel = sim.arrival(e, e.reach);
+    tick(Math.floor(travel * .56 / STEP) - 6);
+    const both = draw(), shock = both.get(8), roll = both.get(15);
+    assert.ok(shock.radius > roll.radius && roll.radius > 0);
+    assert.ok(roll.width > shock.width && roll.gain > .8);
+    tick(Math.ceil((travel - sim.time) / STEP) + 1);
+    const tail = draw();
+    assert.deepEqual([...tail.keys()], [15]);
+    assert.ok(tail.get(15).radius > roll.radius && tail.get(15).gain < roll.gain);
+    tick(Math.ceil(travel / STEP));
+    assert.equal(draw().size, 0);
+    assert.equal(fx.stats().fronts, 0);
+    assert.equal(sim.ledger.impacts.length, 0, 'VFX must never publish a simulation event');
+    fx.impact({ ...e, time: sim.time, secondary: true });
+    tick(48);
+    assert.ok(!draw().has(15));
+  }
+});
+
+test('the last roll picks up existing grains and wind changes do not teleport them', t => {
+  const { fx, tick, ledger, ctx } = fixture(t);
+  ctx.windAt = (_x, _z, _t, out) => { out[0] = 0; out[1] = 0; return out; };
+  fx.impact(event);
+  tick(12);
+  const p = ledger.smoke.find(p => p.sweep && p.birthX > event.x);
+  assert.ok(p && p.lastWave.radius === 0);
+  const roll = p.lastWave;
+  let lifted = false;
+  for (let i = 0; i < 180; i++) {
+    const vy = p.vy;
+    tick(1);
+    const gap = Math.abs(Math.hypot(p.x-event.x,p.z-event.z)-roll.radius);
+    if (gap < roll.width*.28 && p.vy > vy && roll.gain > .5) lifted = true;
+  }
+  assert.ok(lifted);
+  tick(180);
+  const x = p.x, vx = p.vx;
+  ctx.windAt = (_x, _z, _t, out) => { out[0] = -2; out[1] = 0; return out; };
+  tick(8);
+  assert.ok(Math.abs(p.x - x) < .5 && Math.abs(p.vx - vx) < 1);
+  tick(180);
+  assert.ok(p.x < x - 3 && p.vx < -1);
+});
+
+test('a full flight cannot starve the inner sweep under a saturated fragment budget', t => {
+  for (const lite of [true, false]) {
+    const { sim, fx, ledger } = fixture(t, lite);
+    for (const [size, profile] of Object.entries(PROFILES)) {
+      assert.ok(sim.launch(size, target, 63));
+      sim.advanceFrame(profile.flight + 6);
+      const primary = ledger.impacts.filter(e => !e.secondary);
+      assert.equal(primary.length, 1);
+      const packets = ledger.smoke.filter(p => p.sweep);
+      assert.ok(packets.length >= (lite ? 40 : 60), size + ': inner material lost under saturation');
+      assert.ok(packets.every(p => p.sweep === primary[0]));
+      assert.ok(ledger.smoke.some(p => p.kind === WAKE && p.y > .8 * profile.altitude));
+      assert.ok(fx.stats().particles <= fx.stats().capacity);
+      sim.reset();
+      assert.equal(ledger.smoke.length, 0);
+      assert.equal(fx.stats().fronts, 0);
+    }
+  }
+});

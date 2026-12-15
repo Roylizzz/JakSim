@@ -66,6 +66,16 @@ export function meteor(id, size, target, seed, time) {
     splits, splitIndex: 0 };
 }
 
+// A brief sleeve of condensate, not a permanent glowing outline. Both the
+// moving shell and the post pass sample the same burst and approach clock.
+export function meteorCap(p, now) {
+  if (p?.secondary || !PROFILES[p?.size]) return 0;
+  const pulse = t => t > 0 && t < 1 ? Math.sin(Math.PI * t) ** 2 : 0;
+  const burst = p.bursts ? pulse((now - p.burstTime + .05) / .78) : 0;
+  const remaining = PROFILES[p.size].flight - (now - p.born);
+  return Math.max(burst, pulse((.88 - remaining) / .95));
+}
+
 function split(p, s, now) {
   const seed = hash(`${p.seed}/${p.splitIndex}`);
   const mass = p.mass * s.fraction;

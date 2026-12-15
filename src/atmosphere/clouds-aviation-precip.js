@@ -160,6 +160,13 @@ const CLOUD_OVL_U = { tDepth: { value: null }, uOvlRes: { value: new THREE.Vecto
 const cloudU = {
   uAirPulse: { value: [new THREE.Vector4(0,0,0,0), new THREE.Vector4(0,0,0,0)] },
   uAirPower: { value: new THREE.Vector2() },
+  // Nuclear plume through the cloud layers: cap centre xz, column radius,
+  // power; top y, umbrella radius, umbrella y, umbrella power.
+  uPlume: { value: Array.from({ length:4 }, () => new THREE.Vector4(0,0,0,0)) },
+  uPlumeTop: { value: Array.from({ length:4 }, () => new THREE.Vector4(0,0,0,0)) },
+  // Shock clearing: burst xyz, shock radius now; max radius, hole scale
+  // (refill), strength, seed. Droplets the shock overruns evaporate.
+  uAirClear: { value: new THREE.Vector4() }, uAirClearP: { value: new THREE.Vector4() },
   uCloudCol: { value: new THREE.Color(1, 1, 1) },
   uShadeCol: { value: new THREE.Color(0.46, 0.56, 0.74) },
   uOpacity: { value: 0.98 },

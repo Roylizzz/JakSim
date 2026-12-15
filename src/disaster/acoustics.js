@@ -2,36 +2,39 @@ import { computeAirAbsorptionHz, computeAttenuation } from '../audio/acoustic-pr
 import { applyEqualPowerLoopCrossfade, clamp, safeSetTarget } from '../audio/event-director.js';
 import { SOUND_SPEED } from '../audio/source-rules.js';
 import { hash, rng } from './random.js';
+import { createNuclearAudio } from './nuclear-audio.js';
 
 // Each family has reserved slots so a curtain-wall failure can't starve the impact.
 // Mono peak budget before filtering and panning, all slots coincident: 0.89.
 // Foreground families (entry, boom, impact) also skip the master compressor,
 // so the blast keeps its transient while the city bed is ducked underneath it.
 const sounds = {
-  entry:     { slots: 2, peak: 0.065, ref: 2200, range: 6200, seconds: 1.65, loop: true },
-  impact:    { slots: 2, peak: 0.195, ref: 1550, range: 5600, seconds: 9.50 },
-  boom:      { slots: 2, peak: 0.085, ref: 1900, range: 5800, seconds: 1.28 },
+  entry:     { slots: 2, peak: 0.085, ref: 3200, range: 14500, seconds: 1.65, loop: true },
+  impact:    { slots: 2, peak: 0.195, ref: 2850, range: 14500, seconds: 9.50 },
+  boom:      { slots: 2, peak: 0.105, ref: 3100, range: 14500, seconds: 1.28 },
   glass:     { slots: 2, peak: 0.018, ref: 125, range: 720,  seconds: 0.86 },
   collapse:  { slots: 2, peak: 0.040, ref: 250, range: 1700, seconds: 2.45 },
   collision: { slots: 2, peak: 0.018, ref: 115, range: 700,  seconds: 0.48 },
   fire:      { slots: 2, peak: 0.020, ref: 105, range: 640,  seconds: 2.13, loop: true },
+  // Earthquake ground roar: radiated by the ground under the listener.
+  quake:     { slots: 2, peak: 0.150, ref: 3000, range: 14500, seconds: 3.40 },
 };
 const rate = 22050;
 const seam = 1024;
-const warmOrder = ['boom', 'impact', 'collision', 'glass', 'collapse', 'fire'];
+const warmOrder = ['boom', 'impact', 'collision', 'glass', 'collapse', 'fire', 'quake'];
 const tau = 2 * Math.PI;
 const unit = x => Number.isFinite(x) ? clamp(x, 0, 1) : 0;
-const foreground = kind => kind === 'entry' || kind === 'boom' || kind === 'impact';
+const foreground = kind => kind === 'entry' || kind === 'boom' || kind === 'impact' || kind === 'quake';
 // The projected ray is useful for panning but can be kilometres away from
 // the listener for an overhead source. Keep distance independent of pitch.
 function distance(frame, x, y, z) {
   return Math.hypot(x - frame.camX, y - frame.earY, z - frame.camZ);
 }
-const scale = size => size === 'raksasa' ? 1 : size === 'besar' ? 0.82 : 0.63;
+const scale = size => size === 'regional' || size === 'raksasa' ? 1 : size === 'localized' ? .92 : size === 'besar' ? 0.82 : 0.63;
 // How long the struck district stays quiet, and how many times the blast
 // rolls back off the city's facades and the sky, by strike size.
-export const AFTERMATH = Object.freeze({ kecil: 38, besar: 60, raksasa: 90 });
-export const ECHOES = Object.freeze({ kecil: 0, besar: 1, raksasa: 2 });
+export const AFTERMATH = Object.freeze({ kecil: 38, besar: 60, raksasa: 90, localized: 105, regional: 180 });
+export const ECHOES = Object.freeze({ kecil: 0, besar: 1, raksasa: 2, localized: 2, regional: 3 });
 
 // Pre-mix the correlated layers into a single source per emitter. One immutable
 // buffer per material, with event-dependent pitch and independent loop offsets.
@@ -66,7 +69,8 @@ function* synth(ac, kind) {
       const swell = Math.sin(tau * (22 * s + 4.2 * (1 - Math.exp(-.9 * s)))) * (1 - Math.exp(-6 * s)) * Math.exp(-.36 * s);
       const groan = (sub * 38 + .5 * bass) * (1 + .4 * Math.sin(2.3 * s)) * Math.exp(-.3 * s);
       sample = wave * 1.7 + (u < 1 ? 0 : strike + thump * Math.exp(-4 * s) + roll * Math.exp(-.64 * s)
-        + .48 * body * Math.sin(8 * s) ** 2 * Math.exp(-.55 * s) + 1.05 * swell + .95 * groan);
+        + .48 * body * Math.sin(8 * s) ** 2 * Math.exp(-.55 * s) + 1.05 * swell + 1.1 * groan
+        + .42 * Math.sin(tau * (82*s + 5*(1-Math.exp(-2*s)))) * Math.exp(-.32*s));
     } else if (kind === 'boom') {
       // Paired pressure cracks and the short, turbulent wake of an airburst.
       const u = t / .032, v = (t - .094) / .021;
@@ -84,6 +88,14 @@ function* synth(ac, kind) {
       pop = !i || rand() < 37 / rate ? 0.5 + rand() : pop * 0.993;
       const ring = Math.sin(tau * 2351 * t) + 0.6 * Math.sin(tau * 3869 * t);
       sample = (grit * pop + ring * (0.06 + pop * 0.3)) * Math.exp(-4.5 * t);
+    } else if (kind === 'quake') {
+      // Ground roar: the surface itself radiating the shaking below ~40 Hz,
+      // with the rattle of everything loose on it. Overlapping segments, so
+      // a slow fade in and out and no transient at either end.
+      pop = !i || rand() < 9 / rate ? rand() : pop * 0.9985;
+      const swell = Math.min(1, t / .5) * Math.min(1, (spec.seconds - t) / .7);
+      const roll = (sub * 42 + bass * 1.1 + .45 * body) * (1 + .35 * Math.sin(tau * 1.3 * t + 2 * Math.sin(tau * .41 * t)));
+      sample = (roll + .16 * grit * pop + .08 * mid) * swell;
     } else if (kind === 'collapse') {
       pop = !i || rand() < 11 / rate ? rand() : pop * 0.998;
       sample = (body * (0.6 + pop) + 0.7 * bass + (grit + mid) * pop) * Math.exp(-1.28 * t);
@@ -110,6 +122,8 @@ export function createAcoustics(ctx, sim) {
   let activeMix = null;
   let lastFrame = null, disposed = false, played = 0, dropped = 0;
   let wreckIndex = 0, debrisIndex = 0, aftermath = null;
+  // A surface burst has its own score; the meteor impact sample is not reused.
+  const nuclear = createNuclearAudio(ctx, sim);
 
   // Spread synthesis across flight ticks. If enabled mid-impact, finish only the
   // requested sound synchronously; never queue background work past a reset.
@@ -152,16 +166,17 @@ export function createAcoustics(ctx, sim) {
 
   function impact(e) {
     if (!e.secondary) aftermath = e;
-    const size = scale(e.size);
+    if (e.nuclear) { nuclear.impact(e); return; }
+    const size = scale(e.size), onset = e.time + (e.nuclear ? .32 : 0);
     // Fragment strikes can precede their parent. Never lease a main shock slot for one.
-    enqueue(e.secondary ? 'collision' : 'impact', e.time, e.x, e.y, e.z,
+    enqueue(e.secondary ? 'collision' : 'impact', onset, e.x, e.y, e.z,
       size * (e.water ? 0.68 : 1) * unit(e.strength ?? 1),
-      e.seed, e.secondary ? 0.5 : 1.48 - size * 0.68);
+      e.seed, e.secondary ? 0.5 : e.nuclear ? (e.regional ? .56 : .69) : 1.48 - size * 0.68);
     // One rolling-thunder train at a time: a burst of strikes shares it.
     if (e.secondary || e.water || pending.some(v => v.kind === 'boom')) return;
     // Rolling thunder: delayed, lower, softer reflections of the blast.
     for (let i = 0; i < (ECHOES[e.size] ?? 0); i++) {
-      enqueue('boom', e.time + .55 + i * (.8 + .6 * size), e.x, e.y, e.z,
+      enqueue('boom', onset + .55 + i * (.8 + .6 * size), e.x, e.y, e.z,
         size * (.62 - .18 * i), (e.seed ^ (0x51 + i)) >>> 0, .92 - size * .3 - .1 * i);
     }
   }
@@ -192,8 +207,8 @@ export function createAcoustics(ctx, sim) {
     const model = kind === 'entry' ? 'elevated_aviation' : 'point_spherical';
     const hero = foreground(kind), d = distance(frame, x, y, z);
     const att = computeAttenuation(d, model, spec.ref, spec.range);
-    const zoom = hero ? .58 + .42 * frame.zNorm : 1;
-    const gain = spec.peak * level * att * zoom * (0.72 + 0.28 * pr.hear) * (1 - 0.62 * occ);
+    const zoom = hero ? .36 + .64 * frame.zNorm : 1;
+    const gain = spec.peak * level * att * zoom * (hero ? .92 + .08 * pr.hear : .72 + .28 * pr.hear) * (1 - (hero ? .32 : .62) * occ);
     const cutoff = computeAirAbsorptionHz(hero ? d*.20 : d, 0.42 + state.wetK * 0.48);
     const wet = frustum.computeReverbSend(d / spec.range, occ, state.canyonH, state.nightK > 0.55);
     const air = hero ? Math.max(1650, frame.airLPF) : frame.airLPF;
@@ -282,6 +297,7 @@ export function createAcoustics(ctx, sim) {
   function silence() {
     activeMix?.duckCity?.(0);
     activeMix = null;
+    nuclear.silence();
     while (voices.length) stop(voices.length - 1);
     while (freeRoutes.length) freeRoutes.pop().dispose();
     while (heroRoutes.length) heroRoutes.pop().dispose();
@@ -289,8 +305,31 @@ export function createAcoustics(ctx, sim) {
     lastFrame = null;
   }
 
+  // Earthquake schedule: a P-wave boom, then the roar in overlapping
+  // segments through the strong phase, louder at the envelope peak.
+  const rumbles = [];
+  function quake(r) {
+    if (!(r.level > 0)) return;
+    rumbles.push({ kind: 'boom', at: r.tP, level: .45 * r.level, pitch: .42, r });
+    const span = r.td * 1.25, n = Math.max(2, Math.ceil(span / 2.2));
+    for (let i = 0; i < n; i++) {
+      const tau = i * 2.2, u = tau / (.2 * r.td), env = u ** 1.25 * Math.exp(1.25 * (1 - u));
+      rumbles.push({ kind: 'quake', at: r.tS - .6 + tau, level: r.level * Math.max(.25, Math.min(1, env)), pitch: .78 + .1 * Math.sin(i * 1.7), r });
+    }
+    rumbles.sort((a, b) => a.at - b.at);
+  }
+  function stepRumbles() {
+    const focus = ctx.CAM?.cur;
+    while (rumbles.length && rumbles[0].at <= sim.time + .25) {
+      const v = rumbles.shift();
+      if (!focus) continue;
+      enqueue(v.kind, Math.max(sim.time, v.at), focus.x, ctx.getGroundY?.(focus.x, focus.z) ?? 0, focus.z, v.level, (v.r.seed ^ hash(v.at)) >>> 0, v.pitch);
+    }
+  }
+
   function step() {
     if (disposed) return;
+    if (rumbles.length) stepRumbles();
     const mix = ctx.audio?.spatialMix;
     const { fires, wrecks, debris } = sim.ledger;
     if (!mix) {
@@ -300,6 +339,7 @@ export function createAcoustics(ctx, sim) {
       return;
     }
     activeMix = mix;
+    nuclear.step(mix);
     while (wreckIndex < wrecks.length) collision(wrecks[wreckIndex++]);
     while (debrisIndex < debris.length) collision(debris[debrisIndex++]);
     if (sim.projectiles.length && voices.length && buffers.size <= warmOrder.length) {
@@ -349,16 +389,18 @@ export function createAcoustics(ctx, sim) {
         duck = Math.max(duck, age < 0 ? 0 : hold * unit((span - age) / (span / 3)) * unit(near * 8));
         if (age > span) aftermath = null;
       }
-      mix.duckCity?.(duck);
+      mix.duckCity?.(Math.max(duck, nuclear.duck()));
     }
   }
 
   function reset() {
     silence();
+    nuclear.reset();
     buffers.clear();
     builders.clear();
     wreckIndex = debrisIndex = played = dropped = 0;
     aftermath = null;
+    rumbles.length = 0;
   }
 
   function cleanup() {
@@ -367,7 +409,7 @@ export function createAcoustics(ctx, sim) {
   }
   scope?.trackCleanup(cleanup);
   return {
-    step, impact, damage, collision, reset,
+    step, impact, damage, collision, reset, quake,
     launch(p) {
       enqueue('boom', sim.time, p.x, p.y, p.z, .87*scale(p.size), p.seed ^ 0x7c51, 1.34);
     },
@@ -376,5 +418,8 @@ export function createAcoustics(ctx, sim) {
     },
     dispose: () => scope ? scope.dispose() : cleanup(),
     stats: () => ({ voices: voices.length, pending: pending.length, played, dropped }),
+    nuclearStats: () => nuclear.stats(),
+    // Fetch the nuclear score before the first burst, when the family is chosen.
+    prime: () => nuclear.prime(),
   };
 }

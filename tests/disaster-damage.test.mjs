@@ -174,3 +174,41 @@ test('the blast zone loses grid power except battery lights, and the damage look
   }
   assert.ok(BLACKOUT_RADII > 4 && BLACKOUT_RADII < 5.3);
 });
+
+test('a collapse the body pool could not take sinks its cut from the roofline, monotonically, to the final cut', () => {
+  const ctx = { SX0: -512, SZ0: -512, SX1: 512, SZ1: 512, resources: createResourceRegistry(),
+    getGroundY: () => 0, SH: {}, U: { uCityOn: { value: 1 } } };
+  damageUniforms(ctx);
+  const sim = { time: 10, ledger: { entities: new Map() }, effects: { billow() { dust++; } } };
+  let dust = 0;
+  const view = createDamageView(ctx, sim);
+  const entity = { id: 's', rings: [[[0, 0], [8, 0], [8, 8], [0, 8]]], x0: 0, x1: 8, z0: 0, z1: 8, y0: 0, y1: 60 };
+  const record = { id: 's', fid: 7, entity, state: 4, cutY: 0, seed: 1, dx: 1, dz: 0, sink: { from: 60, t0: 10, dur: 3 } };
+  sim.ledger.entities.set('s', record);
+  // fid 7: directory key 0, cell 7 of that page.
+  const cutAt = () => { const d = damageUniforms(ctx).uDamageAtlas.value.image.data;
+    const page = d[0] | d[1] << 8 | d[2] << 16, i = (page * 256 + 7) * 4; return (d[i] | d[i + 1] << 8) / 64 - 128; };
+  view.damage(record);
+  view.render();
+  assert.equal(view.stats().sinking, 1);
+  let last = cutAt();
+  assert.ok(Math.abs(last - 60) < .1, `starts at the roofline, not the stump: ${last}`);
+  for (let t = 10.1; t <= 13.2; t += .1) {
+    sim.time = t;
+    view.render();
+    const y = cutAt();
+    assert.ok(y <= last + 1e-6, 'never rises');
+    last = y;
+  }
+  assert.ok(Math.abs(last) < .1, `ends at the final cut: ${last}`);
+  assert.equal(view.stats().sinking, 0);
+  assert.ok(dust > 0, 'the fall raises dust');
+  // A superseding record owns the cut: the stale sink stops writing.
+  const r2 = { ...record, sink: { from: 60, t0: 20, dur: 3 } };
+  sim.ledger.entities.set('s', r2);
+  view.damage(r2);
+  sim.ledger.entities.set('s', { ...record, sink: null });
+  sim.time = 21;
+  view.render();
+  assert.equal(view.stats().sinking, 0);
+});

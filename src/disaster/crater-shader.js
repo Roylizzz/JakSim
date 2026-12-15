@@ -1,3 +1,4 @@
+import { DataTexture, HalfFloatType, LinearFilter, RGBAFormat } from 'three';
 // Keep boot shaders and the lazy simulation on the same uniform objects.
 // Do not consume another sampler in the mobile ground pass.
 export const MAX_CRATERS = 32;
@@ -6,17 +7,151 @@ export const MAX_CRATERS = 32;
 export const CRATER_COLUMN_TOP = 180;
 export function craterUniforms(ctx) {
   return ctx.craterUniforms ??= {
+    uDeckCount: { value: 0 },
+    uDeckCut: { value: new Float32Array(8*8) },
     uCraterCount: { value: 0 },
     uCraterCeiling: { value: 2.2 },
     uCraterBox: { value: new Float32Array(4) },
     uCraterCuts: { value: new Float32Array(MAX_CRATERS * 4) },
+    // Nuclear ground scars: xz, 1/reach, age (s). See nuclear-blast.js.
+    uScarCount: { value: 0 },
+    uScars: { value: new Float32Array(16) },
     // Ground shaking: impact xz, age (s), active; amp (m at 40 m height),
     // dominant Hz, tremor (s), ground-wave speed; felt range, ground y.
     uSeis: { value: new Float32Array(4) },
     uSeisP: { value: new Float32Array([0, 1, 1, 1]) },
-    uSeisQ: { value: new Float32Array([1, 0]) },
+    uSeisQ: { value: new Float32Array([1, 0, 0]) },
+    // Earthquake wavefield (quake.js). uQk: epicentre xz, age (s), active.
+    // uQkP: hypocentral depth, Vs, Vp, surface-wave speed (m/s).
+    // uQkT: source duration (s), path duration (s/km), phase seed, gain.
+    // uQkL: surface-wave Hz, amplitude scale, main-shock age, transient on.
+    // uQkTex (site grid over uQkBox): S displacement (m), S Hz,
+    // long-period displacement (m), ground elevation (m).
+    // uQkF*: surface rupture top edge, strike, dip, slip (quake-motion.js).
+    uQk: { value: new Float32Array(4) },
+    uQkClock: { value: new Float32Array(4) },
+    uQkP: { value: new Float32Array([10000, 3500, 6000, 1000]) },
+    uQkT: { value: new Float32Array([1, .05, 0, 1]) },
+    uQkL: { value: new Float32Array([.2, 1, 0, 0]) },
+    uQkBox: { value: new Float32Array([0, 0, 1, 1]) },
+    uQkTex: { value: emptyQuakeTexture() },
+    uQkF0: { value: new Float32Array(4) },
+    uQkF1: { value: new Float32Array([1, 0, 1, 1]) },
+    uQkF2: { value: new Float32Array([.5, 2800, 0, 0]) },
+    uQkF3: { value: new Float32Array([1, 0, 1, 0]) },
+    uQkSlip: { value: new Float32Array(QUAKE_SLIP_BINS) },
+    // Visible ground damage (quake.js): fissure opening scale, trace wiggle
+    // phase, crack gain, fissure on. uQkH: hypocentre xz, depth (m), Vs.
+    uQkGap: { value: new Float32Array(4) },
+    uQkH: { value: new Float32Array([0, 0, 10000, 3500]) },
+    // Ground-crack falloff: full inside .x, none past .y (m from the
+    // epicentre); .z scarp gain on the permanent fault offset.
+    uQkR: { value: new Float32Array([0, 1, 1, 0]) },
   };
 }
+
+export const QUAKE_SLIP_BINS = 24;
+function emptyQuakeTexture() {
+  const tex = new DataTexture(new Uint16Array(4), 1, 1, RGBAFormat, HalfFloatType);
+  tex.magFilter = tex.minFilter = LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Saragoni-Hart shape exponent for eps = .2, eta = .05 (quake-motion.js).
+const QK_B = (-.2 * Math.log(.05) / (1 + .2 * (Math.log(.2) - 1))).toFixed(6);
+
+// Ground motion of an earthquake at a world point, mirrored by
+// quakeGround() in quake.js. P, S, Love and Rayleigh arrive in order at
+// their own speeds; everything (ground, roads, decals, water) shares the
+// ground term, so stacked layers move as one. Standing structure adds its
+// own first-mode response above the ground, delayed up the frame. A
+// surface rupture adds the permanent elastic-rebound offset either side of
+// the trace.
+export const QUAKE_GLSL = `
+  uniform vec4 uQkClock, uQk, uQkP, uQkT, uQkL, uQkBox, uQkF0, uQkF1, uQkF2, uQkF3, uQkR;
+  uniform float uQkSlip[${QUAKE_SLIP_BINS}];
+  uniform sampler2D uQkTex;
+  float qkEnv(float tau, float td) {
+    if (tau <= 0.0) return 0.0;
+    float u = tau / (0.2 * td);
+    return pow(u, ${QK_B}) * exp(${QK_B} * (1.0 - u));
+  }
+  float qkCarrier(float w, float t, float ph) {
+    return (0.55 * sin(w * 0.62 * t + ph) + sin(w * t + 1.7 * ph) + 0.45 * sin(w * 1.55 * t + 2.3 * ph)) * 0.625;
+  }
+  float qkSlip(float s) {
+    float f = clamp(s * ${QUAKE_SLIP_BINS}.0 - 0.5, 0.0, ${QUAKE_SLIP_BINS - 1}.0);
+    int i = int(floor(f));
+    int j = min(${QUAKE_SLIP_BINS - 1}, i + 1);
+    return mix(uQkSlip[i], uQkSlip[j], f - float(i));
+  }
+  // Visible slip along a surface trace: the physical slip, floored at a share
+  // of the peak (uQkR.w) away from the tips, so the break reads wherever the
+  // trace crosses the map even when the asperity ruptured off-map.
+  float qkSlipVis(float s) {
+    return max(qkSlip(s), uQkR.w * smoothstep(0.0, 0.06, s) * (1.0 - smoothstep(0.94, 1.0, s)));
+  }
+  vec3 quakeOffset(vec3 p) {
+    vec3 off = vec3(0.0);
+    if (uQkL.w > 0.0) {
+      vec2 d = p.xz - uQk.xy;
+      float e = length(d), R = length(vec2(e, uQkP.x));
+      vec2 rd = e > 1.0 ? d / e : vec2(1.0, 0.0), td = vec2(-rd.y, rd.x);
+      vec4 im = texture2D(uQkTex, clamp((p.xz - uQkBox.xy) * uQkBox.zw, 0.0, 1.0));
+      float Td = uQkT.x + uQkT.y * R * 0.001;
+      float delayS = max(.16,R/uQkP.y-uQkClock.y);
+      float tS = uQk.z-delayS, tP = uQk.z-max(0.,R/uQkP.z-uQkClock.x);
+      float tL = uQk.z-max(delayS+.36,e/uQkP.w-uQkClock.z);
+      float w = 6.2832 * im.g, wl = 6.2832 * uQkL.x, ph = uQkT.z;
+      float aS = im.r * uQkL.y * qkEnv(tS, Td), aL = im.b * uQkL.y * qkEnv(tL, Td * 1.5 + 4.0);
+      float eP = im.r * uQkL.y * qkEnv(tP, max(1.5, R / uQkP.y - R / uQkP.z));
+      vec2 g = (td * qkCarrier(w, tS, ph) + rd * 0.45 * sin(w * 0.8 * tS + 3.1 * ph)) * aS
+             + (td * sin(wl * tL + ph) + rd * 0.55 * cos(wl * 0.94 * tL + ph)) * aL
+             + rd * 0.4 * eP * sin(1.7 * w * tP + 2.0 * ph);
+      off = vec3(g.x, aL * 0.62 * sin(wl * 0.94 * tL + ph) + 0.3 * eP * sin(2.0 * w * tP + ph), g.y);
+      // Ground gain (uQkT.w) stays small and fixed: stacked ground layers
+      // (soil, asphalt, paving, decals) are tessellated differently, and a
+      // large displacement interpolates apart into z-fighting and shadow
+      // flicker. Immersion comes from the camera and the structure sway
+      // (uQkF2.z), which only moves vertices standing above the ground.
+      off *= uQkT.w;
+      float h = max(0.0, p.y - im.a);
+      float st = smoothstep(2.5, 6.0, h);
+      if (st > 0.0) {
+        // Smooth modal response. The previous sign flip at resonance
+        // put adjacent floors on opposite sides of the building.
+        float flex = h/(h+36.);
+        float lag = .08+.48*flex;
+        float longMode = smoothstep(.0,.85,flex);
+        float phase = ph + .0018*p.x + .0024*p.z;
+        float shear = qkCarrier(w,tS-lag,phase)*aS;
+        vec2 roll = td*sin(wl*(tL-lag)+phase) + rd*.55*cos(wl*.94*(tL-lag)+phase);
+        vec2 rel = td*shear*(1.9-.93*longMode)+roll*aL*(.64+3.4*longMode);
+        // Diorama exaggeration, capped at 5% drift so towers whip without
+        // shearing apart; low buildings barely rack.
+        float drift = h*.05;
+        vec2 sway = rel*st*flex*3.5*uQkF2.z;
+        off.xz += sway*min(1.,drift/max(.001,length(sway)));
+      }
+    }
+    if (uQkF2.w > 0.0) {
+      vec2 q = p.xz - uQkF0.xy;
+      float s = dot(q, uQkF0.zw) / uQkF1.z, n = dot(q, uQkF1.xy);
+      float beyond = s < 0.0 ? -s : max(0.0, s - 1.0);
+      float sc = clamp(s, 0.0, 1.0);
+      float tr = clamp((uQkL.z - abs(sc - uQkF2.x) * uQkF1.z / uQkF2.y) / 1.6, 0.0, 1.0);
+      // uQkR.z: scarp gain. The crustal blocks visibly break and offset
+      // across the trace; the fissure (uQkGap) hides the step between them.
+      float D = qkSlipVis(sc) * uQkR.z * exp(-pow(beyond * uQkF1.z / 600.0, 2.0)) * tr * tr * (3.0 - 2.0 * tr);
+      float g = atan(uQkF1.w / max(0.5, abs(n))) / 3.14159265, side = n >= 0.0 ? 1.0 : -1.0;
+      float ss = D * uQkF3.x * g * side;
+      float pp = -D * uQkF3.y * uQkF3.w * g * side;
+      off += vec3(uQkF0.z * ss + uQkF1.x * pp, D * uQkF3.y * uQkF3.z * g * (n >= 0.0 ? 1.2 : -0.8), uQkF0.w * ss + uQkF1.y * pp);
+    }
+    return off;
+  }
+`;
 
 // Structures respond to the ground wave without becoming rigid bodies: a
 // height-amplified sway that lags up the frame (no shear between floors), a
@@ -34,7 +169,8 @@ const SEISMIC_VERT = `
     sw = modelMatrix * sw;
     vec2 sd = sw.xz - uSeis.xy;
     float sr = length(sd);
-    float su = uSeis.z - sr / uSeisP.w;
+    float travel = uSeisQ.z > 0.0 ? sr * sr * uSeisQ.z : sr / uSeisP.w;
+    float su = uSeis.z - travel;
     if (su > 0.0) {
       float sh = max(0.0, sw.y - uSeisQ.y);
       float env = min(1.0, su * 6.0) * exp(-su * 2.3 / uSeisP.z) * exp(-1.2 * sr / uSeisQ.x);
@@ -57,6 +193,40 @@ const SEISMIC_VERT = `
       mvPosition.xyz += (viewMatrix * vec4(off, 0.0)).xyz;
       gl_Position = projectionMatrix * mvPosition;
     }
+  }
+  if (uQk.w > 0.0) {
+    vec4 qw = vec4(transformed, 1.0);
+    #ifdef USE_BATCHING
+      qw = batchingMatrix * qw;
+    #endif
+    #ifdef USE_INSTANCING
+      qw = instanceMatrix * qw;
+    #endif
+    qw = modelMatrix * qw;
+    mvPosition.xyz += (viewMatrix * vec4(quakeOffset(qw.xyz), 0.0)).xyz;
+    gl_Position = projectionMatrix * mvPosition;
+  }`;
+
+// Height above the quake site's ground, for the crack and fissure shading.
+// Sampled per vertex: the colour pass is already at the 16 sampler floor
+// (MeshStandardMaterial with city shadows, PBR atlases and the damage atlas),
+// so the fragment stage must not take one more texture. Ground triangles
+// have every vertex on the ground, so the interpolated value stays ~0 on them.
+const QUAKE_ABOVE_DECL = `
+  uniform vec4 uQkGap;
+  varying float vQkAbove;`;
+const QUAKE_ABOVE_VERT = `
+  vQkAbove = 1e4;
+  if (uQkGap.z > 0.0 || uQkGap.w > 0.0) {
+    vec4 qa = vec4(transformed, 1.0);
+    #ifdef USE_BATCHING
+      qa = batchingMatrix * qa;
+    #endif
+    #ifdef USE_INSTANCING
+      qa = instanceMatrix * qa;
+    #endif
+    qa = modelMatrix * qa;
+    vQkAbove = qa.y - texture(uQkTex, clamp((qa.xz - uQkBox.xy) * uQkBox.zw, 0.0, 1.0)).a;
   }`;
 
 // Felled poles and cut feeders black out the district well inside the swept
@@ -68,9 +238,10 @@ export function installCraterShader(ctx, sh, { power = true } = {}) {
   if (sh.fragmentShader.includes('uniform int uCraterCount;')) return;
   Object.assign(sh.uniforms, craterUniforms(ctx));
   const world = sh.fragmentShader.includes('varying vec3 vWPos;');
-  if (sh.vertexShader.includes('#include <project_vertex>')) {
-    sh.vertexShader = 'uniform vec4 uSeis, uSeisP; uniform vec2 uSeisQ;\n' +
-      sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>' + SEISMIC_VERT);
+  const above = sh.vertexShader.includes('#include <project_vertex>');
+  if (above) {
+    sh.vertexShader = 'uniform vec4 uSeis, uSeisP; uniform vec3 uSeisQ;\n' + QUAKE_GLSL + QUAKE_ABOVE_DECL + '\n' +
+      sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>' + SEISMIC_VERT + QUAKE_ABOVE_VERT);
   }
   if (!world) {
     // MeshDepthMaterial has no world varying. Match the colour pass even for
@@ -87,12 +258,104 @@ export function installCraterShader(ctx, sh, { power = true } = {}) {
       vCutWorld = (modelMatrix * cutWorld).xyz;`);
   }
   sh.fragmentShader = `
+    ${above ? '#define QUAKE_ABOVE' : ''}
     ${world ? '' : 'varying vec3 vCutWorld;'}
     uniform int uCraterCount;
     uniform float uCraterCeiling;
     uniform vec4 uCraterBox;
     uniform vec4 uCraterCuts[${MAX_CRATERS}];
+    uniform int uDeckCount;
+    uniform vec4 uDeckCut[16];
     #define JAKSIM_CRATER_CUT
+    uniform int uScarCount;
+    uniform vec4 uScars[4];
+    float scarNoise(vec2 p) {
+      vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.55);
+      float b = fract(sin(dot(i + vec2(1, 0), vec2(127.1, 311.7))) * 43758.55);
+      float c = fract(sin(dot(i + vec2(0, 1), vec2(127.1, 311.7))) * 43758.55);
+      float d = fract(sin(dot(i + vec2(1, 1), vec2(127.1, 311.7))) * 43758.55);
+      return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    }
+    // Everything the burst swept: vegetation scorched brown, the inner zone
+    // charred, the whole reach buried under settled dust as it comes down.
+    vec3 scarAlbedo(vec3 c, vec3 p) {
+      for (int si = 0; si < uScarCount; si++) {
+        vec4 s = uScars[si];
+        float r = length(p.xz - s.xy) * s.z;
+        if (r > 1.2) continue;
+        float n = scarNoise(p.xz * .021 + s.xy * .001), m = scarNoise(p.xz * .19);
+        float green = clamp((c.g - max(c.r, c.b)) * 7.0, 0.0, 1.0);
+        float scorch = (1.0 - smoothstep(.55, 1.05 + .1 * n, r)) * smoothstep(0.0, .35, s.w);
+        c = mix(c, vec3(dot(c, vec3(.45,.4,.15))) * vec3(1.3, 1.0, .62), green * scorch);
+        float dust = (1.0 - smoothstep(.62, 1.15 + .08 * n, r)) * smoothstep(.5, 14.0, s.w);
+        c = mix(c, mix(vec3(.30,.255,.205), vec3(.43,.37,.30), m), dust * (.55 + .3 * n));
+        // Inner blast-swept zone: turf stripped to bare earth, paving
+        // fractured into a crack network, all of it soiled dark.
+        float swept = (1.0 - smoothstep(.35, .62 + .1 * n, r)) * smoothstep(0.0, .4, s.w);
+        c = mix(c, mix(vec3(.16,.12,.09), vec3(.24,.19,.14), m), green * swept);
+        float cell = scarNoise(p.xz * .09), crack = 1.0 - smoothstep(.0, .045, abs(cell - .5));
+        c *= 1.0 - .65 * crack * swept * (.5 + .5 * n);
+        float char = (1.0 - smoothstep(.22, .55 + .12 * n, r)) * smoothstep(0.0, .2, s.w);
+        c = mix(c, mix(vec3(.05,.045,.042), vec3(.15,.13,.115), m), char * (.7 + .3 * n));
+      }
+      return c;
+    }
+    // Earthquake ground damage. Cracks open where and when the S wave has
+    // shaken the ground hard; a surface rupture opens a fissure along the
+    // trace (the trench walls are quake.js's fissure mesh).
+    uniform vec4 uQkF0, uQkF1, uQkF2, uQkL, uQkGap, uQkH, uQkR;
+    uniform float uQkSlip[${QUAKE_SLIP_BINS}];
+    #ifdef QUAKE_ABOVE
+    varying float vQkAbove;
+    #else
+    const float vQkAbove = 1e4;
+    #endif
+    float qkSlipF(float s) {
+      float f = clamp(s * ${QUAKE_SLIP_BINS}.0 - 0.5, 0.0, ${QUAKE_SLIP_BINS - 1}.0);
+      int i = int(floor(f));
+      int j = min(${QUAKE_SLIP_BINS - 1}, i + 1);
+      return mix(uQkSlip[i], uQkSlip[j], f - float(i));
+    }
+    // Fissure half-width at a trace point, opening behind the rupture front.
+    float qkGapHalf(float sc) {
+      float tr = clamp((uQkL.z - abs(sc - uQkF2.x) * uQkF1.z / uQkF2.y) / 1.6, 0.0, 1.0);
+      float D = max(qkSlipF(sc), uQkR.w * smoothstep(0.0, 0.06, sc) * (1.0 - smoothstep(0.94, 1.0, sc)));
+      return (0.4 + 2.2 * D) * uQkGap.x * tr * tr * (3.0 - 2.0 * tr);
+    }
+    float qkTraceWig(float sm) { return sin(sm * .11 + uQkGap.y) * .6 + sin(sm * .037 + uQkGap.y * .3) * 1.3; }
+    bool inQuakeFissure(vec3 p) {
+      if (uQkGap.w <= 0.0) return false;
+      vec2 q = p.xz - uQkF0.xy;
+      float sm = dot(q, uQkF0.zw), sc = sm / uQkF1.z;
+      if (sc < 0.0 || sc > 1.0) return false;
+      if (vQkAbove > 2.5) return false;
+      return abs(dot(q, uQkF1.xy) - qkTraceWig(sm)) < qkGapHalf(sc);
+    }
+    vec3 quakeCracks(vec3 c, vec3 p) {
+      #ifdef QUAKE_FISSURE_WALL
+      return c;
+      #endif
+      if (uQkGap.z <= 0.0) return c;
+      if (vQkAbove > 1.2) return c;
+      float re = length(p.xz - uQkH.xy);
+      float grow = clamp((uQkL.z - length(vec2(re, uQkH.z)) / uQkH.w) / 3.5, 0.0, 1.0);
+      float I = (1.0 - smoothstep(uQkR.x, uQkR.y, re)) * grow * uQkGap.z;
+      // Near a surface trace the ground tears in en-echelon sets along strike.
+      vec2 q = p.xz - uQkF0.xy;
+      float sm = dot(q, uQkF0.zw), n = dot(q, uQkF1.xy);
+      float trace = uQkGap.w * exp(-abs(n) / 45.0) * step(0.0, sm) * step(sm, uQkF1.z) * clamp(uQkL.z / 4.0, 0.0, 1.0);
+      I = max(I, trace);
+      if (I <= 0.0) return c;
+      float a = scarNoise(p.xz * .055), b = scarNoise(p.xz * .21 + 7.3);
+      float e = scarNoise(vec2(sm * .018, n * .3) + 3.1);
+      float wide = .012 + .05 * I;
+      float crack = max(1.0 - smoothstep(0.0, wide, abs(a - .5)), .7 * (1.0 - smoothstep(0.0, wide * .6, abs(b - .5))) * step(.35, I));
+      crack = max(crack, trace * (1.0 - smoothstep(0.0, .05, abs(e - .5))));
+      // Heaved, broken paving around the cracks: dust and spalled edges.
+      c = mix(c, c * vec3(.82, .78, .72), .35 * I * scarNoise(p.xz * .7));
+      return c * (1.0 - .82 * crack * min(1.0, I * 1.6));
+    }
     float craterPower(vec3 p) {
       float power = 1.0;
       for (int ci = 0; ci < uCraterCount; ci++) {
@@ -103,10 +366,26 @@ export function installCraterShader(ctx, sh, { power = true } = {}) {
     }
   ` + sh.fragmentShader.replace(/(vec3 outgoingLight = [^;]*?)totalEmissiveRadiance;/,
       power ? `$1totalEmissiveRadiance * craterPower(${world ? 'vWPos' : 'vCutWorld'});` : '$&')
+    .replace('#include <lights_physical_fragment>', `diffuseColor.rgb = quakeCracks(scarAlbedo(diffuseColor.rgb, ${world ? 'vWPos' : 'vCutWorld'}), ${world ? 'vWPos' : 'vCutWorld'});
+    #include <lights_physical_fragment>`)
+    .replace('#include <lights_lambert_fragment>', `diffuseColor.rgb = quakeCracks(scarAlbedo(diffuseColor.rgb, ${world ? 'vWPos' : 'vCutWorld'}), ${world ? 'vWPos' : 'vCutWorld'});
+    #include <lights_lambert_fragment>`)
     .replace(/void\s+main\s*\(\s*\)\s*\{/, `$&
     float craterEdge = 2.0;
     vec2 craterDelta = vec2(0.0);
     vec3 cutPos = ${world ? 'vWPos' : 'vCutWorld'};
+    // Clip the deck at its own elevation. Keep the road below open.
+    for (int j=0;j<uDeckCount;j++) {
+      vec4 deck = uDeckCut[2*j];
+      vec3 delta = cutPos-deck.xyz;
+      if (delta.y < -1.15 || delta.y > 1.6) continue;
+      vec4 axis = uDeckCut[2*j+1];
+      if (abs(dot(delta.xz,axis.xy)) < axis.z &&
+          abs(dot(delta.xz,vec2(-axis.y,axis.x))) < deck.w) discard;
+    }
+    #if !defined(DISASTER_GHOST) && !defined(QUAKE_FISSURE_WALL)
+    if (inQuakeFissure(cutPos)) discard;
+    #endif
     #ifdef DISASTER_GHOST
     if (false &&
     #else

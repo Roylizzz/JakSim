@@ -73,8 +73,23 @@ export function createDamageView(ctx, sim) {
     }
   }
 
+  // Collapses the body pool could not take: the cut itself comes down at the
+  // crushing rate from the old roofline, so the block goes into its own dust
+  // instead of vanishing in one frame. Thousands of these cost one texture.
+  const sinks = [];
+  const SINK_WRITE = .08, SINK_DUST = .4, DUST_PER_FRAME = 6;
   function damage(record) {
-    const { fid, entity, state, cutY } = record;
+    if (record.sink && !(record.sink.from > record.cutY + .5)) record.sink = null;
+    if (record.sink) {
+      const s = record.sink;
+      sinks.push({ record, from: s.from, to: record.cutY, t0: s.t0, dur: s.dur, last: -1, dust: s.t0 });
+      paint(record, s.from);
+      return;
+    }
+    paint(record, record.cutY);
+  }
+  function paint(record, cutY) {
+    const { fid, entity, state } = record;
     if (!(state > 0) || !Number.isFinite(cutY)) return;
     const seed = packSeed(record.seed, envelopeClass(record));
     const cut = roundY(cutY);
@@ -124,7 +139,28 @@ export function createDamageView(ctx, sim) {
     }
   }
 
+  function stepSinks() {
+    const now = sim?.time ?? 0;
+    let dust = DUST_PER_FRAME;
+    for (let i = sinks.length - 1; i >= 0; i--) {
+      const k = sinks[i], r = k.record;
+      // A later record for the same building owns its cut from here.
+      if (sim?.ledger?.entities?.get(r.id) !== r) { sinks.splice(i, 1); continue; }
+      const u = Math.min(1, Math.max(0, (now - k.t0) / k.dur));
+      if (u >= 1) { paint(r, k.to); sinks.splice(i, 1); continue; }
+      const y = k.from - (k.from - k.to) * u * u;
+      if (now - k.last >= SINK_WRITE) { k.last = now; paint(r, y); }
+      if (dust > 0 && now >= k.dust) {
+        dust--;
+        k.dust = now + SINK_DUST;
+        const e = r.entity, w = Math.max(3, Math.sqrt(Math.max(4, (e.x1 - e.x0) * (e.z1 - e.z0))));
+        sim.effects?.billow?.((e.x0 + e.x1) / 2, y, (e.z0 + e.z1) / 2, w, r.dx || 0, r.dz || 0, Math.min(1, .3 + (k.from - k.to) / 60));
+      }
+    }
+  }
+
   function render() {
+    if (sinks.length) stepSinks();
     if (!dirty.size) return;
     const tex = u.uDamageAtlas.value;
     // Three r180 accepts component ranges only within a single RGBA row.
@@ -144,11 +180,12 @@ export function createDamageView(ctx, sim) {
     scope?.dispose();
     scope = data = null;
     dirty.clear();
+    sinks.length = 0;
     next = first;
     rows = skipped = 0;
     full = recast = false;
   }
 
-  const stats = () => ({ pages: next - first, bytes: data?.byteLength ?? 0, skipped });
+  const stats = () => ({ pages: next - first, bytes: data?.byteLength ?? 0, skipped, sinking: sinks.length });
   return { damage, impact, render, reset, dispose: reset, stats };
 }

@@ -85,7 +85,10 @@ export function createFractures(ctx) {
       if (!page && pages.length < MAX_PAGES) page = allocate();
       if (page) break;
     }
-    if (!page) return false;
+    if (!page) {
+      if (old) { remove(old); hosts.delete(record.id); }
+      return false;
+    }
     if (detail <= 0) reduced++;
     if (old) remove(old);
     const slot = { page, offset: page.used, length: data.positions.length };

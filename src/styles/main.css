@@ -346,8 +346,8 @@ html,body,.ui,#tip,#dock,#mini,header{-webkit-user-select:none;user-select:none;
 }
 #disaster-panel.liquid-sheet,#dock.liquid-sheet{opacity:0!important}
 #disaster-panel [hidden]{display:none!important}
-#disaster-panel:not([hidden]){display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px}
-#disaster-panel :is(.disaster-heading,#disaster-meteor,#disaster-sizes),#disaster-status{grid-column:1/-1}
+#disaster-panel:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:4px 3px}
+#disaster-panel :is(.disaster-heading,#disaster-sizes),#disaster-status{grid-column:1/-1}
 #disaster-panel svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #disaster-panel button{
   cursor:pointer;background:none;color:var(--dim);border:none;border-radius:var(--r-in);
@@ -358,11 +358,13 @@ html,body,.ui,#tip,#dock,#mini,header{-webkit-user-select:none;user-select:none;
 #disaster-title{flex:1;margin:0;padding-left:8px;font:700 14px/1.2 var(--sans);letter-spacing:-.02em}
 .disaster-heading button{display:grid;place-items:center;width:var(--control)}
 #disaster-back:not([hidden])+#disaster-title{padding:0}
-#disaster-panel #disaster-meteor{
-  display:flex;align-items:center;gap:8px;min-height:max(36px,var(--control));padding-inline:9px;
-  background:rgba(255,255,255,.06);color:var(--ink)
+/* Families are tiles in the same grammar as the size choices they open. */
+#disaster-panel :is(#disaster-meteor,#disaster-nuclear,#disaster-quake){
+  display:grid;justify-items:center;align-content:center;gap:1px;min-width:0;
+  background:rgba(255,255,255,.05);color:var(--ink);border:1px solid transparent;padding:4px 0 6px
 }
-#disaster-meteor svg:last-child{margin-left:auto;color:var(--dim)}
+:is(#disaster-meteor,#disaster-nuclear,#disaster-quake) svg{width:24px;height:24px}
+#disaster-sizes[data-family="nuclear"]{grid-template-columns:repeat(2,minmax(0,1fr))}
 #disaster-sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
 #disaster-panel #disaster-sizes button{
   display:grid;justify-items:center;align-content:center;gap:1px;min-width:0;
@@ -373,7 +375,7 @@ html,body,.ui,#tip,#dock,#mini,header{-webkit-user-select:none;user-select:none;
 #disaster-sizes .meteor-diameter,#disaster-status{font-weight:400;font-size:11px;line-height:1.25;font-family:var(--sans);color:var(--dim);font-variant-numeric:tabular-nums}
 #disaster-status{padding:3px 6px}
 #disaster-status:empty{display:none}
-#disaster-panel :is(.disaster-heading button,#disaster-meteor,#disaster-sizes button):hover{background-color:rgba(255,255,255,.12);color:var(--ink)}
+#disaster-panel :is(.disaster-heading button,:is(#disaster-meteor,#disaster-nuclear,#disaster-quake),#disaster-sizes button):hover{background-color:rgba(255,255,255,.12);color:var(--ink)}
 #disaster-panel #disaster-sizes button[aria-pressed=true]{background:rgba(201,242,59,.12);border-color:rgba(201,242,59,.52);color:var(--lime)}
 #disaster-sizes button[aria-pressed=true] .meteor-diameter{color:inherit}
 #disaster-panel button:disabled{cursor:default;opacity:.45}

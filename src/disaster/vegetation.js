@@ -1,3 +1,4 @@
+import { enqueueSweeps, radiusAt } from './sweep.js';
 import { computeTreeInstanceScale } from '../world/vegetation/tree-clearance.js';
 import { treeAspect } from '../world/vegetation/tree-wind.js';
 import { hash, rng } from './random.js';
@@ -62,7 +63,31 @@ export function createVegetation(ctx, sim) {
     if (!hits.length) return;
     hits.sort((a, b) => a.distance - b.distance || a.index - b.index);
     const budget = event.secondary ? 4 : ctx.CFG?.mobileLite ? 16 : 48;
-    fronts.push({ event, hits, next: 0, budget, stride: Math.max(1, Math.floor(hits.length / budget)) });
+    enqueueSweeps(fronts, { event, hits, next: 0, budget, stride: Math.max(1, Math.floor(hits.length / budget)) });
+  }
+
+  // One site sample per tile, resolved at the strong phase. Only individual
+  // root failures allocate ledger entries; elastic motion stays on the GPU.
+  function shake(src, at) {
+    const hits = [];
+    for (const tile of ctx.TREE_TILES) {
+      const m = at((tile.minX+tile.maxX)/2,(tile.minZ+tile.maxZ)/2);
+      if (m.pga < .12 && m.liq < .1) continue;
+      for (const batch of tile.wind.values()) {
+        for (let i=0;i<batch.slots.length;i+=2) {
+          const index=batch.slots[i], tree=ctx.TREES[index];
+          if (wind.culled.has(tree)) continue;
+          const u = Math.imul(index^src.seed, 0x9e3779b1)>>>0;
+          const pressure=(.65*m.pga+.38*m.liq)*(.6+(u&255)/255);
+          if (pressure < .28) continue;
+          const dx=tree[0]-src.x, dz=tree[1]-src.z;
+          hits.push({index,batch,slot:i/2,distance:Math.hypot(dx,dz),pressure,
+            due:m.tS+m.td*(.12+.45*(u>>>8)/16777216)});
+        }
+      }
+    }
+    if (hits.length) fronts.push({quake:true,event:src,hits:hits.sort((a,b)=>a.due-b.due),
+      budget:24,next:0,stride:Math.max(1,Math.floor(hits.length/24))});
   }
 
   function strike(front, hit) {
@@ -71,7 +96,7 @@ export function createVegetation(ctx, sim) {
     if (wind.culled.has(tree)) return;
     const [x, z, sp, src, shr, , base = .08] = tree;
     const id = `tree:${index}`, old = trees.get(id);
-    const pressure = sim.pressure(e, x, z);
+    const pressure = hit.pressure ?? sim.pressure(e, x, z) * (front.gain ?? 1);
     const roof = base > 1;
     const ground = ctx.terrain.getBaseY(x, z);
     const drop = roof ? 0 : Math.min(0, ctx.getGroundY(x, z) - ground);
@@ -84,16 +109,17 @@ export function createVegetation(ctx, sim) {
       return;
     }
     // Residual wind moves crowns outside the structural damage radius.
-    const gust = e.secondary ? 0 : e.strength * Math.sqrt(Math.max(0, 1 - distance / (1.22 * e.reach)));
+    const gust = front.quake || e.secondary ? 0 : e.strength * Math.sqrt(Math.max(0, 1 - distance / (1.22 * e.reach)));
     if (pressure < .025 && gust < .04 && drop > -.2) return;
     const spec = ctx.SPEC[sp], park = wind.isPark(x, z);
     const scale = computeTreeInstanceScale(src, ctx.hj(x, z), shr, park);
     const response = treeResponse(spec, pressure, scale, roof, ctx.hj(x + 3, z), !!old);
     const fallen = response.fallen || drop < -.2, broken = response.broken || !!old;
-    const radial = distance || Math.hypot(e.vx, e.vz);
-    const dx = distance ? (x - e.x) / distance : radial ? e.vx / radial : 1;
-    const dz = distance ? (z - e.z) / distance : radial ? e.vz / radial : 0;
-    const time = e.time + sim.arrival(e, distance);
+    const radial = distance || Math.hypot(e.vx || 0, e.vz || 0);
+    let dx = distance ? (x - e.x) / distance : radial ? e.vx / radial : 1;
+    let dz = distance ? (z - e.z) / distance : radial ? e.vz / radial : 0;
+    if (front.quake) [dx,dz] = [-dz,dx];
+    const time = front.gain || front.quake ? sim.time : e.time + sim.arrival(e, distance);
     if (!fallen && !broken && sim.time - time >= 4.2) return;
     const force = Math.max(.001, response.bend, Math.min(.78, .68 * gust * spec.flex));
     // A trailing shard must not restart a stronger primary gust.
@@ -126,11 +152,11 @@ export function createVegetation(ctx, sim) {
 
   function step() {
     for (let i = 0; i < fronts.length;) {
-      const front = fronts[i], radius = sim.wave(front.event);
-      while (front.next < front.hits.length && front.hits[front.next].distance <= radius) {
+      const front = fronts[i], radius = front.quake ? sim.time : radiusAt(sim, front);
+      while (front.next < (front.end ?? front.hits.length) && (front.hits[front.next].due ?? front.hits[front.next].distance) <= radius) {
         strike(front, front.hits[front.next++]);
       }
-      if (front.next === front.hits.length) fronts.splice(i, 1);
+      if (front.next === (front.end ?? front.hits.length)) fronts.splice(i, 1);
       else i++;
     }
     if (recoverAt && sim.time >= recoverAt) {
@@ -157,7 +183,7 @@ export function createVegetation(ctx, sim) {
     reset();
   });
   return {
-    impact, step, reset,
+    impact, shake, step, reset,
     render(alpha = 0) { wind.clock.value = sim.time + alpha * STEP; },
     stats() {
       let fallen = 0;

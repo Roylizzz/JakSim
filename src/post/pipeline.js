@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dustWakeGLSL } from './dust-wake.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
@@ -1168,6 +1169,8 @@ class CloudOverlayPass extends Pass {
         uniform vec4 uClTrail[8];
         uniform vec4 uAirPulse[2];
         uniform vec2 uAirPower;
+        uniform vec4 uPlume[4], uPlumeTop[4];
+        uniform vec4 uAirClear, uAirClearP;
         uniform float uOpacity, uStormK, uOvercastK, uVeilK, uVeilDiurnal, uIsOrthoC, uCumOn, uVeilOn, uClPtrRad, uCDbg, uFlash2;
         uniform float uClSteps, uClMaxHit, uClShSteps, uCirLayers;
         uniform vec2 uVeilAdv, uOvlRes;
@@ -1450,6 +1453,14 @@ class CloudOverlayPass extends Pass {
             for (int j=0; j<2; ++j)
               airLocal[j] = rotToLocal(uAirPulse[j].xyz - O, ca, sa) / s + vec3(0.,4.2,0.);
           }
+          // A rising plume punches through this cloud, shoves it aside and lifts
+          // it, and the spreading umbrella drives it outward at its own level.
+          vec3 plumeL[4];
+          for (int j=0; j<4; ++j) {
+            if (uPlume[j].w <= 0.) break;
+            plumeL[j] = rotToLocal(vec3(uPlume[j].x, 0., uPlume[j].y) - O, ca, sa) / s;
+          }
+          vec3 clearL = uAirClearP.z > 0. ? rotToLocal(vec3(uAirClear.x, 0., uAirClear.z) - O, ca, sa) / s : vec3(0.);
           vec3 roL = rotToLocal(ro - O, ca, sa) / s + vec3(0.0, 4.2, 0.0);
           vec3 rdL = rotToLocal(rd, ca, sa);
           vec3 lL  = rotToLocal(trueL, ca, sa);
@@ -1564,6 +1575,41 @@ class CloudOverlayPass extends Pass {
               p -= radial * (strength * (24.*crest + 37.*wake) / (dist*s));
               airDensity *= max(.09,1. + strength * (.44*crest - .78*wake));
               airLight += strength * (4.8 * exp(-radius*.014 - dist*.005) + .25*crest);
+            }
+            for (int j=0; j<4; ++j) {
+              if (uPlume[j].w <= 0.) break;
+              float wy = (p.y - 4.2) * s + baseY;
+              vec2 rq = (p.xz - plumeL[j].xz) * s;
+              float dq = max(1., length(rq));
+              // Droplets mix and evaporate unevenly: an organic edge, not a disc.
+              float org = _vn3(p * .11 + vec3(uPlume[j].w * 3.1));
+              float rad = uPlume[j].z * (.75 + .5 * org);
+              float risen = 1. - smoothstep(uPlumeTop[j].x - 40., uPlumeTop[j].x + 60., wy);
+              float core = (1. - smoothstep(rad * .6, rad * 1.2, dq)) * risen * uPlume[j].w;
+              float ring = exp(-pow(abs(dq - rad * 1.45) / max(1.,rad * .9), 2.)) * risen * uPlume[j].w;
+              float umbra = uPlumeTop[j].w * exp(-pow(abs(wy - uPlumeTop[j].z) / max(30., uPlumeTop[j].y * .22), 2.))
+                * (1. - smoothstep(uPlumeTop[j].y * .8, uPlumeTop[j].y * 1.9, dq));
+              p.xz -= (rq / dq) * ((ring * (22. + 30. * org) + umbra * uPlumeTop[j].y * .45) / s);
+              vec2 tangent = vec2(-rq.y,rq.x)/dq;
+              p.xz += tangent*(org-.5)*(ring+umbra)*rad*.58/s;
+              p.y -= (ring*(16.+28.*org) + umbra*44. + core*32.)/s;
+              airLight += (ring+.4*core)*.26;
+              airDensity *= max(.04, 1. - .94 * core) * (1. + .35 * ring);
+            }
+            // Atmospheric shock: compression heating evaporates the droplets
+            // it overruns. Where the shell (a sphere about the burst) cuts
+            // this layer it opens a hole that grows with the shell, rims the
+            // air it shoved aside, then mixes back in from a ragged edge.
+            if (uAirClearP.z > 0.) {
+              float wy = (p.y - 4.2) * s + baseY, dh = wy - uAirClear.y;
+              vec2 rq = (p.xz - clearL.xz) * s;
+              float dq = max(1., length(rq));
+              float org = _vn3(p * .06 + vec3(uAirClearP.w));
+              float edge = sqrt(max(0., uAirClear.w * uAirClear.w - dh * dh)) * uAirClearP.y * (.84 + .3 * org);
+              float hole = 1. - smoothstep(edge * .8, edge, dq);
+              float rim = exp(-pow((dq - edge) / max(18., edge * .16), 2.)) * step(1., edge);
+              p.xz -= (rq / dq) * rim * uAirClearP.z * min(90., edge * .12) / s;
+              airDensity *= (1. - .985 * hole * uAirClearP.z) * (1. + .4 * rim * uAirClearP.z);
             }
             float cd = shapeD(p);
             if (cd > 2.8) {
@@ -1923,6 +1969,7 @@ class CloudOverlayPass extends Pass {
         uTodPhase: cloudU.uTodPhase, uClLightP: cloudU.uClLightP,
         uVeilK: cloudVeilU.uVeilK, uVeilAdv: cloudVeilU.uVeilAdv, uVeilDiurnal: cloudVeilU.uVeilDiurnal,
         uCirP1: cloudVeilU.uCirP1, uCirP2: cloudVeilU.uCirP2,
+        uPlume: cloudU.uPlume, uPlumeTop: cloudU.uPlumeTop, uAirClear: cloudU.uAirClear, uAirClearP: cloudU.uAirClearP,
         uCirLayers: this.volCloudMat.uniforms.uCirLayers,
         uInvProjC: { value: this.invProj }, uCamWorldC: { value: this.camWorld },
         uIsOrthoC: this.volCloudMat.uniforms.uIsOrthoC, uVeilOn: this.volCloudMat.uniforms.uVeilOn
@@ -1933,7 +1980,7 @@ class CloudOverlayPass extends Pass {
         uniform float uTime, uNight, uRevZ, uClY, uClPtrRad, uVeilK, uVeilDiurnal, uCirLayers, uIsOrthoC, uVeilOn;
         uniform vec2 uVeilAdv;
         uniform vec3 uSkyZenCol, uCloudCol, uSunTrue, uMoonTrue;
-        uniform vec4 uMapXf, uClPtr, uTodPhase, uClLightP, uCirP1, uCirP2;
+        uniform vec4 uMapXf, uClPtr, uTodPhase, uClLightP, uCirP1, uCirP2, uPlume[4], uPlumeTop[4], uAirClear, uAirClearP;
         uniform mat4 uInvProjC, uCamWorldC;
         varying vec2 vUv;
 
@@ -2193,8 +2240,30 @@ class CloudOverlayPass extends Pass {
                         curL = 1.0 - (1.0 - smoothstep(0.18, 1.15, length(PvL.xz - uClPtr.xz) / prV)) * (li == 0 ? 0.55 : 0.40) * uClPtr.w;
                       }
                       float wL = 0.0, rL = 0.5, kL = 0.0;
+                      // Ice wisps the plume reaches are torn open over the column and
+                      // combed outward by the umbrella spreading beneath them.
+                      vec2 cirXZ = PvL.xz;
+                      for (int j=0; j<4; ++j) {
+                        if (uPlume[j].w <= 0.) break;
+                        vec2 rq = PvL.xz - uPlume[j].xy;
+                        float dq = max(1.0, length(rq));
+                        float reach = smoothstep(PvL.y - 120.0, PvL.y + 40.0, uPlumeTop[j].x) * uPlume[j].w;
+                        float shred = sin(dot(PvL.xz, vec2(.021, .017)) + uTime * .3) * .5 + .5;
+                        float umb = max(uPlumeTop[j].y, uPlume[j].z * 1.5);
+                        curL *= 1.0 - reach * (1.0 - smoothstep(umb * (.45 + .25 * shred), umb * 1.1, dq)) * .9;
+                        vec2 tangent = vec2(-rq.y,rq.x)/dq;
+                        cirXZ += tangent*reach*(shred-.5)*umb*.44*exp(-dq/umb);
+                        cirXZ -= (rq / dq) * reach * umb * .55 * exp(-pow(dq / (umb * 1.6), 2.0));
+                      }
+                      if (uAirClearP.z > 0.) {
+                        float dh = PvL.y - uAirClear.y;
+                        float edge = sqrt(max(0., uAirClear.w * uAirClear.w - dh * dh)) * uAirClearP.y;
+                        float dq = length(PvL.xz - uAirClear.xz);
+                        float shredC = sin(dot(PvL.xz, vec2(.013, .019)) + uAirClearP.w) * .5 + .5;
+                        curL *= 1.0 - uAirClearP.z * (1.0 - smoothstep(edge * (.72 + .2 * shredC), edge, dq));
+                      }
                       evalCirrusFull(
-                        PvL.xz,
+                        cirXZ,
                         li == 0 ? uVeilAdv : (uVeilAdv * 1.38 + vec2(520.0, -340.0)),
                         li == 0 ? 0.0 : 19.3,
                         li == 0 ? wDir0 : wDir1,
@@ -2383,7 +2452,7 @@ class CloudOverlayPass extends Pass {
         const aqHi = !!(ctx.AQ && ctx.AQ.lvl >= 2);
         const curF = ctx.state?.frame || 0;
         const idlePeriod = wxMorphing ? 2 : ((CFG.mobileLite || aqHi) ? 4 : 3);
-        const immediateCloud = camMoved || cloudU.uAirPower.value.lengthSq() > 0 || hasFlash || hasPtr || !this._cloudHasValid || !this.rtCloudPrev;
+        const immediateCloud = camMoved || cloudU.uAirPower.value.lengthSq() > 0 || cloudU.uPlume.value[0].w > 0 || hasFlash || hasPtr || !this._cloudHasValid || !this.rtCloudPrev;
         let doCloudRender = false;
         let cloudBlend = 1.0;
         if (immediateCloud) {
@@ -3220,7 +3289,15 @@ const GRADE = new ShaderPass({
     uSunHeat: { value: new THREE.Vector4(-2, -2, 0, 0) }, uSunHeatG: { value: 0 },
     uEntryLight: { value: new THREE.Vector4(0,0,0,0) },
     uEntryFlow: { value: new THREE.Vector4() },
+    uMeteorShell: { value: new THREE.Vector4(0,0,0,0) },
     uEntryPulse: { value: new THREE.Vector4() },
+    tDustWake: { value: null }, uDustCount: { value: 0 },
+    uDustBox: { value: Array.from({length:4}, () => new THREE.Vector4()) },
+    uDustAge: { value: new THREE.Vector4() },
+    uDustFlow: { value: Array.from({length:4}, () => new THREE.Vector4()) },
+    uMushCount: { value: 0 }, uMush: { value: Array.from({length:32}, () => new THREE.Vector4()) }, uMushSun: U.uSunDir, uWilson: { value: new THREE.Vector4() }, uWilsonK: { value: new THREE.Vector4() },
+    uNuclear: { value: 0 },
+    uOutages: { value: Array.from({length: 4}, () => new THREE.Vector4(0,0,0,0)) },
     uImpactFront: { value: new THREE.Vector4(0,0,0,0) },
     uImpactParams: { value: new THREE.Vector4(0,0,0,0) },
     // Disaster light field: 8 fire/crater point lights (xyz, reach) with their
@@ -3242,7 +3319,10 @@ const GRADE = new ShaderPass({
     uniform float uFocus, uBand, uStr, uScrim, uTopH, uMaxPx, uPersp, uBloomStr, uBokehOn, uFxaaOn;
     uniform float uNight, uHour, uWet, uAmt, uWarm, uCel, uExp, uAsp, uHeat, uFlash, uRevZ; uniform float uStyl; uniform vec3 uWB;
     uniform vec4 uSunScr, uMoonScr, uSunHeat; uniform float uSunHeatG;
+    uniform float uNuclear;
+    uniform vec4 uOutages[4];
     uniform vec4 uEntryLight, uEntryFlow, uImpactFront, uImpactParams;
+    uniform vec4 uMeteorShell;
     uniform vec4 uFireLights[8], uFlashLight; uniform float uFireHeat[8], uFlashK;
     uniform vec4 uEntryPulse, uAirPulse[2];
     uniform vec2 uAirPower;
@@ -3256,6 +3336,9 @@ const GRADE = new ShaderPass({
     vec3 hueOf(vec3 c){ return c / max(lum(c), 1e-4); }
     float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
     float _gH(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+    #define DUST_STEPS ${CFG.mobileShader ? 8 : 16}
+    #define MUSH_STEPS ${CFG.mobileShader ? 32 : 60}
+    ${dustWakeGLSL}
     float scrimAt(vec2 uv){ return smoothstep(1.0 - uTopH * 1.35, 1.0, uv.y); }
     float linD(float z){ return 1.0 / max(1.0 - z * 0.996, 0.002); }
     ${SOLAR_HEAT_GLSL}
@@ -3328,16 +3411,73 @@ const GRADE = new ShaderPass({
       }`}
       /* [SOLAR HEAT MIRAGE] limb + nearby sky/clouds refract through the hot air column in front of the sun */
       vec2 sunW = sunHeatOffset(vUv, uSunHeat, uAsp, uTime);
+      float outage = 0.;
       vec2 shockTap = vec2(0.0);
       float incandescence = 0.0;
       vec3 disasterLight = vec3(0.0);
       vec2 airOffset = vec2(0.);
+      vec2 condensate = vec2(0.); // cold edge and shade through the hot glare
       bool airActive = uEntryPulse.w > 0. || max(uAirPower.x,uAirPower.y) > .4;
       bool litByDisaster = isSkyC < .5 && (uFireLights[0].w > 0.0 || uFlashK > 0.0);
-      if ((uImpactParams.x > 0.0 && isSkyC < .5) || uEntryLight.w > 0.0 || airActive || litByDisaster) {
+      bool outageActive = uOutages[0].w > 0. && isSkyC < .5 && uNight > .05;
+      bool thermalShell = uNuclear > .5 && uImpactParams.w > .5 && uImpactFront.w > 0. && uImpactFront.w < uImpactParams.x;
+      if (outageActive || thermalShell || uMeteorShell.y > 0. || (uImpactParams.x > 0.0 && isSkyC < .5) || uEntryLight.w > 0.0 || airActive || litByDisaster) {
         vec4 v = uInvProj * vec4(vUv*2.0-1.0, mix(zC*2.0-1.0,zC,uRevZ),1.0);
         vec3 wp = (uCamWorldG * (v / v.w)).xyz;
         vec3 airRay = uPersp > .001 ? normalize(wp-uCamWorldG[3].xyz) : -uCamWorldG[2].xyz;
+        if (outageActive) {
+          for(int i=0; i<4; i++) {
+            vec4 zone = uOutages[i];
+            if (zone.w <= 0.) break;
+            float edge = length(wp.xz-zone.xy) / max(1.,zone.z);
+            outage = max(outage, zone.w * (1.-smoothstep(.7,1.,edge)));
+          }
+        }
+        // Brief glass hemisphere over the point of contact. Sample the same
+        // front as the terrain ring; clip the lower half and nearer facades.
+        if (uMeteorShell.y > 0. && uImpactFront.w > 0.) {
+          vec3 d = wp - uImpactFront.xyz;
+          float back = dot(d, airRay);
+          vec3 side = d - airRay * back;
+          float r = uImpactFront.w, span = 1.6 + .043*r;
+          float rim = (length(side) - r) / span;
+          float gain = uMeteorShell.y * smoothstep(0., span, back) * smoothstep(-.2*span, span, side.y);
+          float crest = 1. - smoothstep(.04, 1., abs(rim));
+          float trough = 1. - smoothstep(0., 1.6, abs(rim + 1.3));
+          vec2 normalPx = px * (side * mat3(uCamWorldG)).xy / max(.1, length(side));
+          airOffset += normalPx * gain * (7.*crest - 3.*trough);
+          shockTap += normalPx * gain * (8.*crest + 2.*trough);
+          condensate += gain * vec2(.28 * crest * crest, .18 * trough);
+        }
+        if (thermalShell) {
+          vec3 d = wp - uImpactFront.xyz;
+          float depth = dot(d,airRay);
+          vec3 side = d-depth*airRay;
+          float radial = length(side);
+          float R = uImpactFront.w;
+          float limb = (radial - R) / (5. + .05*R);
+          float k = smoothstep(0.,12.,depth)*smoothstep(-4.,8.,side.y)*(1.-smoothstep(.55,1.,R/uImpactParams.x));
+          float ridge = 1.-smoothstep(.02,1.,abs(limb));
+          if (uNuclear > 1.5) ridge += .52*(1.-smoothstep(.04,1.5,abs(limb+3.)));
+          vec2 bend = px * (side*mat3(uCamWorldG)).xy / max(.01,radial) * k * ridge;
+          airOffset += bend * 5.;
+          shockTap += bend * 13.;
+          // A thin humid layer intersects the expanding shell in a ring.
+          // Reconstruct its plane in world space, including oblique views.
+          float wet = smoothstep(.12,.72,uWet);
+          float layer = .17*uImpactParams.x;
+          if (wet > .0 && R > layer && airRay.y < -.01) {
+            float back = (d.y-layer)/airRay.y;
+            vec2 q = d.xz-airRay.xz*back;
+            float band = abs(length(vec3(q,layer))-R);
+            float fog = (1.-smoothstep(.0,.04*R+3.,band))*wet
+              * smoothstep(0.,.06*uImpactParams.x,R-layer)
+              * (1.-smoothstep(.36,.72,R/uImpactParams.x))*step(0.,back);
+            fog *= .84 + .16*sin(dot(q,vec2(.073,.041))+uTime*2.);
+            disasterLight += vec3(.77,.87,.96)*fog;
+          }
+          disasterLight += vec3(.22,.35,.51)*ridge*k*(.22+wet);
+        }
         if (airActive) {
           // Project the visible limb of each pressure shell onto the camera ray.
           // Reject geometry in front of it, including roofs above a low burst.
@@ -3379,6 +3519,21 @@ const GRADE = new ShaderPass({
             vec2 bend = px * (radial * mat3(uCamWorldG)).xy * inversesqrt(.01+dot(radial,radial)) * ridge;
             airOffset += bend * 4.;
             shockTap += bend * 8.;
+            // Only the forward half of the moving condensation sleeve bends
+            // the background. The projected velocity picks the visible arc.
+            if (uMeteorShell.x > 0.) {
+              float back = dot(delta, ray);
+              vec3 side = (delta - ray * back) / uEntryFlow.w;
+              float limb = length(side) - 2.23;
+              float lip = 1. - smoothstep(.02, .34, abs(limb));
+              float hollow = 1. - smoothstep(0., .46, abs(limb + .42));
+              float cap = uMeteorShell.x * smoothstep(0., uEntryFlow.w, back)
+                * smoothstep(-.34, .41, dot(side,axis) + .43*pow(abs(k),8.));
+              vec2 normalPx = px * (side * mat3(uCamWorldG)).xy / max(.1, length(side));
+              airOffset += normalPx * cap * (5.*lip - 2.*hollow);
+              shockTap += normalPx * cap * (4.*lip + hollow);
+              condensate += cap * vec2(.5 * lip, .38 * hollow);
+            }
           }
         }
         if (uImpactParams.x > 0.0 && isSkyC < .5) {
@@ -3394,6 +3549,17 @@ const GRADE = new ShaderPass({
           float hot = exp(-length(delta)/(2.1*r) - age*.34);
           vec2 normal = (vec3(delta.x,0.,delta.z) * mat3(uCamWorldG)).xy;
           normal *= inversesqrt(.01 + dot(normal,normal));
+          // The same trailing lip should still bend the view across a bank
+          // of translucent dust, without another flash or camera impulse.
+          if (uMeteorShell.w > 0.) {
+            float q = (d - uMeteorShell.z) / (2. + .026*uImpactParams.x);
+            float crest = 1. - smoothstep(.03, .76, abs(q));
+            float trough = 1. - smoothstep(0., 1.3, abs(q + .93));
+            float roll = uMeteorShell.w * (1. - smoothstep(18., 60., wp.y));
+            airOffset += px * normal * roll * (3.6 * crest - 1.8 * trough);
+            shockTap += px * normal * roll * (4.*crest + 1.2*trough);
+            condensate += roll * vec2(.13*crest, .14*trough);
+          }
           float kick = exp(-age*7.5) * (1. - smoothstep(0., 3.5*r, d));
           shockTap += px * normal * (k * 11. + kick * 14.) * uImpactParams.w;
           sUv0 += px * normal * (ridge * 5. - wake * 2.4) * envelope * uImpactParams.w;
@@ -3406,7 +3572,7 @@ const GRADE = new ShaderPass({
           if (uFlashK > 0.0) {
             vec3 df = wp - uFlashLight.xyz;
             float s2 = uFlashLight.w * uFlashLight.w;
-            disasterLight += vec3(1.0,.84,.6) * uFlashK * s2 / (s2 + dot(df,df));
+            disasterLight += (uNuclear > .5 ? mix(vec3(.8,.9,1.2),vec3(1.,.52,.2),smoothstep(.15,1.,uImpactParams.y)) : vec3(1.0,.84,.6)) * uFlashK * s2 / (s2 + dot(df,df));
           }
           for (int i = 0; i < 8; i++) {
             vec4 L = uFireLights[i];
@@ -3525,6 +3691,27 @@ const GRADE = new ShaderPass({
         if (!_badF(streak.r) && !_badF(streak.g) && !_badF(streak.b))
           hdr0 = mix(hdr0, clamp(streak / 12., 0., 48.), .76 * smoothstep(.0, 2., length(shockTap / px)));
       }
+      if (thermalShell && dot(shockTap,shockTap) > 1.e-8) {
+        hdr0.b = mix(hdr0.b,texture2D(tDiffuse,clamp(sUv0 + .22*shockTap,px,vec2(1.)-px)).b,.38);
+      }
+      if (condensate.x + condensate.y > .0) {
+        // Pull the shoulder out of clipped white bloom, not a neon outline.
+        hdr0 /= 1. + min(.9, condensate.y) * (1. + max(hdr0, vec3(0.)));
+        hdr0 = mix(hdr0, vec3(.72,.87,.98), min(.66, condensate.x));
+      }
+      hdr0 *= 1. - .72 * outage * uNight;
+      if (uDustCount > 0 || uMushCount > 0 || uWilsonK.x > 0.) {
+        vec3 surface = (uCamWorldG * vec4(gViewPos(vUv),1.)).xyz;
+        vec3 line = surface-uCamWorldG[3].xyz;
+        vec3 ray = uPersp > .001 ? normalize(line) : -uCamWorldG[2].xyz;
+        float reachT = max(0.,dot(line,ray));
+        if (uDustCount > 0) hdr0 = dustWake(hdr0,surface,ray,reachT);
+        hdr0 = wilson(hdr0,surface,ray,reachT);
+        for (int i=0; i<4; i++) {
+          if (i>=uMushCount) break;
+          hdr0 = mushroom(hdr0,surface,ray,reachT,i*8);
+        }
+      }
       float _fuseClA = 0.0;
       if (uFuseCloud > 0.5) {
         vec4 _fCl = vec4(0.0);
@@ -3550,8 +3737,8 @@ const GRADE = new ShaderPass({
       // Lit surfaces take the light by their own brightness; a small floor
       // keeps black asphalt from staying black. Smoke over the ground has no
       // depth of its own, so a big floor would lift it against the sky.
-      hdr += vec3(1.0,.42,.11) * incandescence * darkGain * (.23 + min(hdr,vec3(1.0))) * (1.0-_fuseClA);
-      hdr += disasterLight * darkGain * (.05 + .8 * min(hdr,vec3(1.0))) * (1.0-_fuseClA);
+      hdr += vec3(1.0,.42,.11) * incandescence * (1.-gVolCover) * darkGain * (.23 + min(hdr,vec3(1.0))) * (1.0-_fuseClA);
+      hdr += disasterLight * darkGain * (.05 + .8 * min(hdr,vec3(1.0))) * (1.0-_fuseClA) * (1.0-gVolCover);
       hdr += sunHeatGlow(vUv, uSunHeat, uAsp, uSunHeatG * rW, uWarm) * (1.0 - _fuseClA * 0.85);
       /* [FUSED JIMENEZ KAWASE BLOOM + DAY WARM / NIGHT WET-AIR OPTICAL HALATION] */
       if (uBloomStr > 0.005) {
@@ -3559,7 +3746,7 @@ const GRADE = new ShaderPass({
         float dayHalK = rW * (1.0 - smoothstep(0.15, 0.55, uNight)) * (1.0 - uWet * 0.42);
         float nightHalK = rW * smoothstep(0.25, 0.78, uNight) * (0.45 + 0.55 * uWet);
         vec3 sunBloomTint = mix(vec3(1.0), mix(vec3(1.06, 0.99, 0.89), vec3(1.14, 0.94, 0.76), uWarm), dayHalK * 0.62);
-        hdr += bFull * sunBloomTint * uBloomStr;
+        hdr += bFull * sunBloomTint * uBloomStr * (1.-.85*gVolCover);
         if (dayHalK > 0.02 || nightHalK > 0.02) {
           vec3 bMid = texture2D(tBloomMid, vUv).rgb;
           vec3 dayHalT = mix(vec3(0.36, 0.32, 0.24), vec3(0.50, 0.30, 0.14), uWarm);
@@ -3667,6 +3854,7 @@ GRADE.uniforms.tDepth.value = sceneDepthTex;
 GRADE.uniforms.tBloom.value = bloom.outputTexture;
 GRADE.uniforms.tBloomMid.value = bloom.midTexture;
 GRADE.uniforms.uHour = U.uHour;
+GRADE.uniforms.uMushSun = U.uSunDir;
 GRADE.uniforms.uAirPulse = cloudU.uAirPulse;
 GRADE.uniforms.uAirPower = cloudU.uAirPower;
 GRADE.uniforms.tBokeh.value = bokehPass.outputTexture;

@@ -4,6 +4,7 @@ import { Scene } from 'three';
 import { createAnalyticalPicker } from '../src/core/analytical-picker.js';
 import { createResourceRegistry } from '../src/core/resource-registry.js';
 import { pointInRing } from '../src/world/arch/tectonic-kernel.js';
+import { PROFILES } from '../src/disaster/meteor.js';
 import { createSimulation } from '../src/disaster/simulation.js';
 import { createStructures } from '../src/disaster/structures.js';
 import { fractureGeometry } from '../src/disaster/fracture-geometry.js';
@@ -33,6 +34,27 @@ function setup(FT, ground = () => 0) {
   const step = t => { sim.time = t; lane.step(1 / 60); };
   return { ctx, sim, lane, step, debris, changes };
 }
+
+test('meteor tiers distinguish local loss, a staged cut and a lost silhouette; sheets leave once', () => {
+  for (const [size, state, sheets] of [['kecil',2,1],['besar',3,2],['raksasa',4,3]]) {
+    const profile = PROFILES[size], d = profile.reach * .31;
+    const { lane, sim, step, changes, debris } = setup([feature('block',[rect(d,-8,20,16)],48)]);
+    const e = wave({ ...profile, size, vy: -230 });
+    lane.impact(e);
+    const at = sim.arrival(e, d);
+    step(at - .01);
+    assert.equal(changes.length, 0);
+    step(at + .01);
+    step(at + 3);
+    assert.equal(changes.at(-1).state, state);
+    if (state >= 3) assert.ok(changes.length === 2 && changes[0].cutY > changes[1].cutY);
+    const panels = debris.filter(p => p.sheet);
+    assert.equal(panels.length, sheets);
+    assert.ok(panels.every(p => p.y > 48 && p.sy < .1 && p.vy > 0));
+    assert.ok(debris.length <= 192);
+    sim.dispose();
+  }
+});
 
 test('wave reaches actual courtyard wall before damage, not its bounding box or label point', () => {
   const courtyard = feature('ring', [rect(-26, -20, 52, 40), rect(-9, -12, 20, 20)]);
@@ -215,5 +237,73 @@ test('fracture fills only the concave host, holes stay open; bands lose paths mo
     assert.ok(Math.abs(area - (24 * 24 - 8 * 14 - 6 * 9)) < 1e-5);
   }
   assert.equal(JSON.stringify(rings), before);
+  sim.dispose();
+});
+
+test('ground contact transfers load downrange without another meteor, self-hit or infinite chain', () => {
+  const { sim, step, changes } = setup([
+    feature('source', [rect(0,-5,12,10)]), feature('shop', [rect(47,-3,6,6)], 9),
+    feature('outside', [rect(154,-5,10,10)]),
+  ]);
+  const body = { id:'source', seed:13, px:12, pz:0, dx:1, dz:0, theta:Math.PI/2, L:60, w:12, drop:0, chainDepth:0 };
+  const echoes = [];
+  sim.install('props', { impact: e => echoes.push(e) });
+  sim.landing(body);
+  step(1);
+  assert.equal(echoes.length,1);
+  assert.equal(echoes[0].crater,0);
+  assert.equal(echoes[0].chainDepth,1);
+  assert.deepEqual(changes.map(c => c.id), ['shop']);
+  assert.equal(sim.ledger.impacts.length,0);
+  sim.landing({ ...body, chainDepth:2 });
+  assert.equal(echoes.length,1);
+  sim.dispose();
+});
+
+test('unsupported elevated part drops even outside the primary wave, neighbour retains its own supports', () => {
+  const { sim, lane, step } = setup([
+    feature('podium', [rect(-16,-8,32,16)], 12),
+    feature('office', [rect(9,-5,6,10)], 42, { pid:'podium', mh:12 }),
+    feature('separate', [rect(-15,-5,6,10)], 42, { mh:12 }),
+  ]);
+  lane.impact(wave({ fid:0, reach:6, crater:20 }));
+  for (let i=0; i<150; i++) step(i/60);
+  assert.equal(sim.ledger.entities.get('podium').state,4);
+  assert.equal(sim.ledger.entities.get('office').state,4);
+  assert.equal(sim.ledger.entities.has('separate'),false);
+  sim.dispose();
+});
+
+test('tower roof strike propagates to bearings for generic, landmark and multipart shells, including overlapping fragments', () => {
+  for (const tags of [{}, {lm:{kind:'own'}}, {hp:true}, {bespoke:true}]) {
+    const ft = feature('tower',[rect(-20,-22,40,44)],195,{st:2,...tags});
+    const {lane,sim,step} = setup([ft]);
+    lane.impact(wave({fid:0,y:195,crater:49,depth:15,reach:260}));
+    step(0);
+    const first = sim.ledger.entities.get('tower');
+    assert.equal(first.arch.kind,'curtain');
+    assert.equal(first.graph.failedAt,0);
+    assert.ok(first.cutY < 110 && first.cutY > 0);
+    lane.impact(wave({fid:0,secondary:true,crater:3,strength:.32,time:.02}));
+    step(.04);
+    step(1.6);
+    const final = sim.ledger.entities.get('tower');
+    assert.equal(final.state,4);
+    assert.equal(final.cutY,0);
+    const upper = lane.bodies.find(b => b.top===195);
+    assert.ok(upper.floor <= 0 && upper.sink >= upper.cut);
+    assert.ok(lane.bodies.some(b => b.cut===0 && b.top===first.cutY));
+    sim.dispose();
+  }
+});
+
+test('late custom structure height is shared by flight contact and blast without mutating source height', () => {
+  const ft = feature('tower',[rect(-10,-10,20,20)],18,{lm:{kind:'own'}});
+  const {sim} = setup([ft]);
+  assert.equal(sim.query(0,0,3)[0].y1,18);
+  ft.structureTop = 128;
+  assert.equal(sim.query(0,0,3)[0].y1,128);
+  assert.equal(sim.sweep({x:0,y:145,z:0},{x:0,y:110,z:0},0).y,128);
+  assert.equal(ft.rec.h,18);
   sim.dispose();
 });

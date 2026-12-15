@@ -294,7 +294,24 @@ export function initAudio(ctx) {
         const reverbSend = acousticSpace.inputBus;
 
         dryBus.connect(toneShelf);
-        toneShelf.connect(comp).connect(limiter).connect(masterGain).connect(localAc.destination);
+        // Temporary threshold shift after a close shock: the whole world dulls
+        // and recovers. The ringing itself sits after the filter, head-locked.
+        const earLPF = localAc.createBiquadFilter();
+        earLPF.type = 'lowpass'; earLPF.frequency.value = 20000; earLPF.Q.value = .5;
+        const earBus = localAc.createGain();
+        earBus.connect(masterGain);
+        spatialMix.earBus = earBus;
+        spatialMix.context = localAc;
+        spatialMix.deafen = (depth, recover) => {
+          const now = localAc.currentTime, k = clamp(depth, 0, 1);
+          if (!(k > 0)) return;
+          const floor = 20000 * Math.pow(420 / 20000, k);
+          earLPF.frequency.cancelScheduledValues(now);
+          earLPF.frequency.setValueAtTime(Math.max(floor, Math.min(earLPF.frequency.value, 20000)), now);
+          earLPF.frequency.exponentialRampToValueAtTime(floor, now + .02);
+          earLPF.frequency.setTargetAtTime(20000, now + .5 + recover * .15, recover / 3);
+        };
+        toneShelf.connect(comp).connect(limiter).connect(earLPF).connect(masterGain).connect(localAc.destination);
         heroBus.connect(limiter);
 
         catGains = {

@@ -293,14 +293,15 @@ const _cCity = new THREE.Color(0xffa65c), _cSkylMid = new THREE.Color(0x6e6a66),
 const _cClDay = new THREE.Color(0xffffff), _cClWarm = new THREE.Color(0xffd2ad), _cClNight = new THREE.Color(0x6a5a58), _cClRain = new THREE.Color(0xa7adb3);
 const _cClShD = new THREE.Color(0xb8c0cc), _cClShW = new THREE.Color(0x9a8a96), _cVolMul = new THREE.Color();
 const getWibHour = () => { const d = new Date(); const utcH = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600; return (utcH + 7) % 24; };
-ENV.realtime = false; ENV.wxMode = 0; ENV.storm = 0; ENV.stormT = 0;
+// Boots clear; Auto (0) brings passing local rain cells.
+ENV.realtime = false; ENV.wxMode = 1; ENV.storm = 0; ENV.stormT = 0;
 /* [MESIN SEL HUJAN & BADAI PROSEDURAL — RADIUS HUJAN <-> UKURAN & BENTUK AWAN 100% TERKUNCI 1:1!]:
    Setiap sel hujan/badai mengundi targetRainR & DNA morfologi proseduralnya sendiri; perut & lebar awan induknya langsung
    beranimasi pegas menyesuaikan radius hujan (cloudEffR = rainR / 0.80..0.84) & balik mulus ke bentuk Cerah saat reda! */
 const RAIN_CELLS = Array.from({ length: 8 }, (_, f) => ({
-  fam: f, str: 0, goal: (f === 2 || f === 5) ? 0.85 : 0,
-  life: (f === 2 || f === 5) ? 48 : 0, cd: 12 + f * 11, storm: false, stK: 0,
-  targetRainR: (f === 2) ? 162 : (f === 5) ? 118 : 0
+  fam: f, str: 0, goal: ENV.wxMode === 0 && (f === 2 || f === 5) ? 0.85 : 0,
+  life: ENV.wxMode === 0 && (f === 2 || f === 5) ? 48 : 0, cd: 12 + f * 11, storm: false, stK: 0,
+  targetRainR: ENV.wxMode !== 0 ? 0 : (f === 2) ? 162 : (f === 5) ? 118 : 0
 }));
 const rainAtJS = (x, z) => {
   let r = 0;
@@ -401,7 +402,15 @@ function stepRainCells(dt) {
     /* Gate rain curtain by mature cloud opacity & density so brand-new wispy clouds never drop solid rain shafts! */
     const visAlpha = hero.alpha !== undefined ? hero.alpha : 1;
     const densVis = hero.curDens !== undefined ? Math.min(1, Math.max(0, (hero.curDens - 0.58) / 0.82)) : 1;
-    const effStr = rc.str * visAlpha * densVis;
+    // A cloud the atmospheric shock has evaporated (disaster/optics.js
+    // uAirClear) has nothing left to rain from.
+    let gone = 0;
+    const AC = cloudU?.uAirClear?.value, ACP = cloudU?.uAirClearP?.value;
+    if (ACP?.z > 0) {
+      const dh = U.uClY.value - AC.y, edge = Math.sqrt(Math.max(0, AC.w * AC.w - dh * dh)) * ACP.y;
+      gone = ACP.z * (1 - THREE.MathUtils.smoothstep(Math.hypot(hero.x - AC.x, hero.z - AC.z), edge * .8, edge));
+    }
+    const effStr = rc.str * visAlpha * densVis * (1 - gone);
     U.uRainCell.value[i].set(hero.x, hero.z, rainR, effStr);
     anyRain = Math.max(anyRain, effStr);
     anyStorm = Math.max(anyStorm, rc.stK * visAlpha);

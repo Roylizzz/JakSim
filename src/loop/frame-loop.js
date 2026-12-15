@@ -1,3 +1,4 @@
+import { displaceCloud } from '../atmosphere/plume-response.js';
 import { stepCameraMotion } from '../core/camera-motion.js';
 import * as THREE from 'three';
 import { createFrameCadence } from './frame-cadence.js';
@@ -1054,8 +1055,9 @@ function tickBody(rafNow) {
       /* Bayangan awan ikut menipis seiring evaporasi density; awan hujan/badai memblokir cahaya matahari hingga 96% secara fisik! */
       const shW = Math.min(0.96, (0.36 + c.rainW * 0.44 + c.stormW * 0.18) * (c.role === 0 ? 1.0 : 0.82)) * (1.0 - 0.75 * evK);
       const moonSh = U.uNight.value * THREE.MathUtils.smoothstep(CELESTIAL.moonDir.y, 0.14, 0.65) * 0.12;
-      U.uCl.value[i].set(c.x, c.z, c.effR, shW * Math.max(1 - U.uNight.value, moonSh) * c.alpha);
-      cloudU.uClMeta.value[i].set(c.baseY, c.seed, Math.cos(c.dirA), Math.sin(c.dirA));
+      displaceCloud(c, cloudU, dt);
+      U.uCl.value[i].set(c.x+c.plumeX, c.z+c.plumeZ, c.effR, shW * Math.max(1 - U.uNight.value, moonSh) * c.alpha);
+      cloudU.uClMeta.value[i].set(c.baseY+c.plumeLift, c.seed, Math.cos(c.dirA), Math.sin(c.dirA));
       cloudU.uClState.value[i].set(c.rainW, c.stormW, c.alpha, c.mirror * liveAsp);
       cloudU.uClAnim.value[i].set(c.wOffX, c.wOffZ, c.upY, c.swayPh);
       cloudU.uClExtra.value[i].set(c.curFlat, c.swayVar || 1.0, c.swayFreq || 1.0, c.stormSeed || c.seed);
@@ -1469,6 +1471,10 @@ try {
     let added = 0;
     const walk = o => {
       if (!o || o.name === 'ArchGeoAuditOverlay' || o.name === 'celWorldRoot' || o.name === 'worldBRoot') return;
+      // Disaster meshes are transient: a body or debris pool can dispose its
+      // material before compileAsync polls it, and three's poll then throws
+      // from a timer (outside the promise) as a page error.
+      if (o.userData?.dyn || o.name.startsWith('disaster')) return;
       if ((o.isMesh || o.isPoints || o.isLine) && o.material && o.geometry && !(o.isInstancedMesh && o.count === 0)) {
         const ms = Array.isArray(o.material) ? o.material : [o.material];
         for (const m of ms) {

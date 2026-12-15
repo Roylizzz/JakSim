@@ -3,7 +3,12 @@ export function installPropMotion(ctx, shader) {
   shader.uniforms.uPropTime = ctx.propTime ??= { value: 0 };
   shader.vertexShader = `
     attribute vec4 aPropFall;
+    attribute vec4 aPropSpin;
     uniform float uPropTime;
+    vec3 spinProp(vec3 v) {
+      vec4 q = normalize(aPropSpin);
+      return v + 2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);
+    }
     vec3 rotateProp(vec3 v, float progress) {
       float angle = length(aPropFall.xy);
       vec2 axis = aPropFall.xy / angle;
@@ -14,15 +19,21 @@ export function installPropMotion(ctx, shader) {
       return v;
     }
     float fallProgress() {
-      float t = clamp((uPropTime - aPropFall.z) * 1.65, 0., 1.);
-      return t * t * (2. - t);
+      float t = max(0.,uPropTime-aPropFall.z);
+      if (t < .6) return t*t/.36;
+      float bounce = clamp((t-.6)/.32,0.,1.);
+      return 1.-.11*abs(sin(6.283185*bounce))*(1.-bounce)*(1.-bounce);
     }
   ` + shader.vertexShader
     .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-      if (dot(aPropFall.xy,aPropFall.xy) > .0001) objectNormal = rotateProp(objectNormal, fallProgress());`)
+      if (aPropFall.w < -99999.) objectNormal = spinProp(objectNormal);
+      else if (dot(aPropFall.xy,aPropFall.xy) > .0001) objectNormal = rotateProp(objectNormal, fallProgress());`)
     .replace('#include <project_vertex>', `
       #ifndef USE_INSTANCING
-        if (dot(aPropFall.xy,aPropFall.xy) > .0001) {
+        if (aPropFall.w < -99999.) {
+          vec3 origin = aStrAnchor.xyz * vec3(.25,.05,.25);
+          transformed = origin + spinProp(transformed-origin) + aPropFall.xyz;
+        } else if (dot(aPropFall.xy,aPropFall.xy) > .0001) {
           vec3 pivot = aStrAnchor.xyz * vec3(.25,.05,.25);
           float progress = fallProgress();
           transformed = pivot + rotateProp(transformed - pivot, progress);

@@ -4,6 +4,8 @@ import { rng } from './random.js';
 
 // World-aligned metre lattice. One owner per quad, even when bowls intersect.
 const SIDE = 40, ROW = SIDE + 1, COUNT = ROW * ROW;
+// Above this many tiles a crater mesh is built across frames.
+const DEFER_TILES = 36;
 const tileKey = (i, j) => i * 65536 + j;
 const cell = x => Math.floor(x / SIDE);
 const clamp = x => Math.max(0, Math.min(1, x));
@@ -139,6 +141,16 @@ function relief(c, d, noise, dx, dz) {
   const angle = Math.atan2(dz, dx) - c.bearing;
   const wx = c.x + dx * c.radius, wz = c.z + dz * c.radius;
   const n = fbm(wx / Math.max(4, c.radius * .22), wz / Math.max(4, c.radius * .22), c.seed);
+  if (c.nuclear) {
+    // A deep excavated bowl: flat-bottomed, walls steepening to a raised
+    // ejecta lip, then a fused blanket. No entry bearing or meteor rays.
+    // Keep the centre and outer seam exact.
+    const bowl = 1 - clamp(d / .96) ** 2.4;
+    const lip = Math.exp(-(((d - 1.0) / .11) ** 2));
+    const blanket = smooth((d - .9) / .12) * (1 - smooth((d - 1.04) / .34));
+    const ash = 1 - smooth((d - 1.08) / .36);
+    return c.depth * ash * (-bowl + .15 * lip + .04 * blanket + .03 * (n + .2 * noise) * smooth(d * 4));
+  }
   const downrange = .86 + .26 * Math.cos(angle) + .08 * n;
   const rim = c.depth * .22 * downrange;
   if (d >= 1) {
@@ -166,6 +178,7 @@ const SOIL = {
 function soilColor(out, n, edge, y, grain, bitumen, c) {
   let col;
   if (bitumen) col = SOIL.bitumen;
+  else if (c.nuclear) col = mix3(SOIL.floor, SOIL.silt, smooth((edge-.48)/.75)*.7);
   else if (edge < .3) col = SOIL.floor;
   else if (edge < 1) {
     // Wall strata by depth below the original surface.
@@ -195,7 +208,7 @@ function mesh(scope, root, material, xyz, index, attr, array, size, crust) {
 }
 
 export function createTerrain(ctx, sim) {
-  const engine = ctx.terrain, craters = sim.ledger.craters;
+  const engine = ctx.terrain, craters = sim.ledger.craters, queue = [], queued = new Map();
   const [west, north, east, south] = engine.slab;
   const uniforms = craterUniforms(ctx);
   const scope = ctx.resources.createScope('disaster:terrain');
@@ -226,13 +239,22 @@ export function createTerrain(ctx, sim) {
 
   function sample(x, z, wet) {
     if (x < west || x >= east || z < north || z >= south) return undefined;
-    const i = cell(x), j = cell(z), t = tiles.get(tileKey(i, j));
-    if (!t) return undefined;
+    const i = cell(x), j = cell(z), key = tileKey(i, j), t = tiles.get(key);
     const u = x - i * SIDE, v = z - j * SIDE;
     const ix = Math.floor(u), iz = Math.floor(v);
     let a = iz * ROW + ix, b = a + 1, c = a + ROW, p = u - ix, q = v - iz;
     if (p + q > 1) { a += ROW + 1; p = 1 - p; q = 1 - q; const prev = b; b = c; c = prev; }
     const r = 1 - p - q;
+    if (queued.has(key) && !wet) {
+      // Same triangle, same vertices as the tile being built.
+      const local = localTo(i * SIDE, j * SIDE), x0 = i * SIDE, z0 = j * SIDE;
+      const at = k => latticeY(x0 + k % ROW, z0 + Math.floor(k / ROW), local);
+      const ya = at(a), yb = at(b), yc = at(c);
+      if (ya === undefined && yb === undefined && yc === undefined) return undefined;
+      const g = (y, k) => y ?? Math.fround(engine.getBaseY(x0 + k % ROW, z0 + Math.floor(k / ROW)));
+      return g(ya, a) * r + g(yb, b) * p + g(yc, c) * q;
+    }
+    if (!t) return undefined;
     if (!t.active[a] && !t.active[b] && !t.active[c]) return undefined;
     if (!wet) return t.pos[a * 3 + 1] * r + t.pos[b * 3 + 1] * p + t.pos[c * 3 + 1] * q;
     const w = t.wave;
@@ -287,11 +309,44 @@ export function createTerrain(ctx, sim) {
   }
   const field = { heightAt, rayTime };
 
+  // One lattice vertex: the crater that owns it and its relief. Shared by
+  // the mesh build and by the analytic heights served while a large
+  // crater's tiles are still queued, so both agree to the bit.
+  const vtx = { owner: null, y: 0, edge: Infinity, level: null, grain: 0 };
+  function shape(x, z, local, out) {
+    let owner = null, y = 0, edge = Infinity, level = null;
+    const grain = ((Math.imul(x, 73856093) ^ Math.imul(z, 19349663)) & 1023) / 512 - 1;
+    for (const c of local) {
+      const dx = (x - c.x) / c.radius, dz = (z - c.z) / c.radius;
+      if (dx * dx + dz * dz > c.support2) continue;
+      const d = radiusAt(c, dx, dz);
+      if (d > c.support) continue;
+      const delta = relief(c, d, grain, dx, dz);
+      if (!owner || (delta < 0 ? delta < y : y >= 0 && delta > y)) {
+        owner = c; y = delta; edge = d;
+      }
+      if (c.level != null) level = c.level;
+    }
+    out.owner = owner; out.y = y; out.edge = edge; out.level = level; out.grain = grain;
+    return !!owner;
+  }
+  const paved = (x, z, edge, grain) => edge > .76 && edge < 1.15 && grain < .65 && !!ctx.roadIntel?.isOnGroundCarriageway(x, z, .7);
+  const bump = (bitumen, edge, grain) => bitumen && edge < 1.08 ? .13 * (grain + 1) : 0;
+  function localTo(x0, z0) {
+    return craters.filter(c => Math.abs(c.x - x0 - SIDE / 2) <= c.extent + SIDE / 2 &&
+      Math.abs(c.z - z0 - SIDE / 2) <= c.extent + SIDE / 2);
+  }
+  // Height of one lattice vertex as the finished tile will store it.
+  function latticeY(x, z, local) {
+    if (!shape(x, z, local, vtx)) return undefined;
+    const { y, edge, grain } = vtx;
+    return Math.fround(engine.getBaseY(x, z) + y + bump(paved(x, z, edge, grain), edge, grain));
+  }
+
   function rebuild(key, i, j) {
     tiles.get(key)?.scope.dispose();
     const x0 = i * SIDE, z0 = j * SIDE;
-    const local = craters.filter(c => Math.abs(c.x - x0 - SIDE / 2) <= c.extent + SIDE / 2 &&
-      Math.abs(c.z - z0 - SIDE / 2) <= c.extent + SIDE / 2);
+    const local = localTo(x0, z0);
     if (!local.length) return;
     const wetCandidate = engine.hasRiverInBox(x0, z0, x0 + SIDE, z0 + SIDE)
       || polygons.has(key) || polygons.has(tileKey(i + 1, j))
@@ -303,23 +358,12 @@ export function createTerrain(ctx, sim) {
       const x = x0 + k % ROW, z = z0 + Math.floor(k / ROW), n = k * 3;
       pos[n] = x;
       pos[n + 2] = z;
-      let owner, y = 0, edge = Infinity, level = null;
-      const grain = ((Math.imul(x, 73856093) ^ Math.imul(z, 19349663)) & 1023) / 512 - 1;
-      for (const c of local) {
-        const dx = (x - c.x) / c.radius, dz = (z - c.z) / c.radius;
-        if (dx * dx + dz * dz > c.support2) continue;
-        const d = radiusAt(c, dx, dz);
-        if (d > c.support) continue;
-        const delta = relief(c, d, grain, dx, dz);
-        if (!owner || (delta < 0 ? delta < y : y >= 0 && delta > y)) {
-          owner = c; y = delta; edge = d;
-        }
-        if (c.level != null) level = c.level;
-      }
-      if (!owner) continue;
+      if (!shape(x, z, local, vtx)) continue;
+      const { owner, y, edge, grain } = vtx;
+      let level = vtx.level;
       const base = engine.getBaseY(x, z);
       active[k] = 1;
-      const bitumen = edge > .76 && edge < 1.15 && grain < .65 && ctx.roadIntel?.isOnGroundCarriageway(x, z, .7);
+      const bitumen = paved(x, z, edge, grain);
       // Outside the rim the deposit must be thicker than the paving it buries;
       // thinner blanket dissolves into the ground instead of z-fighting it.
       // Solid out to one lattice diagonal past the city cut (edge 1.04), so a
@@ -327,7 +371,7 @@ export function createTerrain(ctx, sim) {
       const sealed = edge < 1.04 + 1.5 / owner.radius;
       crust[k * 4] = sealed ? (owner.radius < 10 ? 2 : 1) : clamp((y - .06) / .22);
       crust[k * 4 + 1] = bitumen ? 1 : 0;
-      pos[n + 1] = base + y + (bitumen && edge < 1.08 ? .13 * (grain + 1) : 0);
+      pos[n + 1] = base + y + bump(bitumen, edge, grain);
       soilColor(color, n, edge, y, grain, bitumen, owner);
       level = (wetCandidate ? baseWater(x, z) : null) ?? (edge < .88 ? level : null);
       crust[k * 4 + 2] = owner.time;
@@ -377,12 +421,13 @@ export function createTerrain(ctx, sim) {
     const cuts = uniforms.uCraterCuts.value, box = uniforms.uCraterBox.value;
     cuts.fill(0);
     box.fill(0);
-    uniforms.uCraterCount.value = craters.length;
+    const ready = craters.filter(c => !c.pending);
+    uniforms.uCraterCount.value = ready.length;
     // Excavation is a column: masts, poles, decks and signs above the bowl go
     // with it. Debris rigid bodies use their own material and keep flying.
-    uniforms.uCraterCeiling.value = craters.length ? CRATER_COLUMN_TOP : 2.2;
-    for (let i = 0; i < craters.length; i++) {
-      const c = craters[i], r = c.radius * 1.7;
+    uniforms.uCraterCeiling.value = ready.length ? CRATER_COLUMN_TOP : 2.2;
+    for (let i = 0; i < ready.length; i++) {
+      const c = ready[i], r = c.radius * 1.7;
       cuts.set([c.x, c.z, 1 / c.radius, c.phase], i * 4);
       box[0] = i ? Math.min(box[0], c.x - r) : c.x - r;
       box[1] = i ? Math.min(box[1], c.z - r) : c.z - r;
@@ -391,31 +436,82 @@ export function createTerrain(ctx, sim) {
     }
   }
 
+  // Several rapid events can touch the same tile before the next render.
+  // Rebuild its final surface once and notify every cut waiting for it.
+  function enqueue(c,i,j) {
+    const key = tileKey(i,j);
+    let waiting = queued.get(key);
+    if (!waiting) {
+      queued.set(key, waiting=[]);
+      queue.push([i,j]);
+    }
+    waiting.push(c);
+  }
+
   function impact(e) {
     const { x, z, crater: radius, depth } = e;
-    if (scope.disposed || craters.length >= MAX_CRATERS || !(radius >= 1 && radius <= 128 && depth > 0)
+    if (scope.disposed || !(radius >= 1 && radius <= 256 && depth > 0)
       || !Number.isFinite(x + z + depth) || x < west || x > east || z < north || z > south) return;
+    // The GPU cut list is bounded, the launch history is not. Retire
+    // satellite pits before primary cuts and refresh their old mesh tiles.
+    if (craters.length >= MAX_CRATERS) {
+      const index = craters.findIndex(c => c.secondary);
+      if (index < 0 && e.secondary) return;
+      const [old] = craters.splice(Math.max(0,index),1);
+      const cleanup = {pending:0};
+      for (let j=cell(old.z-old.extent); j<=cell(old.z+old.extent); j++) {
+        for (let i=cell(old.x-old.extent); i<=cell(old.x+old.extent); i++) {
+          const key = tileKey(i,j);
+          if (queued.has(key)) continue;
+          cleanup.pending++;
+          enqueue(cleanup,i,j);
+        }
+      }
+    }
     const level = baseWater(x, z) ?? (e.water ? engine.getWaterY() : null);
-    const c = { id: e.id, seed: e.seed, x, z, radius, depth, level, water: level != null,
+    const c = { id: e.id, seed: e.seed, nuclear: !!e.nuclear, x, z, radius, depth, level, water: level != null,
       bearing: Math.atan2(e.vz || 0, e.vx || 0), time: e.time ?? sim.time, phase: rng(e.seed)() * Math.PI * 2, secondary: !!e.secondary };
     // Sub-two-metre fragments need a skirt at least half a cell wide. Without
     // it a subpixel shift of the centre can uncover the diagonal at the cut.
-    c.support = Math.max(EJECTA_REACH, 1.04 + .75 / radius);
+    c.support = Math.max(c.nuclear ? 1.44 : EJECTA_REACH, 1.04 + .75 / radius);
     c.support2 = (c.support / .92) ** 2;
     c.extent = radius * c.support / .92 + 1;
     craters.push(c);
+    const list = [];
     for (let j = cell(z - c.extent); j <= cell(z + c.extent); j++) {
-      for (let i = cell(x - c.extent); i <= cell(x + c.extent); i++) {
-        rebuild(tileKey(i, j), i, j);
-      }
+      for (let i = cell(x - c.extent); i <= cell(x + c.extent); i++) list.push([i, j]);
     }
+    // Ground heights change at once (engine deformation is analytic); only
+    // the crater mesh is built. A surface burst touches ~10^5 lattice
+    // vertices, so its tiles are built over a few frames, centre first, and
+    // the city ground is cut only once the crater mesh is there to show.
+    if (list.length > DEFER_TILES) {
+      const mid = (a, b) => Math.hypot((a + .5) * SIDE - x, (b + .5) * SIDE - z);
+      list.sort((a, b) => mid(b[0], b[1]) - mid(a[0], a[1]));
+      c.pending = list.length;
+      for (const [i, j] of list) enqueue(c,i,j);
+    } else for (const [i, j] of list) rebuild(tileKey(i, j), i, j);
     engine.setDeformation(field);
     syncCuts();
     clock.value = sim.time;
     if (!root.parent) ctx.scene.add(root);
   }
 
+  function drain(budget) {
+    const until = performance.now() + budget;
+    while (queue.length && (budget === Infinity || performance.now() < until)) {
+      const [i,j] = queue.pop(), key = tileKey(i,j);
+      rebuild(key,i,j);
+      let ready = false;
+      for (const c of queued.get(key)) if (--c.pending === 0) ready = true;
+      queued.delete(key);
+      if (ready) syncCuts();
+    }
+  }
+
   function reset() {
+    queue.length = 0;
+    queued.clear();
     for (const tile of tiles.values()) tile.scope.dispose();
     root.removeFromParent();
     engine.setDeformation(null);
@@ -431,8 +527,9 @@ export function createTerrain(ctx, sim) {
     }
     return { craters: craters.length, tiles: tiles.size, wetTiles, triangles };
   }
-  return { impact, blocked, waterAt, waterY, reset, dispose: scope.dispose, stats,
-    render() { clock.value = sim.time; } };
+  return { impact, blocked, waterAt, waterY, heightAt, reset, dispose: scope.dispose, stats,
+    flush: () => drain(Infinity),
+    render() { clock.value = sim.time; if (queue.length) drain(4); } };
 }
 
 function gridStep(x, dx) {

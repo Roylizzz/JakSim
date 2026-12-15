@@ -318,3 +318,27 @@ test('strike size sets the rolling thunder and how long the district stays quiet
     assert.equal(sound.stats().pending, 2 + ECHOES[size], 'a second strike shares the thunder train');
   }
 });
+
+test('a distant off-camera strike remains audible after acoustic travel and pans on return', () => {
+  const { tick, sound, routes, ctx } = world();
+  tick(0);
+  sound.impact({ ...event, size:'kecil', x:6800, time:0 });
+  tick(6800 / 343 + .01);
+  assert.ok(routes[0]?.gain > .001);
+  const far = routes[0].gain;
+  ctx.CAM.cur.x = 6900;
+  tick(20.1);
+  assert.ok(routes[0].gain > far && routes[0].x < 0);
+  sound.dispose();
+});
+
+test('a surface burst is handed to its own score, never the meteor sample, and reset clears it', () => {
+  const { sound, sources, tick } = world();
+  tick(0);
+  sound.impact({...event, nuclear:true, regional:true, size:'regional', reach:1020, radius:44, crater:190});
+  for(let i=1;i<=60;i++) tick(i/20);
+  assert.equal(sources.length, 0, 'no meteor impact or boom sample for a nuclear burst');
+  assert.equal(sound.nuclearStats().events, 1);
+  sound.reset();
+  assert.equal(sound.nuclearStats().events, 0);
+});

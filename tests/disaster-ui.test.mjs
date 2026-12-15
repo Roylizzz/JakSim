@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { createResourceRegistry } from '../src/core/resource-registry.js';
+import { DISASTERS } from '../src/disaster/simulation.js';
 import { PROFILES } from '../src/disaster/meteor.js';
 import { createDisasterUI } from '../src/disaster/ui.js';
 import { bindHudPanels } from '../src/ui/hud-panels.js';
@@ -61,7 +62,7 @@ function fixture(t) {
     },
   };
   const sim = {
-    profiles: PROFILES, prepare: async () => true, projectiles: [],
+    profiles: DISASTERS, prepare: async () => true, projectiles: [],
     pick(x, y) {
       picks.push([x, y]);
       return x === 0 ? null : { x: x - 400, y: 129, z: y - 300, fid: 7 };
@@ -89,12 +90,13 @@ function fixture(t) {
 }
 
 test('Disasters uses the existing dock slot, previews every profile on the picked roof, shows actual meteor diameters, and launches directly on tap', async t => {
-  const { $, cam, ctx, choices, picks, launches, sheets, pulses, panel, ui, open } = fixture(t);
+  const { $, cam, ctx, choices: all, picks, launches, sheets, pulses, panel, ui, open } = fixture(t);
   const root = ctx.scene.getObjectByName('disaster-target');
   assert.ok(root.userData.dyn && !root.visible);
   open();
   await Promise.resolve();
   assert.deepEqual(sheets, [panel, panel]);
+  const choices = all.filter(b => !b.hidden);
   assert.deepEqual(choices.map(b => b.dataset.size), Object.keys(PROFILES));
   assert.deepEqual(choices.map(b => b.label), ['Small', 'Large', 'Giant']);
   for (const b of choices) {
@@ -266,4 +268,41 @@ test('pointer pulses originate at the click; keyboard uses the button center', a
   choices[2].click();
   assert.equal(origins.at(-1), null);
   assert.equal(launches.length, 0);
+});
+
+test('Nuclear switches classes without leaking meteor choices and launches with one tap', async t => {
+  const { $, ctx, choices, launches } = fixture(t);
+  $('#disaster-btn').click();
+  $('#disaster-nuclear').click();
+  await Promise.resolve();
+  const visible = () => choices.filter(b => !b.hidden).map(b => b.dataset.size);
+  assert.deepEqual(visible(), ['localized','regional']);
+  $('#disaster-back').click();
+  $('#disaster-meteor').click();
+  assert.deepEqual(visible(), Object.keys(PROFILES));
+  $('#disaster-back').click();
+  $('#disaster-nuclear').click();
+  choices.find(b => b.dataset.size === 'regional').click();
+  ctx.disasterTap(300, 200);
+  assert.deepEqual(launches, [['regional', {x:-100, y:129, z:-100, fid:7}]]);
+});
+
+test('Earthquake page lists its three sources only and preserves the user camera', async t => {
+  const { $, ctx, choices, launches } = fixture(t);
+  $('#disaster-btn').click();
+  $('#disaster-quake').click();
+  await Promise.resolve();
+  const visible = () => choices.filter(b => !b.hidden).map(b => b.dataset.size);
+  assert.deepEqual(visible(), ['crustal', 'megathrust', 'intraslab']);
+  assert.equal($('#disaster-quake').getAttribute('aria-expanded'), 'true');
+  $('#disaster-back').click();
+  $('#disaster-nuclear').click();
+  assert.deepEqual(visible(), ['localized', 'regional']);
+  $('#disaster-back').click();
+  $('#disaster-quake').click();
+  ctx.CAM = {goal:{x:12,z:17,zoom:3.7}};
+  choices.find(b => b.dataset.size === 'megathrust').click();
+  ctx.disasterTap(300, 200);
+  assert.equal(launches.at(-1)[0], 'megathrust');
+  assert.deepEqual(ctx.CAM.goal,{x:12,z:17,zoom:3.7});
 });

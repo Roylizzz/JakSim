@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Color, Matrix4, Quaternion, Scene, Vector3 } from 'three';
 import { createResourceRegistry } from '../src/core/resource-registry.js';
+import { createLastWave } from '../src/disaster/meteor-dust.js';
 import { createDebris } from '../src/disaster/debris.js';
 import { rng } from '../src/disaster/random.js';
 import { createSimulation } from '../src/disaster/simulation.js';
@@ -33,6 +34,25 @@ async function fixture(t, getGroundY = () => 0, mobileLite = false) {
   }
   return { d, ctx, sim, tick, pose, ledger: sim.ledger.debris };
 }
+
+test('only light meteor dressing rides the last wave and settles without blocking paths', async t => {
+  const event = { x:0, z:0, time:0, crater:19, reach:105 };
+  const a = await fixture(t), b = await fixture(t);
+  const tile = { ...piece, x:27, z:0, y:24, sy:.075, material:'steel' };
+  a.d.spawn({ ...tile, sheet: { event, wave:createLastWave(event) } });
+  b.d.spawn(tile);
+  a.tick(10); b.tick(10);
+  close(a.pose().p.x, b.pose().p.x);
+  a.tick(60); b.tick(60);
+  assert.ok(a.pose().p.x > b.pose().p.x && a.pose().p.y > b.pose().p.y);
+  a.tick(840);
+  assert.equal(a.ledger.length, 1);
+  assert.ok(a.ledger[0].cosmetic);
+  const sim = createSimulation({ analyticalPicker: { setSupportedHeight() {} } });
+  sim.obstruct(a.ledger[0]);
+  assert.equal(sim.blocked(a.ledger[0].x,a.ledger[0].z), false);
+  sim.dispose();
+});
 
 test('source tint, dimensions and yaw survive instancing; rendering interpolates without advancing physics', async t => {
   const { d, tick, pose, ledger } = await fixture(t);
@@ -211,4 +231,73 @@ test('an unusually long flight releases the rigid slot without publishing midair
   tick(1800);
   assert.equal(ledger.length, 1);
   close(ledger[0].y, piece.sy * .5);
+});
+
+test('excavation throws gravel and blocks, with a wider footprint at higher ejecta energy', async t => {
+  const strike = async ejecta => {
+    const { d, tick, ledger } = await fixture(t);
+    d.impact({ x:0, z:0, reach:260, seed:92, crater:49, energy:{ ejecta, steep:1 } });
+    tick(60*25);
+    assert.ok(ledger.length >= 25 && ledger.every(p => p.material === 'rock'));
+    assert.ok(ledger.some(p => p.sx < .3) && ledger.some(p => p.sx > 1));
+    return ledger.reduce((sum,p) => sum + Math.hypot(p.x,p.z),0) / ledger.length;
+  };
+  const low = await strike(.32), high = await strike(1);
+  assert.ok(high > low*1.2, low + ' -> ' + high);
+});
+
+for (const rigid of [true,false]) test('fast '+(rigid?'rigid':'ballistic')+' rubble hits the next facade, rebounds and comes to rest', async t=>{
+  const wall = {id:'wall',fid:8,y0:0,y1:16,rings:[[[12,-12],[13,-12],[13,-6],[12,-6]]]};
+  const ctx = { scene:new Scene(), resources:createResourceRegistry(), getGroundY:()=>0,
+    inRing:()=>false, analyticalPicker:{setSupportedHeight(){}, buildingsInBox(x,z,X,Z,y,visit){
+      visit({...wall,id:piece.entityId,fid:4,rings:[[[10,-12],[11,-12],[11,-6],[10,-6]]]});
+      visit(wall);
+    }}};
+  const sim = createSimulation(ctx), impacts=[];
+  sim.ledger.launches.push({tick:0});
+  sim.install('terrain',{waterAt:()=>false});
+  sim.install('structures',{impact:e=>impacts.push(e)});
+  const d = await createDebris(ctx,sim);
+  sim.install('debris',d);
+  t.after(()=>sim.dispose());
+  assert.ok(d.spawn({...piece,sy:rigid ? .5 : .1,vx:40}));
+  assert.equal(d.stats().rigid,Number(rigid));
+  sim.advanceFrame(8);
+  assert.equal(impacts.length,1);
+  assert.equal(impacts[0].targetId,wall.id);
+  assert.equal(impacts[0].chainDepth,1);
+  assert.equal(impacts[0].crater,0);
+  const [rest] = sim.ledger.debris;
+  assert.ok(rest.x<11 && Math.abs(rest.y-rest.sy*.5)<.15);
+});
+
+test('videotron sections articulate, separate, and settle without hanging joints', async t => {
+  const { d, tick, ledger } = await fixture(t);
+  const pieces = Array.from({length:5},(_,i)=>({...piece,x:9,z:2*i,y:11,angle:-Math.PI/2,
+    material:'steel',sz:.16,seed:19+i,vy:i*.4,vx:5}));
+  d.panels(pieces);
+  assert.equal(d.stats().joints,4);
+  tick(60);
+  assert.equal(d.stats().joints,0);
+  tick(1200);
+  assert.equal(ledger.length,5);
+  assert.ok(ledger.every(p=>p.y-p.sy*.5<.5));
+  d.panels(pieces);
+  d.reset();
+  assert.equal(d.stats().joints,0);
+});
+
+test('a full solver lays its smallest loose fragment down instead of refusing a larger thrown piece', async t => {
+  const { d, sim } = await fixture(t, () => 0, true);
+  const { activeLimit } = d.stats();
+  for (let i = 0; i < activeLimit; i++)
+    assert.ok(d.spawn({ ...piece, sx: .3, sy: .2, sz: .25, material: 'rock', seed: i, x: 200 + i % 20, z: Math.floor(i / 20), y: 6 }));
+  const before = d.stats();
+  assert.equal(d.spawn({ ...piece, sx: .2, sy: .2, sz: .2, x: 220, seed: 9001 }), false, 'a pebble does not evict a pebble');
+  assert.ok(d.spawn({ ...piece, sx: 2.4, sy: 1.1, sz: 1.6, x: 230, seed: 9002, vx: 14, vy: 6 }), 'a kiosk-sized piece gets a slot');
+  const after = d.stats();
+  assert.equal(after.active, activeLimit);
+  assert.equal(after.retired, 1);
+  assert.equal(after.settled, before.settled + 1, 'the retired fragment rests on the ground, it is not deleted');
+  assert.equal(sim.ledger.debris.at(-1).y, .1, 'laid on the ground on its thin axis');
 });

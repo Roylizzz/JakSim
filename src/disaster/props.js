@@ -1,4 +1,5 @@
-import { BufferAttribute, DynamicDrawUsage } from 'three';
+import { sweepArrival } from './sweep.js';
+import { BufferAttribute, DynamicDrawUsage, Vector3, Quaternion, Box3 } from 'three';
 import { hash } from './random.js';
 import { cableUniforms, MAX_CABLE_CUTS } from './crater-shader.js';
 
@@ -8,8 +9,25 @@ const bases = {
   fence: ['masonry', .43], rail: ['steel', .39], bollard: ['steel', .63],
   bench: ['timber', .32], bin: ['steel', .21], cabinet: ['steel', .41],
   cart: ['timber', .18], courtHoop: ['steel', .34], tent: ['steel', .16],
+  pklTent: ['steel', .14], ojolHub: ['steel', .28], warung: ['timber', .26],
+  dirsign: ['steel', .25], trafo: ['steel', .52], courtNet: ['steel', .17],
+  clusterGate: ['steel', .41], komplekPortal: ['steel', .32], gapura: ['masonry', .54],
+  posSatpam: ['masonry', .52], poskam: ['timber', .38], parkGazebo: ['timber', .34],
+  parkPlay: ['steel', .32],
   planter: ['concrete', .67], parkBooth: ['steel', .56], shed: ['steel', .51],
 };
+
+const loose = new Set(['bench','bin','cart','cabinet','planter','convexMirror','dirsign','rail','fence','courtNet','tent','pklTent']);
+
+// Earthquake response. A free-standing block rocks about a base edge and
+// overturns once the ground acceleration beats g·b/h AND the velocity pulse
+// lasts long enough to carry it past the edge (Housner 1963): b/h per kind
+// is an inferred slenderness. Masonry walls fail by a lognormal fragility on
+// PGA. Anchored posts only lean where the ground itself goes (liquefaction).
+const SLENDER = { bin: .5, cart: .55, cabinet: .32, convexMirror: .3, dirsign: .3, rail: .45, courtNet: .25,
+  tent: .65, pklTent: .55, bench: .95, planter: 1.15 };
+const MASONRY = new Set(['fence', 'gapura', 'posSatpam']);
+const phi = x => 1 / (1 + Math.exp(-1.702 * x));
 
 // Project the original unit vertices onto the fall plane. This works even
 // for an asymmetric lamp arm and does not read a CPU-dropped city mesh.
@@ -53,7 +71,20 @@ export function createProps(ctx, sim) {
       geometry.setAttribute('aPropFall', a.setUsage(DynamicDrawUsage));
     }
     const { offset, count, dx, dz, angle, time, lift } = record;
-    for (let i = offset; i < offset + count; i++) a.setXYZW(i, dx * angle, dz * angle, time, lift);
+    if (record.rotation) {
+      let spin = geometry.attributes.aPropSpin;
+      if (!spin) {
+        spin = new BufferAttribute(new Int16Array(a.count*4),4,true);
+        geometry.setAttribute('aPropSpin',spin.setUsage(DynamicDrawUsage));
+      }
+      const q = record.rotation, v = record.translation;
+      for (let i=offset; i<offset+count; i++) {
+        a.setXYZW(i,v.x,v.y,v.z,-1e6);
+        spin.setXYZW(i,q.x,q.y,q.z,q.w);
+      }
+      spin.addUpdateRange(offset*4,count*4);
+      spin.needsUpdate = true;
+    } else for (let i = offset; i < offset + count; i++) a.setXYZW(i, dx * angle, dz * angle, time, lift);
     a.addUpdateRange(offset * 4, count * 4);
     a.needsUpdate = true;
   }
@@ -63,40 +94,190 @@ export function createProps(ctx, sim) {
     if (affected) for (const r of affected) write(geometry, r);
   }
 
-  function impact(e) {
+  function recast() {
+    if (ctx.SH) ctx.SH.damageDirty = ctx.SH.localCutDirty = true;
+  }
+
+  function detach(unit, e, pressure) {
+    const { id, kind, x, y, z, tx, tz, w, h } = unit;
+    if (records.has(id)) return;
+    records.set(id, { id, kind, x, z, time: sim.time, pressure });
+    unit.setBroken(true);
+    recast();
+    const len = Math.hypot(x - e.x, z - e.z) || 1;
+    const speed = 2 + 9 * pressure, pieces = [];
+    for (let i = 0; i < 5; i++) {
+      const along = (i - 2) * w * .19;
+      const glass = i % 2 === 1;
+      pieces.push({ x: x + tx*along, y: y + h*.5, z: z + tz*along,
+        vx: (x-e.x)/len * speed + tx*(i-2), vy: i*.6, vz: (z-e.z)/len * speed + tz*(i-2),
+        sx: Math.min(3,w*.18), sy: Math.min(2,h*.6), sz: glass ? .06 : .2,
+        angle: -Math.atan2(tz,tx), material: glass ? 'glass' : 'steel',
+        hostFid: unit.fid, chainDepth: e.chainDepth ?? 0, color: glass ? 0x839ba5 : 0x282835, seed: hash(id + i) });
+    }
+    if (sim.debris?.panels) sim.debris.panels(pieces);
+    else for (const piece of pieces) sim.debris?.spawn?.(piece);
+  }
+
+  function damage(record, event) {
+    if (record.state < 2 || !(record.fid >= 0)) return;
+    for (const unit of ctx.damageAttachments ?? []) {
+      if (unit.fid === record.fid && (record.state === 4 || unit.y + unit.h > record.cutY))
+        detach(unit, event, record.pressure);
+    }
+  }
+
+  function attachmentsReady() {
+    for (const record of sim.ledger.entities.values()) damage(record, record.entity);
+    for (const e of sim.ledger.impacts) impact(e, true);
+  }
+
+  function impact(e, attachmentsOnly = false) {
     if (e.crater > 0 && !e.water) cutCables(e, e.x, e.z, e.crater * 1.08);
+    // Re-seat previously fallen furniture if another cut removes its support.
+    if (e.crater > 0 && ctx.getGroundY) for (const [entry, batch] of cells) {
+      for (const r of batch) {
+        if (r.rotation) continue; // debris owns support and terrain changes
+        if (Math.hypot(r.x-e.x,r.z-e.z) > e.crater*1.6) continue;
+        r.lift = r.offsetY + ctx.getGroundY(r.x,r.z);
+        if (entry.mesh) write(entry.mesh.geometry, r);
+      }
+    }
     const hits = [];
-    ctx.streetStreamer?.visitFurniture(e.x, e.z, e.reach, (entry, unit, i, offset, distance) => {
+    for (const unit of ctx.damageAttachments ?? []) {
+      if (records.has(unit.id)) continue;
+      const distance = Math.hypot(unit.x-e.x, unit.z-e.z, unit.y-(e.y ?? 0));
+      if (distance >= e.reach) continue;
+      const pressure = sim.pressure(e,unit.x,unit.z) * (1 - Math.abs(unit.y-(e.y ?? 0))/e.reach);
+      if (pressure > .23) hits.push({ attachment: unit, pressure, time: e.time + sim.arrival(e,distance) });
+    }
+    if (!attachmentsOnly) ctx.streetStreamer?.visitFurniture(e.x, e.z, e.reach, (entry, unit, i, offset, distance) => {
       const spec = bases[unit.kind];
       if (!spec) return;
       const o = i * 10, q = entry.qBuf, x = q[o], z = q[o + 2];
       const pressure = sim.pressure(e, x, z);
-      if (pressure < spec[1] * .78) return;
+      if (pressure < spec[1] * (e.nuclear ? .62 : .78)) return;
       const id = `${entry.bm.name}:${entry.cx}:${entry.cz}:${i}`;
       const seed = hash(id);
       const resistance = spec[1] * (.85 + (seed & 255) / 850) * Math.max(.92, Math.cbrt(Math.abs(q[o + 4] * q[o + 6])));
-      if (pressure < resistance || records.has(id)) return;
-      hits.push({ id, entry, unit, offset, o, x, z, pressure, resistance, distance, time: e.time + sim.arrival(e, distance) });
+      if (records.has(id)) return;
+      let delay = sim.arrival(e,distance), demand = pressure;
+      if (e.nuclear) {
+        // Failure of loose mounts follows the moving ground current.
+        if (loose.has(unit.kind) || demand < resistance) {
+          delay = sweepArrival(e,distance);
+          demand = Math.hypot(pressure,pressure*.84);
+          if (demand < resistance) {
+            delay = sweepArrival(e,distance,true);
+            demand = Math.hypot(demand,pressure*.66);
+          }
+        }
+      }
+      if (demand < resistance || !Number.isFinite(delay)) return;
+      hits.push({ id, entry, unit, offset, o, x, z, pressure:demand, resistance, distance, time:e.time+delay });
     });
     if (hits.length) fronts.push({ hits: hits.sort((a, b) => a.time - b.time), cursor: 0, e });
   }
 
+  function shake(src, at) {
+    const hits = [];
+    const cx = (ctx.SX0 + ctx.SX1) / 2, cz = (ctx.SZ0 + ctx.SZ1) / 2;
+    const reach = Math.hypot(ctx.SX1 - ctx.SX0, ctx.SZ1 - ctx.SZ0) / 2;
+    ctx.streetStreamer?.visitFurniture(cx, cz, reach, (entry, unit, i, offset) => {
+      const spec = bases[unit.kind];
+      if (!spec) return;
+      const o = i * 10, q = entry.qBuf, x = q[o], z = q[o + 2];
+      const id = `${entry.bm.name}:${entry.cx}:${entry.cz}:${i}`;
+      if (records.has(id)) return;
+      const m = at(x, z);
+      if (!m || !(m.pga > .06)) return;
+      const seed = hash(id + ':' + src.seed), u = (seed & 1023) / 1024, u2 = ((seed >>> 10) & 1023) / 1024;
+      let angle = 0;
+      const a = SLENDER[unit.kind];
+      if (a != null && loose.has(unit.kind)) {
+        const size = Math.max(.4, Math.cbrt(Math.abs(q[o + 4] * q[o + 5] * q[o + 6])));
+        const start = phi((m.pga / a - 1) / .25);
+        const carry = phi(((m.pgv / 100) / (.4 * a * Math.sqrt(9.81 * size)) - 1) / .3);
+        if (u < start * carry) angle = 1.56;
+      } else if (MASONRY.has(unit.kind)) {
+        if (u < phi(Math.log(m.pga / .38) / .45)) angle = 1.2 + .3 * u2;
+      } else if (m.liq > 0 && u < m.liq * .55) angle = .12 + .45 * u2;
+      if (!angle) return;
+      const dx = x - src.x, dz = z - src.z, l = Math.hypot(dx, dz) || 1, s = u2 < .5 ? 1 : -1;
+      const tx = -dz / l * s, tz = dx / l * s;
+      const resistance = spec[1];
+      hits.push({ id, entry, unit, offset, o, x, z, distance: 1, resistance, pressure: resistance * (1 + (angle - .38) / 2.6),
+        time: m.tS + m.td * (.12 + .55 * u2), e: { x: x - tx, z: z - tz, y: 0, quake: true, seed: src.seed, chainDepth: 0, crater: 0 } });
+    });
+    if (hits.length) fronts.push({ hits: hits.sort((a, b) => a.time - b.time), cursor: 0, e: hits[0].e });
+    return hits.length;
+  }
+
+  // Let the debris solver carry the original streamed vertices. A failed
+  // allocation leaves the normal hinged fall available, even on lite.
+  function launchProp(r, entry, unit, o, e) {
+    const q = entry.qBuf, box = new Box3(), v = new Vector3();
+    for (let j=0; j<unit.p.length; j+=3) {
+      box.expandByPoint(v.set(
+        unit.p[j]*q[o+4],unit.p[j+1]*q[o+5],unit.p[j+2]*q[o+6]));
+    }
+    const size = box.getSize(new Vector3()).max(new Vector3(.1,.1,.1));
+    if (size.length()>9) return false;
+    const yaw = new Quaternion().setFromAxisAngle(new Vector3(0,1,0),q[o+3]);
+    const anchor = new Vector3(Math.round(r.x*4)/4,Math.round(q[o+1]*20)/20,Math.round(r.z*4)/4);
+    const center = box.getCenter(new Vector3()).applyQuaternion(yaw).add(new Vector3(r.x,q[o+1],r.z));
+    const local = center.clone().sub(anchor), inverse = yaw.clone().invert();
+    const rotation = new Quaternion(), translation = new Vector3();
+    let lastY = center.y;
+    const pose = (pos,rot) => {
+      lastY = pos.y;
+      rotation.copy(rot).multiply(inverse);
+      translation.copy(local).applyQuaternion(rotation).negate().add(pos).sub(anchor);
+      if (entry.mesh) write(entry.mesh.geometry,r);
+    };
+    pose.moveY = y => {
+      translation.y += y-lastY;
+      lastY = y;
+      if (entry.mesh) write(entry.mesh.geometry,r);
+    };
+    const speed = (e.quake ? 6 : e.regional ? 16 : 12)*r.pressure/Math.max(1,Math.sqrt(size.length()));
+    if (!sim.debris?.spawn?.({ ...center, sx:size.x, sy:size.y, sz:size.z,
+      vx:r.dx*speed, vy:speed*.58, vz:r.dz*speed, angle:q[o+3],
+      seed:hash(r.id)^e.seed, color:0x817568, material:r.material, pose })) return false;
+    r.rotation = rotation;
+    r.translation = translation;
+    return true;
+  }
+
   function fall(hit, e) {
+    e = hit.e ?? e;
+    if (hit.attachment) return detach(hit.attachment, e, hit.pressure);
     const { id, entry, unit, offset, o, x, z, pressure, resistance, distance, time } = hit;
     if (records.has(id)) return;
     const dx = distance ? (x - e.x) / distance : 1, dz = distance ? (z - e.z) / distance : 0;
     const angle = Math.min(1.56, .38 + 2.6 * (pressure / resistance - 1));
     const { lift, end } = support(unit, entry.qBuf, o, dx, dz, angle);
     const record = { id, kind: unit.kind, material: bases[unit.kind][0], x, z, dx, dz, angle, pressure,
-      offset, count: unit.vCnt, time, lift, obstacle: null };
+      offset, count: unit.vCnt, time, offsetY: lift-entry.qBuf[o+1],
+      lift: lift+(ctx.getGroundY?.(x,z) ?? entry.qBuf[o+1])-entry.qBuf[o+1], obstacle: null };
     records.set(id, record);
     // A felled pole drops the spans to both neighbours (poles stand <= 42 m apart).
-    if (unit.kind === 'pole') cutCables(e, e.x, e.z, distance + 24);
+    if (unit.kind === 'pole' && (!e.quake || angle > 1)) cutCables(e, e.x, e.z, distance + 24);
     if (!cells.has(entry)) {
       cells.set(entry, []);
       ctx.streetStreamer.reserveMotion(entry, true);
     }
     cells.get(entry).push(record);
+    const meteor = !e.nuclear && !e.secondary && !e.water && !e.chainDepth &&
+      (e.size === 'kecil' || e.size === 'besar' || e.size === 'raksasa');
+    if ((e.nuclear || meteor || (e.quake && angle > 1)) && loose.has(unit.kind) && launchProp(record,entry,unit,o,e)) {
+      if (!entry.propSpin) {
+        entry.propSpin = true;
+        ctx.streetStreamer.reserveMotion(entry,true,8);
+      }
+      recast();
+      return;
+    }
     if (entry.mesh) write(entry.mesh.geometry, record);
     if (angle > 1 && end > .8 && !sim.terrain.blocked(x, z, 0)) {
       const half = end * .5, radius = unit.kind === 'pole' || unit.kind === 'clusterLamp' ? .19 : .44;
@@ -104,7 +285,7 @@ export function createProps(ctx, sim) {
         sx: end + 2 * radius, sz: end + 2 * radius };
       sim.obstruct(record.obstacle);
     }
-    settleAt = Math.max(settleAt, time + .62);
+    settleAt = Math.max(settleAt, time + .93);
   }
 
   function step() {
@@ -116,7 +297,7 @@ export function createProps(ctx, sim) {
       else i++;
     }
     if (settleAt && sim.time >= settleAt) {
-      if (ctx.SH) ctx.SH.localCutDirty = true;
+      recast();
       settleAt = 0;
     }
   }
@@ -127,13 +308,19 @@ export function createProps(ctx, sim) {
     for (const entry of cells.keys()) {
       if (entry.mesh) ctx.streetStreamer.releaseFurniture(entry);
       ctx.streetStreamer.reserveMotion(entry, false);
+      if (entry.propSpin) {
+        ctx.streetStreamer.reserveMotion(entry,false,8);
+        entry.propSpin = false;
+      }
     }
+    for (const unit of ctx.damageAttachments ?? []) if (records.has(unit.id)) unit.setBroken(false);
+    if (records.size) recast();
     cells.clear();
     cableSlot.clear();
     cable.uCableCuts.value.fill(0);
     cable.uCableCount.value = 0;
     fronts.length = clock.value = settleAt = 0;
   }
-  return { bind, impact, step, reset, onStreetReady() { for (const e of sim.ledger.impacts) impact(e); },
+  return { bind, damage, impact, shake, attachmentsReady, step, reset, onStreetReady() { for (const e of sim.ledger.impacts) impact(e); },
     stats: () => ({ cells: cells.size, fronts: fronts.length }) };
 }

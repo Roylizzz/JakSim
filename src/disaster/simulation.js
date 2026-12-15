@@ -1,9 +1,24 @@
 import { createContacts } from './contact.js';
 import { advance, entryHeading, meteor, PROFILES, STEP } from './meteor.js';
 import { hash } from './random.js';
-import { MAX_CRATERS } from './crater-shader.js';
 
-import { arrival, frontRadius, impactEnergy, peakPressure } from './energy.js';
+import { arrival, gustLag, frontRadius, impactEnergy, peakPressure } from './energy.js';
+
+// Fictional diorama scales. Nuclear events start at the surface with no flight.
+export const DISASTERS = Object.freeze({
+  ...PROFILES,
+  localized: Object.freeze({ nuclear: true, radius: 24, crater: 150, depth: 38, reach: 590, speed: 138,
+    fragments: 0, altitude: 520, lifetime: 180 }),
+  regional: Object.freeze({ nuclear: true, regional: true, radius: 44, crater: 190, depth: 52, reach: 1020, speed: 160,
+    fragments: 0, altitude: 940, lifetime: 420 }),
+  // Earthquakes (quake.js). reach only sizes the aiming ring; the source
+  // model decides where the energy goes. A crustal fault runs through the
+  // picked point; the subduction sources sit where the plates put them and
+  // the pick is where the viewer watches.
+  crustal: Object.freeze({ quake: true, kind: 'crustal', reach: 1400, crater: 0, frame: 3600 }),
+  megathrust: Object.freeze({ quake: true, kind: 'megathrust', reach: 700, crater: 0, frame: 5200 }),
+  intraslab: Object.freeze({ quake: true, kind: 'intraslab', reach: 700, crater: 0, frame: 5200 }),
+});
 
 const pressure = peakPressure;
 
@@ -13,6 +28,7 @@ function obstacles(ledger) {
   let indexed = 0, last;
   function reset() { cells.clear(); indexed = 0; last = null; }
   function add(d) {
+    if (d.cosmetic) return;
     const radius = Math.max(d.sx, d.sz) * .5;
     if (!(radius > .55) || !Number.isFinite(radius)) return;
     for (let i = Math.floor((d.x - radius) / 16); i <= Math.floor((d.x + radius) / 16); i++) {
@@ -52,14 +68,18 @@ function obstacles(ledger) {
 
 export function createSimulation(ctx) {
   const ledger = {
-    launches: [], impacts: [], entities: new Map(), craters: [], trees: new Map(),
+    zones: [], launches: [], impacts: [], entities: new Map(), craters: [], trees: new Map(),
     debris: [], fires: [], wrecks: [], smoke: [], roads: new Map(), props: new Map(),
   };
   const projectiles = [], fronts = [], modules = new Map(), cuts = new Map();
   const rubble = obstacles(ledger);
   let ticks = 0, remainder = 0, ready = false;
-  const sim = { time: 0, ledger, projectiles, profiles: PROFILES, pressure, field, advanceFrame,
-    launch, reset, stats, damage, dispose, install, airburst, landed, obstruct: rubble.add, wave: e => frontRadius(e, sim.time - e.time), arrival,
+  const sim = { time: 0, ledger, projectiles, profiles: DISASTERS,
+    contaminated(x, z) {
+      return ledger.zones.some(({ event, radius, until, quake }) => !quake && sim.time < until &&
+        (x-event.x)**2 + (z-event.z)**2 <= Math.min(radius, sim.wave(event))**2);
+    }, pressure, field, advanceFrame,
+    launch, reset, stats, damage, landing, fragmentContact, dispose, install, airburst, landed, obstruct: rubble.add, wave: e => frontRadius(e, sim.time - e.time), arrival,
     blocked: (x, z, pad = 0) => !!sim.terrain?.blocked(x, z, pad) || rubble.blocked(x, z, pad) };
   Object.assign(sim, createContacts(ctx, sim));
 
@@ -69,6 +89,7 @@ export function createSimulation(ctx) {
     ready = !!sim.terrain && !!sim.debris;
   }
   function field(x, z, out) {
+    out.surfaceWind = false;
     out.x = out.z = out.p = out.wind = out.wx = out.wz = 0;
     for (let i = 0; i < fronts.length; i++) {
       const e = fronts[i], dx = x - e.x, dz = z - e.z;
@@ -80,11 +101,16 @@ export function createSimulation(ctx) {
       if (behind < 0 || behind >= E.duration * 3) continue;
       const peak = pressure(e, x, z);
       const p = behind < E.duration ? peak * (1 - behind / E.duration) ** 2 : 0;
-      const wind = peak * E.wind * Math.exp(-behind / (E.duration * 1.2)) * Math.min(1, behind * 8);
-      if (Math.max(p, wind * .5) <= Math.max(out.p, (out.wind || 0) * .5)) continue;
-      out.x = p * dx / Math.max(.01, dist);
-      out.z = p * dz / Math.max(.01, dist);
-      out.p = p;
+      const trailing = Math.max(0, behind - gustLag(e, dist));
+      const wind = peak * E.wind * Math.exp(-trailing / (E.duration * 1.2)) * Math.min(1, trailing * 8);
+      // A later wave can overtake an earlier gust. Select each independently.
+      if (p > out.p) {
+        out.x = p * dx / Math.max(.01, dist);
+        out.z = p * dz / Math.max(.01, dist);
+        out.p = p;
+      }
+      if (wind <= out.wind) continue;
+      out.surfaceWind = !!e.nuclear;
       out.wind = wind;
       out.wx = wind * dx / Math.max(.01, dist);
       out.wz = wind * dz / Math.max(.01, dist);
@@ -95,9 +121,28 @@ export function createSimulation(ctx) {
   // the heading guard and reconstruct exactly the recorded approach.
   let attempt = 0, lastHeading = NaN;
   function launch(size, target, seed) {
-    if (!ready || !Object.hasOwn(PROFILES, size) || !target || !sim.inside(target.x, target.z)
-        || !Number.isFinite(target.y) || projectiles.length || ledger.craters.length + 1 + PROFILES[size].fragments > MAX_CRATERS) return false;
+    if (!ready || !Object.hasOwn(DISASTERS, size) || !target || !sim.inside(target.x, target.z)
+        || !Number.isFinite(target.y)) return false;
     const id = ledger.launches.length + 1;
+    const spec = DISASTERS[size];
+    if (spec.quake) {
+      if (!sim.quake) return false;
+      seed = seed == null ? hash([size, target.x, target.z, ++attempt].join(':')) : seed >>> 0;
+      ledger.launches.push({ id, size, target: { ...target }, seed, tick: ticks });
+      return !!sim.quake.trigger(spec, target, seed, sim.time);
+    }
+    if (spec.nuclear) {
+      const { x, z } = target;
+      seed = seed == null ? hash([size, x, z, ++attempt].join(':')) : seed >>> 0;
+      ledger.launches.push({ id, size, target: { ...target }, seed, tick: ticks });
+      const water = !!sim.terrain.waterAt?.(x, z);
+      const e = { ...spec, id, size, seed, time: sim.time, x, z, water,
+        y: sim.terrain.waterY?.(x,z) ?? ctx.getGroundY?.(x,z) ?? target.y,
+        fid: target.fid ?? -1, secondary: false, vx: 0, vy: 0, vz: 0, strength: 1 };
+      ledger.zones.push({ event: e, radius: spec.reach * .46, until: sim.time + spec.lifetime, outage: false });
+      publish(e);
+      return true;
+    }
     if (seed == null) {
       do {
         seed = hash(`${size}:${target.x}:${target.z}:${++attempt}`);
@@ -123,7 +168,46 @@ export function createSimulation(ctx) {
     fronts.push(e);
     for (const mod of modules.values()) mod.impact?.(e);
   }
+  // Transfer a fraction of lost gravitational potential to nearby supports.
+  // Only ground contacts couple into the street. No new crater or ignition.
+  function landing(b) {
+    if (b.chainDepth >= 2 || b.L < 5 || !(b.drop > 0 || b.theta > .5)) return;
+    const arm = .62 * b.L * Math.sin(b.theta) - .5 * b.w * Math.cos(b.theta);
+    const x = b.px + b.dx * arm, z = b.pz + b.dz * arm;
+    const loss = Math.min(b.L * .5, b.drop + .5 * b.L * (1 - Math.cos(b.theta)));
+    const scale = Math.cbrt(Math.min(40,b.w) ** 2 * b.L * loss / 8000);
+    const strength = Math.min(.95, .31 * scale) * (.58 ** b.chainDepth);
+    if (strength < .14) return;
+    const y = ctx.getGroundY(x,z);
+    const e = { sourceId: b.id, chainDepth: b.chainDepth + 1, secondary: true, seed: b.seed ^ 0x47e1,
+      fid: -1, x, y, z, vx: b.dx, vy: -Math.sqrt(19.62 * loss), vz: b.dz,
+      crater: 0, time: sim.time, speed: 65, strength, reach: Math.min(55, 6 + 12 * scale) };
+    sim.structures?.impact(e);
+    sim.props?.impact(e);
+    sim.vegetation?.impact(e);
+    if (!b.rest) {
+      sim.effects?.billow?.(x,y,z,b.w,b.dx,b.dz,strength);
+      sim.acoustics?.collision?.({ ...e, id: b.id, material: 'masonry', power: strength, sx: b.w, sz: b.w });
+    }
+  }
+  function fragmentContact(p, hit, power) {
+    const { x,y,z,fid,targetId } = hit;
+    const { x:vx, y:vy, z:vz } = p.speed;
+    const e = { x,y,z,fid,targetId,vx,vy,vz,sourceId:p.entityId,seed:p.seed,secondary:true,
+      chainDepth:p.chainDepth+1,crater:0,time:sim.time,speed:40,reach:2+p.radius,strength:power };
+    sim.effects?.billow?.(x,y,z,p.radius*2,hit.nx,hit.nz,power);
+    sim.acoustics?.collision?.({ ...e, id:p.seed, material:p.material, power, sx:p.scale.x, sz:p.scale.z });
+    if (p.chainDepth >= 2 || power < .22) return;
+    sim.structures?.impact(e);
+    sim.props?.impact(e);
+    if (y < ctx.getGroundY(x,z)+4) sim.vegetation?.impact(e);
+  }
+
   function damage(record, event) {
+    if (event?.nuclear && record.state >= 2) {
+      const zone = ledger.zones.find(z => z.event.id === event.id);
+      if (zone) zone.outage = true;
+    }
     ledger.entities.set(record.id, record);
     cuts.set(record.fid, record.state === 4 ? -Infinity : record.cutY);
     for (const mod of modules.values()) mod.damage?.(record, event);

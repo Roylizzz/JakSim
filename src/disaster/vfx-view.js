@@ -1,12 +1,18 @@
 import * as THREE from 'three';
 import { rng } from './random.js';
-import { STEP, PROFILES } from './meteor.js';
+import { STEP, PROFILES, meteorCap } from './meteor.js';
 import { vertexShader, fragmentShader } from './vfx-shader.js';
 
-export const SMOKE = 0, DUST = 1, MIST = 2, FLAME = 3, SPARK = 4, SPRAY = 5, FIREBALL = 10, WAKE = 11, SURGE = 12;
-const ROCK = 6, PLASMA = 7, FRONT = 8, HALO = 9, BOW = 13;
-const MAX_BODIES = 1 + Math.max(...Object.values(PROFILES).map(p => p.fragments));
+export const SMOKE = 0, DUST = 1, MIST = 2, FLAME = 3, SPARK = 4, SPRAY = 5, FIREBALL = 10, WAKE = 11, SURGE = 12, CROWN = 14;
+const ROCK = 6, PLASMA = 7, FRONT = 8, HALO = 9, BOW = 13, LAST_WAVE = 15, FINES = 16;
+const INITIAL_BODIES = 8 * (1 + Math.max(...Object.values(PROFILES).map(p => p.fragments)));
 const SEGMENTS = 80, STRIDE = 12;
+
+// Crosswind variance grows with elapsed time, independent of the
+// meteor diameter. Pass the same radius to shading and the LOD budget.
+export function wakeRadius(p) {
+  return Math.sqrt((.85 * p.radius) ** 2 + 1.6 * p.age);
+}
 
 function stone() {
   const g = new THREE.IcosahedronGeometry(1, 14);
@@ -69,11 +75,20 @@ function batch(root, name, base, mat, limit) {
   const g = new THREE.InstancedBufferGeometry();
   g.index = base.index;
   for (const key in base.attributes) g.setAttribute(key, base.attributes[key]);
-  const data = new Float32Array(limit * STRIDE);
-  const instances = new THREE.InstancedInterleavedBuffer(data, STRIDE).setUsage(THREE.DynamicDrawUsage);
-  g.setAttribute('origin', new THREE.InterleavedBufferAttribute(instances, 4, 0));
-  g.setAttribute('motion', new THREE.InterleavedBufferAttribute(instances, 4, 4));
-  g.setAttribute('effect', new THREE.InterleavedBufferAttribute(instances, 4, 8));
+  let instances;
+  function ensure(count) {
+    if (instances && count <= instances.count) return;
+    // Retire the previous GPU attributes before the batch grows. Every
+    // active instance is rewritten from its simulation state below.
+    if (instances) g.dispose();
+    const n = Math.max(limit,THREE.MathUtils.ceilPowerOfTwo(count));
+    instances = new THREE.InstancedInterleavedBuffer(new Float32Array(n*STRIDE),STRIDE)
+      .setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('origin', new THREE.InterleavedBufferAttribute(instances,4,0));
+    g.setAttribute('motion', new THREE.InterleavedBufferAttribute(instances,4,4));
+    g.setAttribute('effect', new THREE.InterleavedBufferAttribute(instances,4,8));
+  }
+  ensure(limit);
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = name;
   mesh.userData.dyn = true;
@@ -89,7 +104,7 @@ function batch(root, name, base, mat, limit) {
     instances.updateRanges.push(range);
     instances.needsUpdate = true;
   }
-  return { data, submit, mesh };
+  return { get data() { return instances.array; }, ensure, submit, mesh };
 }
 
 function write(data, i, x, y, z, r, vx, vy, vz, w, kind, intensity, t, seed) {
@@ -119,10 +134,10 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
   const shader = { uniforms, vertexShader, fragmentShader, premultipliedAlpha: true, toneMapped: false };
   const solid = new THREE.ShaderMaterial({ ...shader, blending: THREE.NoBlending });
   const translucent = new THREE.ShaderMaterial({ ...shader, transparent: true, depthWrite: false });
-  const bodies = batch(root, 'meteor-rock', stone(), solid, MAX_BODIES);
-  const rings = batch(root, 'shock-front', new THREE.PlaneGeometry(2, 2, 1, 4), translucent, frontCount * SEGMENTS);
+  const bodies = batch(root, 'meteor-rock', stone(), solid, INITIAL_BODIES);
+  const rings = batch(root, 'shock-front', new THREE.PlaneGeometry(2, 2, 1, 4), translucent, frontCount * SEGMENTS * 2);
   const sprites = batch(root, 'ejecta-plumes', new THREE.PlaneGeometry(2, 2), translucent, capacity);
-  const plasma = batch(root, 'meteor-plasma', sheath(), translucent, MAX_BODIES * 2);
+  const plasma = batch(root, 'meteor-plasma', sheath(), translucent, INITIAL_BODIES * 2);
   // Smoke and dust draw after every other translucent layer in the city
   // (glass pools, halos use renderOrder <= 5), never under them.
   sprites.mesh.renderOrder = rings.mesh.renderOrder = plasma.mesh.renderOrder = 50;
@@ -134,17 +149,36 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
   let n = 0, near = 0, far = 0;
   function gather(list, m) {
     for (let i = 0; i < list.length; i++) {
-      const p = list[i], depth = m ? p.x * m[2] + p.y * m[6] + p.z * m[10] : 0;
-    if (!n || depth < near) near = depth;
+      const p = list[i];
+      if (p.kind === CROWN && p.event.column.volume) continue;
+      const depth = m ? p.x * m[2] + p.y * m[6] + p.z * m[10] : 0;
+      if (!n || depth < near) near = depth;
       if (!n || depth > far) far = depth;
       depths[n] = depth;
       items[n++] = p;
     }
   }
 
+  // Both passes share the fixed instance buffer, material and draw.
+  function band(sim, e, radius, width, kind, gain, first) {
+    const arc = Math.PI * 2 / SEGMENTS, water = sim.terrain?.waterY;
+    let y = water?.(e.x + radius, e.z) ?? ctx.getGroundY(e.x + radius, e.z);
+    for (let j = 0; j < SEGMENTS; j++) {
+      const a = (j + 1) * arc;
+      const x = e.x + Math.cos(a) * radius, z = e.z + Math.sin(a) * radius;
+      const y1 = water?.(x, z) ?? ctx.getGroundY(x, z);
+      write(rings.data, first++, e.x, y, e.z, radius, arc * j, arc, y1, width,
+        kind, gain, radius / e.reach, e.water ? 1 : 0);
+      y = y1;
+    }
+    return first;
+  }
+
   function render(sim, alpha, clouds, motes, fires, fronts) {
     uniforms.clock.value = sim.time;
-    const count = Math.min(MAX_BODIES, sim.projectiles.length);
+    const count = sim.projectiles.length;
+    bodies.ensure(count);
+    plasma.ensure(count*2);
     let shells = count;
     for (let i = 0; i < count; i++) {
       const p = sim.projectiles[i];
@@ -155,7 +189,7 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
       write(plasma.data, i, x, y, z, p.radius, p.vx, p.vy, p.vz, angle, PLASMA, p.heat, ctx.REDUCED ? 0 : p.flare || 0, seed);
       if (!p.secondary) {
         write(plasma.data, shells++, x, y, z, p.radius, p.vx, p.vy, p.vz, angle,
-          BOW, p.heat * (ctx.REDUCED ? .32 : 1), 0, seed);
+          BOW, meteorCap(p, sim.time) * (ctx.REDUCED ? .25 : 1), 0, seed);
       }
     }
     bodies.submit(count);
@@ -163,18 +197,15 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
     let segments = 0;
     for (const f of fronts) {
       const e = f.event, radius = sim.wave(e);
-      if (radius <= 0) continue;
-      const arc = Math.PI * 2 / SEGMENTS;
-      const width = Math.min(radius * 0.53, 4 + e.reach * 0.038);
-      const water = sim.terrain?.waterY;
-      let y = water?.(e.x + radius, e.z) ?? ctx.getGroundY(e.x + radius, e.z);
-      for (let j = 0; j < SEGMENTS; j++) {
-        const a = (j + 1) * arc;
-        const x = e.x + Math.cos(a) * radius, z = e.z + Math.sin(a) * radius;
-        const y1 = water?.(x, z) ?? ctx.getGroundY(x, z);
-        write(rings.data, segments++, e.x, y, e.z, radius, arc * j, arc, y1, width,
-          FRONT, e.strength, radius / e.reach, e.water ? 1 : 0);
-        y = y1;
+      if (radius <= 0 || e.nuclear) continue;
+      if (radius < e.reach) {
+        const width = Math.min(radius * .53, 4 + e.reach * .038);
+        segments = band(sim, e, radius, width, FRONT, e.strength, segments);
+      }
+      const w = f.lastWave;
+      if (w?.gain > 0) {
+        const gain = e.strength * w.gain * (ctx.REDUCED ? .34 : 1);
+        segments = band(sim, e, w.radius, w.width, LAST_WAVE, gain, segments);
       }
     }
     rings.submit(segments);
@@ -184,7 +215,8 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
     // discard particles or change the lifetime of a ledger entry for LOD.
     let area = 0;
     for (const p of clouds) {
-      const radius = p.radius * (0.74 + 2.5 * Math.sqrt(p.age / p.life));
+      if (p.kind === CROWN && p.event.column.volume) continue;
+      const radius = p.kind === WAKE ? wakeRadius(p) : p.kind === CROWN ? p.radius : p.radius * (0.74 + 2.5 * Math.sqrt(p.age / p.life));
       area += radius * radius;
     }
     const cover = Math.PI * area * uniforms.ppm.value ** 2;
@@ -201,8 +233,15 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
     for (let b = 0; b < heads.length; b++) {
       for (let j = heads[b]; j >= 0; j = next[j]) {
         const p = items[j], t = p.age / p.life, flame = p.kind === FLAME;
-        write(sprites.data, out++, p.x, p.y, p.z, p.radius, flame ? p.wx : p.vx, p.vy,
-          flame ? p.wz : p.vz, p.age, p.kind, p.intensity, t, p.seed);
+        if (p.kind === WAKE || p.sweep) {
+          // Reuse the motion lanes for material coordinates. The texture
+          // travels with the air parcel, even when wind reverses.
+          write(sprites.data, out++, p.x,p.y,p.z, p.sweep ? p.radius : wakeRadius(p), p.birthX,p.birthY,p.birthZ,
+            p.age, p.sweep ? FINES : p.kind, p.intensity, t, p.seed);
+          continue;
+        }
+        write(sprites.data, out++, p.x, p.y, p.z, p.radius, flame ? p.wx : p.kind === CROWN ? p.heat : p.vx, p.vy,
+          flame ? p.wz : p.vz, p.age, p.kind, p.intensity, t, p.kind === CROWN ? p.haze : p.seed);
       }
     }
     // Additive, depth-tested halation shares the particle buffer and draw.
@@ -215,9 +254,11 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
     if (!ctx.REDUCED) for (const f of fronts) {
       if (out === capacity) break;
       const e = f.event, age = sim.time - e.time;
-      if (age < 0 || age >= 1.35 || e.water) continue;
-      write(sprites.data, out++, e.x, e.y + e.crater * .16, e.z, e.crater * (1.65 + age * 2.4),
-        0, 0, 0, 0, HALO, e.strength * 4 * (1 - age / 1.35) ** 3, .5, 0);
+      const span = e.nuclear ? 4.5 : 1.35;
+      if (age < 0 || age >= span || e.water) continue;
+      write(sprites.data, out++, e.x, e.y + e.crater * (.16 + (e.nuclear ? .45 * age / span : 0)), e.z,
+        e.crater * (e.nuclear ? .9 + .55 * age : 1.65 + age * 2.4),
+        0, 0, 0, 0, HALO, e.strength * 4 * (1 - age / span) ** (e.nuclear ? 2 : 3), .5, 0);
     }
     sprites.submit(out);
     root.visible = !!(count || n || segments);

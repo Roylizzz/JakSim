@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createResourceRegistry } from '../src/core/resource-registry.js';
-import { advanceFoldMs, panelCrop } from '../src/ui/liquid-reveal.js';
+import { advanceFoldMs, createLiquidReveal, panelCrop } from '../src/ui/liquid-reveal.js';
 import { bindHudPanels, bindSegments } from '../src/ui/hud-panels.js';
 
 class Control extends EventTarget {
@@ -19,6 +19,7 @@ class Control extends EventTarget {
   };
   setAttribute(name, value) { this.attrs.set(name, value); }
   getAttribute(name) { return this.attrs.get(name); }
+  removeAttribute(name) { this.attrs.delete(name); }
   click() { this.dispatchEvent(new Event('click')); }
   contains(node) { return node === this; }
   focus() { document.activeElement = this; }
@@ -135,4 +136,46 @@ test('HUD labels start in English across the header, compass, dock, and map', ()
   assert.match(html, /id="wx" role="group" aria-label="Weather"/);
   assert.match(html, /id="daym" role="group" aria-label="Jakarta city schedules"/);
   assert.match(html, /<span>Map<\/span><span>N ↑<\/span>/);
+});
+
+
+test('Meteor sheet stays live during capture; cancelling a stale capture cannot hide it', async t => {
+  const nodes = Array.from({length: 3}, () => new Control());
+  const [dock, minimap, panel] = nodes;
+  dock.querySelector = () => null;
+  Object.assign(panel, {
+    id: 'disaster-panel', offsetWidth: 230,
+    getBoundingClientRect: () => ({ left: 10, top: 100, right: 240, bottom: 220, width: 230, height: 120 }),
+    cloneNode: () => ({
+      classList: { contains: () => false, remove() {} },
+      removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [],
+      prepend() {},
+    }),
+    querySelector: () => null, querySelectorAll: () => [],
+  });
+  const canvas = Object.assign(new EventTarget(), { width: 320, height: 240 });
+  let finishCapture;
+  globalThis.window = new EventTarget();
+  globalThis.document = Object.assign(new EventTarget(), {
+    hidden: false, styleSheets: [], body: new Control(),
+    createElement: () => ({ getContext: () => ({ drawImage() {} }) }),
+  });
+  globalThis.matchMedia = () => Object.assign(new EventTarget(), { matches: false });
+  globalThis.XMLSerializer = class { serializeToString() { return '<section/>'; } };
+  globalThis.Image = class { decode() { return new Promise(resolve => { finishCapture = resolve; }); } };
+  const resources = createResourceRegistry();
+  t.after(() => {
+    resources.disposeAll();
+    for (const key of ['window', 'document', 'matchMedia', 'XMLSerializer', 'Image']) delete globalThis[key];
+  });
+  const ctx = { renderer: { isWebGLRenderer: true, domElement: canvas, getContext: () => ({ isContextLost: () => false }), getPixelRatio: () => 1 } };
+  createLiquidReveal(ctx, resources.createScope('hud-test'), dock, minimap, false);
+  ctx.revealHudSheet(panel, new Control());
+  assert.equal(typeof finishCapture, 'function');
+  assert.ok(!panel.classes.has('liquid-sheet'), 'do not hide before a successful draw');
+  ctx.revealHudSheet(null);
+  finishCapture();
+  await new Promise(setImmediate);
+  assert.ok(!panel.classes.has('liquid-sheet'));
+  assert.equal(ctx.renderHudLiquid, undefined);
 });

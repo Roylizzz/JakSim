@@ -1072,7 +1072,7 @@ function stepTrain(dt) {
         const nx = fwdUz, nz = -fwdUx;
         if (!k) {
           const e = W.event;
-          const p = Math.min(1.4, ctx.disaster?.pressure?.(e, cx0, cz0) ?? W.power);
+          const p = Math.min(1.4, e.quake ? W.power : (ctx.disaster?.pressure?.(e, cx0, cz0) ?? W.power));
           const side = (cx0 - e.x) * nx + (cz0 - e.z) * nz >= 0 ? 1 : -1;
           const hv = Math.sin(ti * 12.9898 + i * 78.233) * 43758.5453, r = hv - Math.floor(hv);
           const tip = Math.min(1, Math.max(0, (p - 0.12) / 0.38));

@@ -1,5 +1,5 @@
-import { BackSide, BufferGeometry, Color, DoubleSide, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, OrthographicCamera, Scene, ShaderMaterial, Sphere, Vector4, WebGLRenderTarget } from 'three';
-import { CRATER_HOLE_GLSL, craterUniforms } from './crater-shader.js';
+import { BackSide, BufferGeometry, Color, DoubleSide, InstancedMesh, Matrix4, Mesh, MeshDepthMaterial, RGBADepthPacking, MeshStandardMaterial, OrthographicCamera, Scene, ShaderMaterial, Sphere, Vector4, WebGLRenderTarget } from 'three';
+import { CRATER_HOLE_GLSL, craterUniforms, QUAKE_GLSL } from './crater-shader.js';
 
 // Bespoke architecture falls as itself. Every batch that draws the owner is
 // drawn again through a wrapper geometry that shares the batch's attribute
@@ -59,6 +59,12 @@ const VERT_BODY = `#include <project_vertex>
     mvPosition = viewMatrix * f;
     gl_Position = projectionMatrix * mvPosition;
   }`;
+
+// Custom owners can inherit the world displacement from their source
+// material. The depth wrapper and standalone caps have no such hook.
+const quakeBody = VERT_BODY.replace('mvPosition = viewMatrix * f;', `
+    if (uQk.w > 0.) f.xyz += quakeOffset(w.xyz);
+    mvPosition = viewMatrix * f;`);
 
 const FRAG_HEAD = `
 varying float vFallOrigY;
@@ -129,7 +135,10 @@ export function ghostMaterial(source, mode = 'fall', crater = null) {
     }
     const attrs = (sh.vertexShader.includes('attribute vec4 aMeta;') ? '' : 'attribute vec4 aMeta;\n')
       + (sh.vertexShader.includes('attribute vec3 aDamageId;') ? '' : 'attribute vec3 aDamageId;\n');
-    sh.vertexShader = attrs + VERT_HEAD + sh.vertexShader.replace('#include <project_vertex>', VERT_BODY);
+    const needsMotion = crater && !sh.vertexShader.includes('vec3 quakeOffset(');
+    if (needsMotion) Object.assign(sh.uniforms,crater);
+    sh.vertexShader = attrs + VERT_HEAD + (needsMotion ? QUAKE_GLSL : '') +
+      sh.vertexShader.replace('#include <project_vertex>', needsMotion ? quakeBody : VERT_BODY);
     const lit = sh.fragmentShader.includes('vViewPosition');
     sh.fragmentShader = FRAG_HEAD + sh.fragmentShader
       .replace(/void\s+main\s*\(\s*\)\s*\{/, `${lit ? FACING_LIT : FACING_FLAT}\n$&${mode === 'cap' ? CAP_FRAG : FALL_FRAG}`)
@@ -240,11 +249,14 @@ export function createGhostFalls(ctx) {
     return Math.hypot(cx - sphere.center.x, cz - sphere.center.z) <= sphere.radius;
   }
 
-  function ghostFor(source, key) {
+  function ghostFor(source, key, fid) {
     let byMode = ghosts.get(source);
     if (!byMode) ghosts.set(source, byMode = { fall: [], cap: [] });
     const list = byMode[key];
-    let g = list.find(g => g.bodies.length < SLOTS);
+    // The vertex pass selects a single transform per owner. Concurrent
+    // sections of one tower must each get their own pass: selecting by
+    // vertex height would tear triangles that span a fracture plane.
+    let g = list.find(g => g.bodies.length < SLOTS && !g.bodies.some(b => b.fid === fid));
     if (g) return g;
     scope ??= ctx.resources.createScope('disaster-ghost-fall');
     const srcMats = Array.isArray(source.material) ? source.material : [source.material];
@@ -258,12 +270,25 @@ export function createGhostFalls(ctx) {
     if (source.isInstancedMesh) mesh.instanceMatrix = source.instanceMatrix;
     mesh.name = `disaster-ghost-${key}`;
     mesh.matrixAutoUpdate = false;
-    mesh.castShadow = mesh.receiveShadow = false;
+    mesh.castShadow = mesh.receiveShadow = key === 'fall';
+    if (mesh.castShadow) {
+      // Filter by owner in the shadow pass too. A plain depth material would
+      // project every untouched tower in the shared source batch.
+      const depth = mesh.customDepthMaterial = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+      depth.customProgramCacheKey = () => 'disaster-ghost-depth';
+      depth.onBeforeCompile = sh => {
+        Object.assign(sh.uniforms, craterUniforms(ctx), made[0].uniforms);
+        sh.vertexShader = 'attribute vec4 aMeta; attribute vec3 aDamageId;\n' + VERT_HEAD + QUAKE_GLSL +
+          sh.vertexShader.replace('#include <project_vertex>', quakeBody);
+        sh.fragmentShader = FRAG_HEAD + sh.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, '$&' + FALL_FRAG);
+      };
+    }
     mesh.layers.mask = source.layers.mask;
     mesh.renderOrder = source.renderOrder;
     mesh.userData.dyn = mesh.userData.noCold = mesh.userData.noSplit = mesh.userData.disasterGhost = true;
     ctx.scene.add(mesh);
     g = { source, mesh, made, geometry, bodies: [], mode: key };
+    if (mesh.castShadow) ctx.shadowRegistry?.trackDynamic?.(mesh, { trackCleanup(fn) { g.untrack = fn; } });
     list.push(g);
     write(g);
     return g;
@@ -372,7 +397,7 @@ export function createGhostFalls(ctx) {
     body.pose ??= new Matrix4();
     for (const o of candidates) {
       if (!o.parent || !overlaps(o, entity) || absent(o, entity.fid)) continue;
-      const g = ghostFor(o, key);
+      const g = ghostFor(o, key, body.fid);
       g.bodies.push(body);
       list.push(g);
     }
@@ -408,6 +433,8 @@ export function createGhostFalls(ctx) {
   }
 
   function release(g) {
+    g.untrack?.();
+    g.mesh.customDepthMaterial?.dispose();
     g.mesh.removeFromParent();
     for (const { material } of g.made) material.dispose();
     unwrap(g.geometry);
@@ -422,7 +449,7 @@ export function createGhostFalls(ctx) {
     for (const g of body[key] || []) {
       const i = g.bodies.indexOf(body);
       if (i >= 0) g.bodies.splice(i, 1);
-      if (!g.bodies.length) release(g);
+      if (!g.bodies.length) release(g); else write(g);
     }
     body[key] = null;
   }

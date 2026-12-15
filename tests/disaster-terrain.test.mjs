@@ -183,3 +183,46 @@ test('simple-crater morphology: exact floor, raised rim, ejecta thinning as r^-3
   assert.ok(blanket.every(([a, b]) => a > b && b >= 0), 'blanket thins outward');
   assert.equal(at(2.05), 0);
 });
+
+test('surface burst digs a deep bowl with a raised lip and no directional meteor tail', t => {
+  const { api, ctx } = fixture(t,{mode:'flat'});
+  const e = {...small, nuclear:true, crater:128, depth:16, vx:1, vz:0};
+  const y = d => ctx.getGroundY(e.x+d,e.z);
+  const base = y(0);
+  api.impact(e);
+  // Heights deform at once; the large mesh is built over frames, nearest first.
+  const probe = [0,7.3,50.5,96,111.2,128,140.7,149,170.4,200];
+  const early = probe.map(y);
+  const partial = api.stats().tiles;
+  api.flush();
+  assert.ok(api.stats().tiles > partial);
+  // Served heights while queued are the finished mesh's heights.
+  assert.deepEqual(probe.map(y), early);
+  near(y(0),base-e.depth);
+  assert.ok(y(50)<base-e.depth*.8);
+  assert.ok(y(96)<base-e.depth*.3);
+  assert.ok(y(128)>base+e.depth*.05 && y(128)<base+e.depth*.25);
+  near(y(200),base);
+  const heights = [50,110,128,149].map(y);
+  api.reset();
+  api.impact({...e,vx:-1});
+  assert.deepEqual([50,110,128,149].map(y),heights);
+  api.reset();
+  near(y(0),base);
+});
+
+test('rapid overlapping cuts rebuild shared tiles and retire satellite pits first',t=>{
+  const {ctx,sim,api}=fixture(t,{mode:'flat'});
+  api.impact({...small,id:0,secondary:true,x:-700});
+  for(let i=1;i<=MAX_CRATERS;i++) api.impact({...small,id:i,x:100,seed:i});
+  api.flush();
+  assert.equal(sim.ledger.craters.length,MAX_CRATERS);
+  assert.ok(sim.ledger.craters.every(c=>!c.secondary && !c.pending));
+  near(ctx.getGroundY(-700,small.z),0);
+  near(ctx.getGroundY(100,small.z),-small.depth);
+  api.reset();
+  for(let i=0;i<2;i++) api.impact({...small,id:i,crater:100,depth:18,nuclear:true});
+  assert.ok(sim.ledger.craters.every(c=>c.pending>0));
+  api.flush();
+  assert.ok(sim.ledger.craters.every(c=>c.pending===0));
+});

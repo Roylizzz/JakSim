@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Group, MeshStandardMaterial, Scene } from 'three';
+import { registerScreens } from '../src/disaster/attachments.js';
+import { BufferGeometry, Float32BufferAttribute, Mesh, Group, MeshStandardMaterial, Scene } from 'three';
 import { createStreetStreamer } from '../src/world/streetscape/street-furniture.js';
 import { createSimulation } from '../src/disaster/simulation.js';
 import { createProps } from '../src/disaster/props.js';
@@ -45,4 +46,55 @@ test('a cold pole falls before a bolted bollard, blocks only its footprint and s
   assert.equal(entry.mesh.geometry.attributes.aPropFall, undefined);
   assert.equal(entry.estBytes, 900);
   assert.equal(sim.blocked(22, 0, .3), false);
+});
+
+
+test('a meteor lifts an existing tent once and preserves the fallback for secondary fragments', () => {
+  for (const secondary of [true,false]) {
+    const unit = { kind:'tent', p:[0,0,0, 2,0,1, 1,2,2], vCnt:3 };
+    const entry = { bm:{ name:'roof' }, cx:0, cz:0, qBuf:[12,0,0,0,1,1,1,1,1,1] };
+    const ctx = { analyticalPicker:{ setSupportedHeight() {} }, streetStreamer:{
+      visitFurniture(x,z,r,fn) { fn(entry,unit,0,0,12); }, reserveMotion() {},
+    }};
+    const sim = createSimulation(ctx), lifted = [];
+    sim.install('debris', { spawn: p => lifted.push(p) });
+    sim.install('terrain', { blocked: () => false });
+    sim.install('props', createProps(ctx,sim));
+    const e = { x:0, z:0, time:0, size:'besar', crater:49, reach:260, speed:119, seed:37, secondary };
+    sim.props.impact(e);
+    sim.time = .8;
+    sim.props.step();
+    assert.equal(lifted.length, Number(!secondary));
+    if (!secondary) assert.ok(lifted[0].vy > 0 && typeof lifted[0].pose === 'function');
+    sim.dispose();
+  }
+});
+
+test('a severed host removes the matching screen, frame and light once, then reset restores all indices', () => {
+  const ctx = { SH:{}, state:{}, analyticalPicker:{ setSupportedHeight() {} } };
+  const sim = createSimulation(ctx);
+  const pieces = [];
+  sim.install('debris',{ spawn: p => pieces.push(p) });
+  sim.install('props',createProps(ctx,sim));
+  const geo = n => new BufferGeometry().setAttribute('position',new Float32BufferAttribute(new Float32Array(n*3),3));
+  const batches = [12,12,12].map(n=>new Mesh(geo(n)));
+  const panels = [0,1].map(i=>({ fid:i, x:10*i, z:0, y:6, w:8, h:4, tx:1, tz:0, frame:i, face:i*6, glow:i*6 }));
+  registerScreens(ctx,panels,...batches,[geo(6),geo(6)]);
+  const damage = cutY => sim.damage({ id:'host', fid:1, state:3, cutY, pressure:.8 },{ x:0,z:0 });
+  damage(11);
+  assert.equal(pieces.length,0);
+  damage(8);
+  damage(4);
+  assert.equal(pieces.length,5);
+  assert.ok(ctx.SH.damageDirty && ctx.SH.localCutDirty);
+  for (const m of batches) assert.deepEqual([...m.geometry.index.array],[0,1,2,3,4,5,6,6,6,6,6,6]);
+  sim.reset();
+  for (const m of batches) assert.deepEqual([...m.geometry.index.array],Array.from({length:12},(_,i)=>i));
+  sim.props.impact({ time:0,x:0,y:6,z:0,reach:80,speed:10,strength:1 });
+  sim.props.step();
+  assert.equal(sim.ledger.props.size,1);
+  sim.time=1.1;
+  sim.props.step();
+  assert.equal(sim.ledger.props.size,2);
+  sim.dispose();
 });

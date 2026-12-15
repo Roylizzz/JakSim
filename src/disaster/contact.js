@@ -75,17 +75,38 @@ export function createContacts(ctx, sim) {
     return inside(ground.x, ground.z) ? { x: ground.x, y: ground.y, z: ground.z, fid } : null;
   }
 
-  function sweep(a, b, r) {
+  function sweep(a, b, r, piece) {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     const yMin = Math.min(a.y, b.y) - r;
-    let hit = Infinity, fid = -1, top = Infinity;
+    let hit = Infinity, fid = -1, top = Infinity, struck;
     picker.buildingsInBox(Math.min(a.x,b.x)-r, Math.min(a.z,b.z)-r, Math.max(a.x,b.x)+r, Math.max(a.z,b.z)+r, yMin, body => {
       const record = sim.ledger.entities.get(body.id);
-      if (record?.state === 4) return;
+      if (record?.state === 4 || (piece && (body.id === piece.entityId ||
+          (piece.hostFid >= 0 && body.fid === piece.hostFid)))) return;
       const h = record?.cutY ?? body.y1;
       const t = sweepPrism(a, b, r, body, h, ctx.inRing);
-      if (t < hit) { hit = t; fid = body.fid; top = h; }
+      if (t < hit && (!piece || t > 0)) { hit = t; fid = body.fid; top = h; struck = body; }
     });
+    // Rubble has its own terrain solver. Return the actual wall or roof
+    // normal so a glancing impact retains its tangential motion.
+    if (piece) {
+      if (!struck) return null;
+      const x = a.x+dx*hit, y = a.y+dy*hit, z = a.z+dz*hit;
+      const contact = { x, y, z, fid, targetId: struck.id, nx: 0, ny: 0, nz: 0 };
+      if (dy < 0 && y >= top+r-.001) contact.ny = 1;
+      else {
+        let nearest = Infinity;
+        for (const ring of struck.rings) for (let i=0,j=ring.length-1; i<ring.length; j=i++) {
+          const [px,pz] = ring[j], ex = ring[i][0]-px, ez = ring[i][1]-pz;
+          const u = Math.max(0,Math.min(1,((x-px)*ex+(z-pz)*ez)/(ex*ex+ez*ez || 1)));
+          const nx = x-px-u*ex, nz = z-pz-u*ez, d = Math.hypot(nx,nz);
+          if (d < nearest && d > .00001) {
+            nearest = d; contact.nx = nx/d; contact.nz = nz/d;
+          }
+        }
+      }
+      return contact;
+    }
     const height = (x, z) => sim.terrain.waterY?.(x, z) ?? ctx.getGroundY(x, z);
     const above = t => a.y + dy * t - r > height(a.x + t * dx, a.z + t * dz);
     const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 1.5));
