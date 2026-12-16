@@ -46,7 +46,7 @@ for(const atlas of ['world','world-canonical'])test(atlas+': Wisma and four nort
       assert.equal(meta['wisma-blue-roof'],1);
       assert.equal(meta['wisma-roof-core'],1);
       assert.equal(meta['entry-cover'],1);
-      assert.ok(meta.label>=9&&!meta['split-roof-cover']);
+      assert.ok(!meta.label&&!meta['split-roof-cover'],'no physical sign without a source showing its mounting');
     }else if(cfg.roof==='pitched')assert.equal(meta['small-pitched-roof'],1);
     else assert.ok(meta['split-roof-cover']>=2);
     t.diagnostic(JSON.stringify({id,min,tris}));

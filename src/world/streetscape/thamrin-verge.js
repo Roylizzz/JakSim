@@ -1,5 +1,6 @@
 import { sarinahLanding, SARINAH_JPO } from './sarinah-jpo.js';
 import { MRT_PORTAL_NODES } from './mrt-portals-plan.js';
+import { biMarkerSightline } from '../landmarks/bi-sign-site.js';
 
 // Section limits along the atlas (+z south), not hard-coded parallel curbs.
 // The Jaya parcel, Sarinah landings, forecourt entries and cross streets
@@ -120,6 +121,7 @@ export function thamrinVerge(ctx) {
     }
     return {left,right,median:(innerL+innerR)/2,clear:innerR-innerL};
   }
+  const hasBiSign=ctx.REC?.b?.some(b=>b.id==='w499205077');
   const lights=(ctx.LAMPS||[]).filter(([x,z])=>x> -650 && x< -300 && inSection(z));
   const placed=[], aprons=[];
   let built=false;
@@ -213,6 +215,7 @@ export function thamrinVerge(ctx) {
         const bike=sign<0 ? z>=1525.5 : z>=1408.5;
         for (const offset of bike?[5.55,6.65,7.5]:[3.25,4.3,5.35]) {
           const x=curb+sign*offset;
+          if (hasBiSign && sign<0 && kind==='bed' && biMarkerSightline(x,z,halfX,halfZ)) continue;
           if (offset+halfX>depth-.1 || !available(x,z,halfX,halfZ)) continue;
           if (!supported(x,z,halfX,halfZ)) continue;
           placed.push({x,z,sign,kind,halfX,halfZ,idx,narrow});

@@ -31,3 +31,13 @@ or change any public street, bus, canal or footway geometry.
   both built atlases, checking roof limits, open courtyard, preserved
   host ownership, and clearance from traffic, water polygons and buildings.
 
+- Rear parcel pass: the [hospital's published exterior](https://68gixzjfiljgjx5v.public.blob.vercel-storage.com/1761700178255hero1.jpg)
+  distinguishes the front landscape from the rear apron. The Esri overview
+  shows the back parcel as repeated low planted bands. Aerial acquisition date,
+  species, use and private access are unverified. Model 12 low bands, pale
+  weathered pavers, an adjoining continuous edge, and bank-side planted
+  pockets; not parking, an institutional building, a branded area, or a new
+  pedestrian connection. Existing service ways w917321446 and w594852447 are
+  untouched. Test `node --test tests/bi-rear-parcels.test.mjs` verifies both
+  atlases for native plant types, road clearance, and no building or water
+  intrusion.

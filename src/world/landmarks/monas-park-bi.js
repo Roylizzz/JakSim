@@ -1,10 +1,12 @@
 import { buildBiNorthWing, buildBiStrips, buildBiCrownTower, buildBaitulIhsan } from './bi-campus-frame.js';
+import { mountBiCanopyName, mountBiStoneWordmark, BI_THAMRIN_SIGN } from './bi-physical-signs.js';
 import { saptaExterior, indosatExterior, merdekaExterior, foldedRoof, frontage } from './sapta-pesona.js';
+import { buildBiThreshold } from './bi-visible-fronts.js';
 import { buildBiRoofGroup } from './bi-south-gardens.js';
 import { useBiRoofGroup } from './thamrin-precinct-plan.js';
 import * as THREE from 'three';
 import { monasFenceSet } from './monas-park-plan.js';
-import { mkOfficialLogoMat, mountLogoOnEdge, mountLogoOnFrame, mountLogoFlushOnRing } from './official-logos.js';
+import { mkOfficialLogoMat, mountLogoOnFrame, mountLogoFlushOnRing } from './official-logos.js';
 
 /**
  * 30 random unnamed OSM sheds / utility boxes / mis-tagged 3.5-14m structures
@@ -449,6 +451,8 @@ export function initMonasParkAndBI(ctx) {
      PART B: BANK INDONESIA & OJK SUPER-COMPLEX (1:1 BI_TWINS2, BI_UTAMA, BI_DOME)
      ============================================================================ */
 
+  const biPhysicalGold = archSolidPBR(new THREE.MeshStandardMaterial({color:0xb38e43,roughness:.31,metalness:.62}), 'biPhysicalBrass', {scale:.58,wetK:.11});
+
   /* B1) GEDUNG UTAMA BANK INDONESIA / GEDUNG THAMRIN (w499205077)
          1960s tropical modernist stone egg-crate brise-soleil + dark charcoal-slate hipped roof! */
   addDet('w499205077', ({ r, fid, ring, o, cx, cz, scaleR }) => {
@@ -494,33 +498,14 @@ export function initMonasParkAndBI(ctx) {
         const u = -canW * 0.44 + (k / 5) * (canW * 0.88);
         LMK.put(matAndesite, box(cFr, u, 2.6, -0.2, 0.78, 6.45, 0.78), fid);
       }
-      /* STANDING GOLDEN METALLIC "BANK INDONESIA" LETTERS anchored with posts directly into canopy slab! */
-      const sBIGold = mkArchSign(1024, 160, 'biUtamaGold3D', (c, w, h) => {
-        c.clearRect(0, 0, w, h);
-        const grad = c.createLinearGradient(0, 0, 0, h);
-        grad.addColorStop(0, '#fff2b0'); grad.addColorStop(0.5, '#e2b542'); grad.addColorStop(1, '#9c731c');
-        c.fillStyle = grad; c.strokeStyle = '#6b4c10'; c.lineWidth = 4;
-        c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.font = '900 84px Georgia, serif';
-        c.strokeText('BANK INDONESIA', w * 0.5, h * 0.56, w - 36);
-        c.fillText('BANK INDONESIA', w * 0.5, h * 0.56, w - 36);
-      }, 'vec3(1.18, 0.94, 0.42)', 2.15);
-      mountLogoOnEdge(ctx, eEast, cx, cz, 8.10, Math.min(25, canW * 0.86), 2.3, sBIGold, 5.95, {
-        label: 'BI_Utama_Gold', rooftop: { roofY: 6.95, postMat: matWhiteClean, fid },
-      });
-      /* Official Bank Indonesia emblem plaque flush on upper frieze wall */
-      const sBIOff = mkOfficialLogoMat(ctx, 'bank-indonesia', {
-        mode: 'fascia', bg: '#f6f5f0', accent: '#123e7a',
-        wPx: 1024, hPx: 260, glowCol: 'vec3(0.95, 0.98, 1.0)', nightGain: 1.50,
-      });
-      mountLogoFlushOnRing(ctx, scaleR(ring, 1.000), cx, cz, 1, 0, H - 1.8, 17.5, 3.2, sBIOff, {
-        off: 0.42, backing: { mat: matBiGranite, fid }, label: 'BI_Utama_Logo',
-      });
-      for (let k = -2; k <= 2; k++) {
-        const px = eEast.mx + eEast.ox * 8.2 - eEast.oz * (k * 9.5);
-        const pz = eEast.mz + eEast.oz * 8.2 + eEast.ox * (k * 9.5);
-        addPalm(px, pz, 0.15, 10.5, fid);
-      }
+      // June 2026 exterior photograph: gold serif letters are real individual
+      // metal shapes on top of this canopy, not an upper wall panel or canvas.
+      mountBiCanopyName(ctx,fid,cFr,eEast.ox,eEast.oz,6.98,canW,biPhysicalGold);
+      // The documented strip is dark stone with silver letters and BI relief.
+      // Fit the marker to the mapped planting verge; the photo is not a survey.
+      const sf=frame(BI_THAMRIN_SIGN.x,BI_THAMRIN_SIGN.z,-Math.PI/2);
+      mountBiStoneWordmark(ctx,sf,fid,matDarkCharc,matAluLight);
+      buildBiThreshold(ctx,eEast,{pave:matBiGranite,dark:matBiTrav,edge:stoneLM,soil:matLeafD});
     }
   });
 

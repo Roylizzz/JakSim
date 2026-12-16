@@ -82,7 +82,7 @@ test('Thamrin precinct modules ban Math.random(), add zero literal patch() keys,
   assert.equal(THAMRIN_PRECINCT_CURATION.w292990655.n, 'Swiss-Belinn Wahid Hasyim Jakarta');
   assert.notEqual(THAMRIN_PRECINCT_CURATION.w484874638.t, 'hotel', 'Swiss-Belinn is not duplicated at the low east roof');
 
-  assert.equal(THAMRIN_PRECINCT_NO_TREE_RECTS.length, 10);
+  assert.equal(THAMRIN_PRECINCT_NO_TREE_RECTS.length, 13);
   for(const [x,z] of [[-395,12],[-456,51]])assert.ok(THAMRIN_PRECINCT_NO_TREE_RECTS.some(([l,r,t,b])=>x>l&&x<r&&z>t&&z<b),'keep generic trees outside Mandiri arrival courts');
   for (const rc of THAMRIN_PRECINCT_NO_TREE_RECTS) {
     assert.ok(rc.length === 4 && rc[0] < rc[1] && rc[2] < rc[3], `Invalid no-tree rect ${JSON.stringify(rc)}`);

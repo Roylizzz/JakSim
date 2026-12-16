@@ -1,3 +1,5 @@
+import { BI_REAR_VEGETATED_RECT } from './bi-rear-parcels.js';
+
 /**
  * Pure-data spatial plan & Stage-0 tree exclusion rects for the Jl. M.H. Thamrin Precinct
  * (Patung Kuda Arjuna Wijaya -> Bank Indonesia South Botanical Park -> Kebon Sirih ->
@@ -37,6 +39,10 @@ export const THAMRIN_PRECINCT_NO_TREE_RECTS = Object.freeze([
   [-542, -488, -424, -304],
   // 5) Bank Indonesia South Botanical Park (real OSM lawns w655649081 & w655649079)
   [-702, -533, -158, -44],
+  // Keep the patterned, low-planted rear ground between the two Cideng rows.
+  BI_REAR_VEGETATED_RECT,
+  // Thamrin City arcade and southeast sign sightlines (authored planting).
+  [-1280,-1220,1130,1176], [-1133,-1089,1319,1332],
   // 6) Kebon Kacang / Jl. K.H. Wahid Hasyim commercial parking courts & SDN Kebon Kacang 05 upacara courtyard
   [-748, -636, 308, 370],
   [-618, -582, 415, 442],

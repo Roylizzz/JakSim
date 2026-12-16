@@ -1327,8 +1327,8 @@ function tickBody(rafNow) {
       SL.updateMatrixWorld(); SL.target.updateMatrixWorld(); SL.shadow.updateMatrices(SL);
       U.uShadowTex.value = SL.shadow.map.texture; U.uShadowMat.value.copy(SL.shadow.matrix);
       U.uShadowTexel.value = 1 / Math.max(1024, CFG.shadow);
-      /* Scale normal bias with shadow texel size up to 1.65m so wide overview (3.3m/texel) stays free of roof/facade shadow acne! */
-      U.uShadowNrmBias.value = Math.min(1.65, Math.max(0.14, (SH.SA / Math.max(1024, CFG.shadow)) * 0.52));
+      /* Scale normal bias with baked shadow texel size up to 1.65m so wide overview (3.3m/texel) stays free of roof/facade shadow acne! */
+      U.uShadowNrmBias.value = Math.min(1.65, Math.max(0.14, ((SH.fit ? SH.fit.S : SH.SA) / Math.max(1024, CFG.shadow)) * 0.52));
     } }
   pm('shadowfit');
   // [INTERACTIVE WORLD-SPACE SCHEIMPFLUG TILT-SHIFT & OPTICAL FOCUS CONTROLLER]

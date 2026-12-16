@@ -746,10 +746,24 @@ vec2 receiverPlaneDepthBias(vec3 sc){
   vec3 dX = dFdx(sc);
   vec3 dY = dFdy(sc);
   float det = dX.x * dY.y - dX.y * dY.x;
-  if (abs(det) < 1e-10) return vec2(0.0);
+  if (abs(det) < 1e-11) return vec2(0.0);
   vec2 dzduv = vec2(dY.y * dX.z - dX.y * dY.z, dX.x * dY.z - dY.x * dX.z) / det;
-  /* Tight clamp prevents silhouette detachment at steep vertical walls while killing sloped roof acne */
-  return clamp(dzduv, vec2(-0.08), vec2(0.08));
+  /* Physical UV-space clamp (up to +-16 per map span); per-texel cap is enforced against uShadowTexM/uShadowDepthSpan below */
+  return clamp(dzduv, vec2(-16.0), vec2(16.0));
+}
+/* Slope-compensated 2x2 bilinear shadow gather: extrapolates receiver depth to all 4 texel centers so coplanar
+   horizontal/sloped roofs, roads, water & terrain never emit periodic bilinear texel-row sawtooth stripes. */
+float shBilinSlope(sampler2D smap, vec2 uv, vec2 mapSize, float zr, vec2 dzTx){
+  vec2 tx = vec2(1.0) / mapSize;
+  vec2 p = uv * mapSize - 0.5;
+  vec2 f = fract(p);
+  vec2 b = (floor(p) + 0.5) * tx;
+  vec2 hi = vec2(1.0) - tx;
+  float s00 = shCmp(zr - f.x * dzTx.x - f.y * dzTx.y, cityUnpack(textureLod(smap, clamp(b, tx, hi), 0.0)));
+  float s10 = shCmp(zr + (1.0 - f.x) * dzTx.x - f.y * dzTx.y, cityUnpack(textureLod(smap, clamp(b + vec2(tx.x, 0.0), tx, hi), 0.0)));
+  float s01 = shCmp(zr - f.x * dzTx.x + (1.0 - f.y) * dzTx.y, cityUnpack(textureLod(smap, clamp(b + vec2(0.0, tx.y), tx, hi), 0.0)));
+  float s11 = shCmp(zr + (1.0 - f.x) * dzTx.x + (1.0 - f.y) * dzTx.y, cityUnpack(textureLod(smap, clamp(b + tx, tx, hi), 0.0)));
+  return mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);
 }
 /* Zero-Flicker Soft Deterministic Shadow Filtering + Close-Up Contact-Hardening PCSS + Receiver-Plane Slope Bias (100% Decoupled From TAA!):
    - PROP_TIER: deterministic 2-tap antipodal soft bilinear PCF
@@ -762,29 +776,33 @@ float getShadowPCSS(sampler2D smap, vec2 mapSize, float shInt, float bias, float
   float zr = sc.z + bias;
   vec2 tx = vec2(1.0) / mapSize;
   vec2 hi = vec2(1.0) - tx;
+  float rSign = uRevZ > 0.5 ? 1.0 : -1.0;
   #ifdef PROP_TIER
+    float propZr = zr + rSign * (max(uShadowTexM, 0.08) * 0.45) / max(uShadowDepthSpan, 400.0);
     vec2 pOff = vec2(0.70, 0.42) * tx;
     float litProp = 0.5 * (
-      shBilin(smap, clamp(sc.xy + pOff, tx, hi), mapSize, zr) +
-      shBilin(smap, clamp(sc.xy - pOff, tx, hi), mapSize, zr)
+      shBilin(smap, clamp(sc.xy + pOff, tx, hi), mapSize, propZr) +
+      shBilin(smap, clamp(sc.xy - pOff, tx, hi), mapSize, propZr)
     );
     return mix(1.0, litProp, shInt);
   #endif
   vec2 rpSlope = receiverPlaneDepthBias(sc);
+  float maxSlopeTx = (max(uShadowTexM, 0.08) * 3.8) / max(uShadowDepthSpan, 400.0);
+  vec2 dzTx = clamp(rpSlope * tx, vec2(-maxSlopeTx), vec2(maxSlopeTx));
+  float maxTapDz = maxSlopeTx * 2.6;
   float pcssK = smoothstep(1.65, 3.00, uPpm) * (1.0 - uCel);
   float texComp = clamp(0.45 / max(uShadowTexM, 0.08), 0.72, 1.38);
   float softR = mix(1.52, 1.08, smoothstep(0.35, 1.65, uPpm)) * mix(1.0, texComp, 0.42) * (1.0 + uOvercast * 0.60);
   vec2 oA = vec2(0.86, 0.42) * tx * softR;
   vec2 oB = vec2(-0.42, 0.86) * tx * softR;
-  float rSign = uRevZ > 0.5 ? 1.0 : -1.0;
   if (pcssK <= 0.005) {
-    float dzA = clamp(dot(oA, rpSlope), -0.00055, 0.00055);
-    float dzB = clamp(dot(oB, rpSlope), -0.00055, 0.00055);
+    float dzA = clamp(dot(oA, rpSlope), -maxTapDz, maxTapDz);
+    float dzB = clamp(dot(oB, rpSlope), -maxTapDz, maxTapDz);
     float litSoft = 0.25 * (
-      shBilin(smap, clamp(sc.xy + oA, tx, hi), mapSize, zr + dzA * rSign) +
-      shBilin(smap, clamp(sc.xy - oA, tx, hi), mapSize, zr - dzA * rSign) +
-      shBilin(smap, clamp(sc.xy + oB, tx, hi), mapSize, zr + dzB * rSign) +
-      shBilin(smap, clamp(sc.xy - oB, tx, hi), mapSize, zr - dzB * rSign)
+      shBilinSlope(smap, clamp(sc.xy + oA, tx, hi), mapSize, zr + dzA, dzTx) +
+      shBilinSlope(smap, clamp(sc.xy - oA, tx, hi), mapSize, zr - dzA, dzTx) +
+      shBilinSlope(smap, clamp(sc.xy + oB, tx, hi), mapSize, zr + dzB, dzTx) +
+      shBilinSlope(smap, clamp(sc.xy - oB, tx, hi), mapSize, zr - dzB, dzTx)
     );
     return mix(1.0, litSoft, shInt);
   }
@@ -797,7 +815,7 @@ float getShadowPCSS(sampler2D smap, vec2 mapSize, float shInt, float bias, float
   for (int b = 0; b < 6; b++) {
     vec2 boff = vogelPt(b, 6, phi) * sr;
     vec2 buv = clamp(sc.xy + boff, vec2(0.001), vec2(0.999));
-    float zb = zr + clamp(dot(boff, rpSlope), -0.0007, 0.0007) * rSign;
+    float zb = zr + clamp(dot(boff, rpSlope), -maxTapDz * 2.0, maxTapDz * 2.0);
     float db = cityUnpack(textureLod(smap, buv, 0.0));
     if (uRevZ > 0.5 ? (db > zb) : (db < zb)) { bSum += db; bCnt += 1.0; }
   }
@@ -811,16 +829,16 @@ float getShadowPCSS(sampler2D smap, vec2 mapSize, float shInt, float bias, float
   float rEff = mix(softR, clamp(baseRad * penK, 0.92, 3.45) * 0.62, pcssK);
   vec2 dA = vec2(0.86, 0.42) * tx * rEff;
   vec2 dB = vec2(-0.42, 0.86) * tx * rEff;
-  float dzA2 = clamp(dot(dA, rpSlope), -0.00075, 0.00075);
-  float dzB2 = clamp(dot(dB, rpSlope), -0.00075, 0.00075);
+  float dzA2 = clamp(dot(dA, rpSlope), -maxTapDz * 1.4, maxTapDz * 1.4);
+  float dzB2 = clamp(dot(dB, rpSlope), -maxTapDz * 1.4, maxTapDz * 1.4);
   /* C1-continuous center-weight ramp (0 -> 0.24 over pcssK) eliminates the 4-tap -> 5-tap sharpness step at uPpm = 1.65! */
   float cW = 0.24 * pcssK;
   float rW = (1.0 - cW) * 0.25;
-  float litClose = cW * shBilin(smap, clamp(sc.xy, tx, hi), mapSize, zr) + rW * (
-    shBilin(smap, clamp(sc.xy + dA, tx, hi), mapSize, zr + dzA2 * rSign) +
-    shBilin(smap, clamp(sc.xy - dA, tx, hi), mapSize, zr - dzA2 * rSign) +
-    shBilin(smap, clamp(sc.xy + dB, tx, hi), mapSize, zr + dzB2 * rSign) +
-    shBilin(smap, clamp(sc.xy - dB, tx, hi), mapSize, zr - dzB2 * rSign)
+  float litClose = cW * shBilinSlope(smap, clamp(sc.xy, tx, hi), mapSize, zr, dzTx) + rW * (
+    shBilinSlope(smap, clamp(sc.xy + dA, tx, hi), mapSize, zr + dzA2, dzTx) +
+    shBilinSlope(smap, clamp(sc.xy - dA, tx, hi), mapSize, zr - dzA2, dzTx) +
+    shBilinSlope(smap, clamp(sc.xy + dB, tx, hi), mapSize, zr + dzB2, dzTx) +
+    shBilinSlope(smap, clamp(sc.xy - dB, tx, hi), mapSize, zr - dzB2, dzTx)
   );
   return mix(1.0, litClose, shInt);
 }

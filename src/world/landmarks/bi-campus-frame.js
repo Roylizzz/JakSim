@@ -231,9 +231,21 @@ export function buildBaitulIhsan(ctx,{fid,ring},m) {
   }
   const t=[-971.16,-347.51];
   if(pointInRing(...t,ring)){
-    cyl(m.stone,...t,10.18,16.2,.94,.74,12);
-    cyl(m.trim,...t,26.38,.61,1.17,1.18,12);
-    cyl(m.blue,...t,26.99,2.18,1.05,.05,12);
+    // The exterior photographed from Budi Kemuliaan has a square stepped
+    // stone tower with a bracket cornice, not a cylindrical minaret.
+    const f=lk.frame(t[0],t[1],.38);
+    rect(m.stone,f,0,0,10.18,2.72,12.73,2.72);
+    rect(m.trim,f,0,0,22.91,3.35,.30,3.35);
+    rect(m.stone,f,0,0,23.21,3.52,.65,3.52);
+    rect(m.trim,f,0,0,23.86,3.08,.21,3.08);
+    rect(m.stone,f,0,0,24.07,2.38,3.39,2.38);
+    rect(m.trim,f,0,0,27.46,3.04,.28,3.04);
+    rect(m.stone,f,0,0,27.74,3.22,.55,3.22);
+    put(m.blue,lk.polyLimasan(lk.rect(f,-1.48,1.48,-1.48,1.48),28.29,.88,0,.35,2));
+    for (const y of [13.08,16.68,20.27,25.10]){
+      rect(m.dark,f,0, y<23?-1.355:-1.187,y,.27,.80,.025);
+      rect(m.dark,f,0, y<23?1.355:1.187,y,.27,.80,.025);
+    }
   }
   // The shallow flat roof on the southern wing is visible in the aerial.
   rect(m.stone,cf,-11.1,27.4,10.18,10.8,.5,9.7);

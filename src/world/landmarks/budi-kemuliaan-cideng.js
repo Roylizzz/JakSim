@@ -1,5 +1,5 @@
 import { computeWallAlignedOBB, distToRingBoundary, pointInRing } from '../arch/tectonic-kernel.js';
-import { put3DText } from './text-3d.js';
+import { mountBudiHospitalName } from './bi-physical-signs.js';
 
 export const BUDI_WINGS = ['w497570470', 'w497570471', 'w497570472', 'w497570473'];
 export const CIDENG_ROW = ['w497570556', 'r9117637', 'w497570558', 'w497570567'];
@@ -93,7 +93,7 @@ export function createBudiCideng(ctx,m) {
     }
     k.surface(m.olive,verts);
     const n=f.v.map(x=>-x),[x,z]=f.P(-18.1,-16.14);
-    put3DText(LMK,m.letters,'BUDI KEMULIAAN',x,20.88,z,...n,.61,.09,fid,.08,.03);
+    mountBudiHospitalName(LMK,fid,m.letters,x,z,...n);
     roof(m.olive,f,-26.05,26.17,1.98,16.32,18.92,20.45);
     // End piece attached to the green metal pitch. No invented rooftop pad
     // or repeated mechanical objects over inaccessible sloped roof.

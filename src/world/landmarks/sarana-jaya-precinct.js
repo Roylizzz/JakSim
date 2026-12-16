@@ -3,10 +3,11 @@ import { union } from 'polyclip-ts';
 import { computeWallAlignedOBB, PLINTH_EMBED_Y } from '../arch/tectonic-kernel.js';
 import { registerParcelExclusion } from '../arch/parcel-ledger.js';
 import { effectiveCrownRadius } from '../vegetation/tree-clearance.js';
+import { buildSaranaArrival, planSaranaEastArrival } from './bi-visible-fronts.js';
 import { parkVehicle } from '../../sim/parked-cars.js';
 import { put3DText } from './text-3d.js';
 import {
-  SARANA_ID,SARANA_REAR,PRAJA_ID,NORTH_LOW,PALE_LOW,planSaranaGround,
+  SARANA_ID,SARANA_REAR,PRAJA_ID,NORTH_LOW,PALE_LOW,planSaranaGround,saranaFrame,
 } from './sarana-jaya-plan.js';
 
 // The 17-floor count is from owner, not the 16-floor default atlas:
@@ -169,7 +170,13 @@ export function initSaranaPrecinct(ctx,glass,path){
   const r=ctx.ROADS.filter(({pl,r})=>!r.y&&pl.p.some(near)).map(({pl,r})=>({l:pl.p,w:r.w||3}));
   const old=(ctx.WORLD_ANCHORS?.parkedVehicles||[]).filter(p=>near([p.x,p.z]));
   const C=(sp,s)=>effectiveCrownRadius(sp,s*1.20);
-  const plan=planSaranaGround(r,b,C,old), put=(m,g)=>LMK.put(m,g,-1,{keepMacro:true});
+  const arrival=planSaranaEastArrival(ctx);
+  const exclusion=arrival && [saranaFrame(arrival.f.cx,arrival.f.cz,arrival.f.a),15.4,5.2];
+  const plan=planSaranaGround(r,b,C,old,exclusion), put=(m,g)=>LMK.put(m,g,-1,{keepMacro:true});
+  if(arrival){
+    buildSaranaArrival(ctx,arrival,{stone:mat.pale,pave:mat.pave,soil:mat.soil});
+    registerParcelExclusion(ctx,arrival.f.cx,arrival.f.cz,6.7,2.6,arrival.f.a,'sarana-arrival-forecourt');
+  }
   const B=(m,f,l,w,y,t)=>put(m,ctx.box(LK.frame(f.x,f.z,f.a),0,0,y,l,t,w));
   const pockets=[];
   for(const [f,l,w] of plan.walks) {

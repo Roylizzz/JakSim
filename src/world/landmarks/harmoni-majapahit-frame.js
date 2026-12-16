@@ -1,3 +1,4 @@
+import { mountedHarmoniSign } from './harmoni-mounted-signs.js';
 import { civicKit } from './civic-kit.js';
 import { pointInRing } from '../arch/tectonic-kernel.js';
 
@@ -80,7 +81,7 @@ export function planAcset(ring){
 
 export function initMajapahitFrame(ctx){
   const { LMK,addDet,LK,roadIntel }=ctx, {box,ext,frame,quad,tris,edges,safeInset,hollowParapet,polyLimasan}=LK;
-  const {solid,glass,white,cream,iron,deck,pave,soil,turf,text,outward}=civicKit(ctx);
+  const {solid,glass,cream,iron,deck,pave,soil,turf,outward}=civicKit(ctx);
   const skins={
     pale:solid(0xbfbdb0,'hmpPale',.71),zinc:solid(0x919892,'hmpZinc',.62,.23),dark:solid(0x59605c,'hmpDark',.73),
     olive:solid(0x666d56,'hmpOlive',.75),clay:solid(0x9e5038,'hmpClay',.78),white:solid(0xd9d8c8,'hmpWhite',.7),
@@ -128,8 +129,13 @@ export function initMajapahitFrame(ctx){
     for(const s of [-1,1])put(skins.silver,box(f,s*W*.495,.02,.35,.34,16.58,.56));
     strips(put,f,glass,W,Math.max(4,Math.round(W/1.82)));
     put(skins.dark,box(f,0,.34,3.26,W-.34,.18,1.19));
-    put(skins.silver,box(f,0,.84,3.45,W-.61,.51,.18));
-    for(const [i,ch] of [...'ACSET'].entries()) text(i===1?sun:indigo,ch,f,(i-2)*.62,.945,3.58,.43,fid,.062);
+    // Operator's physically mounted entrance plaque, not the branded
+    // brochure lockup: no tagline, no decorative slashes, no extra logo.
+    put(skins.silver,box(f,0,.84,3.40,W-.61,1.12,.18));
+    const [signX,signZ]=f.P(0,.928);
+    mountedHarmoniSign(LMK,'acset',{navy:indigo,gold:sun},{
+      x:signX,z:signZ,y:3.465,nx:f.v[0],nz:f.v[1],width:Math.min(3.75,W*.32),fid,
+    });
     plate(put,f,W-.64,1.16,.69,pave);
     // Rows of varied parcel roofs under a slender galvanised cover.
     for(const [a0,b0,key,h] of p.caps){
@@ -196,8 +202,8 @@ export function initMajapahitFrame(ctx){
     if(coffee){
       const w=Math.min(best.l-1.1,9.9);
       if(w>3){
-        put(iron,box(best.f,0,.14,3.06,w,.75,.18));
-        text(white,'INSPIRING KOFFIE',best.f,0,.241,3.24,.37,fid,.055);
+        // Tenant identity is available from the picked record; the real
+        // frontage logo/mount was not verified, so don't add a fake sign.
         plate(put,best.f,w,.72,.59,pave);
       }
     }

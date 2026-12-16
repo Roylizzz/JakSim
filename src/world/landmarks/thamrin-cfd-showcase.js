@@ -1,3 +1,4 @@
+import { TC_FRONT_HOSTS, TC_NORTH_FORECOURT, addTcLandscape, addTcSouthEntrance, buildTcNorthArcade, buildTcOppositeHouse, buildThamrinCityWordmark } from './thamrin-city-arrival.js';
 import { buildPullmanRearParking } from './pullman-rear-26.js';
 import { buildTheresia } from './theresia-campus.js';
 import { buildSarinahDeck, buildSarinahCanopy } from './theresia-north.js';
@@ -10,7 +11,7 @@ import { buildExecutiveBase, buildExecutiveTower } from './thamrin-executive.js'
 import { buildGrhaNiagaFrontage } from './grha-niaga-frontage.js';
 import * as THREE from 'three';
 import { pointInRing, distToRingBoundary } from '../arch/tectonic-kernel.js';
-import { pickEdgeFacing } from './official-logos.js';
+import { mkOfficialLogoMat, pickEdgeFacing } from './official-logos.js';
 import { buildOneTower, buildOneAnnex, joinIndonesiaOne } from './indonesia-one.js';
 import { buildBca, buildBcaArrival } from './menara-bca.js';
 import { put3DText, put3DTextOnRing, put3DStandingSign, put3DTextOnArc, mk3DChannelMat } from './text-3d.js';
@@ -30,9 +31,14 @@ import {
  * All `own: true` so ZERO Stage-2 wireframe ghosts or generic OSM balok ever appear!
  */
 export const THAMRIN_CFD_SHOWCASE_CURATION = {
-  w121706055: { n: 'Thamrin City Mall & Cosmo Park Rooftop', h: 38.5, st: 3, t: 'commercial', own: true, note: 'Thamrin City (JaCC, DP Architects / Airmas Asri): pusat belanja batik & grosir modern dengan fasad atrium lengkung utara, rotunda kaca biru NE & SE, huruf 3D merah ThamrinCity, 3 menara lentera piramida emas, & komplek perumahan atap Cosmo Park (73 rumah klaster 2 lantai sesuai OSM, jalan lingkar ber-medali radial merah-krem, kolam laguna jembatan kayu, lapangan tenis utara-selatan & taman zig-zag!).' },
+  w121706055: { n: 'Thamrin City Mall & Cosmo Park Rooftop', h: 38.5, st: 3, t: 'commercial', own: true, note: 'Thamrin City (JaCC, DP Architects / Airmas Asri): pusat belanja batik & grosir modern dengan fasad atrium lengkung utara, rotunda kaca biru NE & SE, huruf serif 3D merah ThamrinCity™, 3 menara lentera piramida emas, & komplek perumahan atap Cosmo Park (73 rumah klaster 2 lantai sesuai OSM, jalan lingkar ber-medali radial merah-krem, kolam laguna jembatan kayu, lapangan tenis utara-selatan & taman zig-zag!).' },
   w849812055: { n: 'Thamrin City · North Curved Skylight Arcade', h: 10.5, st: 3, t: 'commercial', own: true, note: 'Kanopi arkade skylight kaca hijau-biru melengkung di sepanjang drop-off utama utara Jl. H.M. Saleh Ishak.' },
   w849812054: { n: 'Thamrin City · North Main Porte-Cochere', h: 7.0, st: 3, t: 'commercial', own: true, note: 'Porte-cochere lobi utama utara 5-bay berusuk beton putih + jembatan pejalan kaki beratap menuju halte drop-off Jl. H.M. Saleh Ishak.' },
+  w155106895: { n: 'SDN Kebon Kacang · Kompleks No. 48', h: 10.3, lv: 2, st: 3, t: 'school', own: true, note: 'Kompleks sekolah di seberang Thamrin City, Jl. Kebon Kacang Raya No. 48. Tapak publik dan atap sesuai peta serta citra udara; visi fasad diperkirakan.' },
+  w494044946: { n: 'Bangunan Sebelah Shalva · Kebon Kacang', h: 8.4, st: 3, own: true, note: 'Tapak terpisah di seberang pusat belanja; fungsi dan penyewa tidak diverifikasi.' },
+  w494044938: { n: 'Bangunan M. Mashabi · Utara Thamrin City', h: 8.8, st: 3, own: true, note: 'Deret bangunan rendah dari atlas dan citra udara. Nama penyewa tidak diterka.' },
+  w494044984: { n: 'Bangunan Pendamping M. Mashabi', h: 8.6, st: 3, own: true, note: 'Tapak sempit di M. Mashabi; konfigurasi muka merupakan perkiraan visual.' },
+  w494044949: { n: 'Bangunan Sudut M. Mashabi', h: 9, st: 3, own: true, note: 'Atap dan massa mengikuti jejak terpisah pada citra udara. Penyewa belum terverifikasi.' },
   w849812056: { n: 'Cosmo Terrace · Thamrin City', h: 158, st: 3, t: 'apartments', own: true, note: 'Cosmo Terrace Thamrin City (158 m): menara apartemen putih ber-kisi terakota & mahkota pergola beton bertingkat 2 + sky-garden atap.' },
   w849812058: { n: 'Cosmo Mansion · Thamrin City', h: 138, st: 3, t: 'apartments', own: true, note: 'Cosmo Mansion Thamrin City (138 m): menara hunian putih ber-balkon cekung dengan sabuk kaca mahkota & rangka baja piramida belah-ketupat putih 3D.' },
   w849812057: { n: 'Cosmo Residence · Thamrin City', h: 101, st: 3, t: 'apartments', own: true, note: 'Cosmo Residence Thamrin City (101 m): menara hunian L-shape krem-putih di sisi timur-selatan dengan penthouse louver tengah & 2 menara piramida sudut kembar.' },
@@ -266,22 +272,15 @@ export function initThamrinCfdShowcase(ctx) {
     }
   };
 
-  /* ============================================================================
-     1) THAMRIN CITY MALL + CURVED NORTH ATRIUM + NE/SE ROTUNDAS + 100% OSM-EXACT COSMO PARK ROOFTOP (w121706055)
-        Verified 1:1 against Google Maps Satellite z20 (`step_14/16/18/20/24/26.png`), drone aerials (`cosmo_drone1/6/9/10.jpg`),
-        and exterior photos (`cosmo_mansion.png`, `tc_ext1.jpg`, `tc_ext2.jpg`):
-        - Warm travertine-concrete base roof deck (kills dark charcoal tar void!)
-        - Monumental curved North Atrium facade (bronze-louver glass center, white slit-window bays, crimson diamond accents,
-          golden-ochre piers, flush 3D red `ThamrinCity`, flanked by 3 full-height golden-ochre pyramidal lantern towers!)
-        - Hero NE Blue-Glass Rotunda (`-1090, 1178`) + golden-orange fluted wall + grounded standing 3D red `ThamrinCity`
-        - Fixed SE Blue-Glass Rotunda (`-1111.5, 1305.5`) with grounded standing 3D red `ThamrinCity` on stone planter pedestal
-          (ZERO overlap with marquee/glass!), framed tenant boxes above, & flush west cheek rainbow louvers
-        - ALL 63 real OSM `REC.p` Cosmo Park townhouses + 10 satellite-verified east poolside townhouses = 73 exact homes
-        - Parallax-corrected asphalt loop streets with alternating B&W curbs, yellow dashes & 4 sunburst brick-red plazas
-        - N-S Blue-in-Green Tennis Court + Zig-Zag Diamond Promenade (5 palm planters, 5 bench alcoves, reflecting pond!)
-        - S-Curved Turquoise Lagoon Pool + Timber Footbridge + North Striped Gazebo + South Ochre Pavilion + 3-Story Clubhouse Link
-          + Grand Cream-Stone East Plaza w/ Octagonal Blue Fountain + SE Cross-Pathed Roof Garden + Exact SW Helical Ramp Drum!
-     ============================================================================ */
+  /* Thamrin City: main entry lettering and public realm from dated
+     frontage photos. Cosmo Park / tower / residence ownership is separate. */
+  const tcArrivalM={
+    red:mat3dRed, tm:matTcWhite, iron:matTcDark, warm:matTcTan, cream:matTcCream,
+    steel:archSolidPBR(new THREE.MeshStandardMaterial({color:0x147d8d,roughness:.43,metalness:.23}),'tcSteelEntrance',{scale:.41,wetK:.19}),
+    paver:matTcAsphalt, lightG:matTcGranite, leaf:matLeafD, stone:matTcTan,
+    clay:matTcTerra, rust:matCosmoRoof, charcoal:matTcDark, glass:matTcRotundaG,
+  };
+  TC_FRONT_HOSTS.forEach((id,i)=>addDet(id,b=>buildTcOppositeHouse(ctx,b,tcArrivalM,i)));
   addDet('w121706055', ({ r, fid, ring, o, cx, cz, scaleR }) => {
     const H = 38.5;
     /* 1. Grounded mitered base plinth + recessed retail ground floor + recessed louvered parking envelope */
@@ -334,11 +333,12 @@ export function initThamrinCfdShowcase(ctx) {
         LMK.put(matTcCrimson, box(fNA, sd * 45.5, vCurve - 3.60, 8.2, 13.5, 14.2, 2.2), fid);
         LMK.put(matTcOchre,   box(fNA, sd * 54.0, vCurve - 5.20, 7.6, 3.8, 30.8, 2.8), fid);
       }
-      /* Flush architectural header fascia + bold 3D red mixed-case `ThamrinCity` cleanly centered inside header (ZERO overhang!) */
+      // The building crown is plain; the raised trademark sits just above
+      // the teal entry arcade, not another sign 35 m up the curtain wall.
       LMK.put(matTcWhite, box(fNA, 0, -2.95, 35.1, 30.8, 4.35, 0.72), fid);
-      LMK.put(matTcDark,  box(fNA, 0, -3.32, 35.55, 27.6, 0.30, 0.22), fid);
-      const [naX, naZ] = fNA.P(0, -3.38);
-      put3DText(LMK, mat3dRed, 'ThamrinCity', naX, 35.72, naZ, -fNA.v[0], -fNA.v[1], 2.48, 0.42, fid, 0.12, 0.22);
+      const q=TC_NORTH_FORECOURT;
+      buildThamrinCityWordmark(ctx,fNA,0,q.v,q.y,q.width,fid,tcArrivalM,{mountingY:9.66});
+
     }
 
     /* ---- 1A-NE) HERO NE BLUE-GLASS ROTUNDA & GOLDEN-ORANGE FLUTED WING (x=-1090, z=1178 — cosmo_mansion.png bottom-left!) ---- */
@@ -362,12 +362,9 @@ export function initThamrinCfdShowcase(ctx) {
       }
       LMK.put(matTcWhite,    cyl(nxR, nzR, 27.0, 0.95, 15.9, 15.9, 28), fid);
       LMK.put(matTcRoofDeck, cyl(nxR, nzR, 27.85, 0.25, 15.0, 15.0, 26), fid);
-      /* Sweeping Curved Ground Entrance Marquee + Stone Planter Pedestal Wall + Grounded Standing 3D Red `ThamrinCity` (ZERO overlap!) */
-      LMK.put(matTcWhite,   cyl(nxR, nzR, 4.75, 1.55, 16.9, 16.9, 30), fid);
-      LMK.put(matWarmLed,   cyl(nxR, nzR, 4.65, 0.12, 16.1, 16.1, 28), fid);
-      LMK.put(matTcGranite, cyl(nxR, nzR, -0.15, 1.98, 17.8, 17.8, 30), fid);
-      LMK.put(matLeafD,     cyl(nxR, nzR,  1.82, 0.50, 17.0, 17.0, 28), fid);
-      put3DTextOnArc(LMK, mat3dRed, matTcDark, 'ThamrinCity', nxR, 1.98, nzR, 17.45, neAng, 1.95, 0.42, fid, { track: 0.10, railH: 0.22 });
+      // Open around this corner: no second red wordmark in the driveway.
+      LMK.put(matTcWhite, cyl(nxR,nzR,4.75,1.55,16.9,16.9,30),fid);
+      LMK.put(matWarmLed, cyl(nxR,nzR,4.65,.12,16.1,16.1,28),fid);
     }
 
     /* ---- 1A-SE) HERO SE MAIN ROTUNDA ENTRANCE (x=-1111.5, z=1305.5 — 1:1 tc_ext1.jpg & tc_ext2.jpg!) ---- */
@@ -406,31 +403,16 @@ export function initThamrinCfdShowcase(ctx) {
         putTectonicColumn(LMK, ctx.LK, { plinth: matAndesite, shaft: matTcWhite, capital: matTcAlu },
           rx + Math.cos(angC) * 20.2, rz + Math.sin(angC) * 20.2, 0.05, 4.90, 0.34, fid);
       }
-      const tenantMats = [matTcStripeO, matTcStripeR, matTcWhite, matTcStripeB, matTcStripeY, matTcStripeG];
-      for (let t = 0; t < 6; t++) {
-        const angT = 0.56 + t * 0.34;
-        const tx = rx + Math.cos(angT) * 21.42, tz = rz + Math.sin(angT) * 21.42;
-        const fT = frame(tx, tz, angT - Math.PI * 0.5);
-        LMK.put(matTcDark,     box(fT, 0, 0, 5.20, 2.75, 1.52, 0.32), fid);
-        LMK.put(tenantMats[t], box(fT, 0, 0.14, 5.28, 2.48, 1.32, 0.20), fid);
+      // Physical plaques visible in the 13 Mar 2026 city photo. Leave
+      // unverified locations plain rather than inventing extra tenant ads.
+      for (const [logo,t] of [['mixue',1.24],['kfc',1.53],['bsi',2.08]]) {
+        const tx=rx+Math.cos(t)*21.43,tz=rz+Math.sin(t)*21.43,fr=frame(tx,tz,t-Math.PI*.5);
+        LMK.put(matTcWhite,box(fr,0,0,5.20,2.74,1.48,.32),fid);
+        const mat=mkOfficialLogoMat(ctx,logo,{mode:'fascia',bg:'#e6e0d7',wPx:224,hPx:160,nightGain:1.11});
+        const geo=new THREE.PlaneGeometry(2.42,1.26).rotateY(fr.ry).translate(...fr.P3(0,.185,5.94));
+        LMK.put(mat,geo,fid);
       }
-      /* 1:1 tc_ext1.jpg & tc_ext2.jpg: Grounded Curved Stone Planter Wall + Hedges + Standing 3D Red `ThamrinCity` BELOW Marquee (ZERO overlap!) */
-      LMK.put(matTcGranite, cyl(rx, rz, -0.15, 2.05, 23.10, 23.10, 32), fid);
-      LMK.put(matTcCream,   new THREE.TorusGeometry(23.12, 0.14, 6, 32).rotateX(Math.PI * 0.5).translate(rx, 1.92, rz), fid);
-      LMK.put(matLeafD,     cyl(rx, rz, 1.92, 0.58, 22.35, 22.35, 30), fid);
-      LMK.put(matBougainv,  cyl(rx, rz, 2.04, 0.46, 22.70, 22.70, 30), fid);
-      put3DTextOnArc(LMK, mat3dRed, matTcDark, 'ThamrinCity', rx, 2.08, rz, 22.85, rotCenterAng, 2.38, 0.48, fid, { track: 0.10, railH: 0.24 });
-
-      /* Paved Arrival Apron + Striped Stalls + Grand Entry Staircase w/ Handrails */
-      LMK.put(matTcAsphalt, box(fRot, -2.0, 32.5, 0.04, 56.0, 0.14, 19.5), fid);
-      LMK.put(matTcGranite, box(fRot, -2.0, 23.6, 0.08, 48.0, 0.18, 4.5), fid);
-      for (let st = 0; st < 6; st++) {
-        LMK.put(matTcGranite, box(fRot, -19.0, 20.2 + st * 0.9, 0.10 + (5 - st) * 0.35, 11.5, 0.38, 1.15), fid);
-      }
-      for (const sd of [-6.0, 6.0]) {
-        LMK.put(matTcWhite, box(fRot, -19.0 + sd, 22.5, 0.10, 0.55, 2.35, 5.8), fid);
-        LMK.put(matTcAlu,   box(fRot, -19.0 + sd, 22.5, 2.48, 0.14, 0.10, 5.6), fid);
-      }
+      addTcSouthEntrance(ctx,fid,tcArrivalM);
 
       /* Right Wing: Recessed Blue-Glass Cantilevered Box Grounded on Tectonic Pilotis + Smooth Pier Ramp */
       LMK.put(matTcRotundaG, box(fRot, 22.0, 11.2, 7.2, 16.0, 10.4, 11.0), fid);
@@ -442,24 +424,10 @@ export function initThamrinCfdShowcase(ctx) {
         putTectonicColumn(LMK, ctx.LK, { plinth: matAndesite, shaft: matTcCream, capital: matTcAlu },
           ...fRot.P(pu, pv), 0.0, 6.85, 0.44, fid, { square: true });
       }
-      {
-        const [rAx, rAz] = fRot.P(24.5, 26.5);
-        const [rBx, rBz] = fRot.P(42.5,  2.5);
-        const rLen = Math.hypot(rBx - rAx, rBz - rAz), rRise = 9.2;
-        const rPitch = Math.atan2(rRise, rLen), rSlopeL = Math.hypot(rLen, rRise);
-        const fRamp = frame((rAx + rBx) * 0.5, (rAz + rBz) * 0.5, Math.atan2(rBz - rAz, rBx - rAx));
-        LMK.put(matTcAsphalt, new THREE.BoxGeometry(rSlopeL, 0.72, 7.8).rotateZ(rPitch).rotateY(fRamp.ry).translate(fRamp.cx, 0.55 + rRise * 0.5, fRamp.cz), fid);
-        for (const sv of [-3.75, 3.75]) {
-          const [px, pz] = fRamp.P(0, sv);
-          LMK.put(matTcWhite, new THREE.BoxGeometry(rSlopeL, 1.12, 0.42).rotateZ(rPitch).rotateY(fRamp.ry).translate(px, 1.25 + rRise * 0.5, pz), fid);
-        }
-        for (const frac of [0.22, 0.52, 0.82]) {
-          const uP = (frac - 0.5) * rLen, yDeck = 0.55 + frac * rRise;
-          for (const sv of [-2.8, 2.8]) {
-            putTectonicColumn(LMK, ctx.LK, { plinth: matAndesite, shaft: matTcCream, capital: matTcWhite }, ...fRamp.P(uP, sv), 0.0, yDeck, 0.36, fid, { square: true });
-          }
-        }
-      }
+      // The old freestanding ramp crossed Jalan Teluk Betung and did not
+      // meet a real deck. Keep the mapped entry drive and the existing
+      // rooftop ramp inside the actual mall, not this speculative flyover.
+
     }
 
     /* ---- 1B) EAST THAMRIN BOULEVARD MAIN DROP-OFF LOBBY (TECTONIC CANOPY + MIXED-CASE 3D `ThamrinCity`!) ---- */
@@ -468,8 +436,7 @@ export function initThamrinCfdShowcase(ctx) {
       putTectonicCanopy(LMK, ctx.LK, {
         fascia: matTcWhite, soffit: matWarmLed, steel: matTcDark,
       }, fEastC, 0, 0, 5.2, 28.0, 7.2, fid, { dir: 1, fasciaH: 0.88, support: 'columns', yGround: 0 });
-      const [eX, eZ] = fEastC.P(0, 6.85);
-      put3DStandingSign(LMK, mat3dRed, matTcDark, 'ThamrinCity', eX, 6.12, eZ, fEastC.v[0], fEastC.v[1], 2.15, 0.44, fid, { track: 0.10 });
+
     }
 
     /* ---- 1C) 3 REAL FULL-HEIGHT GOLDEN-OCHRE PYRAMIDAL LANTERN TOWERS (EXACT OSM GAPS — cosmo_drone1/6/9.jpg & step_26.png!) ---- */
@@ -784,22 +751,7 @@ export function initThamrinCfdShowcase(ctx) {
     if (fid >= 0) Object.assign(FT[fid], { top: H + 15, hTxt: '38,5 m (Mal + Komplek Atap Cosmo Park)', hSrc: 'Thamrin City & Cosmo Park: fasad atrium lengkung utara, rotunda kaca biru NE & SE, huruf 3D merah ThamrinCity, 3 menara lentera piramida emas, 73 rumah klaster OSM, jalan lingkar ber-medali radial, kolam laguna jembatan kayu, clubhouse & lapangan tenis.' });
   });
 
-  /* Thamrin City North Curved Glass Skylight Arcade (w849812055 — OPEN-SIDED SKYLIGHT OVER DROP-OFF, step_26.png 1:1!) */
-  addDet('w849812055', ({ r, fid, ring }) => {
-    const yCan = 7.4;
-    /* Open-sided blue-green curved glass skylight roof slab + white steel perimeter frame (ZERO solid ground wall blocking w1066399528!) */
-    LMK.put(matTcRotundaG, ext([ctx.LK.safeInset(ring, 0.45)], yCan, yCan + 0.42), fid);
-    putHollowParapet(matTcWhite, ring, yCan - 0.15, yCan + 0.85, fid, 0.55);
-    /* Crisp transverse white steel structural ribs + perimeter columns strictly along outer curb edge */
-    const fSk = frame(-1255.0, 1168.5, 0.04);
-    for (let u = -22.0; u <= 22.0; u += 4.4) {
-      LMK.put(matTcWhite, box(fSk, u, 0, yCan + 0.44, 0.34, 0.32, 12.2), fid);
-      if (Math.abs(u) > 12.0 || Math.abs(u) % 8.8 < 0.5) {
-        putTectonicColumn(LMK, ctx.LK, { plinth: matAndesite, shaft: matTcWhite, capital: matTcAlu },
-          ...fSk.P(u, -5.8), 0.0, yCan, 0.30, fid);
-      }
-    }
-  });
+  addDet('w849812055', b => buildTcNorthArcade(ctx,b,tcArrivalM));
 
   /* Thamrin City North Main 5-Bay Ribbed Porte-Cochere + Covered Pedestrian Bridge & Shelter (w849812054 — step_26.png 1:1!) */
   addDet('w849812054', ({ r, fid, ring }) => {
@@ -820,24 +772,23 @@ export function initThamrinCfdShowcase(ctx) {
           ...fPc.P(uRib,  5.2), 0.0, yRoof, 0.38, fid, { square: true });
       }
     }
-    /* Crisp flush 3D red mixed-case `ThamrinCity` bolted cleanly onto North Porte-Cochere header fascia (ZERO bridge/tree overlap!) */
-    const [pcX, pcZ] = fPc.P(0, -5.94);
-    put3DText(LMK, mat3dRed, 'ThamrinCity', pcX, yRoof + 0.04, pcZ, -fPc.v[0], -fPc.v[1], 1.22, 0.26, fid, 0.11, 0.16);
     /* White-roofed Covered Pedestrian Bridge spanning North across drop-off driveway to outer Jl. H.M. Saleh Ishak curved shelter (step_26.png!) */
     LMK.put(matTcWhite, box(fPc, 0, -13.5, 4.65, 3.8, 0.42, 15.8), fid);
     LMK.put(matTcAlu,   box(fPc, -1.65, -13.5, 4.45, 0.18, 0.22, 15.4), fid);
     LMK.put(matTcAlu,   box(fPc,  1.65, -13.5, 4.45, 0.18, 0.22, 15.4), fid);
     for (const vP of [-9.5, -17.5]) {
       for (const uP of [-1.6, 1.6]) {
-        LMK.put(matTcAlu, cyl(...fPc.P(uP, vP), 0.0, 4.65, 0.12, 0.12, 6), fid);
+        const [x,z]=fPc.P(uP,vP);
+        if(ctx.roadIntel?.minGroundEdgeClearance(x,z,{driveOnly:true,maxDist:12})>.4)
+          LMK.put(matTcAlu,cyl(x,z,0,4.65,.12,.12,6),fid);
       }
     }
     /* Long Cream-White Curved Drop-Off / Bus Shelter Canopy lining Jl. H.M. Saleh Ishak (step_26.png upper-center!) */
-    const fSh = frame(-1256.5, 1134.5, 0.20);
-    LMK.put(matTcGranite, box(fSh, 0, 0, -0.04, 48.0, 0.26, 4.6), fid);
-    LMK.put(matTcCream,   box(fSh, 0, 0,  3.85, 48.6, 0.46, 5.2), fid);
-    LMK.put(matWarmLed,   box(fSh, 0, 0,  3.78, 44.0, 0.08, 1.4), fid);
-    for (let uS = -21.0; uS <= 21.0; uS += 7.0) {
+    const fSh = frame(-1251.9, 1136.65, 0.192);
+    LMK.put(matTcGranite, box(fSh, 0, 0, -0.04, 27.0, 0.215, 3.81), fid);
+    LMK.put(matTcCream,   box(fSh, 0, 0,  3.85, 28.4, 0.35, 4.25), fid);
+    LMK.put(matWarmLed,   box(fSh, 0, 0,  3.78, 25.4, 0.08, 1.22), fid);
+    for (let uS = -12.25; uS <= 12.25; uS += 6.125) {
       putTectonicColumn(LMK, ctx.LK, { plinth: matAndesite, shaft: matTcWhite, capital: matTcAlu },
         ...fSh.P(uS, 0), 0.18, 3.88, 0.20, fid);
     }
@@ -1371,6 +1322,7 @@ export function initThamrinCfdShowcase(ctx) {
     const TREES = ctx.state && Array.isArray(ctx.state.TREEDATA) ? ctx.state.TREEDATA : null;
     if (!ctx.state.EXTRA_TREES) ctx.state.EXTRA_TREES = [];
     if (!window.__EXTRA_SHRUBS) window.__EXTRA_SHRUBS = [];
+    addTcLandscape(ctx, tcArrivalM);
 
     const pushTree = (x, z, sp) => {
       if (ctx.thamrinStreetEdge?.(x,z,1.5)) return;
@@ -1886,43 +1838,14 @@ export function initThamrinCfdShowcase(ctx) {
 
         /* Crisp Zebra Crossings & PJU Streetlamps lining Jl. Thamrin Boulevard, Jl. Kebon Kacang Raya & Jl. H.M. Saleh Ishak! */
         for (const [zx, zz, ang] of [
-          [-1098, 1332, 0.0], [-1158, 1332, 0.0],
-          [-1068, 1295, Math.PI * 0.5], [-1044, 1170, 0.0], [-958, 1255, Math.PI * 0.5],
-          [-1256, 1130, 0.18], [-1180, 1141, 0.14],
+          [-1044, 1170, 0.0], [-958, 1255, Math.PI * 0.5],
         ]) {
           const fZb = frame(zx, zz, ang);
           for (let s = -4.2; s <= 4.2; s += 1.4) LMK.put(matTcWhite, box(fZb, s, 0, 0.10, 0.65, 0.04, 4.4), fidWm);
         }
 
-        /* Thamrin City North Curved Arrival Forecourt — Security Boom Gates, Landscaped Median Island & Royal Palm Promenade (step_26.png!) */
-        addPosParkirAndGate(-1176.0, 1146.5, 0.14);
-        addPosParkirAndGate(-1310.0, 1126.0, 0.42);
-        {
-          /* Landscaped curved drop-off divider island between inner drop-off & outer Jl. H.M. Saleh Ishak (step_26.png!) */
-          const islPts = [[-1302, 1138], [-1284, 1148], [-1264, 1152], [-1232, 1155], [-1206, 1154], [-1188, 1148]];
-          for (let i = 0; i < islPts.length - 1; i++) {
-            const [x0, z0] = islPts[i], [x1, z1] = islPts[i + 1];
-            const mx = (x0 + x1) * 0.5, mz = (z0 + z1) * 0.5;
-            if (inHiBld(mx, mz, 2.0) || nearHiRoad(mx, mz, 1.8)) continue;
-            const fI = frame(mx, mz, Math.atan2(z1 - z0, x1 - x0));
-            const lI = Math.hypot(x1 - x0, z1 - z0);
-            LMK.put(matTcGranite, box(fI, 0, 0, 0.06, lI, 0.24, 2.2), fidWm);
-            LMK.put(matTcLawn,    box(fI, 0, 0, 0.22, Math.max(1.0, lI - 0.8), 0.14, 1.4), fidWm);
-            safePlant(mx, mz, 3, true, 1.6, 1.6);
-          }
-          /* Crisp granite north pedestrian sidewalk & royal palms along Jl. H.M. Saleh Ishak */
-          for (let xS = -1320; xS <= -1100; xS += 14.0) {
-            const zS = 1128.0 + (xS + 1320) * 0.115;
-            if (inHiBld(xS, zS, 1.8) || nearHiRoad(xS, zS, 1.8)) continue;
-            LMK.put(matTcGranite, box(frame(xS, zS, 0.12), 0, 0, 0.06, 13.8, 0.20, 3.2), fidWm);
-            LMK.put(matTcDark, cyl(xS, zS, 0.24, 6.4, 0.08, 0.11, 6), fidWm);
-            LMK.put(matWarmLed, box(frame(xS, zS, 0.12), 0, 0.45, 6.55, 0.34, 0.14, 1.1), fidWm);
-            safePlant(xS + 4.5, zS, (Math.abs(Math.round(xS)) % 28 === 0) ? 1 : 3, false, 1.8, 1.8);
-          }
-        }
-
-        /* Dense street trees, palms, shrubs covering ALL remaining empty setbacks across the Thamrin City superblock (keeping rotunda forecourt & parking bays open!) */
-        scatterParkBelt(-1420, -1040, 1110, 1178, 12.0, 12.0, 0.34, false); // Jl. Kebon Kacang Raya / Jl. H.M. Saleh Ishak North Frontage!
+        // Planned forecourts and street trees now use the mapped frontages
+        // above. No guessed boom gates or repeated planting in the lanes.
         scatterParkBelt(-1405, -1324, 1260, 1430, 12.0, 12.0, 0.24, false); // Keep courtyard and Avenue I clear; frontage owns its planting.
         scatterParkBelt(-1220, -1196, 1320, 1438, 12.0, 12.0, 0.45, false); // West edge palm screen beside Thamrin Executive & South Parking!
         scatterParkBelt(-1035,  -925, 1135, 1345, 12.0, 12.0, 0.38, false); // Ascott Jakarta & Jl. Kebon Kacang Raya tropical palms!

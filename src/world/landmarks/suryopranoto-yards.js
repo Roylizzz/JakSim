@@ -147,7 +147,7 @@ export function initSuryopranotoYards(ctx) {
   }
   cars(a,8.45,3,[0,1],4.04,h);
   cars(a,21.6,8,[0,1,3,5,6,7],4.04,h);
-  cars(a,49.2,4,[0,2],4.04,h);
+  cars(a,49.2,1,[0],4.04,h); // Keep the STIE portal opening clear.
   motos(a,74,8,3.78,h);
   motos(a,93.4,10,3.64,h);
   for(const [u,d,sp] of [[19.03,4.31,'ketapang_tier'],[46.66,4.35,'glodokan'],

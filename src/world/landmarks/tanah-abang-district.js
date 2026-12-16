@@ -1,4 +1,6 @@
+import { buildHospitalCourt } from './bi-visible-fronts.js';
 import { BUDI_WINGS, CIDENG_ROW, createBudiCideng, buildBudiCidengParcel } from './budi-kemuliaan-cideng.js';
+import { buildBiRearParcels } from './bi-rear-parcels.js';
 import { kampungBaliSchool, hatiSuciPark, wismaSakura, hatiSuciWing } from './hati-suci.js';
 import * as THREE from 'three';
 import { createFachrudinWest } from './fachrudin-west.js';
@@ -693,6 +695,12 @@ export function initTanahAbangDistrict(ctx, shared) {
   };
   const bk=createBudiCideng(ctx,bkM);
   buildBudiCidengParcel(ctx,bkM);
+  buildHospitalCourt(ctx,bkM);
+  buildBiRearParcels(ctx,{
+    pave:precinctMat('bkOldPaver',0x9b9482), edge:precinctMat('bkPaverLip',0xc0bba9),
+    soil:precinctMat('bkDryField',0x717353), mulch:precinctMat('bkMulch',0x5c5947),
+    lightEarth:precinctMat('bkPlantSilt',0x71664e),
+  });
   addDet(BUDI_WINGS[0],bk.main);
   for(let i=1;i<BUDI_WINGS.length;i++) addDet(BUDI_WINGS[i],b=>bk.wing(b,i-1));
   addDet(CIDENG_ROW[0],bk.longClay);
@@ -956,19 +964,7 @@ export function initTanahAbangDistrict(ctx, shared) {
 
       hatiSuciPark(ctx,shared,matDistEmer);
 
-      /* (ii) RS Budi Kemuliaan Arrival Forecourt & Ambulance Bay ([-1052, -312] — verified rd=6.7, bd=10.9, wd=31.2!) */
-      const fBk = frame(-1052.0, -312.0, 0.22);
-      LMK.put(stoneLM,       box(fBk, 0, 0, -0.15, 14.5, 0.36, 11.0), -1);
-      LMK.put(matCoolGrey,   box(fBk, 0, 0,  0.20, 13.4, 0.06,  9.8), -1);
-      const fBkAmb = frame(-1054.0, -311.5, 0.22);
-      LMK.put(matWhiteClean, box(fBkAmb, 0, 0, 0.40, 4.9, 1.95, 1.88), -1);
-      LMK.put(spbuRed,       box(fBkAmb, 0, 0, 1.04, 4.96, 0.28, 1.92), -1);
-      LMK.put(w1SkyGlass,    box(fBkAmb, 1.65, 0, 1.44, 0.85, 0.62, 1.82), -1);
-      LMK.put(spbuRed,       box(fBkAmb, 1.35, 0, 2.36, 0.45, 0.18, 1.15), -1);
-      putPlanterBed(...fBk.P(4.2, 2.6), 0.22, 4.6, 1.8);
-      putBenchAndBin(...fBk.P(4.0, -2.8), 0.22);
-
-      /* (iii) Tanah Abang Timur / Kali Cideng West Community Park & Circular Plaza ([-1188, -318] & [-1220, -334] & [-1068, -286]!) */
+      /* (iii) Tanah Abang Timur / Kali Cideng West Community Park & Circular Plaza, opposite bank */
       const fCid = frame(-1188.0, -318.0, 0.14);
       LMK.put(stoneLM,     box(fCid, 0, 0, -0.15, 36.0, 0.34, 24.0), -1);
       LMK.put(matCemLawn,  box(fCid, 0, 0,  0.19, 34.2, 0.08, 22.2), -1);
@@ -980,8 +976,6 @@ export function initTanahAbangDistrict(ctx, shared) {
       putPlanterBed(...fCid.P( 10.5,  6.2), 0.14, 7.6, 2.4);
       putBenchAndBin(...fCid.P(-9.5,  5.5), 0.14);
       putBenchAndBin(...fCid.P( 9.5, -5.5), 0.14);
-      putBenchAndBin(-1068.0, -286.0, 0.18);
-      putPlanterBed(-1068.0, -281.5, 0.18, 6.8, 1.8);
 
       /* (iv) Shot A — Bank Sinarmas / Midpoint / Ibis Landscaped Arrival Plazas ([-1310, -18], [-1332, -126], [-1366, 76]!) */
       for (const [px, pz, yaw, pL, pW] of [
@@ -1223,7 +1217,6 @@ export function initTanahAbangDistrict(ctx, shared) {
       [-1354, -1341, 408, 438],   // Blok A East Pedestrian Promenade
       [-1323, -1307, 84, 100],    // Fachrudin North Pocket Park
       [-1752, -1738, 338, 358],   // Jatibaru Wholesale Loading Pocket
-      [-1060, -1044, -319, -305], // RS Budi Kemuliaan Ambulance Forecourt
       [-1230, -1165, -356, -280], // Tanah Abang Timur / Kali Cideng RPTRA & Community Park
       [-1384, -1264, -334, -252], // Shot 3 Taman RPTRA Tanah Abang II-III + Civic Connector + Parking Courts + ATM/Kiosk
       [-1476, -1448, -272, -252], // Shot 3 Lapangan Warga Kampung Bali Futsal/Badminton Court
@@ -1234,12 +1227,10 @@ export function initTanahAbangDistrict(ctx, shared) {
     ctx.CUSTOM_NO_TREE_RECTS = (ctx.CUSTOM_NO_TREE_RECTS || []).concat([
       [-1229, -1199, 873, 891],   // Keep basketball court surface clear of random trees
       [-1421, -1406, 828, 842],   // Keep RSUD ambulance court clear
-      [-1059, -1045, -318, -306], // Keep RS Budi Kemuliaan ambulance court clear
       [-1194, -1182, -324, -312], // Keep Tanah Abang Timur gazebo center clear
       [-1364, -1264, -332, -290], // Keep Shot 3 RPTRA + Civic Connector Plaza + Parking Bay clear of stray trees!
       [-1476, -1448, -272, -252], // Keep Shot 3 Lapangan Warga Kampung Bali court clear!
       [-1520, -1500, -298, -282], // Keep Shot 3 West Parking Bay stalls clear
-      [-1056, -1036, -288, -272], // Keep RS Budi Kemuliaan Parking Bay clear
     ]);
   }
 

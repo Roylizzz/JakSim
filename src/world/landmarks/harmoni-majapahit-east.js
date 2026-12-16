@@ -1,6 +1,5 @@
 import { pointInRing, distToRingBoundary, PLINTH_EMBED_Y } from '../arch/tectonic-kernel.js';
 import { distToPolyline } from './monas-park-plan.js';
-import { put3DText } from './text-3d.js';
 import { rectsWithHoles } from './komdigi-site-plan.js';
 
 // Suryopranoto/Majapahit: no reuse of the Thamrin Sarinah mall facade or its logo.
@@ -112,8 +111,8 @@ export function buildHarmoniEast(ctx,b,m,id){
     for(const s of [-1,1])bar(m.trim,fr,u+s*2.55,-.26,.189,.218,2.99,.341,'entry-post');
     bar(m.metal,fr,u,-.76,3.29,6.48,.26,1.71,'entry-cover');
     bar(m.dark,fr,u,-1.607,3.255,6.55,.53,.10,'entry-fascia');
-    const [x,z]=fr.P(u,-1.681);
-    put3DText(LMK,m.trim,'WISMA SARINAH',x,3.37,z,...east.n,.258,.059,b.fid,.12,.036);
+    // Operator listings verify the picked name/address, but not exterior sign artwork.
+    // Keep the entrance trim without inventing signage or copying the Thamrin mall mark.
   }else{
     if(cfg.roof==='pitched'){
       LMK.put(m.warm,LK.polyLimasan(ring,h+.024,2.27,.05,4.2,4),b.fid,{role:'small-pitched-roof'});

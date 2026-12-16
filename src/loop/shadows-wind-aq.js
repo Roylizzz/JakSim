@@ -165,7 +165,9 @@ function renderCityShadow(L, shRefreshed = false) {
     U.uCityShMat.value.copy(CITYSH.bias).multiply(C.projectionMatrix).multiply(C.matrixWorldInverse);
     U.uCityShTex.value = CITYSH.rt.texture; U.uCityOn.value = 1;
     U.uCityTexel.value = 1 / CITYSH.size; U.uCityTexW.value = texW;
-    U.uCityBias.value = (texW * 0.18) / Math.max(1, C.far - C.near);
+    const sinEC = Math.max(0.14, Math.min(0.999, L.y));
+    const cotEC = Math.min(4.2, Math.sqrt(Math.max(0, 1 - sinEC * sinEC)) / sinEC);
+    U.uCityBias.value = (texW * (0.34 + 0.95 * cotEC)) / Math.max(1, C.far - C.near);
     CITYSH.last.copy(L); CITYSH.lastF = ctx.state.frame; CITYSH.lastBakeMs = nowMs; CITYSH.lastCasterN = DYN.staticCast.length;
     CITYSH.bakedMacroRev = CITYSH.macroRev || 0; CITYSH.bakedFrame = ctx.state.frame;
     // A city bake must never expose a newer fracture than the local map
@@ -568,11 +570,12 @@ function fitShadow(L) {
   const w = Math.min(SH_CAP, Math.max(x1 - x0, y1 - y0, 28) * 1.06);
   /* 1/2-octave scale quantization + generous headroom (1.24x build, 1.85x shrink) keeps orbits & pans comfortably inside baked frustum! */
   const still = Math.abs(CAM.vel.lz) < 0.04;
-  if (!(SH.S >= w * 1.04)) SH.S = _shQuant(w * (still ? 1.20 : 1.24)); else if (SH.S > w * (still ? 1.82 : 1.90)) SH.S = _shQuant(w * (still ? 1.18 : 1.24));
+  let nextS = SH.S || _shQuant(w * 1.20);
+  if (!(nextS >= w * 1.04)) nextS = _shQuant(w * (still ? 1.20 : 1.24)); else if (nextS > w * (still ? 1.82 : 1.90)) nextS = _shQuant(w * (still ? 1.18 : 1.24));
   const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-  if (!SH.A) { SH.A = sun; SH.B = null; SH.SA = SH.S; SH.f = 0; }
-  SH.I0 = sun.intensity; SH.SA = SH.S;
-  const S = SH.SA, tex = S / CFG.shadow;
+  if (!SH.A) { SH.A = sun; SH.B = null; SH.S = nextS; SH.SA = nextS; SH.f = 0; }
+  SH.I0 = sun.intensity;
+  const S = nextS, tex = S / CFG.shadow;
   const dMin = z0 - 30, dMax = z1 + 390 * L.y + 90, lk = L.x.toFixed(3) + ',' + L.y.toFixed(3) + ',' + L.z.toFixed(3), F0 = SH.fit;
   const gm = Math.max(tex * 6, Math.min(S * 0.09, Math.max(tex * 6, (S - w) * 0.35)));
   const same = F0 && F0.S === S && F0.lk === lk;
@@ -589,25 +592,34 @@ function fitShadow(L) {
   else { cz = Math.round(((dMin + dMax) * 0.5) / zSnap) * zSnap; halfZ = _shQuantHalfZ((dMax - dMin) * 0.5 + 96); }
   const sig = cx.toFixed(1) + ',' + cy.toFixed(1) + ',' + cz.toFixed(1) + ',' + halfZ.toFixed(0) + ',' + S.toFixed(1) + ',' + lk;
   const shChanged = sig !== SH.sig;
-  /* Bounds-safe deferral: while viewport + Z depth stay strictly inside ALREADY-BAKED F0 (including zoom-in where S <= F0.S),
-     F0 covers 100% of on-screen pixels — keep using F0 cleanly until viewport reaches F0's boundary or camera settles! */
+  /* Bounds-safe deferral for same-scale lateral pans; during zoom-in across octave steps,
+     step down cleanly (max 95ms throttle for 1-step shrink, immediate on >2x shrink) so 7200m
+     overview shadow maps never linger onto close-up roofs/streets! */
   const insideBaked = Boolean(
     F0 && F0.lk === lk
     && x0 >= F0.cx - F0.S * 0.485 && x1 <= F0.cx + F0.S * 0.485
     && y0 >= F0.cy - F0.S * 0.485 && y1 <= F0.cy + F0.S * 0.485
     && dMin >= F0.cz - F0.halfZ && dMax <= F0.cz + F0.halfZ
   );
+  const scaleCloseEnough = Boolean(
+    F0 && (
+      S >= F0.S * 0.72
+      || (S >= F0.S * 0.48 && (nowMs - (SH._lastPanBakeMs || 0)) < 95)
+    )
+  );
   const deferPanShadow = Boolean(
     shChanged && SH.sig && !ctx.state.__warming && panFast
-    && insideBaked && S <= (F0 ? F0.S * 1.01 : 0)
+    && insideBaked && S <= (F0 ? F0.S * 1.01 : 0) && scaleCloseEnough
   );
   if (shChanged && !deferPanShadow) {
     SH.needStatic = true;
     SH._forceImmediate = true;
     SH._lastPanBakeMs = nowMs;
   }
-  /* Update SH.fit AND sun.shadow.camera atomically ONLY when not deferred -> zero F0 desync or clipped pan shadows! */
+  /* Update SH.S, SH.SA, SH.fit AND sun.shadow.camera atomically ONLY when not deferred -> zero F0/bias desync! */
   if ((shChanged && !deferPanShadow) || !SH.sig) {
+    SH.S = S;
+    SH.SA = S;
     if (!SH.fit) SH.fit = { S, lk, cx, cy, cz, halfZ };
     else { SH.fit.S = S; SH.fit.lk = lk; SH.fit.cx = cx; SH.fit.cy = cy; SH.fit.cz = cz; SH.fit.halfZ = halfZ; }
     const sc = sun.shadow.camera;
@@ -619,8 +631,10 @@ function fitShadow(L) {
     sc._reversedDepth = REV_Z;
     sc.updateProjectionMatrix();
     const depthSpan = Math.max(400, sc.far - sc.near);
-    sun.shadow.bias = (REV_Z ? 1 : -1) * Math.min(0.00034, Math.max(0.000018, (tex * 0.19) / depthSpan));
-    sun.shadow.normalBias = Math.min(0.46, Math.max(0.012, tex * 0.16));
+    const sinE = Math.max(0.14, Math.min(0.999, L.y));
+    const cotE = Math.min(4.2, Math.sqrt(Math.max(0, 1 - sinE * sinE)) / sinE);
+    sun.shadow.bias = (REV_Z ? 1 : -1) * Math.min(0.0022, Math.max(0.000022, (tex * (0.24 + 0.34 * cotE)) / depthSpan));
+    sun.shadow.normalBias = Math.min(1.35, Math.max(0.018, tex * 0.24));
     U.uShadowBias.value = sun.shadow.bias;
     U.uShadowDepthSpan.value = depthSpan;
     if (U.uShadowTexM) U.uShadowTexM.value = tex;

@@ -1,3 +1,4 @@
+import { mountedHarmoniSign } from './harmoni-mounted-signs.js';
 import { civicKit } from './civic-kit.js';
 import { put3DText } from './text-3d.js';
 import { SURYOPRANOTO_CURATION } from './suryopranoto-plan.js';
@@ -31,6 +32,10 @@ export function initSuryopranotoSouth(ctx) {
   const { box, ext, edges, safeInset, hollowParapet, offR }=ctx.LK;
   const { iron, tones, pave, brick, deck, cream, glass, teal, white, path, solid, upright }=civicKit(ctx);
   const campusGreen=solid(0x2c6545,'stieGreen',.48), campusGrey=solid(0xaebbbb,'stieGrey',.54,.07);
+  const paint={
+    green:solid(0x136133,'stieSignGreen',.48), gold:solid(0xcbab51,'stieCrestGold',.51,.31),
+    border:solid(0x2a5637,'stieCrestGreen',.56), pale:solid(0xeee7cb,'stieCrestIvory',.48),
+  };
   const best=(es,d)=>es.reduce((a,b)=>dot(a.n,d)>dot(b.n,d)?a:b);
   function build({ring,fid},id,kind) {
     const campus=kind==='A', corner=kind==='C';
@@ -132,12 +137,12 @@ export function initSuryopranotoSouth(ctx) {
           }
         }
         bay(campusGrey,u,-.93,3.17,w,.17,1.14);
-        bay(campusGrey,u,-1.23,3.34,8.55,.93,.18);
+        bay(campusGrey,u,-1.23,3.34,8.55,1.48,.18);
         for(const t of [-3.04,3.04])bay(campusGreen,u+t,-.68,.26,.31,2.93,.36);
-        for(let k=0;k<3;k++)bay(pave,u,-.79-.16*k,.235,6.25,.19-k*.052,.48);
-        const [x,z]=fr.P(u,-1.337);
-        put3DText(LMK,campusGreen,'STIE',x,3.87,z,e.n[0],e.n[1],.28,.08,fid,.08,.05);
-        put3DText(LMK,campusGreen,'JAYAKUSUMA',x,3.51,z,e.n[0],e.n[1],.29,.08,fid,.08,.05);
+        const [x,z]=fr.P(u,-1.318),[nx,nz]=e.n;
+        mountedHarmoniSign(LMK,'campus',paint,{
+          x:x-nz*1.10,z:z+nx*1.10,y:3.411,nx,nz,width:5.45,fid,
+        });
         const f=ctx.LK.frame(...fr.P(u,-.32),fr.a+Math.PI);
         put(campusGrey,upright(f,[[-2.11,12.77],[-2.11,13.34],[0,13.96],[2.11,13.34],[2.11,12.77]],.26,.03));
         bay(teal,u,-.711,12.78,1.34,.52,.10);

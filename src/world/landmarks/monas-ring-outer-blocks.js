@@ -1,4 +1,5 @@
 import { MAJAPAHIT_FRAME_CURATION, initMajapahitFrame } from './harmoni-majapahit-frame.js';
+import { dressHarmoniRearParcels } from './harmoni-rear-parcels.js';
 import { gambirPublicRealm } from './gambir-public-realm.js';
 import { veteranFrontage } from './veteran-frontage.js';
 import { prasastiSurroundings } from './prasasti-surroundings.js';
@@ -635,6 +636,7 @@ export function initMonasRingOuterBlocks(ctx) {
     }
   });
   initMajapahitFrame(ctx);
+  dressHarmoniRearParcels(ctx);
   buildHeritageVilla('w448433532',  12.0, matWhite, tileM, { rise: 3.4 });
 
   /* ============================================================================

@@ -2,6 +2,7 @@ import { initTomangCideng } from './tomang-cideng.js';
 import { initHarmoniPlazaStreets } from './harmoni-plaza-streets.js';
 import { initHarmoniAprons } from './harmoni-aprons.js';
 import { initSuryopranotoYards } from './suryopranoto-yards.js';
+import { initHarmoniMajapahitFrontage } from './harmoni-majapahit-frontage.js';
 import { initSuryopranotoSouth } from './suryopranoto-south.js';
 import { initPodomoroCity } from './podomoro-city.js';
 import { initCentralPark } from './central-park.js';
@@ -30,6 +31,7 @@ export function getWestLandmarkTasks(ctx) {
     ['tomangRayaCorridor', () => initTomangRayaCorridor(ctx)],
     ['tomangMidCorridor', () => initTomangMidCorridor(ctx)],
     ['suryopranotoYards', () => initSuryopranotoYards(ctx)],
+    ['harmoniMajapahitFrontage', () => initHarmoniMajapahitFrontage(ctx)],
     ['tomangBridgeCorridor', () => initTomangBridgeCorridor(ctx)],
     ['grogolTrisaktiUntar', () => initGrogolTrisaktiUntar(ctx)],
     ['grogolCampus', () => initGrogolCampus(ctx)],

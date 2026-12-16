@@ -48,8 +48,8 @@ function rectClear(k,f,l,w,rr=.31,rb=.31){
   }
   return true;
 }
-export function planSaranaGround(roads,blds,crown,parked=[]){
-  const K=clearance(roads,blds,KZONE), occupied=[], walks=[], bays=[], trees=[];
+export function planSaranaGround(roads,blds,crown,parked=[],arrival=null){
+  const K=clearance(roads,blds,KZONE), occupied=arrival?[arrival]:[], walks=[], bays=[], trees=[];
   const make=(a,b)=>saranaFrame((a[0]+b[0])/2,(a[1]+b[1])/2,Math.atan2(b[1]-a[1],b[0]-a[0]));
   const block=(x,z,r)=>occupied.some(([g,l,w])=>{
     const X=x-g.x,Z=z-g.z;
@@ -58,6 +58,10 @@ export function planSaranaGround(roads,blds,crown,parked=[]){
   for(const [a,b,w] of WALKS){
     const l=Math.hypot(b[0]-a[0],b[1]-a[1]), f=make(a,b);
     if(!rectClear(K,f,l,w,.08,.21))continue;
+    if(arrival && [f.p(-l/2,0),[f.x,f.z],f.p(l/2,0)].some(([x,z])=>{
+      const [b,L,W]=arrival,X=x-b.x,Z=z-b.z;
+      return Math.abs(X*b.u+Z*b.v)<L/2+w && Math.abs(-X*b.v+Z*b.u)<W/2+w;
+    }))continue;
     walks.push([f,l,w]);occupied.push([f,l,w]);
   }
   for(const [x,z,a] of PARK){

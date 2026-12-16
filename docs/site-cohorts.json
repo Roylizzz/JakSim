@@ -1,14 +1,14 @@
 {
   "version": 1,
   "source": "world.json.gz",
-  "key": "207f4d27d27b2a38f4177d0ca86d3989f8127807d474929c11f30803dcbc3987",
+  "key": "652817676075c923f04f4d32ca049d7951bc0f918a11e0ad918bebe4fdb0da30",
   "world": "b241ae2396b351e6372dc583f7266cb5934d484cc4652844f97f37d674994d20",
   "total": 108369,
   "parts": 209,
   "unique": 108368,
   "poolFlags": 0,
   "groupCounts": {
-    "CIVIC_COMPOUND": 1908,
+    "CIVIC_COMPOUND": 1907,
     "KAMPUNG_ROW": 10148,
     "ESTATE_KOMPLEK": 1034,
     "TOWNHOUSE_CLUSTER": 876,
@@ -31,9 +31,9 @@
     "addressOnUnnamedWay": 15997
   },
   "routes": {
-    "protected": 20684,
+    "protected": 20689,
     "identity": 5701,
-    "civic": 8381,
+    "civic": 8379,
     "wide": 1017,
     "house": 9801,
     "access": 41251,
@@ -42,7 +42,7 @@
     "complex": 9398,
     "cluster": 1376,
     "other": 300,
-    "strip": 578,
+    "strip": 575,
     "conflict": 280
   },
   "districts": {
@@ -62,9 +62,9 @@
       "strip": 9
     },
     "tanah_abang_kampung": {
-      "protected": 3912,
+      "protected": 3917,
       "identity": 982,
-      "civic": 1789,
+      "civic": 1787,
       "house": 1880,
       "access": 9602,
       "row": 1425,
@@ -72,7 +72,7 @@
       "estate": 201,
       "cluster": 165,
       "wide": 300,
-      "strip": 174,
+      "strip": 171,
       "conflict": 80,
       "other": 11
     },
@@ -194,7 +194,7 @@
       "wide": 4
     }
   },
-  "candidates": 22374,
+  "candidates": 22371,
   "pilot": {
     "wide": 46,
     "access": 209,

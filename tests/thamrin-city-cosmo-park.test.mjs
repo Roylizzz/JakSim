@@ -27,9 +27,10 @@ test('Thamrin City & Cosmo Park architectural invariants: OSM-driven village, wa
   assert.doesNotMatch(tcBlock, /const rowDefs\s*=/, 'Crooked synthetic -0.06 rad rowDefs townhouse loop must be replaced by OSM REC.p footprints');
   assert.match(tcBlock, /for \(let i = 0; i < REC\.p\.length; i\+\+\)/, 'Cosmo Park must place its 63 townhouses directly from OSM REC.p footprints');
   assert.match(tcBlock, /addTennisCourt\(-1278\.0,\s*1226\.5/, 'Cosmo Park tennis court must sit N-S in the exact OSM gap');
-  assert.match(tcBlock, /'ThamrinCity'/, 'Thamrin City must emit 3D mixed-case ThamrinCity lettering');
+  assert.match(tcBlock, /buildThamrinCityWordmark/, 'North entry must mount the serif relief above the teal arcade');
+  assert.match(tcBlock, /addTcSouthEntrance/, 'The southeast stone planter has the second verified mark');
   const nCanBlock = code.slice(code.indexOf("addDet('w849812054'"), code.indexOf('const addPartDet'));
-  assert.match(nCanBlock, /'ThamrinCity'/, 'North Main Porte-Cochere w849812054 must mount flush 3D ThamrinCity lettering');
+  assert.doesNotMatch(nCanBlock, /put3DText|buildThamrinCityWordmark/, 'White porch cannot carry a redundant mall logo');
   const mBlock = code.slice(code.indexOf("addPartDet('w849812058'"), code.indexOf("addPartDet('w849812057'"));
   assert.match(mBlock, /addSquareLatticeRing/, 'Cosmo Mansion w849812058 must build its 3D rotated-diamond white space-frame crown');
 });

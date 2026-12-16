@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { thamrinVerge } from '../src/world/streetscape/thamrin-verge.js';
+import { biMarkerSightline } from '../src/world/landmarks/bi-sign-site.js';
 import { isTopasServiceRoof } from '../src/world/landmarks/cideng-thamrin-plan.js';
 import { sarinahBridge, sarinahLanding, SARINAH_JPO } from '../src/world/streetscape/sarinah-jpo.js';
 
@@ -27,6 +28,11 @@ for (const name of ['world','world-canonical']) test(name+': Thamrin bays stay o
   assert(raw.some(b=>b.k==='b' && b.id==='w1226072558'));
   const ctx={Qd,pts2,inRing,ROADS,REC:{b:raw.filter(b=>b.k==='b')}};
   const plan=thamrinVerge(ctx), items=plan.plan(), counts={};
+  const occludesBi=p=>p.sign<0&&p.kind==='bed'&&biMarkerSightline(p.x,p.z,p.halfX,p.halfZ);
+  assert.ok(thamrinVerge({...ctx,REC:{b:ctx.REC.b.filter(b=>b.id!=='w499205077')}}).plan().some(occludesBi),
+    'original generic concrete planter actually occludes this street-facing logo');
+  assert.ok(!items.some(occludesBi),'BI logo remains visible from the Thamrin footway');
+  assert.ok(items.some(p=>p.sign<0&&p.kind==='tree'&&Math.abs(p.z+226.2)<11),'retain existing nearby trees');
   const grates=items.filter(it=>it.grate&&!it.civic),civic=items.filter(it=>it.civic);
   assert.equal(civic.length,3,'supported pits fit both sides of the Bawaslu entrance');
   for(const {x,z} of [...grates,...civic]){

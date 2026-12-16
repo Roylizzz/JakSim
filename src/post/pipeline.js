@@ -440,7 +440,7 @@ class VolumetricPass extends Pass {
         uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
         uCamPos: { value: new THREE.Vector3() }, uIsOrtho: { value: 1 },
         uVolN: { value: 16 }, uMist: { value: 0 }, uMistOff: { value: new THREE.Vector2() }, uFrameJ: U.uFrameJ, uCamMoving: { value: 0 }, uLowSunK: { value: 0 },
-        uShadowTex: U.uShadowTex, uShadowMat: U.uShadowMat, uShadowBias: U.uShadowBias || (U.uShadowBias = { value: -0.0004 }),
+        uShadowTex: U.uShadowTex, uShadowMat: U.uShadowMat, uShadowBias: U.uShadowBias || (U.uShadowBias = { value: -0.0004 }), uShadowTexM: U.uShadowTexM, uShadowDepthSpan: U.uShadowDepthSpan,
         uSmogTex: U.uSmogTex, uSmogP: U.uSmogP, uSmog: U.uSmog,
         uCl: U.uCl, uClY: U.uClY, uClSun: U.uClSun, uClPtr: U.uClPtr, uClPtrRad: U.uClPtrRad, uRayLen: { value: 640 }, uVEye: { value: new THREE.Vector3(0, 2000, 0) }, uStir: { value: new THREE.Vector3() }, uHRange: { value: 1600 }, uClHaze: { value: 0 }, uCityShTex: U.uCityShTex, uCityShMat: U.uCityShMat, uCityOn: U.uCityOn, uCityBias: U.uCityBias, uCityTexel: U.uCityTexel, uCityTexW: U.uCityTexW, uDynShTex: U.uDynShTex, uDynShMat: U.uDynShMat, uDynOn: U.uDynOn, uDynTexel: U.uDynTexel, uDynTexW: U.uDynTexW, uDynBias: U.uDynBias, uShadowTexel: U.uShadowTexel, uSurfTex: U.uSurfTex, uGreenTex: U.uGreenTex, uLampTex: U.uLampTex, uWet: U.uWet, uTime: U.uTime, uSemK: { value: 0 },
         uWeatherLUT: U.uWeatherLUT, uWeatherLUTOn: U.uWeatherLUTOn, uOvercast: U.uOvercast, uRainVol: { value: 0 }, uStormK: cloudU.uStormK, uFlash: U.uFlash, uFlashPos: U.uFlashPos, uFlashCol: cloudU.uFlashCol,
@@ -455,7 +455,7 @@ class VolumetricPass extends Pass {
         uniform vec4 uImpFlash;
         uniform float uNight, uVolOn, uCel, uIsOrtho, uVolN, uMist, uFrameJ, uCamMoving, uLowSunK, uWeatherLUTOn, uOvercast, uRainVol, uStormK, uFlash, uImpFlashK;
         uniform vec2 uMistOff;
-        uniform sampler2D uShadowTex; uniform mat4 uShadowMat; uniform float uShadowBias;
+        uniform sampler2D uShadowTex; uniform mat4 uShadowMat; uniform float uShadowBias, uShadowTexM, uShadowDepthSpan;
         uniform sampler2D uSmogTex; uniform vec4 uSmogP; uniform float uSmog;
         uniform vec4 uCl[12]; uniform float uClY, uRayLen, uClPtrRad; uniform vec3 uClSun; uniform vec4 uClPtr; uniform vec3 uVEye, uStir; uniform float uHRange, uClHaze; uniform float uShadowTexel, uTime, uSemK, uWet; uniform sampler2D uSurfTex, uGreenTex, uLampTex;
         ${CITY_GLSL}
@@ -473,7 +473,9 @@ class VolumetricPass extends Pass {
                  * smoothstep(0.0, 0.05, sc.z) * (1.0 - smoothstep(0.95, 1.0, sc.z));
           if (inside <= 0.001) return 1.0;
           sc.z = uRevZ > 0.5 ? min(sc.z, 0.9995) : max(sc.z, 0.0005);
-          float bAbs = max(abs(uShadowBias), 0.00010);
+          float sinEV = max(normalize(uSunDir).y, 0.14);
+          float cotEV = min(4.2, sqrt(max(0.0, 1.0 - sinEV * sinEV)) / sinEV);
+          float bAbs = max(abs(uShadowBias), (max(uShadowTexM, 0.25) * (0.32 + 0.55 * cotEV)) / max(uShadowDepthSpan, 400.0));
           float zr = uRevZ > 0.5 ? (sc.z + bAbs) : (sc.z - bAbs);
           vec2 mSz = vec2(1.0 / max(uShadowTexel, 1e-5));
           return shBilinV(uShadowTex, sc.xy, mSz, zr);
@@ -559,11 +561,13 @@ class VolumetricPass extends Pass {
           float yMax = min(topY, W0.y + camDist * sinV);
           if (yMax <= W0.y + 1.5) { gl_FragColor = vec4(0.0); return; }
           vec3 sDir = normalize(uSunDir);
-          /* Deterministic world-plane midpoint (0.5) during camera movement -> 0% screen-space jitter instability;
-             gentle temporal IGN refinement when stationary, accumulated smoothly by tmpMat + 2-pass 7-tap separable bilateral filter. */
-          float jOff = fract(volIGN(gl_FragCoord.xy) + uFrameJ);
-          float sliceF = mix(0.5, 0.22 + 0.56 * jOff, 1.0 - uCamMoving);
-          float nSteps = clamp(uVolN, 8.0, 20.0);
+          /* Full-stratum [0.02..0.98] IGN coverage kills 14-slice altitude contour banding both at rest and during pan/zoom:
+             static spatial IGN while moving avoids temporal buzz while 2-pass 7-tap bilateral denoise integrates smoothly! */
+          float jBase = volIGN(gl_FragCoord.xy);
+          float jOff = mix(fract(jBase + uFrameJ), jBase, uCamMoving);
+          float sliceF = 0.02 + 0.96 * jOff;
+          float lowSunStepBoost = (1.0 - smoothstep(0.12, 0.45, sDir.y)) * 3.0;
+          float nSteps = clamp(uVolN + lowSunStepBoost, 10.0, 20.0);
           float scatter = 0.0, tau = 0.0, shSum = 0.0, clGapSum = 0.0, wTot = 0.0, ambS = 0.0, cityGlow = 0.0, rainS = 0.0, flashS = 0.0, impFlashS = 0.0;
           for (int i = 0; i < 20; i++) {
             float fiIdx = float(i);
@@ -794,8 +798,8 @@ class VolumetricPass extends Pass {
           if (isSkyV(z)) return 0.0;
           vec3 W = worldFromDepth(uv, z);
           vec3 sD = normalize(uSunDir);
-          float ins; float sv = shadowVis(W + sD * 0.6, ins);
-          float m = ins > 0.995 ? sv : mix(farVis(W + vec3(0.0, 0.5, 0.0), sD), sv, ins);
+          float ins; float sv = shadowVis(W + sD * max(0.65, uShadowTexM * 0.95), ins);
+          float m = ins > 0.995 ? sv : mix(farVis(W + vec3(0.0, max(0.5, uCityTexW * 0.22), 0.0), sD), sv, ins);
           return m * cloudVis(W);
         }
         void main(){
@@ -2873,8 +2877,11 @@ if (gtao) {
     gtao.normalRenderTarget.dispose();
     gtao.normalRenderTarget = { setSize() {}, dispose() {}, texture: null, depthTexture: null };
   }
-  /* Guard GTAOShader cross() & clamp cosHorizons + Reverse-Z clip-space [0..1] unprojection & sky discard */
+  /* Guard GTAOShader cross(), snap half-res depth texel centers, fix Ortho parallel viewDir, clamp cosHorizons + Reverse-Z clip-space unprojection */
   gtao.gtaoMaterial.fragmentShader = gtao.gtaoMaterial.fragmentShader
+    .replace('vec3 computeNormalFromDepth(const vec2 uv) {', 'vec3 computeNormalFromDepth(vec2 uv) {')
+    .replace('ivec2 p = ivec2(uv * size);', 'ivec2 p = clamp(ivec2(uv * size), ivec2(0), ivec2(size) - ivec2(1)); uv = (vec2(p) + 0.5) / size;')
+    .replace('vec3 viewDir = normalize(-viewPos.xyz);', '#if PERSPECTIVE_CAMERA == 1\n\t\t\t\tvec3 viewDir = normalize(-viewPos.xyz);\n\t\t\t#else\n\t\t\t\tvec3 viewDir = vec3(0.0, 0.0, 1.0);\n\t\t\t#endif')
     .replace('return normalize(cross(dpdx, dpdy));', 'vec3 _cN = cross(dpdx, dpdy); return dot(_cN, _cN) > 1e-10 ? normalize(_cN) : vec3(0.0, 0.0, 1.0);')
     .replace('vec2 sinHorizons = sqrt(1. - cosHorizons * cosHorizons);', 'cosHorizons = clamp(cosHorizons, -0.9999, 0.9999); vec2 sinHorizons = sqrt(max(vec2(0.0), 1. - cosHorizons * cosHorizons));');
   if (REV_Z) {
@@ -2883,9 +2890,11 @@ if (gtao) {
       .replace('if (depth >= 1.0)', 'if (depth <= 0.00002)');
   }
   gtao.gtaoMaterial.needsUpdate = true;
-  /* Fix Three.js r180 PoissonDenoiseShader shear matrix mat2(sin,-cos,sin,cos) -> orthogonal rotation + guard cross() + R8 SAMPLE_LUMINANCE + Reverse-Z */
+  /* Fix Three.js r180 PoissonDenoiseShader shear matrix mat2(sin,-cos,sin,cos) -> orthogonal rotation + texel-center normal snap + guard cross() + R8 SAMPLE_LUMINANCE + Reverse-Z */
   gtao.pdMaterial.defines.SAMPLE_LUMINANCE = 'a.r';
   gtao.pdMaterial.fragmentShader = gtao.pdMaterial.fragmentShader
+    .replace('vec3 computeNormalFromDepth(const vec2 uv) {', 'vec3 computeNormalFromDepth(vec2 uv) {')
+    .replace('ivec2 p = ivec2(uv * size);', 'ivec2 p = clamp(ivec2(uv * size), ivec2(0), ivec2(size) - ivec2(1)); uv = (vec2(p) + 0.5) / size;')
     .replace('mat2 rotationMatrix = mat2(noiseVec.x, -noiseVec.y, noiseVec.x, noiseVec.y);', 'mat2 rotationMatrix = mat2(noiseVec.y, -noiseVec.x, noiseVec.x, noiseVec.y);')
     .replace('return normalize(cross(dpdx, dpdy));', 'vec3 _cN = cross(dpdx, dpdy); return dot(_cN, _cN) > 1e-10 ? normalize(_cN) : vec3(0.0, 0.0, 1.0);');
   if (REV_Z) {
@@ -3429,11 +3438,12 @@ class BokehPass extends Pass {
       depthTest: false, depthWrite: false, blending: THREE.NoBlending,
       uniforms: Object.assign({}, commonUniforms, {
         tHalf: { value: null }, tQtr: { value: null }, uHasQtr: { value: mode === 'full' ? 1 : 0 },
+        uHalfRes: this.preMat.uniforms.uHalfRes,
       }),
       vertexShader: V,
       fragmentShader: `
         uniform sampler2D tHalf, tQtr;
-        uniform vec2 uRes;
+        uniform vec2 uRes, uHalfRes;
         uniform float uMaxPx, uNight, uBokehQuality, uHasQtr;
         varying vec2 vUv;
         void main(){
@@ -3447,12 +3457,14 @@ class BokehPass extends Pass {
             return;
           }
           vec2 px = 1.0 / max(uRes, vec2(1.0));
+          vec2 halfPx = 1.0 / max(uHalfRes, vec2(1.0));
           float bgCoc = max(coc0, 0.0);
           float fgCoc = max(max(-coc0, 0.0), nearCoc);
-          float rad = max(bgCoc, fgCoc) * uMaxPx;
+          float actCoc = max(bgCoc, fgCoc);
+          float rad = actCoc * uMaxPx;
           float mipK = uHasQtr > 0.5 ? smoothstep(3.2, 10.5, rad) : 0.0;
-          /* Single-loop 12-tap concentric 2-ring optical aperture (4 inner + 8 outer desktop; 6-tap AQ-L2/mobileLite):
-             60% fewer texture fetches than split BG/FG loops, 100% Nyquist disc overlap via rtHalf/rtQtr, ZERO per-pixel IGN speckle! */
+          /* Single-loop 12-tap staggered 3-radius optical aperture (4 inner + 8 alternating mid/outer desktop; 6-tap AQ-L2/mobileLite):
+             60% fewer texture fetches than split BG/FG loops, 100% Nyquist disc overlap via rtHalf/rtQtr, ZERO ring step contours! */
           bool hiQ = (uBokehQuality > 0.72 && uHasQtr > 0.5);
           int nInner = hiQ ? 4 : 2;
           int nOuter = hiQ ? 8 : 4;
@@ -3468,12 +3480,12 @@ class BokehPass extends Pass {
             fgWSum += b0 * 0.85;
             fgCov += 0.85 * smoothstep(0.015, 0.16, -coc0);
           }
-          vec2 radPx = rad * px;
-          /* Inner ring (r = 0.46) */
+          vec2 radPx = max(rad * px, halfPx * (0.55 * smoothstep(0.012, 0.08, actCoc)));
+          /* Inner ring (r = 0.40) */
           for (int i = 0; i < 4; i++) {
             if (i >= nInner) break;
             float ang = float(i) * (6.2831853 / float(nInner)) + 0.3927;
-            vec2 su = clamp(vUv + vec2(cos(ang), sin(ang)) * (0.46 * radPx), px * 2.0, vec2(1.0) - px * 2.0);
+            vec2 su = clamp(vUv + vec2(cos(ang), sin(ang)) * (0.40 * radPx), px * 2.0, vec2(1.0) - px * 2.0);
             vec4 sh = texture2D(tHalf, su);
             float sCoc = sh.a * 2.0 - 1.0;
             vec3 sc = mipK > 0.01 ? mix(sh.rgb, texture2D(tQtr, su).rgb, mipK) : sh.rgb;
@@ -3492,11 +3504,12 @@ class BokehPass extends Pass {
             }
             maxTapW += 1.0;
           }
-          /* Outer ring (r = 0.94) */
+          /* Staggered mid/outer ring (r = 0.74 / 0.96) */
           for (int i = 0; i < 8; i++) {
             if (i >= nOuter) break;
             float ang = float(i) * (6.2831853 / float(nOuter)) + 0.1963;
-            vec2 su = clamp(vUv + vec2(cos(ang), sin(ang)) * (0.94 * radPx), px * 2.0, vec2(1.0) - px * 2.0);
+            float rOut = mod(float(i), 2.0) < 0.5 ? 0.74 : 0.96;
+            vec2 su = clamp(vUv + vec2(cos(ang), sin(ang)) * (rOut * radPx), px * 2.0, vec2(1.0) - px * 2.0);
             vec4 sh = texture2D(tHalf, su);
             float sCoc = sh.a * 2.0 - 1.0;
             vec3 sc = mipK > 0.01 ? mix(sh.rgb, texture2D(tQtr, su).rgb, mipK) : sh.rgb;
@@ -4157,7 +4170,7 @@ const GRADE = new ShaderPass({
         return;
       }
       // At full bokeh weight the filtered scene is completely replaced.
-      bool fullBokeh = uBokehOn > 0.5 && (cocPx >= 4.2 || fgFeather >= 0.94);
+      bool fullBokeh = uBokehOn > 0.5 && (cocPx >= 5.6 || fgFeather >= 0.96);
       /* [FUSED LUMA-EDGE AA (FXAA-LITE) + SUB-PIXEL LOW-PASS AA — ZERO REDUNDANT CAS SHARPENING]
          Combines directional luma-edge smoothing with FXAA 3.11 sub-pixel aliasing low-pass blending
          (0 extra FBO/pass, zero CAS edge-halo bug when TAA is active with uFxaaOn=0!). */
@@ -4224,22 +4237,22 @@ const GRADE = new ShaderPass({
       /* [DEPTH-AWARE LINEAR HDR OPTICAL BOKEH COMPOSITE]
          Seamless micro-soften bridge (0.2..3.2px) + multiresolution bokeh blend + translucent foreground-over-sharp feather! */
       if (uBokehOn > 0.5 && (cocPx > 0.22 || fgFeather > 0.015)) {
-        /* Smooth fgBypass ramp replaces the binary fgFeather < 0.55 cliff (+28% sharpness ring seam)! */
+        float bgMix = signedCoc > 0.0 ? smoothstep(1.25, 5.4, cocPx) : 0.0;
+        float fgMix = max(fgFeather, signedCoc < 0.0 ? smoothstep(1.05, 4.8, cocPx) : 0.0);
+        bMix = clamp(max(bgMix, fgMix), 0.0, 1.0);
+        /* Smooth fgBypass ramp + C1 handoff replaces binary 4.2px sharpness seam! */
         float fgBypass = 1.0 - smoothstep(0.18, 0.65, fgFeather);
         if (!fullBokeh && cocPx > 0.22 && fgBypass > 0.01) {
-          float mr = clamp(cocPx * 0.26, 0.15, 1.25);
+          float mr = clamp(cocPx * 0.28, 0.15, 1.45);
           vec3 ms = (
             max(texture2D(tDiffuse, clamp(sUv0 + vec2( mr,  mr) * px, px, vec2(1.0) - px)).rgb, vec3(0.0)) +
             max(texture2D(tDiffuse, clamp(sUv0 + vec2(-mr,  mr) * px, px, vec2(1.0) - px)).rgb, vec3(0.0)) +
             max(texture2D(tDiffuse, clamp(sUv0 + vec2( mr, -mr) * px, px, vec2(1.0) - px)).rgb, vec3(0.0)) +
             max(texture2D(tDiffuse, clamp(sUv0 + vec2(-mr, -mr) * px, px, vec2(1.0) - px)).rgb, vec3(0.0))
           ) * 0.25;
-          hdr0 = mix(hdr0, ms, smoothstep(0.22, 2.5, cocPx) * 0.70 * fgBypass);
+          hdr0 = mix(hdr0, ms, smoothstep(0.22, 3.2, cocPx) * 0.72 * fgBypass * (1.0 - bMix * 0.65));
         }
         vec3 bokehRgb = max(bokehSample.rgb, vec3(0.0));
-        float bgMix = signedCoc > 0.0 ? smoothstep(0.95, 4.2, cocPx) : 0.0;
-        float fgMix = max(fgFeather, signedCoc < 0.0 ? smoothstep(0.85, 3.8, cocPx) : 0.0);
-        bMix = clamp(max(bgMix, fgMix), 0.0, 1.0);
         if (bMix > 0.005) hdr0 = mix(hdr0, bokehRgb, bMix);
       }
       // Composite after AA and tilt blur so neither can erase the passing front.
