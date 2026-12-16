@@ -19,7 +19,7 @@ export function initJuandaCorridor(ctx) {
   initPecenonganHalte(ctx);
   const tGold = mk3DChannelMat(patch, rep, 'juGold', 0xd2a132, 'vec3(1.3, 0.95, 0.4)'), tWhite = mk3DChannelMat(patch, rep, 'juWhite', 0xf4f4f0, 'vec3(1.2, 1.2, 1.15)');
   const tiles = { maroon, slate, terra }, walls = [white, cream, solid(0x9fa5a6, 'jcGrey', 0.7), solid(0xb08d6c, 'jcClay', 0.78), solid(0x8f9a8c, 'jcSage', 0.75)];
-  const roads = REC.r.map(r => ({ w: r.w || 3, c: r.c, n: r.n, l: pts2(r.p) })), blds = REC.b.map(b => pts2(b.r[0])).filter(l => l.length > 2), lots = REC.a.filter(a => /^(pa|pi|pv)$/.test(a.t)).map(a => pts2(a.r[0]));
+  const roads = REC.r.map(r => ({ w: r.w || 3, c: r.c, n: r.n, l: pts2(r.p) })), blds = REC.b.map(b => b._juandaForecourtFill ? null : pts2(b.r[0])).filter(l => l?.length > 2), lots = REC.a.filter(a => /^(pa|pi|pv)$/.test(a.t)).map(a => pts2(a.r[0]));
   const water = REC.a.find(a => a.id === 'w28706633'); if (!water) return;
   const canal = orient([pts2(water.r[0])])[0], P = JC.planCorridor(roads, blds, lots, canal), C = P.K;
   (ctx.CUSTOM_NO_TREE_RECTS ||= []).push(...noTree([JC.SITE]));

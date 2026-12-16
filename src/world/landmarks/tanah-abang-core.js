@@ -1,3 +1,4 @@
+import { buildBoulevard, buildPlazaSimas } from './fachrudin-sirih.js';
 import * as THREE from 'three';
 import { tubeBetween } from '../arch/tectonic-kernel.js';
 import { put3DText } from './text-3d.js';
@@ -1856,7 +1857,7 @@ export function initTanahAbangCore(ctx, shared) {
     LMK.put(matTaEmerald,  buildOnionDome(cx - 14.5, cz + 6.5, 15.2, 1.35, 2.0, 12), fid);
   });
 
-  /* Menara Tekno (w506860507, 34 m — articulated louvered penthouse, vertical fins & entrance canopy!), Bank Sinarmas (w491571682, 38 m), Apartemen The Boulevard (w497105903, 88 m) */
+  /* Menara Tekno (w506860507, 34 m — articulated louvered penthouse, vertical fins & entrance canopy!) */
   addDet('w506860507', ({ r, fid, ring, cx, cz }) => {
     const H = r.h;
     LMK.put(matBlackMarble, ext([offR(ring, 0.08)], -0.15, 1.1), fid);
@@ -1886,81 +1887,14 @@ export function initTanahAbangCore(ctx, shared) {
     LMK.put(matAluSilver,  cyl(...fT.P(7.5, -6.2), H + 3.6, 8.5, 0.14, 0.06, 6), fid);
     putRoofHvacRow(fT, -8, 8, 9.0, H, fid);
   });
-  addDet('w491571682', ({ r, fid, ring, cx, cz }) => {
-    const H = r.h;
-    /* Bank Sinarmas HQ Tanah Abang: glazed granite banking podium, vertical silver mullions, louvered penthouse & skylight! */
-    LMK.put(matBlackMarble, ext([offR(ring, 0.08)], -0.15, 1.1), fid);
-    LMK.put(w1SkyGlass,     ext([safeInset(ring, 0.56)], 1.0, 5.2), fid);
-    LMK.put(matAndesite,    hollowParapet(ring, 4.6, 5.4, 0.18, 0.58), fid);
-    LMK.put(w1SkyGlass,     ext([safeInset(ring, 0.52)], 5.2, H - 0.8), fid);
-    for (let y = 5.2; y < H - 1; y += 3.8) LMK.put(matAluSilver, hollowParapet(ring, y, y + 0.85, 0.16, 0.55), fid);
-    LMK.put(spbuRed,       hollowParapet(ring, H - 2.2, H - 0.6, 0.24, 0.52), fid);
-    LMK.put(matTaRoofDeck, ext([safeInset(ring, 0.35)], H - 0.8, H), fid);
-    LMK.put(matAluSilver,  hollowParapet(ring, H - 0.8, H + 2.2, 0.18, 0.62), fid);
-    const esB = longestEdges(ring, 14);
-    for (const e of esB.slice(0, 6)) {
-      const sOut = outSign(e, cx, cz);
-      for (let s = 3.2; s < e.l - 2.2; s += 5.2) {
-        LMK.put(matAluSilver, box(e.fr, s, sOut * 0.20, -0.15, 0.36, H - 2.1, 0.48), fid);
-      }
-    }
-    if (esB[0]) {
-      const e0 = esB[0], sOut = outSign(e0, cx, cz);
-      LMK.put(matDarkCharc, box(e0.fr, e0.l * 0.5, sOut * 2.5, 4.85, 14.5, 0.52, 4.8), fid);
-      LMK.put(spbuRed,      box(e0.fr, e0.l * 0.5, sOut * 4.8, 5.02, 14.8, 0.28, 0.36), fid);
-      for (const du of [-5.8, 5.8]) LMK.put(matAluSilver, cyl(...e0.fr.P(e0.l * 0.5 + du, sOut * 4.3), -0.15, 5.0, 0.28, 0.28, 8), fid);
-      const bSign = makeLabelSign('taSinarmas25', 'BANK SINARMAS', 'KANTOR PUSAT · JL. FACHRUDIN', '#a61c22', '#ffffff', '#e6c24a', 768, 176);
-      placeSignOnEdge(e0, cx, cz, H + 0.9, 17.5, 2.2, bSign, 0.90);
-    }
-    const fB = frame(cx, cz, dominantWallAngle(ring));
-    LMK.put(matTaSlate,    box(fB, -3.5, 0, H, 21.0, 3.8, 13.5), fid);
-    LMK.put(w1SkyGlass,    box(fB, -3.5, 0, H + 1.1, 21.4, 1.5, 9.6), fid);
-    LMK.put(matAluSilver,  box(fB, -3.5, 0, H + 3.75, 22.4, 0.32, 14.6), fid);
-    for (let du = -9.5; du <= 9.5; du += 2.4) LMK.put(spbuRed, box(fB, -3.5 + du, 0, H + 4.10, 0.24, 0.22, 13.8), fid);
-    LMK.put(matWhiteClean, box(fB, 14.0, 2.5, H, 8.5, 2.6, 8.5), fid);
-    LMK.put(matAluSilver,  box(fB, 14.0, 2.5, H + 2.55, 9.0, 0.25, 9.0), fid);
-    putRoofHvacRow(fB, -12, 10, -11.5, H, fid);
-    putRoofHvacRow(fB, -12, 6,   11.5, H, fid);
-  });
-  addDet('w497105903', ({ r, fid, ring, cx, cz }) => {
-    const H = r.h;
-    /* Apartemen The Boulevard (88 m): glazed granite podium + lobby canopy + stepped penthouse & sky-pool pergola! */
-    LMK.put(stoneLM,       ext([offR(ring, 0.14)], -0.15, 2.2), fid);
-    LMK.put(w1SkyGlass,    ext([safeInset(ring, 0.56)], 2.0, 6.2), fid);
-    LMK.put(stoneLM,       ext([offR(ring, 0.12)], 6.0, 14.0), fid);
-    LMK.put(w1SkyGlass,    ext([safeInset(ring, 0.45)], 7.2, 13.2), fid);
-    LMK.put(matTaCream,    ext([safeInset(ring, 0.48)], 14.0, H - 2.0), fid);
-    LMK.put(w1SkyGlass,    ext([safeInset(ring, 0.62)], 14.0, H - 2.2), fid);
-    for (let y = 14.0; y < H - 2.0; y += 3.3) {
-      LMK.put(y % 6.6 < 3.3 ? matTaCream : matPeninPeach, hollowParapet(ring, y, y + 0.88, 0.14, 0.62), fid);
-    }
-    LMK.put(matTaCream,    hollowParapet(ring, H - 2.2, H + 2.8, 0.24, 0.82), fid);
-    LMK.put(matTaRoofDeck, ext([safeInset(ring, 0.45)], H - 1.2, H), fid);
-    const esBlv = longestEdges(ring, 12);
-    if (esBlv[0]) {
-      const e0 = esBlv[0], sOut = outSign(e0, cx, cz);
-      LMK.put(matTaCream,   box(e0.fr, e0.l * 0.5, sOut * 2.6, 5.6, 13.5, 0.56, 5.0), fid);
-      LMK.put(matPeninPeach,box(e0.fr, e0.l * 0.5, sOut * 4.9, 5.75, 13.8, 0.28, 0.38), fid);
-      for (const du of [-5.2, 5.2]) LMK.put(stoneLM, cyl(...e0.fr.P(e0.l * 0.5 + du, sOut * 4.4), -0.15, 5.8, 0.34, 0.34, 8), fid);
-    }
-    /* Stepped architectural roof penthouse + sky-pool coping deck + timber lounge pergola + planter beds */
-    const fBlv = frame(cx, cz, dominantWallAngle(ring));
-    LMK.put(matTaCream,    box(fBlv, 0, 3.8, H, 15.5, 4.6, 10.5), fid);
-    LMK.put(w1SkyGlass,    box(fBlv, 0, 3.8, H + 1.2, 15.9, 2.2, 7.6), fid);
-    LMK.put(matPeninPeach, box(fBlv, 0, 3.8, H + 4.55, 16.8, 0.42, 11.6), fid);
-    LMK.put(matTaSlate,    box(fBlv, 0, 3.8, H + 4.95, 10.5, 2.2, 6.8), fid);
-    LMK.put(woodLM,        box(fBlv, 0, -6.2, H, 14.2, 0.28, 7.6), fid);
-    LMK.put(matWhiteClean, box(fBlv, 0, -6.2, H + 0.16, 11.8, 0.26, 5.4), fid);
-    LMK.put(matWaterBasin, box(fBlv, 0, -6.2, H + 0.28, 10.8, 0.22, 4.4), fid);
-    /* Rooftop lounge pergola & tropical garden beds */
-    for (const du of [-5.5, 5.5]) LMK.put(matDarkCharc, cyl(...fBlv.P(du, -10.5), H, 2.8, 0.12, 0.12, 6), fid);
-    LMK.put(woodLM,        box(fBlv, 0, -10.5, H + 2.75, 12.2, 0.22, 2.8), fid);
-    for (const su of [-9.2, 9.2]) {
-      LMK.put(stoneLM,  box(fBlv, su, -5.8, H, 2.4, 0.65, 6.8), fid);
-      LMK.put(matLeafD, box(fBlv, su, -5.8, H + 0.60, 1.9, 0.55, 6.2), fid);
-    }
-    putRoofHvacRow(fBlv, -6, 6, 10.2, H, fid);
-  });
+  const fachrudin = {
+    glass:w1SkyGlass, ivory:matTaCream, white:matWhiteClean, dark:matDarkCharc,
+    stone:stoneLM, bronze:matTaSand, teal:matTaTurq, blue:matTaSkyTrim, gold:goldM,
+    terracotta:matTaBataRed, metal:matAluSilver, paving:matAndesite, leaf:matLeafD,
+    roof:matTaRoofDeck, red:spbuRed, solar:matTaBlokCNvy,
+  };
+  addDet('w491571682', b => buildPlazaSimas(ctx,b,fachrudin));
+  addDet('w497105903', b => buildBoulevard(ctx,b,fachrudin));
 
   /* ============================================================================
      9. LIVING TANAH ABANG STREETSCAPE, ENVIRONMENTAL PROPS, TRANSIT & FOLIAGE

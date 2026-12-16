@@ -93,7 +93,7 @@ precision highp float;
 uniform sampler2D panel, city;
 uniform vec2 size, crop, origin, insetPx;
 uniform vec2 pulse;
-uniform float opened, header, ratio, reveal;
+uniform float opened, header, ratio, reveal, clipTop;
 uniform vec3 sweepColor;
 out vec4 color;
 ${seamGLSL}
@@ -110,11 +110,13 @@ void main() {
     if(any(lessThan(p,vec2(0.))) || any(greaterThanEqual(p,size))) discard;
     vec2 st=p/size;
     vec4 plate=textureLod(panel,st,0.);
+    if(clipTop>.5 && p.y<clipTop) { color=plate; return; }
     vec2 delta=p-pulse;
     float r=length(delta);
     float travel=length(max(pulse,size-pulse))+18.;
     float energy=smoothstep(0.,.06,reveal)*(1.-smoothstep(.66,1.,reveal));
-    float edge=min(min(p.x,size.x-p.x),min(p.y,size.y-p.y));
+    float topBound=clipTop>.5 ? (p.y-clipTop) : p.y;
+    float edge=min(min(p.x,size.x-p.x),min(topBound,size.y-p.y));
     float strength=energy*smoothstep(1.,11.,edge)*smoothstep(0.,7.,r);
     if(plate.a<.001 || strength<.002) { color=plate; return; }
     vec2 dir=r>.01 ? delta/r : vec2(1.,0.);
@@ -141,9 +143,10 @@ void main() {
     // original coverage (especially the rounded corners) and resolve fully
     // on both sides of the front, with no permanently displaced glyphs.
     vec2 inkPx=p+.27*lens.displacement+dir*(1.35*band);
-    vec2 inkUV=clamp(inkPx/size,vec2(0.),vec2(1.));
+    float minInkY=clipTop>.5 ? (clipTop+.5)/size.y : 0.;
+    vec2 inkUV=clamp(inkPx/size,vec2(0.,minInkY),vec2(1.));
     vec4 ink=textureLod(panel,inkUV,0.);
-    ink=focusInk(ink,inkUV,lens,0.);
+    ink=focusInk(ink,inkUV,lens,clipTop>.5 ? clipTop : 0.);
     vec3 inkRGB=ink.rgb*plate.a/max(ink.a,.001);
     plate.rgb=mix(plate.rgb,inkRGB,.78*smoothstep(0.,.30,band));
 
@@ -277,7 +280,7 @@ function embedHudFonts() {
   hudFonts = hudFontCss === '' ? Promise.resolve('') : fetch(href)
     .then(r => r.ok ? r.text() : '')
     .then(css => Promise.all((css.match(/@font-face\s*{[^}]*}/g) || [])
-      .filter(b => /Instrument Sans/.test(b) && /unicode-range:\s*U\+0000-00FF/.test(b))
+      .filter(b => /Instrument Sans|Bricolage Grotesque/.test(b) && /unicode-range:\s*U\+0000-00FF/.test(b))
       .map(async block => {
         const url = block.match(/url\((https:[^)]+)\)/)?.[1];
         if (!url) return '';
@@ -297,7 +300,8 @@ async function snapshot(node, rect, css, ratio, choicePulse = false) {
   const copy = node.cloneNode(true);
   // Capture full-height controls but preserve the source chevron until settle.
   if (copy.classList.contains('collapsed')) copy.querySelector('#dockTog svg').style.transform='rotate(180deg)';
-  copy.classList.remove('collapsed','rows-moving','liquid-sheet','disaster-open');
+  // Preserve #dockSlide's live inline clip-path and SVG rim when capturing unified #dock
+  copy.classList.remove('collapsed','rows-moving','liquid-sheet');
   copy.removeAttribute('inert');
   copy.querySelectorAll('[inert]').forEach(el => el.removeAttribute('inert'));
   const slider = copy.querySelector('#time');
@@ -481,7 +485,17 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
   }
 
   function cacheKeyFor(node, key, rect, r) {
-    return key ? `${node.id}|${key}|${Math.round(rect.width)}x${Math.round(rect.height)}|${r.toFixed(2)}` : null;
+    if (!key) return null;
+    let hdr = '';
+    if (node === dock) {
+      const clk = node.querySelector('#clock')?.textContent || '';
+      const ph = node.querySelector('#phaseTxt')?.textContent || '';
+      const tm = node.querySelector('#time')?.value || '';
+      const pl = node.querySelector('#play')?.getAttribute('aria-pressed') || '';
+      const lv = node.querySelector('#live')?.getAttribute('aria-pressed') || '';
+      hdr = `|${clk}|${ph}|${Number(tm).toFixed(2)}|${pl}|${lv}`;
+    }
+    return `${node.id}|${key}${hdr}|${Math.round(rect.width)}x${Math.round(rect.height)}|${r.toFixed(2)}`;
   }
   function cachePut(k, bmp) {
     if (!k || !bmp) return;
@@ -674,7 +688,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     choice=pressed;
     choicePoint=point;
     from=pressed?null:outgoing;
-    clipTop=pressed?0:Math.max(0,Number(opts?.clipTop)||0);
+    clipTop=Math.max(0,Number(opts?.clipTop)||0);
     sweepDir=opts?.dir===-1?-1:1;
     targetCacheKey=opts?.cacheKey||null;
     rowsOnly=!!choice;

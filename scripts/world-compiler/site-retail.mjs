@@ -145,10 +145,14 @@ export function compileRetail(raw,parsed,index,pip) {
       throw new Error(`Review locator host ${branch.host} for ${branch.branch}`);
     add({...branch,name:"McDonald's",source:dir.locator,checked:dir.checked,verified:true,driveway:'unknown'},host);
   }
+  const mallDirectoryHosts=new Set();
   for (const tenant of dir.directory) {
     const host=hosts.get(tenant.host);
-    if (!host || !isMall(host.r)) throw new Error(`Missing directory host ${tenant.host}`);
-    add({...tenant,format:'mall',checked:dir.checked,verified:true},host);
+    // Coarse extracts can omit the mall tag even for an authored mall host.
+    if (!host || !(isMall(host.r) || (host.isCuratedIdentity && isMall(host.curId))))
+      throw new Error(`Missing directory host ${tenant.host}`);
+    mallDirectoryHosts.add(host);
+    add({...tenant,format:'mall',checked:tenant.checked ?? dir.checked,verified:true},host);
   }
   for (const p of points) point({source:'osm',id:p.id,x:p.qx*q,z:p.qz*q,name:p.n || p.br,brand:p.br,category:p.cat});
   for (const [id,x,z,name,brand,category,confidence,status] of ov.places)
@@ -196,7 +200,7 @@ export function compileRetail(raw,parsed,index,pip) {
     const rows=byHost.get(b) || [];
     const candidates=rows.filter(chainEvidence);
     const names=[...new Set(candidates.map(row=>row.chain))];
-    if (!names.length && !lots.has(r.id) && !b.mall && !chainOf(b.placeNameRaw)) continue;
+    if (!names.length && !lots.has(r.id) && !b.mall && !mallDirectoryHosts.has(b) && !chainOf(b.placeNameRaw)) continue;
     const district=DISTRICT_ID_LIST[b.districtId];
     for (const chain of names) {
       const zone=zones[district]??={};
@@ -216,7 +220,7 @@ export function compileRetail(raw,parsed,index,pip) {
     const conflictingName=!groundShop && b.placeNameRaw && b.placeConf>=NAMED_PLACE_MIN_CONF && !mapped && !local &&
       !complexName.test(b.placeNameRaw) &&
       chainOf(b.placeNameRaw)!==primary?.chain;
-    const interior=conflictingName || b.mall || r.hp || b.effH>18 || b.A>2200 || r.mh>0 || r.siteRole ||
+    const interior=conflictingName || b.mall || mallDirectoryHosts.has(b) || r.hp || b.effH>18 || b.A>2200 || r.mh>0 || r.siteRole ||
       /^(train_station|hotel|office|apartments|house|residential|transportation|roof)$/.test(r.t) ||
       isInstitutionalCivic(b.civicKind) || (direct && !mapped && !local) ||
       (multi && !official.length && !mapped && !local);

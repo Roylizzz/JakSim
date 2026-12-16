@@ -11,14 +11,97 @@ import * as THREE from 'three';
  * Drives `jpl.closed`, `jpl.warn`, and `jpl.armAng` so `traffic.js` brakes cars smoothly
  * behind the lowered gate with zero vehicle-train clipping.
  */
+/**
+ * Heading & perpendicularity filter deciding whether a ground road edge genuinely crosses a KAI JPL.
+ * Kills parallel frontage road false-stops (roads running alongside the tracks near a crossing).
+ */
+export function doesEdgeCrossJpl(edgeTx, edgeTz, distToJpl, roadW, jpl) {
+  if (!jpl) return false;
+  const maxD = Math.max(6.5, (roadW || 6) * 0.65 + 2.5);
+  if (distToJpl > maxD) return false;
+  const len = Math.hypot(edgeTx, edgeTz);
+  if (len < 1e-4) return false;
+  const tx = edgeTx / len, tz = edgeTz / len;
+  /* Reject edges running parallel to the railway track (frontage/inspection roads) */
+  if (Number.isFinite(jpl.railTx) && Number.isFinite(jpl.railTz)) {
+    const rLen = Math.hypot(jpl.railTx, jpl.railTz) || 1;
+    const railDot = Math.abs(tx * (jpl.railTx / rLen) + tz * (jpl.railTz / rLen));
+    if (railDot > 0.72) return false;
+  }
+  /* Require reasonable alignment with the crossing road axis when known */
+  if (Number.isFinite(jpl.roadTx) && Number.isFinite(jpl.roadTz)) {
+    const rdLen = Math.hypot(jpl.roadTx, jpl.roadTz) || 1;
+    const roadDot = Math.abs(tx * (jpl.roadTx / rdLen) + tz * (jpl.roadTz / rdLen));
+    if (roadDot < 0.52) return false;
+  }
+  return true;
+}
+
+/**
+ * Pure crossing gate state evaluator (shared by runtime rail-crossings.js & deterministic Node tests).
+ * Handles approaching trains, station-dwell release, derailed train clearance, and blackout fail-safe.
+ */
+export function evaluateJplGateTrigger(jpl, trains, pitch = 20.5, defaultNCars = 8, inBlackout = false, out = null) {
+  const res = out || { trigger: false, physicalOcc: false, blackout: false };
+  res.trigger = false;
+  res.physicalOcc = false;
+  res.blackout = Boolean(inBlackout);
+  const trks = jpl?._tracks;
+  if (!trks || !trks.length || !trains || !trains.length) {
+    return res;
+  }
+  let trigger = false;
+  let physicalOcc = false;
+  for (let ti = 0; ti < trains.length; ti++) {
+    const T = trains[ti];
+    if (!T || T.idle > 0 || T.isMRT || T.isLRT) continue;
+    for (let k = 0; k < trks.length; k++) {
+      if (trks[k].c !== T.c) continue;
+      const sCross = trks[k].sCross;
+      const tLen = (T.nCars || defaultNCars) * (T.carPitch || pitch);
+      const sHead = T.h;
+      const sTail = T.h - T.dir * tLen;
+      const dAhead = (sCross - sHead) * T.dir;
+      const dPast = (sTail - sCross) * T.dir;
+      const spansCrossing = dAhead <= 14 && dPast <= 14;
+      if (spansCrossing) physicalOcc = true;
+
+      /* Derailed train: hold gate ONLY if wreckage physically spans the crossing, never 100m away! */
+      if (T._wreck) {
+        if (spansCrossing) { trigger = true; break; }
+        continue;
+      }
+      /* Station dwell release: if train is stopped at a platform >24m before crossing, release road traffic! */
+      if ((T.dwell || 0) > 0 && (T.v || 0) < 0.25 && dAhead > 24) {
+        continue;
+      }
+      /* Blackout fail-safe: electric trains halt; keep gate down ONLY while a train physically approaches/spans <=28m */
+      if (inBlackout) {
+        if (dAhead <= 28 && dPast <= 16) { trigger = true; break; }
+        continue;
+      }
+      if (dAhead <= 195 && dPast <= 26) {
+        trigger = true;
+        break;
+      }
+    }
+    if (trigger) break;
+  }
+  res.trigger = trigger;
+  res.physicalOcc = physicalOcc;
+  return res;
+}
+
 export function createRailCrossingSystem(ctx) {
   const { scene, patch, rep, U, SLAB_CLIP } = ctx;
   const jpls = ctx.WORLD_ANCHORS?.railCrossings || [];
+  let _outageFn = null;
   if (!jpls.length) {
     return {
       jpls: [],
+      setOutageQuery(fn) { _outageFn = typeof fn === 'function' ? fn : null; },
       update() {},
-      summary() { return { jplCount: 0, jplClosed: 0, jplList: [] }; },
+      summary() { return { jplCount: 0, jplClosed: 0, jplBlackout: 0, jplList: [] }; },
     };
   }
 
@@ -229,42 +312,94 @@ export function createRailCrossingSystem(ctx) {
 
   const _mArm = new THREE.Matrix4(), _qBase = new THREE.Quaternion(), _qTilt = new THREE.Quaternion();
   const _pTmp = new THREE.Vector3(), _sTmp = new THREE.Vector3(), _qZero = new THREE.Quaternion();
+  const prevArmAng = new Float32Array(jpls.length).fill(-1);
   let flashTime = 0;
+  let prevFlashPhase = -1;
+  let prevWarnMask = -1;
+  let armUploads = 0;
 
-  /* Initial upright gate matrices */
-  const syncVisuals = (dt) => {
+  /* Dirty-flagged gate & beacon matrix synchronizer (zero wasted GPU uploads when idle!) */
+  const syncVisuals = (dt, forceArms = false) => {
     flashTime += dt;
     const flashPhase = Math.floor(flashTime * 2.4) % 2;
 
-    for (let i = 0; i < gateEntries.length; i++) {
-      const g = gateEntries[i];
-      _qBase.setFromAxisAngle(_Y, g.yawGate);
-      _qTilt.setFromAxisAngle(_Z, -g.jpl.armAng);
-      _qBase.multiply(_qTilt);
-      _mArm.compose(_pTmp.set(g.gx, 1.12, g.gz), _qBase, _sTmp.set(1, g.armLen, 1));
-      armMesh.setMatrixAt(i, _mArm);
+    let armDirty = forceArms;
+    for (let ji = 0; ji < jpls.length; ji++) {
+      if (Math.abs(jpls[ji].armAng - prevArmAng[ji]) > 1e-4) {
+        prevArmAng[ji] = jpls[ji].armAng;
+        armDirty = true;
+      }
     }
-    armMesh.instanceMatrix.needsUpdate = true;
+    if (armDirty) {
+      for (let i = 0; i < gateEntries.length; i++) {
+        const g = gateEntries[i];
+        _qBase.setFromAxisAngle(_Y, g.yawGate);
+        _qTilt.setFromAxisAngle(_Z, -g.jpl.armAng);
+        _qBase.multiply(_qTilt);
+        _mArm.compose(_pTmp.set(g.gx, 1.12, g.gz), _qBase, _sTmp.set(1, g.armLen, 1));
+        armMesh.setMatrixAt(i, _mArm);
+      }
+      armMesh.instanceMatrix.needsUpdate = true;
+      armUploads++;
+    }
 
-    let nLamps = 0;
-    for (let i = 0; i < lampEntries.length; i++) {
-      const l = lampEntries[i];
-      if (!l.jpl.warn) continue;
-      const lit = l.phase === flashPhase;
-      const sc = lit ? (1.05 + 0.25 * (U.uNight?.value || 0)) : 0.35;
-      if (!lit) continue;
-      _mArm.compose(_pTmp.set(l.x, l.y, l.z), _qZero, _sTmp.setScalar(sc));
-      lampMesh.setMatrixAt(nLamps++, _mArm);
+    let warnMask = 0;
+    for (let ji = 0; ji < jpls.length; ji++) {
+      if (jpls[ji].warn) warnMask |= (1 << (ji & 30));
     }
-    lampMesh.count = nLamps;
-    lampMesh.visible = nLamps > 0;
-    if (nLamps > 0) lampMesh.instanceMatrix.needsUpdate = true;
+    if (warnMask !== prevWarnMask || (warnMask !== 0 && flashPhase !== prevFlashPhase)) {
+      prevWarnMask = warnMask;
+      prevFlashPhase = flashPhase;
+      let nLamps = 0;
+      if (warnMask !== 0) {
+        for (let i = 0; i < lampEntries.length; i++) {
+          const l = lampEntries[i];
+          if (!l.jpl.warn) continue;
+          const lit = l.phase === flashPhase;
+          if (!lit) continue;
+          const sc = 1.05 + 0.25 * (U.uNight?.value || 0);
+          _mArm.compose(_pTmp.set(l.x, l.y, l.z), _qZero, _sTmp.setScalar(sc));
+          lampMesh.setMatrixAt(nLamps++, _mArm);
+        }
+      }
+      lampMesh.count = nLamps;
+      lampMesh.visible = nLamps > 0;
+      if (nLamps > 0) lampMesh.instanceMatrix.needsUpdate = true;
+    }
   };
 
-  syncVisuals(0);
+  syncVisuals(0, true);
+
+  const _trigOut = { trigger: false, physicalOcc: false, blackout: false };
+  const queryOutage = (x, z) => {
+    if (_outageFn) {
+      const r = _outageFn(x, z);
+      return typeof r === 'number' ? r > 0.25 : Boolean(r);
+    }
+    const d = ctx.disaster;
+    if (d && typeof d.outageAt === 'function' && d.outageAt(x, z) > 0.25) return true;
+    const wc = ctx.worldContext;
+    if (wc) {
+      if (typeof wc.isOutageAt === 'function' && wc.isOutageAt(x, z)) return true;
+      if (typeof wc.outageAt === 'function' && wc.outageAt(x, z) > 0.25) return true;
+      const oz = wc.outageZones;
+      if (Array.isArray(oz)) {
+        for (let i = 0; i < oz.length; i++) {
+          const zn = oz[i];
+          if (!zn) continue;
+          const rad = zn.r ?? zn.radius ?? 0;
+          if (rad <= 0) continue;
+          const dx = x - (zn.x ?? zn.cx ?? 0), dz = z - (zn.z ?? zn.cz ?? 0);
+          if (dx * dx + dz * dz <= rad * rad) return true;
+        }
+      }
+    }
+    return false;
+  };
 
   return {
     jpls,
+    setOutageQuery(fn) { _outageFn = typeof fn === 'function' ? fn : null; },
     update(dt, TRAINS) {
       if (!TRAINS || !TRAINS.length) return;
       if (!boundTracks) bindCorridors(TRAINS);
@@ -273,51 +408,36 @@ export function createRailCrossingSystem(ctx) {
 
       for (let ji = 0; ji < jpls.length; ji++) {
         const jpl = jpls[ji];
-        let trigger = false;
-        const trks = jpl._tracks;
-        if (trks && trks.length) {
-          for (let ti = 0; ti < TRAINS.length; ti++) {
-            const T = TRAINS[ti];
-            if (T.idle > 0 || T.isMRT || T.isLRT) continue;
-            for (let k = 0; k < trks.length; k++) {
-              if (trks[k].c !== T.c) continue;
-              const sCross = trks[k].sCross;
-              const tLen = (T.nCars || NCAR) * PITCH;
-              const sHead = T.h;
-              const sTail = T.h - T.dir * tLen;
-              const dAhead = (sCross - sHead) * T.dir;
-              const dPast = (sTail - sCross) * T.dir;
-              if (dAhead <= 195 && dPast <= 26) {
-                trigger = true;
-                break;
-              }
-            }
-            if (trigger) break;
-          }
-        }
+        const inBlackout = queryOutage(jpl.x, jpl.z);
+        jpl.blackout = inBlackout;
+        evaluateJplGateTrigger(jpl, TRAINS, PITCH, NCAR, inBlackout, _trigOut);
+        const trigger = _trigOut.trigger;
         jpl.closed = trigger;
         const targetAng = trigger ? 1.50 : 0.0;
         const rate = trigger ? 0.72 : 0.58;
         if (jpl.armAng < targetAng) jpl.armAng = Math.min(targetAng, jpl.armAng + rate * dt);
         else if (jpl.armAng > targetAng) jpl.armAng = Math.max(targetAng, jpl.armAng - rate * dt);
-        jpl.warn = (trigger || jpl.armAng > 0.08) ? 1 : 0;
+        /* Powered warning lamps extinguish under power blackout */
+        jpl.warn = (!inBlackout && (trigger || jpl.armAng > 0.08)) ? 1 : 0;
       }
-      syncVisuals(dt);
+      syncVisuals(dt, false);
     },
     summary() {
-      let closed = 0;
+      let closed = 0, blackout = 0;
       const list = jpls.map(j => {
         if (j.closed) closed++;
+        if (j.blackout) blackout++;
         return {
           name: j.name,
           x: Math.round(j.x),
           z: Math.round(j.z),
           tracks: j._tracks ? j._tracks.length : 0,
           closed: j.closed,
+          blackout: Boolean(j.blackout),
           armDeg: Math.round(j.armAng * 180 / Math.PI),
         };
       });
-      return { jplCount: jpls.length, jplClosed: closed, jplList: list };
+      return { jplCount: jpls.length, jplClosed: closed, jplBlackout: blackout, armUploads, jplList: list };
     },
   };
 }

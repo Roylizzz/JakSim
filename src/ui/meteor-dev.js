@@ -311,6 +311,33 @@ export function mountMeteorDev(ctx, sim) {
   lh.addEventListener('pointerenter', () => explain(lookTitle, lookAbout));
   meteorPart.append(lh);
   for (const k of lookKeys) meteorPart.append(row('look', k));
+
+  /* Procedural Jakarta traffic incidents toggle (mogok, kecelakaan ringan, roadwork) */
+  {
+    const th = el('h3', { textContent: 'Lalu lintas prosedural' });
+    th.addEventListener('pointerenter', () => explain('Lalu lintas prosedural', 'Aktifkan/matikan insiden lalu lintas Jakarta (mobil mogok, kecelakaan ringan dengan Patwal/Derek, dan pekerjaan jalan).'));
+    const teToggle = el('input', { type: 'checkbox', checked: ctx.trafficEvents?.isEnabled?.() ?? true });
+    const teOut = el('output', { textContent: teToggle.checked ? 'ON' : 'OFF' });
+    const teRow = el('label', {}, el('span', { textContent: 'Insiden (mogok / laka / roadwork)' }), teOut, teToggle);
+    const syncTe = () => {
+      const on = ctx.trafficEvents?.isEnabled?.() ?? teToggle.checked;
+      teToggle.checked = !!on;
+      const act = ctx.trafficEvents?.getActiveIncidents?.()?.length || 0;
+      teOut.textContent = on ? (act > 0 ? `ON (${act})` : 'ON') : 'OFF';
+    };
+    teToggle.addEventListener('change', () => {
+      ctx.trafficEvents?.setEnabled?.(teToggle.checked);
+      syncTe();
+      say(teToggle.checked ? 'Insiden lalu lintas aktif' : 'Insiden lalu lintas dimatikan');
+    });
+    teRow.addEventListener('pointerenter', () => {
+      syncTe();
+      explain('Insiden lalu lintas', 'Kendaraan mogok di bahu jalan, laka ringan dengan sirine Patwal/Ambulans/Derek, dan gelombang komuter jam sibuk.');
+    });
+    rows.push({ kind: 'size', show: syncTe });
+    rows.push({ kind: 'nuclear', show: syncTe });
+    body.append(th, teRow);
+  }
   const paste = el('textarea', { placeholder: 'Tempel JSON settings di sini, lalu klik Load', hidden: true });
   body.append(paste);
   body.addEventListener('pointerleave', idle);

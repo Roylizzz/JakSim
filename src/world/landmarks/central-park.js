@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { arrivalMaterials, emitLagunaArrival, emitLagunaCrest, lagunaOrigin } from './laguna-arrival.js';
 import { put3DText, put3DStandingSign, put3DTextOnArc, mk3DChannelMat } from './text-3d.js';
 import { createGroundGrammar } from './ground-grammar.js';
 import { buildRoundedRibbonFrame } from './tectonic-grammar.js';
@@ -75,7 +76,7 @@ export function initCentralPark(ctx) {
     [-4035, -4016, -969, -945], // North Kali Grogol exit bridge (w515415620) deck & clear sightline
   );
   const gg = createGroundGrammar(ctx);
-  const matCp3DEmerald = mk3DChannelMat(patch, rep, 'cp3dEmer', 0x168a48, 'vec3(0.20, 1.15, 0.56)', { roughness: 0.22, metalness: 0.24, dayGlow: 0.14, nightGlow: 1.45 });
+  const matCpRetailGreen = mk3DChannelMat(patch, rep, 'cp3dEmer', 0x168a48, 'vec3(0.20, 1.15, 0.56)', { roughness: 0.22, metalness: 0.24, dayGlow: 0.14, nightGlow: 1.45 });
   const matCp2White3D  = mk3DChannelMat(patch, rep, 'cp2Wht3d', 0xf6faf7, 'vec3(1.15, 1.24, 1.18)', { roughness: 0.20, metalness: 0.18, dayGlow: 0.18, nightGlow: 1.75 });
   const matTrans3DWhite = mk3DChannelMat(patch, rep, 'trans3dWht', 0xfaf8f4, 'vec3(1.15, 1.12, 1.08)', { roughness: 0.20, metalness: 0.16, dayGlow: 0.16, nightGlow: 1.55 });
   /* Light-tan stepped concrete/metal mall roof (VERIFIED: 2026 Google Maps Satellite step_73!) */
@@ -597,7 +598,7 @@ export function initCentralPark(ctx) {
             /* F) Tulisan 3D hijau zamrud "Central Park" TERTANAM STRUKTURAL di atas bibir depan Apex Balkoni (y = 9.95 m -> 100% BEBAS POHON & NOL OVERLAP!) */
             const fCpSign = frame(-4054.5, -664.2, Math.atan2(-0.76, 0.65));
             LMK.put(matWhiteClean, box(fCpSign, 0, 0, 9.42, 18.5, 0.55, 0.95), fid);
-            put3DStandingSign(LMK, matCp3DEmerald, matWhiteClean, 'Central Park', -4054.5, 9.98, -664.2, -0.76, -0.65, 2.75, 0.42, fid, { track: 0.10, railH: 0.22 });
+            put3DStandingSign(LMK, matCpRetailGreen, matWhiteClean, 'Central Park', -4054.5, 9.98, -664.2, -0.76, -0.65, 2.75, 0.42, fid, { track: 0.10, railH: 0.22 });
           }
 
           /* Sayap Selatan-Timur Central Park di sebelah APL Tower (1:1 FOTO JALAN S. PARMAN ALEX — NOL TABRAKAN, NOL KOTAK OVERLAP!):
@@ -703,13 +704,11 @@ export function initCentralPark(ctx) {
             scene.add(mPu);
           }
 
-          /* a) ICONIC CENTRAL PARK 1 LAGUNA CURVED HALF-CONE ROTUNDA (-4006, -823) — 1:1 FOTO JALAN & UDARA ALEX!
-                - Drum kaca atrium meruncing KE ATAS (rBot=22.8 -> rTop=17.5, NOL terbalik memotong sirip batu!)
-                - Sirip setengah-kerucut batu krem-perak miring tajam (puncak 50.5 m) + 11 rusuk batu + 5 celah kaca + emblem bunga CP
-                - Podium kaca 2 lantai + SATU tulisan raksasa 3D hijau zamrud "Central Park" (tanpa duplikasi kanan!) + kanopi cincin annular drop-off
-                - Complimentary elements: Pylon Tenant, 10 Palem Raja berpelepah melengkung 2 tingkat, 10 Art-Totem, lampu jalan, & pagar bougainvillea! */
+          // Laguna and the APL forecourt share one circulation plan. See
+          // docs/research/central-park-laguna.md for references and estimates.
           {
-            const [rx, rz] = [-4006.0, -823.0];
+            const [rx, rz] = lagunaOrigin;
+            const channels = arrivalMaterials(ctx);
             /* Helper cangkang kerucut tebal melengkung (curved tapered fin shell, auto-winding Y-up untuk aSpan +/- agar 100% outward normal!) */
             const mkFinShell = (rOutB, rOutT, rInB, rInT, y0, a0, aSpan, hFn, segs = 28) => {
               const pos = [], idx = [], rev = aSpan >= 0;
@@ -770,27 +769,37 @@ export function initCentralPark(ctx) {
               LMK.put(matCoolGrey, mkFinShell(23.1, 17.8, 22.6, 17.3, 6.2, a - 0.012, 0.024, () => 26.2, 1), fid);
             }
 
-            /* 2) Dinding Sirip Setengah-Kerucut Batu Krem-Perak Miring Tajam (menghadap NE Jl. S. Parman!
-                  Mulai a0 = +0.28 di samping APL Tower (y = 33 m) -> menyapu naik mulus -> PUNCAK TAJAM 50.5 m di a1 = -1.36!) */
+            // Stone cladding wraps the inclined sail. The facade reads as
+            // warm panels with narrow recessed joints, not protruding ribs.
             const finA0 = 0.28, finSpan = -1.64;
-            const finH = t => 32.5 + 18.0 * Math.pow(t, 0.72);
-            LMK.put(matCp2Silver, mkFinShell(24.0, 17.6, 20.6, 15.2, 5.5, finA0, finSpan, finH, 28), fid);
-            /* 11 rusuk batu krem-putih miring MENGIKUTI KEMIRINGAN KERUCUT + 5 celah kaca vertikal miring di setengah bawah (persis kedua foto!) */
-            for (let k = 0; k <= 11; k++) {
-              const t = k / 11, a = finA0 + t * finSpan, hTop = finH(t);
-              LMK.put(k % 2 === 0 ? matWhiteClean : w1Champ, mkFinShell(24.55, 18.15, 23.7, 17.4, 5.5, a - 0.018, 0.036, () => hTop + 0.25, 1), fid);
-              if (k >= 2 && k <= 9 && k !== 6) {
-                const tm = (k + 0.5) / 11, am = finA0 + tm * finSpan;
-                LMK.put(matAplGlass, mkFinShell(24.45, 21.0, 23.2, 19.9, 10.6, am - 0.042, 0.084, () => 24.4, 1), fid);
-              }
+            const finH = t => 32.5 + 18 * Math.pow(t, 0.72);
+            const stoneH = a => finH((finA0 - a) / -finSpan);
+            LMK.put(matCoolGrey, mkFinShell(23.87, 17.47, 20.6, 15.2, 5.5, finA0, finSpan, finH, 40), fid);
+            for (let i = 0; i < 20; i++) {
+              const a0 = finA0 + finSpan * i / 20 - 0.0014, span = finSpan / 20 + 0.0028;
+              const face = i % 5 === 2 ? matCpRoofMembr : matCpAnchorStn;
+              LMK.put(face, mkFinShell(24, 17.6, 23.64, 17.24, 5.5, a0, span, t => stoneH(a0+t*span), 2), fid);
             }
-            /* Lis batu horizontal halus + coping tipis atas sepanjang lengkung sirip kerucut */
-            for (let y = 14.0; y <= 44.0; y += 4.5) {
-              const rAt = 24.1 - ((y - 5.5) / 45.0) * 6.4;
-              const tMin = Math.max(0, Math.pow(Math.max(0, (y - 32.5) / 18.0), 1 / 0.72));
-              if (tMin < 0.96) LMK.put(matCoolGrey, mkRingArc(rAt - 0.05, rAt + 0.22, y, y + 0.16, finA0 + tMin * finSpan, (1 - tMin) * finSpan, 18), fid);
+            for (const a of [-0.385,-0.622,-0.897,-1.174]) {
+              LMK.put(w1SkyGlass, mkFinShell(23.75, 21.87, 22.3, 20.6, 11.62, a+0.064, -0.128, () => 21.95, 4), fid);
+              for (const d of [-0.064, 0, 0.064])
+                LMK.put(matAndesite, mkFinShell(23.82, 21.95, 23.4, 21.4, 11.6, a+d+0.0027, -0.0054, () => 22, 1), fid);
             }
-            LMK.put(matDarkCharc, mkFinShell(18.0, 17.7, 15.2, 15.0, 32.0, finA0, finSpan, t => finH(t) + 0.45, 24), fid);
+            // Warm sloping crown edge, separate from the silver roof cap.
+            const trimPositions = [];
+            for (let i = 0; i < 40; i++) {
+              const edge = (k, y) => {
+                const t = k/40, a = finA0 + t*finSpan;
+                return [rx+17.72*Math.cos(a), finH(t)+y, rz+17.72*Math.sin(a)];
+              };
+              const a=edge(i,-0.41), b=edge(i+1,-0.41), c=edge(i+1,0.04), d=edge(i,0.04);
+              trimPositions.push(...a,...b,...c,...a,...c,...d);
+            }
+            const trim = new THREE.BufferGeometry();
+            trim.setAttribute('position', new THREE.Float32BufferAttribute(trimPositions, 3));
+            trim.computeVertexNormals();
+            LMK.put(channels.trim,trim,fid);
+            LMK.put(matDarkCharc, mkFinShell(17.48, 17.55, 15.2, 15, 32, finA0, finSpan, t => finH(t) + 0.24, 36), fid);
 
             /* 3) Podium kaca ritel lengkung 2 lantai tertanam ke terrain (y = -0.4..11.2 m, menjorok di depan sirip batu sebelah APL Tower!) */
             LMK.put(matAplGlass,   mkFinShell(28.6, 28.6, 21.5, 21.5, -0.4, 0.26, -1.68, () => 11.2, 22), fid);
@@ -807,100 +816,24 @@ export function initCentralPark(ctx) {
             gSu.translate(rx + 25.0, 8.8, rz - 15.2);
             scene.add(new THREE.Mesh(gSu, matSushi));
 
-            /* 4) Kanopi Cincin Annular Drop-Off Lebar Putih-Kaca Teal (r = 28..38.8 m, menyapu dari APL Tower -> NE -> N -> NW, ujung NW rapi ketemu portal Eco Skywalk!) */
-            LMK.put(matWhiteClean, mkRingArc(35.6, 38.8, 5.65, 6.45, 0.35, -2.75, 36), fid); // bibir luar putih lebar!
-            LMK.put(matAplGlass,   mkRingArc(28.6, 35.8, 5.85, 6.22, 0.32, -2.72, 36), fid); // skylight kaca biru-teal melingkar!
-            LMK.put(matWhiteClean, mkRingArc(27.5, 28.8, 5.65, 6.38, 0.32, -2.72, 36), fid);
-            for (let k = 0; k <= 12; k++) {
-              const a = 0.28 - (k / 12) * 2.65;
-              LMK.put(matWhiteClean, cyl(rx + Math.cos(a) * 36.6, rz + Math.sin(a) * 36.6, -0.3, 6.05, 0.40, 0.36, 10), fid);
-            }
-
-            /* 5) Emblem 3D Bunga Daun "CP" tepat di puncak sirip batu miring (menghadap NE Jl. S. Parman!) */
-            const matCpFloral = mkGlowSignMat(256, 256, 'cpFloralLogo', (c, w, h) => {
-              c.clearRect(0, 0, w, h);
-              c.strokeStyle = '#1e7e44'; c.lineWidth = 22;
-              c.beginPath(); c.arc(w * 0.44, h * 0.44, 68, Math.PI * 0.52, Math.PI * 1.78); c.stroke();
-              for (const [fx, fy, col] of [[96, 56, '#e86f51'], [66, 92, '#f4c542'], [70, 138, '#4ea8de'], [122, 48, '#52b788'], [104, 152, '#ec7fa9']]) {
-                c.fillStyle = col; c.beginPath(); c.arc(fx, fy, 15, 0, Math.PI * 2); c.fill();
-              }
-              c.fillStyle = '#232b32'; c.font = '900 138px Georgia, serif';
-              c.textAlign = 'center'; c.textBaseline = 'middle';
-              c.fillText('P', w * 0.56, h * 0.56);
-              c.strokeStyle = '#ffffff'; c.lineWidth = 5; c.strokeText('P', w * 0.56, h * 0.56);
-            }, 0.52);
-            {
-              const aFl = -1.04, rFl = 19.3;
-              const nx = Math.cos(aFl), nz = Math.sin(aFl);
-              const gFl = new THREE.PlaneGeometry(11.8, 11.8);
-              gFl.rotateX(-0.14);
-              gFl.rotateY(Math.atan2(nx, nz));
-              gFl.translate(rx + nx * rFl, 41.2, rz + nz * rFl);
-              const mFl = new THREE.Mesh(gFl, matCpFloral); mFl.renderOrder = 3; scene.add(mFl);
-            }
-
-            /* 6) SATU TULISAN RAKSASA 3D BEVELED HIJAU ZAMRUD "Central Park" MELENGKUNG KONSENTRIS & TERTANAM BAUT DI ATAS PODIUM KACA (1:1 FOTO ALEX!) */
+            // Glazed canopy, opaque rim, and supports are deliberately
+            // separate: the drive passes under only its western tip.
+            LMK.put(matWhiteClean, mkRingArc(35.6, 38.8, 5.65, 6.45, -0.28, -2.12, 40), fid);
+            LMK.put(matAplGlass,   mkRingArc(28.6, 35.8, 5.85, 6.22, -0.28, -2.12, 40), fid);
+            LMK.put(matWhiteClean, mkRingArc(27.5, 28.8, 5.65, 6.38, -0.28, -2.12, 40), fid);
+            emitLagunaCrest(ctx, fid, channels);
+            const matCp3DEmerald = channels.jade;
             put3DTextOnArc(LMK, matCp3DEmerald, matDarkCharc, 'Central Park', rx, 11.82, rz, 28.4, -0.74, 4.15, 0.56, fid, { track: 0.10, railH: 0.24 });
-
-            /* 7) COMPLIMENTARY ELEMENTS & BOULEVARD STREETSCAPE S. PARMAN (1:1 FOTO JALAN & UDARA ALEX!):
-                  - Pylon Monument Tenant Vertikal (SOGO / TRANSMART / CGV / GRAMEDIA / ACE) di luar tepi kanopi
-                  - Multi-species wind-physical trees (Palem Raja + Ketapang Kencana + Trembesi + Angsana) via EXTRA_TREES
-                  - Articulated S. Parman verge (paving, segmented curbs, cast-iron drain grates, soil mulch, gravel border,
-                    vivid red/coral Ixora & Bougainvillea hedges, guardrail, & boulevard banner flag pylons) via Ground Grammar! */
+            emitLagunaArrival(ctx, fid, gg, channels, mkRingArc);
             {
-              /* a) Pylon Monument Tenant Vertikal di luar kanopi (a = -0.56, r = 42.4 m -> (-3970.0, -845.5), NOL overlap!) */
-              {
-                const aPyl = -0.56, rPyl = 42.4;
-                const pxP = rx + Math.cos(aPyl) * rPyl, pzP = rz + Math.sin(aPyl) * rPyl;
-                const ryPyl = Math.atan2(Math.cos(aPyl), Math.sin(aPyl));
-                const fPyl = frame(pxP, pzP, Math.atan2(Math.sin(aPyl), Math.cos(aPyl)) - Math.PI * 0.5);
-                LMK.put(matAndesite,   box(fPyl, 0, 0, -0.3, 3.2, 1.8, 1.2), -1);
-                LMK.put(matWhiteClean, box(fPyl, 0, 0, 1.5, 2.8, 14.0, 0.92), -1);
-                LMK.put(matCpEmerald,  box(fPyl, 0, 0, 15.5, 2.85, 0.55, 0.96), -1);
-                const matPylFace = mkGlowSignMat(128, 512, 'cpLagunaPylon', (c, w, h) => {
-                  c.fillStyle = '#edf1ee'; c.fillRect(0, 0, w, h);
-                  c.fillStyle = '#168a48'; c.fillRect(0, 0, w, 58);
-                  c.fillStyle = '#ffffff'; c.font = '700 22px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-                  c.fillText('CP', w * 0.5, 30);
-                  c.fillStyle = '#b91c22'; c.font = '900 24px Georgia, serif'; c.fillText('SOGO', w * 0.5, 108);
-                  c.fillStyle = '#d9322c'; c.font = '900 18px sans-serif'; c.fillText('TRANSMART', w * 0.5, 178);
-                  c.fillStyle = '#d9322c'; c.font = '900 32px sans-serif'; c.fillText('CGV', w * 0.5, 254);
-                  c.fillStyle = '#1b5da8'; c.font = '800 19px sans-serif'; c.fillText('GRAMEDIA', w * 0.5, 336);
-                  c.fillStyle = '#168a48'; c.fillRect(10, 412, w - 20, 68);
-                }, 0.50);
-                const gPf = new THREE.PlaneGeometry(2.65, 13.6);
-                gPf.rotateY(ryPyl); const [pfx, pfz] = fPyl.P(0, 0.52);
-                gPf.translate(pfx, 8.5, pfz);
-                scene.add(new THREE.Mesh(gPf, matPylFace));
-              }
-
-              /* b) Biodiverse Multi-Species Laguna Arrival Grove (Palem Raja sp=3 + Ketapang Kencana sp=11 + Angsana sp=1, wind-physical GPU instanced!) */
-              const lagunaGrove = [
-                [-0.72, 41.4, 3, 1.02], [-0.94, 42.0, 3, 1.08], [-1.14, 41.8, 11, 0.94], [-1.34, 42.2, 3, 1.04],
-                [-1.54, 41.6, 1, 0.96], [-1.76, 41.8, 3, 1.06], [-2.05, 42.6, 11, 0.96], [-2.28, 43.2, 3, 0.98],
-              ].map(([aP, rP, sp, sc]) => [rx + Math.cos(aP) * rP, rz + Math.sin(aP) * rP, sp, sc]);
-              lagunaGrove.push([-4044, -866, 3, 1.04], [-4052, -854, 11, 0.94], [-4032, -868, 6, 0.92]);
-              gg.plantBiodiverseGrove(lagunaGrove, { flowers: true, understoryCount: 2, yShrub: 0.08, rPad: 0.55 });
-
-              /* c) Articulated S. Parman Curving Boulevard Verge via Land-Use Ground Grammar (paving, curbs, drains, soil/gravel, biodiverse trees, red/coral Ixora/Bougainvillea, banner pylons!) */
+              // The eastern part is the new narrow planted margin, not
+              // a second footway over the turning loops.
               gg.composeRoadsideVerge([
-                [-3944, -851], [-3956, -864], [-3972, -878], [-3988, -889],
                 [-4004, -894], [-4021, -893], [-4036, -886], [-4048, -875], [-4057, -862],
               ], {
-                sidewalkW: 2.8,
-                plantW: 2.6,
-                curbStyle: 'yw',
-                flip: false,
-                flowers: true,
-                trees: true,
-                treeEvery: 3,
-                species: [3, 11, 1, 6, 7],
-                banners: true,
-                bannerEvery: 2,
-                bannerMatA: matCpEmerald,
-                bannerMatB: spbuBlu,
+                sidewalkW: 2.8, plantW: 2.6, curbStyle: 'yw', flowers: true,
+                trees: true, treeEvery: 3, species: [3,11,1,6,7],
               });
-
               /* d) Pulau Sabit Planter Depan Drop-Off Laguna (-4000.5,-872.3, trimmed strictly east of w1510396972/w800662227 carriageways!) */
               const fIsl = frame(-4000.5, -872.3, -0.14);
               gg.emitFramedPlanter(fIsl, 0, 0, 0.04, 11.5, 4.0, { wallH: 0.34, flowers: true, shrubScale: 1.12 });
@@ -1359,7 +1292,7 @@ export function initCentralPark(ctx) {
                 const nl = Math.hypot(nx, nz) || 1;
                 const ux = nx / nl, uz = nz / nl;
                 const sx = px + ux * offSign, sz = pz + uz * offSign;
-                const letterMat = (ch === '2') ? matCp2White3D : matCp3DEmerald;
+                const letterMat = (ch === '2') ? matCp2White3D : matCpRetailGreen;
                 put3DStandingSign(LMK, letterMat, matDarkCharc, ch, sx, 6.24, sz, ux, uz, charH, depth, fid, { track: 0.0, railH });
               }
               const railPts = arcPts.slice(2, 14), railNorms = arcNorms.slice(2, 14);
@@ -3201,18 +3134,9 @@ export function initCentralPark(ctx) {
             });
           }
 
-          /* 7H) Road-Snapped Channelization Islands, Laguna Delineators & S. Parman Guardrails */
-          gg.emitRoadDividerStrip([[-3976, -856], [-3992, -867], [-4010, -872], [-4026, -868]], { kind: 'island', wid: 1.8 });
-          const lagunaDelin = [];
-          for (let k = 0; k <= 12; k++) {
-            const a = -0.35 - (k / 12) * 1.50;
-            lagunaDelin.push([-4006.0 + Math.cos(a) * 39.2, -823.0 + Math.sin(a) * 39.2]);
-          }
-          gg.emitRoadDividerStrip(lagunaDelin, { kind: 'delineator', step: 2.6 });
-          gg.emitRoadDividerStrip([[-3962, -838], [-3974, -850]], { kind: 'water', step: 1.35 });
-          gg.emitRoadDividerStrip([
-            [-3944, -851], [-3972, -878], [-4004, -894], [-4036, -886], [-4057, -862],
-          ], { kind: 'guardrail', step: 2.5 });
+          // No approximate concentric bollards or barriers on the four
+          // interleaved arrival lanes. Their geometry is not radial.
+          gg.emitRoadDividerStrip([[-4004, -894], [-4036, -886], [-4057, -862]], { kind: 'guardrail', step: 2.5 });
 
           /* 7I) Laguna CP1 Contoured Arrival Plaza & Loop Islands (replaces raw 34x16 m square white box fLagAp!):
                  Every curb & granite apron follows exact OSM road curves (w328302966, w328302959, w453251089, w800662227)
@@ -3223,27 +3147,11 @@ export function initCentralPark(ctx) {
               [-4007.5, -856.2], [-4001.0, -858.0], [-3994.5, -858.0], [-3988.5, -854.8],
               [-3987.2, -852.4], [-3993.5, -852.2], [-4000.5, -855.0], [-4006.5, -854.5],
             ];
-            /* Contoured granite pedestrian drop-off crescent hugging the Laguna Rotunda curve */
-            LMK.put(gg.mats.matPedGranite, ext([lagunaInnerCrescent], -0.15, 0.24), -1, keepLag);
-            for (let i = 0; i < lagunaInnerCrescent.length; i++) {
-              const a = lagunaInnerCrescent[i], b = lagunaInnerCrescent[(i + 1) % lagunaInnerCrescent.length];
-              const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
-              if (L < 0.6) continue;
-              LMK.put(matAndesite, box(frame((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, Math.atan2(dz, dx)), 0, 0, 0.21, L + 0.14, 0.09, 0.28), -1, keepLag);
-            }
-            /* Valet concierge canopy, podium, curved seating & stainless safety bollards inside the contoured crescent */
-            gg.emitLobbyDropOffKit(frame(-3997.5, -855.5, -0.12), {
-              withSmokingShelter: false, accentMat: matCpEmerald,
-            });
-            for (const [bx, bz] of [[-4005.2, -855.6], [-4001.2, -857.1], [-3996.2, -857.2], [-3991.5, -855.6]]) {
-              gg.emitBollard(bx, bz, 0.24, -1, true);
-            }
-            /* Grounded valet queue cars neatly aligned along the Laguna drop-off curve */
-            for (const aCar of [-0.55, -0.78, -1.02]) {
-              const cxC = -4006.0 + Math.cos(aCar) * 33.2;
-              const czC = -823.0 + Math.sin(aCar) * 33.2;
-              if (!isCpRoad(cxC, czC, 0.1)) addParkedCar(cxC, czC, aCar + Math.PI * 0.5, Math.round(Math.abs(aCar) * 10), 0.05);
-            }
+            // Dark inlay inside the new continuous walk; keep the portal
+            // open. No parked cars or second prefab shelter on the footway.
+            LMK.put(gg.matPavingBlock, ext([lagunaInnerCrescent], 0.28, 0.407), -1, keepLag);
+            for (const [bx,bz] of [[-4005.2,-855.6],[-4001.2,-857.1],[-3996.2,-857.2],[-3991.5,-855.6]])
+              gg.emitBollard(bx,bz,0.38,-1,true);
           }
           /* 7I-2) Central Park 2 East Forecourt -> moved into unified mathematically-verified contoured masterplan in Section 7K below
                    (removes crooked 56x22 m white rectangular slab fCp2Plz that floated across curved roads & mud!) */

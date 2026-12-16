@@ -6,7 +6,9 @@ import { Mesh, Raycaster, Vector3, DoubleSide, MeshBasicMaterial } from 'three';
 import { initMath } from '../src/core/math.js';
 import { initLandmarkToolkit } from '../src/world/landmarks/toolkit.js';
 import { buildHyattTower, hyattWingFrames } from '../src/world/landmarks/grand-hyatt-jakarta.js';
-import { buildHyattArrival, HYATT_APPROACH } from '../src/world/landmarks/grand-hyatt-arrival.js';
+import { buildHyattArrival, HYATT_APPROACH, HYATT_GALLERY, HYATT_SHOULDER } from '../src/world/landmarks/grand-hyatt-arrival.js';
+
+import { buildPlazaHyattSeam, PLAZA_SHAFT, PLAZA_LINK, PLAZA_LV } from '../src/world/landmarks/plaza-hyatt-seam.js';
 
 const ctx = { REC:{b:[]},patch:m=>m,state:{EXTRA_TREES:[]} };
 initMath(ctx);
@@ -23,17 +25,23 @@ ctx.LMK={put(mat,g,id){
   object.name=mat.name;
   meshes.push(object);
 }};
+let towerCount, arrivalCount;
 const save=globalThis.window;
 globalThis.window={__EXTRA_SHRUBS:[]};
 try {
   buildHyattTower(ctx,mats,0,...wings);
-  buildHyattArrival(ctx,mats,ground,0,1,panels);
+  towerCount=meshes.length;
+  buildHyattArrival(ctx,{...mats,galleryGlass:tag('galleryGlass')},ground,0,1,panels);
+  arrivalCount=meshes.length;
+  buildPlazaHyattSeam(ctx,Object.fromEntries('stone warm dark glass shop paver soil roof lawn steel canopy mark glow'.split(' ').map(k=>[k,tag('seam-'+k)])),1);
 } finally {
   if(save===undefined)delete globalThis.window;
   else globalThis.window=save;
 }
 
-const cast=(from,dir,limit)=>new Raycaster(new Vector3(...from),new Vector3(...dir),0,limit).intersectObjects(meshes,false)[0];
+function tag(name){ return new MeshBasicMaterial({name,side:DoubleSide}); }
+
+const cast=(from,dir,limit,objects=meshes)=>new Raycaster(new Vector3(...from),new Vector3(...dir),0,limit).intersectObjects(objects,false)[0];
 
 test('Grand Hyatt: every facade bay and atrium pane is visible in front of opaque walls',t=>{
   let count=0;
@@ -57,6 +65,56 @@ test('Grand Hyatt: every facade bay and atrium pane is visible in front of opaqu
     assert.equal(hit?.object.name,'rooms');
   }
   t.diagnostic('480 bay + 22 atrium sightlines');
+});
+
+test('Grand Hyatt: the two shaft silhouettes overlap on screen, never in world space',t=>{
+  let mine=Infinity;
+  for(const mesh of meshes.slice(0,towerCount)){
+    const p=mesh.geometry.attributes.position;
+    for(let i=0;i<p.count;i++)if(p.getY(i)>27.5) mine=Math.min(mine,p.getZ(i));
+  }
+  // Highest projecting curtain-wall fin, below the crown facing the Hyatt.
+  const plaza=PLAZA_SHAFT.z+PLAZA_SHAFT.d/2+0.10+0.58/2;
+  assert.ok(mine-plaza>3.5);
+  t.diagnostic('Minimum shaft Z separation: '+(mine-plaza).toFixed(2)+' m');
+  for(const [i,f] of wings.entries()) {
+    for(let level=0;level<18;level++) {
+      const v=i===0?-3.46:1.49;
+      assert.equal(cast(f.P3(47,v,24.3+(level+0.52)*4.05),[-f.u[0],0,-f.u[1]],4)?.object.name,'rooms');
+    }
+  }
+});
+
+test('Grand Hyatt: green barrel glasses are exposed and clear of the screen backing',t=>{
+  const g=HYATT_GALLERY,[x,z]=ground.P(g.u,g.v);
+  const f=frame(x,z,ground.a), arr=meshes.slice(towerCount,arrivalCount);
+  let minZ=Infinity, rayCount=0;
+  for(const mesh of arr.filter(x=>x.name==='galleryGlass')){
+    const p=mesh.geometry.attributes.position;
+    for(let i=0;i<p.count;i++) minZ=Math.min(minZ,p.getZ(i));
+  }
+  const gap=minZ-HYATT_SHOULDER.z-HYATT_SHOULDER.w/2;
+  assert.ok(gap>0.5,'gallery glass should not be inside LED wall, clearance: '+gap);
+  for(let bay=0;bay<9;bay++){
+    const u=(bay+0.5)*g.length/9-g.length/2;
+    const hit=cast(f.P3(u,0.62,18),[0,-1,0],4.1,arr);
+    assert.equal(hit?.object.name,'galleryGlass','barrel top at local '+u);
+    rayCount++;
+  }
+  assert.equal(rayCount,9);
+  t.diagnostic('Gallery glass to shoulder-wall Z separation: '+gap.toFixed(2)+' m');
+});
+
+test('Plaza Indonesia: LV relief, arcade and planted connector are distinct mesh layers',()=>{
+  const seam=meshes.slice(arrivalCount);
+  for(const z of [1073,1078,1083]){
+    assert.equal(cast([-521,14,z],[-1,0,0],5,seam)?.object.name,'seam-steel');
+    assert.equal(cast([-521,3.5,z],[-1,0,0],5,seam)?.object.name,'seam-glass');
+  }
+  for(const z of [1099.2,1102.3,1106.4]){
+    assert.equal(cast([-529.5,14,z],[-1,0,0],6,seam)?.object.name,'seam-glass');
+    assert.equal(cast([PLAZA_LINK.face-0.55,35,z],[0,-1,0],4,seam)?.object.name,'seam-soil');
+  }
 });
 
 test('Grand Hyatt: both private terraces, palms and mastheads are supported',()=>{
@@ -117,6 +175,10 @@ for(const atlas of ['world','world-canonical'])test('Plaza Indonesia: '+atlas+' 
     return Array.from({length:row.p.length/2},(_,i)=>[row.p[2*i]*db[0].q,row.p[2*i+1]*db[0].q]);
   }
   const slip=points('w203858769'), walk=points('w537312091');
+  const frontX=(z)=>{const i=walk.findIndex(([,b],k)=>k>0&& (z-b)*(z-walk[k-1][1])<=0);
+    const [a,b]=walk[i-1], [c,d]=walk[i];return a+(c-a)*(z-b)/(d-b);};
+  for (const z of [PLAZA_LV.z0,PLAZA_LV.z,PLAZA_LV.z1]) assert.ok(frontX(z)-PLAZA_LV.face>3.7);
+  for (const z of [PLAZA_LINK.z0,1104,PLAZA_LINK.z1]) assert.ok(frontX(z)-(PLAZA_LINK.face+2.6)>10);
   assert.ok(slip.some(([x,z])=>x>-529.25&&x<-522.15&&Math.abs(z-HYATT_APPROACH[0][1])<1.8));
   for(const [, ,x,z] of HYATT_APPROACH){
     const i=walk.findIndex(([A,B],k)=>k>0&& (z-B)*(z-walk[k-1][1])<=0);

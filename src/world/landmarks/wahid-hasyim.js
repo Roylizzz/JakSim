@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { registerWorldSeat, registerWorldInteraction, registerWorldVenue } from '../../sim/citywide-world-intelligence.js';
 import { tubeBetween } from '../arch/tectonic-kernel.js';
 import { measure3DText, put3DText } from './text-3d.js';
 import signs from './skyline-signs.json' with { type: 'json' };
@@ -154,15 +155,43 @@ export function skylineCorner(ctx,site,m) {
   letters(m.red,'Ristorante',28.07,2.09,5.74,.57,.17);
   emblem('subway',35.1,2.02,6.13,6.62);
   stair(34.7,7.36,3.24,.84,5);
-  for(const u of [3.5,7.2,10.9]) {
+  const whTables = [3.5, 7.2, 10.9];
+  for (let ti = 0; ti < whTables.length; ti++) {
+    const u = whTables[ti];
+    const [txW, tzW] = f.P(u, 1.62);
+    const tableId = `cakrawala_sbx_t${ti}`;
     post(m.dark,u,1.62,.1,2.68,.048,.048,6);
     post(m.green,u,1.62,2.43,.45,1.13,.09,8);
     post(m.wood,u,1.62,.77,.095,.5,.5,10);
     for(const d of [-1,1]) {
       box(m.dark,u+d*.8,1.62,.08,.37,.48,.41);
       box(m.wood,u+d*.8,1.62,.56,.45,.075,.48);
+      const [sxW, szW] = f.P(u + d * 0.8, 1.62);
+      registerWorldSeat(ctx, {
+        x: sxW, y: 0.56, z: szW,
+        yaw: Math.atan2(-(tzW - szW), txW - sxW),
+        kind: 'cafe_chair', tableId, tableX: txW, tableZ: tzW,
+        venueOsmId: 'w120691313:starbucks', elevated: false,
+      });
     }
   }
+  const [sbxDoorX, sbxDoorZ] = f.P(7.0, 1.2);
+  const [bkDoorX, bkDoorZ] = f.P(21.0, 1.2);
+  registerWorldVenue(ctx, {
+    osmId: 'w120691313:starbucks', parentOsmId: 'w120691313',
+    x: sbxDoorX, y: 0.24, z: sbxDoorZ, outX: f.v[0], outZ: f.v[1],
+    kind: 'cafe', name: 'Starbucks Skyline Thamrin', capacity: 64, openH: 6, closeH: 23,
+    patioX: f.P(7.2, 1.62)[0], patioZ: f.P(7.2, 1.62)[1],
+  });
+  registerWorldVenue(ctx, {
+    osmId: 'w120691313:qsr', parentOsmId: 'w120691313',
+    x: bkDoorX, y: 0.24, z: bkDoorZ, outX: f.v[0], outZ: f.v[1],
+    kind: 'cafe', name: 'Burger King & Pizza Hut Cakrawala', capacity: 72, openH: 9, closeH: 23,
+  });
+  registerWorldInteraction(ctx, {
+    kind: 'ojol_pickup', x: bkDoorX + f.v[0] * 1.4, y: 0.24, z: bkDoorZ + f.v[1] * 1.4,
+    yaw: Math.atan2(-f.v[1], f.v[0]), capacity: 4, venueOsmId: 'w120691313:qsr', label: 'Cakrawala GoFood Pickup',
+  });
   hedge(10.4,2.55,6.3);
   hedge(24.7,3.22,8);
 }

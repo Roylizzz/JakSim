@@ -19,3 +19,36 @@ and exact forecourt parking or species counts. Ground details are a fit to the a
 clearance, not a claim of a dated Street View survey. Plants go through the shared shrub and
 tree systems; vehicles are ordinary parked-vehicle anchors. Counts in tests are submissions,
 not an assertion that every plant survives runtime clearance / LOD.
+
+## Santa Theresia view, NW background · 16 December 2026
+
+The foreground of the upper row in the southeast oblique is the **back**
+of the hotels, not their Jl Sunda entrance. Checked the four footprints above
+and the opposite parking structure on the two local extracts. Secondary visual
+cross-check: [Esri World Imagery, roof view](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/19/271174/417718)
+and the tile to its west, observation date only (not a dated 2026 survey).
+No imagery is bundled. **INFERRED:** charcoal hipped bank roof with a pale
+edge, dark cafe cover, separate light and dark volumes over the rear of
+Dafam and ARTOTEL. Their precise profiles, glazing, access, mechanical plant
+and service shelters are approximations. The hotel uses a newly drawn abstract
+ink/lilac composition, not a traced mural. The north-facing stair recess and
+entry are informed by the [street photo](https://ak-d.tripcdn.com/images/1mi152224tvsygzbk8CA5.jpg?proc=source%2Ftrip).
+
+**VERIFIED** opposite on the north side (right of westbound w28696722):
+[Davy Sukamta & Partners, structural designer](https://davysukamta.com/portfolio/gedung-parkir-transformasi-sarinah/)
+describes a **five-storey steel** parking building completed October 2021.
+Their [as-built SE oblique](https://davysukamta.com/wp-content/uploads/2022/01/Gedung-Parkir-Sarinah-View.jpg)
+shows stepped eastern edges, exposed pale frame, two offset red parking
+strips with yellow edges, open top, corner cores and a long canopy over
+the Sunda access. The [split-level detail](https://davysukamta.com/wp-content/uploads/2022/01/Gedung-Parkir-Sarinah-Detail-Baja.jpg)
+shows opposing half floors and rails. This takes precedence over reading the
+four levels on w1514023977 as a closed box or treating the green concept
+render as an as-built facade. w1514023984 is a separate roof at 3.6 m
+mapped minimum height. The service paths south of it connect to w458631484;
+neither the canopy nor its host gets a wall across these roads.
+
+**INFERRED:** dimensions of the half-storeys, internal ramp inclines and
+direction, rail and fin rhythm, selection of parked bays, headhouses,
+planting and precise extent of the corner garden. Ramps are connected
+architectural surfaces, not new NPC routes. Actual counts, planting,
+entry direction and any newer alterations remain **UNKNOWN**.

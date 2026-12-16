@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { put3DText } from './text-3d.js';
+import { registerWorldSeat, registerWorldInteraction, registerWorldVenue } from '../../sim/citywide-world-intelligence.js';
 
 // Gedung Jaya w155111929, not the former Sarinah outlet. Survey and image
 // references: docs/research/thamrin-jaya.md. Local +u = Thamrin, +v = Wahid Hasyim.
@@ -100,7 +101,11 @@ function buildJayaCourt(ctx,m,fid) {
   for (const u of [1,5,9,13,17]) box(m.grey,u,4.5,.19,.04,.014,8.9);
 
   // Two clusters leave a walk-through from the south door to the public path.
-  for (const [u,v] of [[3,2.38],[7,2.38],[11,2.38],[3,6.5],[7,6.5],[11,6.5],[18.5,2.38]]) {
+  const courtTables = [[3,2.38],[7,2.38],[11,2.38],[3,6.5],[7,6.5],[11,6.5],[18.5,2.38]];
+  for (let ti = 0; ti < courtTables.length; ti++) {
+    const [u,v] = courtTables[ti];
+    const [txW, tzW] = f.P(u, v);
+    const tableId = `jaya_court_t${ti}`;
     post(m.rib,u,v,.19,.72,.19,.10,8);
     box(m.wood,u,v,.91,1.28,.085,.88);
     post(m.bronze,u,v,.995,1.94,.045,.045,6);
@@ -111,6 +116,13 @@ function buildJayaCourt(ctx,m,fid) {
       box(m.rib,u+dx,v+d*.79,.19,.32,.43,.31);
       box(m.red,u+dx,v+d*.79,.62,.46,.07,.44);
       box(m.red,u+dx,v+d*.98,.69,.46,.46,.074);
+      const [sxW, szW] = f.P(u + dx, v + d * 0.79);
+      registerWorldSeat(ctx, {
+        x: sxW, y: 0.62, z: szW,
+        yaw: Math.atan2(-(tzW - szW), txW - sxW),
+        kind: 'cafe_chair', tableId, tableX: txW, tableZ: tzW,
+        venueOsmId: 'w155111929:mcd', elevated: false,
+      });
     }
   }
   for (const [u,v,w,d] of [[.51,4.45,.72,8.6],[6.9,8.54,11.96,.72],[13.44,6.98,.75,3.84],
@@ -138,6 +150,11 @@ function buildJayaCourt(ctx,m,fid) {
   box(m.rib,16.96,6,.19,.52,.13,1.06);
   box(m.bronze,16.96,6,.32,.13,1.36,.96);
   for (let i=0;i<5;i++) box(i?m.white:m.red,17.04,6,1.4-i*.18,.035,i?.045:.22,.72);
+  const [qbX, qbZ] = f.P(16.1, 6.0);
+  registerWorldInteraction(ctx, {
+    kind: 'venue_counter', x: qbX, y: 0.24, z: qbZ,
+    yaw: Math.atan2(0, 1), capacity: 6, venueOsmId: 'w155111929:mcd', label: "McD Thamrin Court Counter",
+  });
 }
 
 export function buildThamrinJaya(ctx, site, m) {
@@ -229,13 +246,24 @@ export function buildThamrinJaya(ctx, site, m) {
     rail(m.alu,span/2,6.14,span,.075,.083);
     for (let j=east?1:0;j<=bays;j++) rail(m.alu,j*span/bays,5.17,.068,.98,.068);
   }
-  for (const [u,v] of [[-5.45,-.32],[-3.01,-.32],[-.35,-.32],[-.35,-3.4],[-.35,-6.28],[-.35,-9.15],[-.35,-12]]) {
+  const l2Tables = [[-5.45,-.32],[-3.01,-.32],[-.35,-.32],[-.35,-3.4],[-.35,-6.28],[-.35,-9.15],[-.35,-12]];
+  for (let ti = 0; ti < l2Tables.length; ti++) {
+    const [u,v] = l2Tables[ti];
+    const [txW, tzW] = f.P(u, v);
+    const tableId = `jaya_l2_t${ti}`;
     post(m.rib,u,v,5.17,.72,.095,.065,6);
     b(m.wood,u,v,5.89,.75,.075,.69);
     for (const side of [-1,1]) {
       b(m.rib,u,v+side*.56,5.17,.34,.44,.3);
       b(m.wood,u,v+side*.56,5.61,.43,.06,.39);
       b(m.wood,u,v+side*.74,5.65,.43,.36,.06);
+      const [sxW, szW] = f.P(u, v + side * 0.56);
+      registerWorldSeat(ctx, {
+        x: sxW, y: 5.61, z: szW,
+        yaw: Math.atan2(-(tzW - szW), txW - sxW),
+        kind: 'terrace_chair', tableId, tableX: txW, tableZ: tzW,
+        venueOsmId: 'w155111929:mcd', elevated: true,
+      });
     }
   }
   slab(m.rib,apron,7.91,8.14);
@@ -292,6 +320,42 @@ export function buildThamrinJaya(ctx, site, m) {
   const [x,z] = f.P(-17.4,1.28);
   put3DText(LMK,m.rib,'JAYA',x,6.41,z,...f.v,.59,.079,fid,.11,.035);
   buildJayaCourt(ctx,m,fid);
+  // Publish McDonald's Thamrin Jaya real East public entrance, patio hub, ojol pickup & Gedung Jaya security post
+  const [mcdDoorX, mcdDoorZ] = f.P(-1.35, -6.32);
+  const [mcdOjolX, mcdOjolZ] = f.P(2.45, -4.60);
+  const [jayaGuardX, jayaGuardZ] = f.P(-16.2, 0.25);
+  const [jayaOffDoorX, jayaOffDoorZ] = f.P(0.45, -34.0);
+  registerWorldVenue(ctx, {
+    osmId: 'w155111929:mcd',
+    parentOsmId: 'w155111929',
+    x: mcdDoorX, y: 0.24, z: mcdDoorZ,
+    outX: f.u[0], outZ: f.u[1],
+    kind: 'cafe',
+    name: "McDonald's Thamrin Jaya",
+    capacity: 95,
+    openH: 0, closeH: 24,
+    patioX: -533.0, patioZ: 355.4,
+    hasShelter: true, shelterRadius: 5.5,
+  });
+  registerWorldVenue(ctx, {
+    osmId: 'w155111929:office',
+    parentOsmId: 'w155111929',
+    x: jayaOffDoorX, y: 0.24, z: jayaOffDoorZ,
+    outX: f.u[0], outZ: f.u[1],
+    kind: 'office',
+    name: 'Gedung Jaya Thamrin',
+    capacity: 180,
+    openH: 7, closeH: 20,
+    hasShelter: true, shelterRadius: 5.0,
+  });
+  registerWorldInteraction(ctx, {
+    kind: 'ojol_pickup', x: mcdOjolX, y: 0.24, z: mcdOjolZ,
+    yaw: Math.atan2(-f.u[1], f.u[0]), capacity: 5, venueOsmId: 'w155111929:mcd', label: "McD Thamrin GoFood/GrabFood",
+  });
+  registerWorldInteraction(ctx, {
+    kind: 'guard_post', x: jayaGuardX, y: 0.24, z: jayaGuardZ,
+    yaw: Math.atan2(-f.v[1], f.v[0]), capacity: 2, venueOsmId: 'w155111929', label: 'Pos Satpam Gedung Jaya',
+  });
   if (fid>=0) Object.assign(ctx.FT[fid],{top:H+4,hTxt:'46 m · Gedung Jaya',
     hSrc:'Gedung Jaya, Jl. M.H. Thamrin 12. McDonald’s: area makan luar dan balkon lantai dua. Tata letak meja dan payung merupakan estimasi.'});
 }

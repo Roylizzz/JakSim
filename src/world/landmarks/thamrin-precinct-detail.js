@@ -1,3 +1,8 @@
+import { buildAshleySabang, buildSwissBelinn, buildVerseLuxe } from './wahid-hasyim-hotels-26.js';
+import { buildKosenda } from './thamrin-hotel-passes.js';
+import { buildBiGardens } from './bi-south-gardens.js';
+import { buildWismaPodium } from './wisma-mandiri.js';
+import { buildCakrawalaGarage, buildHikmah, buildCinemaBack } from './cakrawala-garage.js';
 import { buildSariCanopy, buildSariGround } from './sari-pacific-26.js';
 import { parkVehicle } from '../../sim/parked-cars.js';
 import * as THREE from 'three';
@@ -15,25 +20,25 @@ import { PLINTH_EMBED_Y, tubeBetween } from '../arch/tectonic-kernel.js';
 export const THAMRIN_PRECINCT_CURATION = {
   w657131798: { n: 'Hotel Sari Pacific Jakarta · Porte-Cochère', h: 6.8, st: 3, t: 'commercial', own: true, note: 'Porte-cochère putih ikonik Hotel Sari Pacific Jakarta di atas tapak OSM asli: empat kolom putih mengembang, soffit hangat dan huruf emas 3D SARI PACIFIC / AUTOGRAPH COLLECTION.' },
   w118394238: { n: 'Djakarta Theater XXI · Ballroom & Cinema Complex', h: 21.0, st: 3, t: 'commercial', own: true, note: 'Djakarta Theater XXI (Jl. M.H. Thamrin No. 9, belakang Menara Cakrawala): bingkai beton berundak abu terang, kisi vertikal kayu walnut gelap, marquee emas 3D DJAKARTA THEATER XXI, Planet Sports, & atap limasan merah-cokelat gelap.' },
-  w483591633: { n: 'Gedung Parkir Sari Pacific · Menara Cakrawala', h: 24.0, st: 3, t: 'parking', own: true, note: 'Gedung parkir bertingkat berkisi beton terbuka & dek mobil atap di antara Hotel Sari Pacific dan Djakarta Theater XXI.' },
-  w483591600: { n: 'Masjid Al-Hikmah · Kebon Sirih / Thamrin', h: 12.5, st: 3, t: 'mosque', own: true, note: 'Masjid Al-Hikmah di belakang Hotel Sari Pacific & Thamrin 10: kolonade putih, kubah zamrud beralur, & pelataran teduh.' },
+  w483591633: { n: 'Gedung Parkir Menara Cakrawala · Djakarta Theater', h: 29.61, st: 3, t: 'parking', own: true, note: 'Parkir beratap di belakang Djakarta Theater, dekat Hotel Sari Pacific. 10 lantai dari OSM; tinggi dan ramp internal estimasi.' },
+  w483591600: { n: 'Masjid Al-Hikmah · Gang Masjid', h: 11.51, st: 3, t: 'mosque', own: true, note: 'Masjid Al-Hikmah dekat Menara Cakrawala: atap limasan, serambi dan jalan kaki dari Gang Masjid.' },
   w340868932: { n: 'Gedung Parkir Menara Thamrin', h: 24.5, st: 3, t: 'parking', own: true, note: 'Gedung parkir bertingkat Menara Thamrin berfasad kisi beton horizontal & parkiran atap.' },
   w120691296: { n: 'Paviliun Ritel & Bank Menara Thamrin', h: 18.0, st: 3, t: 'commercial', own: true, note: 'Sayap depan ritel & perbankan Menara Thamrin di Jl. M.H. Thamrin dengan gerai Starbucks, Kopi Kenangan, & BCA.' },
   w598383274: { n: 'JB Tower · Kebon Sirih', h: 126.0, hs: 1, heightSource: 'curated_levels_estimate', st: 3, t: 'office', own: true, note: 'JB Tower (Jl. Kebon Sirih No. 48-50): profil developer menyebut 36-story (26 office + 6 parking + garden terrace); Kompas groundbreaking menyebut rencana 131 m/32 lantai struktural. Tinggi final exact belum terbukti, jadi 126 m adalah estimasi 36 lantai OSM, bukan pengukuran resmi.' },
   w120691279: { n: 'Indosurya Center · Thamrin Kebon Sirih', h: 32.0, st: 3, t: 'office', own: true, note: 'Indosurya Center di sudut Jl. M.H. Thamrin × Kebon Sirih dengan fasad granit arang-kaca biru & ritel Alfamart/Kopi Kenangan.' },
-  w657131795: { n: 'Kompleks Niaga Sudut Kebon Sirih · Bank Mandiri Utara', h: 14.0, st: 3, t: 'commercial', own: true, note: 'Blok niaga sudut Jl. Kebon Sirih × Jl. M.H. Thamrin dengan gerai Starbucks, HokBen, & Alfamart.' },
+  w657131795: { n: 'Wisma Mandiri I · Podium Utara', h: 14.89, st: 3, t: 'office', own: true, note: 'Sayap rendah di sudut Kebon Sirih dan Thamrin; atap lengkung menurut foto kompleks. Tinggi perkiraan, tanpa identitas gerai rekaan.' },
   w487355452: { n: 'Bank BNI · Cabang Sabang (Jl. H. Agus Salim)', h: 12.0, st: 3, t: 'bank', own: true, note: 'Kantor layanan Bank BNI Jl. H. Agus Salim (Sabang) dengan logo resmi BNI & galeri ATM.' },
   w487355453: { n: 'Kopi Oey Sabang · Heritage Shophouse', h: 10.5, st: 3, t: 'commercial', own: true, note: 'Kedai legendaris Kopi Oey Jl. H. Agus Salim No. 18 (Sabang) bergaya kopitiam klasik beratap genteng terakota.' },
   w492902097: { n: 'Sabang 16 · Kuliner & Bakery Strip', h: 10.5, st: 3, t: 'commercial', own: true, note: 'Deret niaga kuliner Jl. H. Agus Salim No. 16 (Sabang) dengan kanopi kafe & gerai Holland Bakery.' },
   w492902100: { n: 'Kopi Ko Acung Sabang', h: 9.0, st: 3, t: 'commercial', own: true, note: 'Rumah makan & kedai kopi khas Kalimantan Barat Kopi Ko Acung di koridor kuliner Sabang.' },
-  w492902112: { n: 'Hotel Ashley Sabang Jakarta', h: 24.0, st: 3, t: 'hotel', own: true, note: 'Hotel Ashley Sabang (Jl. H. Agus Salim): hotel butik modern berfasad batu abu-hangat, jendela tinggi, & kanopi drop-off.' },
+  w492902112: { n: 'Hotel Ashley Sabang Jakarta', h: 24.0, st: 3, t: 'hotel', own: true, note: 'Ashley Sabang No. 22 A–B. Empat bay berkisi dan portal bertangga dengan vegetasi vertikal menghadap Agus Salim dari foto operator. Tinggi dan peralatan atap perkiraan.' },
   w487355454: { n: 'MaxOne Hotel Sabang Jakarta', h: 18.0, st: 3, t: 'hotel', own: true, note: 'MaxOne Hotel Sabang (Jl. H. Agus Salim): hotel butik perkotaan berfasad putih-oranye & kanopi masuk.' },
   w120691265: { n: 'Gedung Hutrindo · Kebon Kacang / Wahid Hasyim', h: 18.5, st: 3, t: 'office', own: true, note: 'Gedung perkantoran Hutrindo 5 lantai berfasad batu krem-abu dengan sirip vertikal, kanopi masuk, & atap mekanikal berparapet.' },
   w155111921: { n: 'Gedung Eks-Bank BDN · Kebon Kacang', h: 18.0, st: 3, t: 'commercial', own: true, note: 'Kompleks komersial Eks-Bank BDN di sisi barat Jl. K.H. Wahid Hasyim dengan kolonade krem, atap limasan terakota, & ritel Indomaret/Alfamart.' },
-  w484874638: { n: 'Swiss-Belinn Wahid Hasyim Jakarta', h: 26.0, st: 3, t: 'hotel', own: true, note: 'Swiss-Belinn Wahid Hasyim (Jl. K.H. Wahid Hasyim No. 135): fasad pita horizontal abu gelap, bingkai aksen biru kobalt, restoran bata lantai dasar, & parkiran depan.' },
+  w484874638: { n: '', h: 10.5, st: 2, t: 'building', own: true, note: 'Tapak rendah di timur Swiss-Belinn, bukan menara hotel No. 135–137. Nama dan fungsi tidak dipastikan.' },
   w313773638: { n: 'Kosenda Hotel & Awan Lounge Rooftop', h: 24.0, st: 3, t: 'hotel', own: true, note: 'Kosenda Hotel (Jl. K.H. Wahid Hasyim No. 127): fasad lipit geometris arang ikonik, 127 Cafe di lantai dasar, & taman bar atap Awan Lounge.' },
-  w484874640: { n: 'Verse Luxe Hotel Wahid Hasyim', h: 20.0, st: 3, t: 'hotel', own: true, note: 'Verse Luxe Hotel Wahid Hasyim berfasad krem-kaca modern & gerai FamilyMart lantai dasar.' },
-  w292990655: { n: 'Favehotel Wahid Hasyim Jakarta', h: 22.0, st: 3, t: 'hotel', own: true, note: 'Favehotel Wahid Hasyim berfasad putih beraksen magenta khas & minimarket Indomaret di sudut bawah.' },
+  w484874640: { n: 'Verse Luxe Hotel Wahid Hasyim', h: 26.8, st: 3, t: 'hotel', own: true, note: 'Verse Luxe No. 131: delapan deret jendela ber-chamfer, kanopi kaca dan tangga. Tinggi dari deret fasad, bukan pengukuran resmi.' },
+  w292990655: { n: 'Swiss-Belinn Wahid Hasyim Jakarta', h: 25.9, st: 3, t: 'hotel', own: true, note: 'Swiss-Belinn No. 135–137: satu host eks Favehotel/ARTOTEL, sayap pendek bersirip horizontal, sayap tinggi terpisah secara visual, dan BANG BANG Bar & Restaurant di dasar.' },
   w492944985: { n: 'SD Negeri Kebon Kacang 05 Pagi', h: 11.0, st: 3, t: 'school', own: true, note: 'SD Negeri Kebon Kacang 05 Pagi: gedung sekolah 3 lantai berkoridor teduh, atap limasan genteng terakota, gapura gerbang, lapangan upacara & tiang bendera Merah-Putih.' },
   w162538834: { n: 'Masjid Al-Amin · Kebon Kacang', h: 10.5, st: 3, t: 'mosque', own: true, note: 'Masjid Al-Amin Kebon Kacang berkubah hijau zamrud, beranda putih, & halaman teduh.' },
   w491571630: { n: 'Masjid Al-Ihsan · Kampung Bali', h: 11.0, st: 3, t: 'mosque', own: true, note: 'Masjid Al-Ihsan Kampung Bali berkubah hijau zamrud, kolom lengkung putih, & pelataran batu alam.' },
@@ -41,7 +46,7 @@ export const THAMRIN_PRECINCT_CURATION = {
 
 /**
  * Full Thamrin Precinct Architectural, Commercial, Civic & Environmental Enrichment Module.
- * Uses ZERO new literal `patch()` keys (reuses `archSolidPBR`, `archGlassPBR`, `mkOfficialLogoMat`, `lbGlow`, `w1Pool`)
+ * Uses ZERO new literal `patch()` keys (reuses `archSolidPBR`, `archGlassPBR`, `mkOfficialLogoMat`, `lbGlow`)
  * and ZERO `Math.random()` calls (100% deterministic!).
  */
 export function initThamrinPrecinctDetail(ctx) {
@@ -49,7 +54,7 @@ export function initThamrinPrecinctDetail(ctx) {
   const {
     DX, FT, LMK, Qd, REC, addDet, archGlassPBR, archSolidPBR, box, cyl, edges, ext,
     goldM, lbGlow, matAndesite, matDarkCharc, matLeafL, matWhiteClean, obbOf,
-    orient, pts2, stoneLM, w1PO, w1Pool, w1SkyGlass, woodLM,
+    orient, pts2, stoneLM, w1PO, w1SkyGlass, woodLM,
   } = ctx;
 
   const hj = ctx.hj || ((x, z) => { const q = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return q - Math.floor(q); });
@@ -155,14 +160,6 @@ export function initThamrinPrecinctDetail(ctx) {
     LMK.put(matCrimson,    box(frame(x + 0.95, z, 0), 0, 0, y0 + h - 0.58, 1.85, 0.52, 0.05), fid);
     LMK.put(matWhiteClean, box(frame(x + 0.95, z, 0), 0, 0, y0 + h - 1.10, 1.85, 0.52, 0.05), fid);
   };
-  const putBench = (x, z, yaw = 0, y0 = 0.20, fid = -1) => {
-    const fb = frame(x, z, yaw);
-    LMK.put(matDarkSlate, box(fb, -0.85, 0, y0, 0.12, 0.42, 0.52), fid);
-    LMK.put(matDarkSlate, box(fb,  0.85, 0, y0, 0.12, 0.42, 0.52), fid);
-    LMK.put(woodLM,       box(fb, 0, 0, y0 + 0.42, 2.15, 0.08, 0.56), fid);
-    LMK.put(woodLM,       box(fb, 0, -0.24, y0 + 0.72, 2.10, 0.34, 0.08), fid);
-  };
-
   const sariGroundMats = {
     cream: matWhiteClean, roof: matDarkSlate, bronze: matWalnut, light: lbGlow,
     gold: goldM, stone: matAndesite,
@@ -170,6 +167,9 @@ export function initThamrinPrecinctDetail(ctx) {
     fill: matContGrey, metal: matAluSilver, blue: matCobalt, brick: matTerraRoof,
     tactile: matHeliYel, wood: woodLM, park: (x,z,yaw,y) => putParkedCar(x,z,yaw,0,y),
   };
+  const rearMats={...sariGroundMats,glass:matWarmG};
+  addDet('w483591633', data => buildCakrawalaGarage(ctx,data,rearMats));
+  addDet('w483591600', data => buildHikmah(ctx,data,rearMats));
   addDet('w657131798', data => buildSariCanopy(ctx,data,sariGroundMats));
 
   /* ==========================================================================
@@ -187,9 +187,11 @@ export function initThamrinPrecinctDetail(ctx) {
     LMK.put(matCream,      ext([scaleR(ring, 1.004)], 6.4, 7.8), fid);
     /* Iconic upper theater volume wrapped in dense vertical dark-walnut timber louvers (`step_94_shot_2`!) */
     LMK.put(matDarkSlate,  ext([safeInset(ring, 0.45) || scaleR(ring, 0.985)], 7.6, H - 0.6), fid);
+    buildCinemaBack(ctx,fid,rearMats);
     for (const e of edges(ring, 10)) {
       const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
       const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
+      if (mx > -327 || mz < 296) continue; // service elevation, not marquee
       for (let s = 1.2; s < e.l - 1.0; s += 1.45) {
         LMK.put(matWalnut, box(e.fr, s, -0.32 * outS, 7.8, 0.28, H - 8.6, 0.58), fid);
       }
@@ -218,10 +220,11 @@ export function initThamrinPrecinctDetail(ctx) {
   });
 
   /* ==========================================================================
-     2) MULTI-STORY OPEN-LOUVERED PARKING GARAGES (w483591633 Sari Pacific & w340868932 Menara Thamrin)
+     2) Menara Thamrin parking (a separate building from Cakrawala)
      ========================================================================== */
-  for (const [pid, H] of [['w483591633', 24.0], ['w340868932', 24.5]]) {
-    addDet(pid, ({ fid, ring, cx, cz, scaleR }) => {
+  {
+    const H=24.5;
+    addDet('w340868932', ({ fid, ring, cx, cz, scaleR }) => {
       const ob = obbOf(ring);
       const fr = frame(cx, cz, ob.a);
       LMK.put(matAndesite,  ext([scaleR(ring, 1.004)], PLINTH_EMBED_Y, 1.2), fid);
@@ -314,26 +317,7 @@ export function initThamrinPrecinctDetail(ctx) {
     mountLogoFlushOnRing(ctx, scaleR(ring, 1.004), cx, cz, -1, 0, 4.6, 8.2, 1.45, sAlfa, { minL: 8, backing: { mat: matCrimson, fid }, label: 'Indosurya_Alfamart' });
   });
 
-  addDet('w657131795', ({ fid, ring, cx, cz, scaleR }) => {
-    const H = 14.0;
-    LMK.put(matAndesite, ext([scaleR(ring, 1.004)], PLINTH_EMBED_Y, 1.0), fid);
-    LMK.put(matWarmG,    ext([safeInset(ring, 0.55) || scaleR(ring, 0.97)], 1.0, H - 0.8), fid);
-    for (let y = 4.6; y < H; y += 3.8) LMK.put(matCream, ext([scaleR(ring, 1.003)], y, y + 1.25), fid);
-    LMK.put(matCream, hollowParapet(scaleR(ring, 1.008), H - 0.6, H + 0.85, 0.0, 0.55), fid);
-    putRoofMEP(ring, cx, cz, H, fid, { mode: 'retail_skylight', pentH: 2.0 });
-    const eW = pickEdgeFacing(edges, ring, cx, cz, -1, 0, 12);
-    if (eW) {
-      const fW = frame(eW.mx + eW.ox * 1.4, eW.mz + eW.oz * 1.4, Math.atan2(-eW.ox, eW.oz));
-      LMK.put(matDarkSlate, box(fW, 0, 0, 4.45, Math.min(34, eW.l * 0.78), 0.50, 3.0), fid);
-      LMK.put(lbGlow,       box(fW, 0, 0, 4.35, Math.min(32, eW.l * 0.72), 0.08, 0.22), fid);
-      const sSbx = mkOfficialLogoMat(ctx, 'starbucks', { mode: 'badge-text', title: 'STARBUCKS', bg: '#16241d', fg: '#f6f8f5', accent: '#00704a', badgeFrac: 0.28, wPx: 768, hPx: 220, nightGain: 1.95 });
-      const sHok = mkOfficialLogoMat(ctx, 'hokben', { mode: 'fascia', bg: '#f6c826', accent: '#d61c24', wPx: 768, hPx: 220, nightGain: 1.95 });
-      const sAlf = mkOfficialLogoMat(ctx, 'alfamart', { mode: 'fascia', bg: '#d61c24', accent: '#f6c826', wPx: 768, hPx: 220, nightGain: 1.95 });
-      mountLogoOnFrame(ctx, fW, -10.5, 1.55, 4.95, 7.6, 1.12, 0, sSbx, { mat: matDarkSlate, depth: 0.22, fid, label: 'KSirih_Starbucks' });
-      mountLogoOnFrame(ctx, fW,   0.0, 1.55, 4.95, 7.6, 1.12, 0, sHok, { mat: matHeliYel,   depth: 0.22, fid, label: 'KSirih_HokBen' });
-      mountLogoOnFrame(ctx, fW,  10.5, 1.55, 4.95, 7.6, 1.12, 0, sAlf, { mat: matCrimson,   depth: 0.22, fid, label: 'KSirih_Alfamart' });
-    }
-  });
+  addDet('w657131795',site=>buildWismaPodium(ctx,site,{...rearMats,bronze:matWarmStone}));
 
   /* ==========================================================================
      4) SABANG CULINARY & HOTEL STRIP (Jl. H. Agus Salim — directly east of Thamrin 10 & Wisma Mandiri!)
@@ -374,8 +358,14 @@ export function initThamrinPrecinctDetail(ctx) {
   buildSabangShop('w492902097', 10.5, matWarmStone, matDarkTerra, 'holland-bakery', 'HOLLAND BAKERY', '#f6f4ef', '#9c2224', '#d99b24');
   buildSabangShop('w492902100',  9.0, matCream, matTerraRoof, null, 'KOPI KO ACUNG', '#781c1e', '#fff6e4', '#e8b638');
 
+  const hotels26 = {
+    stone:matWarmStone, dark:matDarkSlate, glass:matWarmG, metal:matAluSilver,
+    letters:matWhiteClean, roof:matContGrey, blue:matCobalt, tile:matTerraApron,
+    leaf:matLeafL, paving:matHerring,
+  };
+  addDet('w492902112', b=>buildAshleySabang(ctx,b,hotels26));
+
   for (const [hid, H, accentMat, title] of [
-    ['w492902112', 24.0, matWarmStone, 'ASHLEY SABANG'],
     ['w487355454', 18.0, matOrange,    'MAXONE SABANG'],
   ]) {
     addDet(hid, ({ fid, ring, cx, cz, scaleR }) => {
@@ -438,78 +428,22 @@ export function initThamrinPrecinctDetail(ctx) {
     mountLogoFlushOnRing(ctx, scaleR(ring, 1.006), cx, cz, 1, 0, 4.6, 8.6, 1.45, sMan, { minL: 10, backing: { mat: matWhiteClean, fid }, label: 'BDN_Mandiri' });
   });
 
-  /* 5C) Swiss-Belinn Wahid Hasyim (w484874638, 1:1 `step_59_shot_1` Apr 2025 SV: grey ribbon facade + cobalt-blue accent frame + dark brick ground restaurant!) */
-  addDet('w484874638', ({ fid, ring, cx, cz, scaleR }) => {
-    const H = 26.0;
-    LMK.put(matAndesite,  ext([scaleR(ring, 1.004)], PLINTH_EMBED_Y, 0.8), fid);
-    LMK.put(matDarkTerra, ext([scaleR(ring, 0.996)], 0.8, 4.6), fid); /* dark brick ground restaurant base (`step_59_shot_1`!) */
-    LMK.put(matWarmG,     ext([safeInset(ring, 0.45) || scaleR(ring, 0.972)], 4.6, H - 1.2), fid);
-    for (let y = 4.6; y < H; y += 3.1) LMK.put(matContGrey, ext([scaleR(ring, 1.002)], y, y + 1.15), fid);
-    LMK.put(matContGrey, hollowParapet(scaleR(ring, 1.008), H - 0.8, H + 0.95, 0.0, 0.52), fid);
-    putRoofMEP(ring, cx, cz, H, fid, { mode: 'hotel_lounge', pentH: 2.2, pentMat: matDarkSlate });
-    const eN = pickEdgeFacing(edges, ring, cx, cz, 0, -1, 8);
-    if (eN) {
-      const fN = frame(eN.mx + eN.ox * 0.55, eN.mz + eN.oz * 0.55, Math.atan2(-eN.ox, eN.oz));
-      /* Bold signature cobalt-blue vertical & top horizontal L-frame (`step_59_shot_1`!) */
-      LMK.put(matCobalt,    box(fN, -3.6, 0, 4.6, 0.85, 8.2, 0.72), fid);
-      LMK.put(matCobalt,    box(fN,  1.2, 0, 12.2, 10.6, 0.92, 0.72), fid);
-      /* Cantilevered dark-grey drop-off canopy + 3D `SWISS-BELINN` lettering */
-      LMK.put(matDarkSlate, box(fN,  1.0, 1.8, 4.4, 13.5, 0.48, 4.2), fid);
-      LMK.put(lbGlow,       box(fN,  1.0, 1.8, 4.30, 12.0, 0.08, 3.2), fid);
-      put3DText(LMK, matCrimson,    'SWISS-BELINN', eN.mx + eN.ox * 0.85, 5.45, eN.mz + eN.oz * 0.85, eN.ox, eN.oz, 0.65, 0.12, fid, 0.10, 0.10);
-      put3DText(LMK, matWhiteClean, 'WAHID HASYIM', eN.mx + eN.ox * 0.85, 4.92, eN.mz + eN.oz * 0.85, eN.ox, eN.oz, 0.28, 0.08, fid, 0.14, 0.08);
-    }
+  // Existing names on old and current listings duplicate one physical hotel.
+  // The old short trace still exists as an unnamed neighboring structure.
+  addDet('w292990655', b=>buildSwissBelinn(ctx,b,{...hotels26,stone:matDarkSlate}));
+  addDet('w484874638', ({fid,ring,scaleR}) => {
+    LMK.put(matContGrey,ext([ring],PLINTH_EMBED_Y,10.5),fid);
+    LMK.put(matDarkSlate,ext([scaleR(ring,.96)],10.5,10.61),fid);
   });
 
-  /* 5D) Kosenda Hotel (w313773638 — iconic folded dark-slate geometric facade + Awan Lounge rooftop bar pergola!) */
-  addDet('w313773638', ({ fid, ring, cx, cz, scaleR }) => {
-    const H = 24.0;
-    const ob = obbOf(ring);
-    const fr = frame(cx, cz, ob.a);
-    LMK.put(matAndesite,  ext([scaleR(ring, 1.004)], PLINTH_EMBED_Y, 1.0), fid);
-    LMK.put(matWarmG,     ext([safeInset(ring, 0.55) || scaleR(ring, 0.96)], 1.0, H - 0.8), fid);
-    for (let y = 4.4; y < H; y += 3.2) LMK.put(matDarkSlate, ext([scaleR(ring, 1.002)], y, y + 0.92), fid);
-    for (const e of edges(ring, 6)) {
-      const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-      const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-      for (let s = 1.6; s < e.l - 1.2; s += 2.6) LMK.put(matDarkSlate, box(e.fr, s, -0.34 * outS, 4.4, 0.36, H - 4.4, 0.68), fid);
-    }
-    LMK.put(matDarkSlate, hollowParapet(scaleR(ring, 1.008), H - 0.4, H + 1.0, 0.0, 0.48), fid);
-    /* Awan Lounge Rooftop Bar Garden: teak terrace deck, timber pergola beams, lush planter rims & warm night glow! */
-    LMK.put(woodLM,   ext([safeInset(ring, 0.55) || scaleR(ring, 0.94)], H - 0.2, H + 0.18), fid);
-    LMK.put(matLeafL, box(fr, -ob.L * 0.28, 0, H + 0.20, 2.2, 0.95, ob.W * 0.72), fid);
-    LMK.put(matLeafL, box(fr,  ob.L * 0.28, 0, H + 0.20, 2.2, 0.95, ob.W * 0.72), fid);
-    for (const du of [-ob.L * 0.18, ob.L * 0.18]) {
-      for (const dv of [-ob.W * 0.28, ob.W * 0.28]) {
-        LMK.put(matDarkSlate, cyl(...fr.P(du, dv), H + 0.18, 2.85, 0.10, 0.10, 6), fid);
-      }
-    }
-    LMK.put(woodLM, box(fr, 0, 0, H + 2.95, ob.L * 0.42, 0.18, ob.W * 0.62), fid);
-    LMK.put(lbGlow, box(fr, 0, 0, H + 2.82, ob.L * 0.34, 0.08, ob.W * 0.52), fid);
-    const eN = pickEdgeFacing(edges, ring, cx, cz, 0, -1, 6);
-    if (eN) put3DText(LMK, goldM, 'KOSENDA', eN.mx + eN.ox * 0.55, 5.2, eN.mz + eN.oz * 0.55, eN.ox, eN.oz, 0.62, 0.12, fid, 0.14, 0.10);
-  });
+  // Studio Tonton: triangular folded cladding and a planted lattice court.
+  addDet('w313773638', site => buildKosenda(ctx, site, {
+    dark: matDarkSlate, glass: matWarmG, roof: matContGrey, deck: woodLM,
+    paving: matAndesite, leaf: matLeafL, letters: matWhiteClean,
+    facets: [matContGrey,matWarmStone],
+  }));
 
-  /* 5E) Verse Luxe Hotel (w484874640 + FamilyMart) & Favehotel Wahid Hasyim (w292990655 + Indomaret) */
-  for (const [hid, H, accentMat, logoKey, title] of [
-    ['w484874640', 20.0, matEmerald, 'familymart', 'VERSE LUXE'],
-    ['w292990655', 22.0, matMagenta, 'indomaret',  'FAVEHOTEL'],
-  ]) {
-    addDet(hid, ({ fid, ring, cx, cz, scaleR }) => {
-      LMK.put(matAndesite, ext([scaleR(ring, 1.004)], PLINTH_EMBED_Y, 1.0), fid);
-      LMK.put(matWarmG,    ext([safeInset(ring, 0.45) || scaleR(ring, 0.97)], 1.0, H - 1.0), fid);
-      for (let y = 4.2; y < H; y += 3.1) LMK.put(matCream, ext([scaleR(ring, 1.002)], y, y + 1.05), fid);
-      LMK.put(accentMat, hollowParapet(scaleR(ring, 1.008), H - 0.8, H + 0.95, 0.0, 0.52), fid);
-      putRoofMEP(ring, cx, cz, H, fid, { mode: 'hotel_lounge', pentH: 2.1, pentMat: matDarkSlate });
-      const sShop = mkOfficialLogoMat(ctx, logoKey, {
-        mode: 'fascia', bg: logoKey === 'familymart' ? '#f5f8f6' : '#0c4da2', accent: logoKey === 'familymart' ? '#008c45' : '#f6c826',
-        wPx: 768, hPx: 220, nightGain: 1.95,
-      });
-      mountLogoFlushOnRing(ctx, scaleR(ring, 1.006), cx, cz, 0, -1, 4.2, 7.6, 1.35, sShop, { minL: 6, backing: { mat: matWhiteClean, fid }, label: hid + '_' + logoKey });
-      const eN = pickEdgeFacing(edges, ring, cx, cz, 0, -1, 6);
-      if (eN) put3DText(LMK, accentMat, title, eN.mx + eN.ox * 0.55, H - 1.8, eN.mz + eN.oz * 0.55, eN.ox, eN.oz, 0.72, 0.14, fid, 0.12, 0.10);
-    });
-  }
+  addDet('w484874640', b=>buildVerseLuxe(ctx,b,hotels26));
 
   /* 5F) SD Negeri Kebon Kacang 05 Pagi (w492944985 — mandatory civic school detailing per AGENTS.md!) */
   addDet('w492944985', ({ fid, ring, cx, cz, scaleR }) => {
@@ -537,8 +471,8 @@ export function initThamrinPrecinctDetail(ctx) {
     }
   });
 
-  /* 5G) 3 Neighborhood Mosques (w483591600 Masjid Al-Hikmah, w162538834 Masjid Al-Amin, w491571630 Masjid Al-Ihsan) */
-  for (const [mid, H, domeR] of [['w483591600', 8.5, 6.4], ['w162538834', 7.2, 4.4], ['w491571630', 7.8, 5.2]]) {
+  /* 5G) 2 Neighborhood Mosques (w162538834 Masjid Al-Amin, w491571630 Masjid Al-Ihsan) */
+  for (const [mid, H, domeR] of [['w162538834', 7.2, 4.4], ['w491571630', 7.8, 5.2]]) {
     addDet(mid, ({ fid, ring, cx, cz, scaleR }) => {
       LMK.put(matAndesite,   ext([scaleR(ring, 1.006)], PLINTH_EMBED_Y, 0.75), fid);
       LMK.put(matWarmG,      ext([safeInset(ring, 0.55) || scaleR(ring, 0.96)], 0.75, H - 0.6), fid);
@@ -601,59 +535,10 @@ export function initThamrinPrecinctDetail(ctx) {
       putShrub(-521.7 + Math.cos(sa) * 11.2, -402.6 + Math.sin(sa) * 18.2, 1.45, 0.85, 1.45, si, 0.24, si % 2 === 0);
     }
 
-    /* 3) Bank Indonesia South Ceremonial Botanical Park on REAL OSM green lawns `w655649081` & `w655649079` (fills the massive bare green triangle in Alex Image 4!) */
-    const Y_BI = 0.48;
-    /* East Lawn (`w655649081`, center -575, -112): limestone rotunda fountain + continuous raised promenades */
-    const fBiE = frame(-575.0, -112.0, 0);
-    LMK.put(matWarmStone, box(fBiE, 0, 0, 0.06, 44.0, 0.42, 4.4), -1);
-    LMK.put(matWarmStone, box(fBiE, 0, 0, 0.06, 4.4, 0.42, 52.0), -1);
-    LMK.put(matAndesite,  cyl(-575.0, -112.0, 0.06, 0.52, 8.2, 8.0, 24), -1);
-    LMK.put(matCream,     cyl(-575.0, -112.0, 0.56, 0.14, 7.0, 7.0, 24), -1);
-    LMK.put(matDarkSlate, cyl(-575.0, -112.0, 0.68, 0.52, 3.6, 3.5, 20), -1);
-    LMK.put(w1Pool,       cyl(-575.0, -112.0, 1.12, 0.12, 3.2, 3.2, 20), -1);
-    LMK.put(matFoamWhite, cyl(-575.0, -112.0, 1.22, 2.25, 0.42, 0.12, 10), -1);
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      putShrub(-575.0 + Math.cos(a) * 5.6, -112.0 + Math.sin(a) * 5.6, 1.45, 0.85, 1.45, k, 0.58, k % 2 === 0);
-    }
-    /* West Lawn (`w655649079`, center -645, -100): diagonal botanical promenade + shaded executive teak pergola + formal benches */
-    const fBiW = frame(-645.0, -100.0, 0.18);
-    LMK.put(matWarmStone, box(fBiW, 0, 0, 0.06, 56.0, 0.42, 4.0), -1);
-    LMK.put(matWarmStone, box(fBiW, 0, 0, 0.06, 4.0, 0.42, 34.0), -1);
-    LMK.put(matCream,     box(fBiW, 0, 0, Y_BI, 11.5, 0.18, 7.8), -1);
-    LMK.put(matWalnut,    box(fBiW, 0, 0, Y_BI + 3.25, 12.0, 0.24, 8.2), -1);
-    LMK.put(lbGlow,       box(fBiW, 0, 0, Y_BI + 3.12, 10.6, 0.10, 6.8), -1);
-    for (const [du, dv] of [[-5.0, -3.2], [5.0, -3.2], [-5.0, 3.2], [5.0, 3.2]]) {
-      LMK.put(matDarkSlate, cyl(...fBiW.P(du, dv), Y_BI + 0.16, 3.1, 0.14, 0.12, 6), -1);
-    }
-    putBench(-645.0, -98.0, 0, Y_BI + 0.18, -1);
-    putBench(-645.0, -102.0, Math.PI, Y_BI + 0.18, -1);
-    putBench(-564.0, -112.0, Math.PI * 0.5, Y_BI + 0.04, -1);
-    putBench(-586.0, -112.0, -Math.PI * 0.5, Y_BI + 0.04, -1);
-    /* Ceremonial Bank Indonesia Black Wrought-Iron & Gold Spear Fence along East Thamrin & South Kebon Sirih (with clean pedestrian gate at footpath x=-605!) */
-    for (let fz = -150; fz <= -84; fz += 5.5) {
-      LMK.put(matAndesite,  box(frame(-551.0, fz, 0), 0, 0, PLINTH_EMBED_Y, 0.58, 1.15, 5.4), -1);
-      LMK.put(matDarkSlate, box(frame(-551.0, fz, 0), 0, 0, 1.00, 0.12, 1.70, 5.3), -1);
-      LMK.put(goldM,        box(frame(-551.0, fz, 0), 0, 0, 2.66, 0.16, 0.16, 5.3), -1);
-    }
-    for (let fx = -680; fx <= -554; fx += 6.0) {
-      if (fx > -612 && fx < -582) continue; // Crisp open pedestrian gateway clearing the N-S park footpath 100%!
-      LMK.put(matAndesite,  box(frame(fx, -78.0, 0), 0, 0, PLINTH_EMBED_Y, 5.9, 1.15, 0.58), -1);
-      LMK.put(matDarkSlate, box(frame(fx, -78.0, 0), 0, 0, 1.00, 5.8, 1.70, 0.12), -1);
-      LMK.put(goldM,        box(frame(fx, -78.0, 0), 0, 0, 2.66, 5.8, 0.16, 0.16), -1);
-    }
-    /* Symmetrical Royal Palms, Ketapang Kencana & Flowering Bougainvillea Beds across BOTH Bank Indonesia South Lawns! */
-    for (const [tx, tz, sp] of [
-      [-558, -142, 3], [-558, -124, 3], [-558, -100, 3], [-558, -86, 3],
-      [-592, -140, 11], [-592, -90, 13], [-575, -142, 11], [-575, -86, 13],
-      [-622, -118, 3], [-622, -84, 3], [-645, -120, 11], [-645, -82, 13],
-      [-672, -114, 11], [-672, -84, 3],
-    ]) {
-      pushTree(tx, tz, sp, 1.04, 0.85);
-      putShrub(tx + 2.2, tz, 2.2, 1.20, 2.2, Math.round(tz), 0.30, Math.round(tx) % 3 === 0);
-      LMK.put(matDarkSlate, cyl(tx - 1.8, tz, 0.24, 0.90, 0.08, 0.06, 6), -1);
-      LMK.put(lbGlow,       cyl(tx - 1.8, tz, 1.10, 0.16, 0.09, 0.09, 6), -1);
-    }
+    buildBiGardens(ctx, {
+      stone: matWarmStone, edge: matHerring, pale: matCream, grey: matContGrey,
+      pushTree, putShrub,
+    });
 
     /* 4) Tugu Jam MH Thamrin Authentic Curbed Tropical Heliconia Flowerbed Island (`DX.art.d` -> `[-497.5, -33.5]`, `step_125_shot_3`!) */
     const jamEntry = (DX?.art?.d || []).find((a) => /Tugu Jam/i.test(a[2] || ''));

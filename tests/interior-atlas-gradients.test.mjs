@@ -9,10 +9,10 @@ test('Interior atlas gradients use continuous grids in all material families', (
   assert.match(renderer, /textureGrad\(uInteriorAtlas, atlUv, gridDx \* 0.25, gridDy \* 0.25\)/);
   assert.doesNotMatch(renderer, /dFd[xy]\(cellUv\)/);
   const base = source('world/buildings/building-mat.js');
-  assert.match(base, /uvWDx = dFdx\(vUvW\), uvWDy = dFdy\(vUvW\)[\s\S]*?bool store =[\s\S]*?evalInteriorV2\(r, _cellUv, uvWDx \/ cellSz, uvWDy \/ cellSz,/);
+  assert.match(base, /uvWDx = dFdx\(vUvW\), uvWDy = dFdy\(vUvW\)[\s\S]*?bool store =[\s\S]*?evalInteriorV2(?:Occ)?\(r, _cellUv, uvWDx \/ cellSz, uvWDy \/ cellSz,/);
   for (const name of ['toolkit', 'banteng-wave1']) {
     const src = source('world/landmarks/' + name + '.js');
-    assert.match(src, /_rmGrid = vec2\(_hCoord \/ _cellSzA.x, vWPos.y \/ _cellSzA.y\);\s*vec2 _rmDx = dFdx\(_rmGrid\), _rmDy = dFdy\(_rmGrid\);[\s\S]*?if \([^\n]*_paneFade > 0.02[\s\S]*?_rmUv = fract\(_rmGrid\);[\s\S]*?evalInteriorV2\(_aRayT, _rmUv, _rmDx, _rmDy,/);
+    assert.match(src, /_rmGrid = vec2\(_hCoord \/ _cellSzA.x, vWPos.y \/ _cellSzA.y\);\s*vec2 _rmDx = dFdx\(_rmGrid\), _rmDy = dFdy\(_rmGrid\);[\s\S]*?if \([^\n]*_paneFade > 0.02[\s\S]*?_rmUv = fract\(_rmGrid\);[\s\S]*?evalInteriorV2(?:Occ)?\(_aRayT, _rmUv, _rmDx, _rmDy,/);
   }
 });
 

@@ -435,7 +435,7 @@ export function initFacadeModules(ctx) {
           vec2 tFr = fract(tGrid);
           float tFw = max(_wFw / 0.32, 1e-4);
           float tEdge = min(min(tFr.x, 1.0 - tFr.x), min(tFr.y, 1.0 - tFr.y));
-          float tGrout = (1.0 - smoothstep(0.025, 0.065 + tFw, tEdge)) * (1.0 - smoothstep(0.14, 0.38, tFw)) * detM;
+          float tGrout = (1.0 - smoothstep(max(0.0, 0.042 - tFw * 0.70), 0.042 + tFw * 0.70, tEdge)) * (1.0 - smoothstep(0.11, 0.28, tFw)) * detM;
           float tVar = mix(1.0, 0.95 + 0.10 * hash12(floor(tGrid)), detM);
           diffuseColor.rgb = mix(diffuseColor.rgb * tVar, diffuseColor.rgb * 0.56, tGrout) * (1.0 - 0.14 * _wetM);
           _rBump = (1.0 - tGrout) * 0.65 + mp2.g * 0.12;
@@ -548,9 +548,11 @@ export function initFacadeModules(ctx) {
         float swMax = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
         float isPane = smoothstep(0.28, 0.42, swMax);
         vec3 paneCol = diffuseColor.rgb;
+        float _swFw = max(fwidth(vWPos.y), fwidth(_wallUSW));
+        float _swAA = 1.0 - smoothstep(0.08, 0.28, _swFw);
         float fy = fract(vWPos.y * 0.28);
-        float shelfBand = 0.78 + 0.22 * smoothstep(0.15, 0.65, sin(vWPos.y * 5.2 + _wallUSW * 0.8));
-        float decalMask = (1.0 - smoothstep(0.24, 0.34, fy)) * smoothstep(0.55, 0.80, swMax);
+        float shelfBand = mix(0.89, 0.78 + 0.22 * smoothstep(0.15, 0.65, sin(vWPos.y * 5.2 + _wallUSW * 0.8)), _swAA);
+        float decalMask = (1.0 - smoothstep(max(0.0, 0.24 - _swFw * 0.28), 0.34 + _swFw * 0.28, fy)) * smoothstep(0.55, 0.80, swMax) * _swAA;
         vec3 interiorDay = paneCol * mix(0.36, 0.62, shelfBand);
         interiorDay = mix(interiorDay, paneCol * vec3(0.95, 0.86, 0.68) * 0.72, decalMask * 0.35);
         vec3 frameWet = diffuseColor.rgb * (1.0 - 0.16 * _wetSW);

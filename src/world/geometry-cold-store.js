@@ -406,7 +406,6 @@ export function createGeometryColdStore(ctx, opts = {}) {
   /** Call once per frame after visibility has been decided and before anything is rendered. */
   function update(frame) {
     if (disposed) return;
-    if (frame % 300 === 0) scan();
     if (!entries.length) { packBacklog = 0; draining = false; return; }
     const cam = ctx.state.cam;
     if (!cam) return;
@@ -455,7 +454,7 @@ export function createGeometryColdStore(ctx, opts = {}) {
       }
     }
 
-    // 0) Frame-budgeted GPU staging activation: attach at most maxStageCount / maxStageBytes per frame, closest-first!
+    // 0) Frame-budgeted GPU staging activation: tighten upload blast during active camera motion so gl.bufferData never causes frame spikes!
     if (stageQueue.length > 0) {
       if (stageQueue.length > 1) {
         for (let i = 0; i < stageQueue.length; i++) {
@@ -465,6 +464,9 @@ export function createGeometryColdStore(ctx, opts = {}) {
         }
         stageQueue.sort(byStagePriority);
       }
+      const movingNow = Boolean((ctx.ptrs && ctx.ptrs.size > 0) || (ctx.JIT && (ctx.JIT.stillF || 0) < 4));
+      const effStageCnt = movingNow ? Math.min(maxStageCountPerFrame, mLite ? 2 : 3) : maxStageCountPerFrame;
+      const effStageBytes = movingNow ? Math.min(maxStageBytesPerFrame, (mLite ? 1.2 : 2.2) * 1048576) : maxStageBytesPerFrame;
       let stagedN = 0, stagedBytes = 0;
       let kept = 0;
       for (let i = 0; i < stageQueue.length; i++) {
@@ -476,7 +478,7 @@ export function createGeometryColdStore(ctx, opts = {}) {
           stats.staleDropped++;
           continue;
         }
-        if (stagedN < maxStageCountPerFrame && (stagedN === 0 || stagedBytes + se.bytes <= maxStageBytesPerFrame)) {
+        if (stagedN < effStageCnt && (stagedN === 0 || stagedBytes + se.bytes <= effStageBytes)) {
           _stageEntryToGpu(se);
           stagedN++;
           stagedBytes += se.bytes;
@@ -559,11 +561,12 @@ export function createGeometryColdStore(ctx, opts = {}) {
     }
     // Only the padded view and motion lead request warms. Offscreen ambient
     // unpacking cannot trigger a GPU upload and loops back into parking.
-    const sweepInterval = stats.gpuBytes > budget * 1.08 ? 10 : 28;
+    const sweepInterval = stats.gpuBytes > budget * 1.08 ? 8 : 20;
     if (stats.gpuBytes > budget && frame - lastSweep > sweepInterval) {
       lastSweep = frame;
       const toEvict = pickEvictions(entries, stats.gpuBytes, budget, frame);
-      const maxPerSweep = mLite ? 18 : 28;
+      /* Amortize GPU buffer disposals (<=4-6/frame) to prevent 28x synchronous geo.dispose() hitches! */
+      const maxPerSweep = mLite ? 4 : 6;
       for (let i = 0; i < toEvict.length && i < maxPerSweep; i++) evict(toEvict[i]);
     }
     // Advance 64x64 Tectonic Diorama Rise field strictly for unrevealed incoming cells (0.000 ms steady-state GPU!)
@@ -577,7 +580,8 @@ export function createGeometryColdStore(ctx, opts = {}) {
     const hitShadowMilestone = buildField.consumeShadowMilestone();
     const settledWarm = pendingShadowDirty && _warmCands.length === 0 && warmInFlight === 0 && stageQueue.length === 0 && !res.activeInView;
     const animJustDone = wasActiveInView && !res.activeInView;
-    const syncedRiseShadow = res.activeInView && (res.texDirty || pendingShadowDirty) && (frame - lastShadowFlushFrame >= 4);
+    /* Cap Tectonic Rise shadow refreshes to ~3 Hz (every 18 frames) instead of 15 Hz + crisp final bake on animJustDone! */
+    const syncedRiseShadow = res.activeInView && (res.texDirty || pendingShadowDirty) && (frame - lastShadowFlushFrame >= 18);
     if (syncedRiseShadow || hitShadowMilestone || animJustDone || settledWarm) {
       pendingShadowDirty = false;
       lastShadowFlushFrame = frame;

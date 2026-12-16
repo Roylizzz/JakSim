@@ -42,10 +42,32 @@ function scatter(sim, record, spec, scale, wood) {
 
 export function createVegetation(ctx, sim) {
   const scope = ctx.resources.createScope('disaster-vegetation');
-  const wind = ctx.treeWind, trees = sim.ledger.trees, fronts = [];
+  const wind = ctx.treeWind, trees = sim.ledger.trees, fronts = [], quakeShakes = [];
   let settleAt = 0, recoverAt = 0, emitted = 0;
   // Trees already set alight, per strike: a tree catches once, standing or down.
   const lit = new Set();
+
+  function registerTreeObstacle(record, roof, trunkRadius) {
+    if (!record || !record.fallen || record.obstacle || roof) return;
+    if (sim.terrain?.blocked?.(record.x, record.z, 0)) return;
+    const len = Math.min(12, Math.max(2.2, (record.height || 6) * 0.68));
+    const half = len * 0.5;
+    const radius = Math.max(0.28, (trunkRadius || 0.34) * 1.15);
+    record.obstacle = {
+      x: record.x + record.dx * half,
+      y: (record.y || 0) + radius,
+      z: record.z + record.dz * half,
+      dx: record.dx,
+      dz: record.dz,
+      half,
+      radius,
+      sx: len + 2 * radius,
+      sy: radius * 2.2,
+      sz: len + 2 * radius,
+      treeId: record.id,
+    };
+    sim.obstruct?.(record.obstacle);
+  }
 
   // Thermal foliage & trunk ignition: trees inside a meteor/nuclear thermal
   // zone catch fire, standing or felled (clustered spatially via
@@ -95,15 +117,18 @@ export function createVegetation(ctx, sim) {
 
   // One site sample per tile, resolved at the strong phase. Only individual
   // root failures allocate ledger entries; elastic motion stays on the GPU.
-  function shake(src, at) {
+  function shake(src, at, first = 0) {
+    if (first === 0) quakeShakes.push({ src, at });
     const hits = [];
     for (const tile of ctx.TREE_TILES) {
       const m = at((tile.minX+tile.maxX)/2,(tile.minZ+tile.maxZ)/2);
       if (m.pga < .12 && m.liq < .1) continue;
       for (const batch of tile.wind.values()) {
         for (let i=0;i<batch.slots.length;i+=2) {
-          const index=batch.slots[i], tree=ctx.TREES[index];
-          if (wind.culled.has(tree)) continue;
+          const index=batch.slots[i];
+          if (index < first) continue;
+          const tree=ctx.TREES[index];
+          if (!tree || wind.culled.has(tree)) continue;
           const u = Math.imul(index^src.seed, 0x9e3779b1)>>>0;
           const pressure=(.65*m.pga+.38*m.liq)*(.6+(u&255)/255);
           if (pressure < .28) continue;
@@ -172,8 +197,10 @@ export function createVegetation(ctx, sim) {
       return;
     }
     const record = { id, x, z, y: roof ? base : ground + base, species: spec.name, height,
-      fallen, broken: true, drop, time, pressure, dx, dz, seed: hash(`${e.seed}/${id}`) };
+      fallen, broken: true, drop, time, pressure, dx, dz, seed: hash(`${e.seed}/${id}`),
+      roof, trunkRadius: Math.max(0.18, spec.r * scale), obstacle: null };
     trees.set(id, record);
+    if (fallen) registerTreeObstacle(record, roof, record.trunkRadius);
 
     ignite(e, front, id, x, z, record.y, height, spec, scale, fallen, distance);
 
@@ -184,7 +211,7 @@ export function createVegetation(ctx, sim) {
       const roll = .74 * lastWaveGain(distance / wave.reach);
       if (roll > .05 && treeResponse(spec, Math.hypot(pressure, pressure * roll),
           scale, roof, ctx.hj(x + 3, z), true).fallen) {
-        candidates.push({ record, batch, slot, force, at: lastWaveTime(wave, distance) });
+        candidates.push({ record, batch, slot, force, at: lastWaveTime(wave, distance), roof });
       }
     }
 
@@ -205,6 +232,7 @@ export function createVegetation(ctx, sim) {
       if (trees.get(record.id) !== record || record.fallen || batch.attr?.getZ(slot) > record.time + .001) continue;
       record.fallen = true;
       record.lastWaveAt = at;
+      registerTreeObstacle(record, record.roof, record.trunkRadius);
       // Keep the spring's phase and the stripped branches during the handoff.
       wind.pulse(batch, slot, record.dx * force, record.dz * force, record.time, 3 + at - record.time);
       settleAt = Math.max(settleAt, at + 1.2);
@@ -239,13 +267,33 @@ export function createVegetation(ctx, sim) {
 
   function reset() {
     if (trees.size || settleAt || recoverAt) invalidate(true);
-    fronts.length = settleAt = recoverAt = emitted = 0;
+    fronts.length = quakeShakes.length = settleAt = recoverAt = emitted = 0;
     lit.clear();
     wind.reset();
   }
 
+  function replayLateRegion(regionBbox, newTrees) {
+    const first = typeof newTrees === 'number' ? newTrees : 0;
+    let replayed = 0;
+    for (const event of sim.ledger.impacts) {
+      if (regionBbox) {
+        const r = event.reach * (event.secondary ? 1 : 1.22);
+        if (event.x + r < regionBbox.x0 || event.x - r > regionBbox.x1 ||
+            event.z + r < regionBbox.z0 || event.z - r > regionBbox.z1) continue;
+      }
+      impact(event, first);
+      replayed++;
+    }
+    for (const q of quakeShakes) {
+      shake(q.src, q.at, first);
+      replayed++;
+    }
+    return replayed;
+  }
+
   wind.onGrowth = first => {
     for (const event of sim.ledger.impacts) impact(event, first);
+    for (const q of quakeShakes) shake(q.src, q.at, first);
   };
   scope.trackCleanup(() => {
     wind.onGrowth = null;
@@ -276,7 +324,7 @@ export function createVegetation(ctx, sim) {
   }
 
   return {
-    impact, airburst, shake, step, reset,
+    impact, airburst, shake, step, reset, replayLateRegion,
     render(alpha = 0) { wind.clock.value = sim.time + alpha * STEP; },
     stats() {
       let fallen = 0;

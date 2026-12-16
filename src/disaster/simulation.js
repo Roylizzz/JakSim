@@ -3,6 +3,7 @@ import { advance, entryHeading, meteor, PROFILES, STEP } from './meteor.js';
 import { hash } from './random.js';
 import { createWorldDamage, standingHeight } from './world-damage.js';
 import { NUCLEAR_PROFILES } from './nuclear-tuning.js';
+import { createHazardField } from './hazard-field.js';
 
 import { arrival, gustLag, frontRadius, impactEnergy, peakPressure } from './energy.js';
 
@@ -44,6 +45,7 @@ function obstacles(ledger, groundAt) {
     if (indexed && items[indexed - 1] !== last) {
       reset();
       for (const prop of ledger.props.values()) if (prop.obstacle) add(prop.obstacle);
+      for (const tree of ledger.trees.values()) if (tree.obstacle) add(tree.obstacle);
     }
     while (indexed < items.length) add(last = items[indexed++]);
   }
@@ -86,12 +88,21 @@ export function createSimulation(ctx) {
     }, pressure, field, advanceFrame,
     launch, reset, stats, damage, landing, fragmentContact, dispose, install, airburst, landed, obstruct: rubble.add, wave: e => frontRadius(e, sim.time - e.time), arrival,
     rubbleBlocked: (x, y, z, pad = 0) => rubble.blocked(x, z, pad, y),
-    blocked: (x, z, pad = 0) => !!sim.terrain?.blocked(x, z, pad) || rubble.blocked(x, z, pad) || !!sim.quake?.blocked?.(x, z, pad) };
+    blocked: (x, z, pad = 0) => !!sim.terrain?.blocked(x, z, pad) || rubble.blocked(x, z, pad) ||
+      !!sim.quake?.blocked?.(x, z, pad) || !!sim.hazardField?.fieldBlockedAt?.(x, z, pad),
+    outageAt: (x, z) => sim.hazardField ? sim.hazardField.outageAt(x, z) : 0,
+    replayLateRegion: (regionBbox, newTrees, newProps, newParked) =>
+      sim.mobility?.replayLateRegion?.(regionBbox, newTrees, newProps, newParked) ?? null };
+  sim.hazardField = createHazardField(sim);
+  sim.hazardField.setSourceListener((_id, active) => {
+    if (active && sim.mobility) ctx.disasterMobility = sim.mobility;
+  });
   Object.assign(sim, createContacts(ctx, sim));
 
   function install(name, module) {
     modules.set(name, module);
     sim[name] = module;
+    if (name === 'mobility' && sim.hazardField?.hasSources?.()) ctx.disasterMobility = module;
     ready = !!sim.terrain && !!sim.debris;
   }
   function field(x, z, out) {
@@ -224,10 +235,11 @@ export function createSimulation(ctx) {
       if (zone) zone.outage = true;
     }
     worldDamage.commitBuilding(record);
+    sim.hazardField?.onBuildingDamaged?.(record, event);
     for (const mod of modules.values()) mod.damage?.(record, event);
   }
   function advanceFrame(dt) {
-    if (!ledger.launches.length) return;
+    if (!ledger.launches.length && !sim.hazardField?.hasSources?.()) return;
     remainder += dt;
     while (remainder + 1e-10 >= STEP) {
       sim.time = ++ticks * STEP;
@@ -249,6 +261,7 @@ export function createSimulation(ctx) {
       else value.clear();
     }
     worldDamage.reset();
+    sim.hazardField?.reset?.();
     rubble.reset();
     ticks = remainder = sim.time = projectiles.length = fronts.length = 0;
     if (ctx.SH) ctx.SH.needStatic = ctx.SH._forceImmediate = true;

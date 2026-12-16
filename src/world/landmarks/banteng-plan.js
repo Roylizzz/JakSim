@@ -49,7 +49,7 @@ export function planBanteng(roads, blds, lots = [], courts = []) {
   const inClear = (x, z) => BANTENG_NO_TREE_RECTS.some(q => x > q[0] && x < q[1] && z > q[2] && z < q[3]);
   const onLot = (x, z) => inLot.some(l => x >= l.x0 && x <= l.x1 && z >= l.z0 && z <= l.z1 && inPoly(l.W, x, z));
   const streets = planMallStreets(roads, blds, [...lots, ...stop], ZONES);
-  const onVeteranWalk = veteranWalkGuard(roads);
+  const onVeteranWalk = veteranWalkGuard(roads,true);
   for (const k of Object.keys(streets)) streets[k] = streets[k].filter(([x, z]) => !onVeteranWalk(x, z) && !inClear(x, z) && !inPoly(PARK, x, z) && !inPoly(GARDEN, x, z));
   const taken = stop.slice(), lamps = [], benches = [], beds = [], trees = [], shrubs = [];
   /* park walks: lamps and benches beside the mapped footpaths, flower beds between them */

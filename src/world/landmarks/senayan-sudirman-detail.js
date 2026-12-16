@@ -1,3 +1,4 @@
+import { paninCanteen, paninMasjid } from './panin-senayan.js';
 import * as THREE from 'three';
 import {
   PLINTH_EMBED_Y,
@@ -58,8 +59,8 @@ export const SENAYAN_SUDIRMAN_CURATION = {
   w529358451: { n: 'Senopati Penthouse (Jl. Senopati Raya 44A)', h: 66.5, st: 2, t: 'apartments', own: true, note: 'Menara hunian butik 21 lantai Senopati Penthouse berfasad batu sampanye-kaca gelap, balkon dalam, porte-cochere & sky-lounge pergola atap berpagar kaca.' },
   w122160049: { n: 'Gedung Komersial Jl. Senopati Barat', h: 11.5, st: 2, t: 'commercial', own: true, note: 'Gedung kantor & gaya hidup modern di koridor barat Jl. Senopati berkaca reses 4 sisi, kisi kayu-perunggu, teras atap hijau berpagar kaca & servis belakang.' },
   w493604651: { n: 'Paviliun Komersial Jl. Senopati Raya', h: 11.5, st: 2, t: 'commercial', own: true, note: 'Paviliun komersial kontemporer Jl. Senopati berkaca reses, kanopi masuk, bay parkir, pergola atap & MEP tersaring.' },
-  w659759483: { n: 'Gedung Penunjang Panin Senayan Utara', h: 8.0, st: 2, t: 'commercial', own: true, note: 'Paviliun penunjang & fasilitas belakang Gedung Panin Bank Senayan berkaca reses & atap utilitas rapi.' },
-  w659759485: { n: 'Gedung Penunjang Panin Senayan Selatan', h: 8.0, st: 2, t: 'commercial', own: true, note: 'Sayap operasional & utilitas pendukung koridor Panin Bank Center dengan panel surya atap.' },
+  w659759483:  { n: 'Kantin Karyawan Panin Bank', h: 7.25, st: 2, t: 'commercial', own: true, note: 'Kantin beratap pelana biru di sisi belakang kompleks Panin.' },
+  w659759485:  { n: "Masjid Darul Mu'min · Panin", h: 12.72, st: 2, t: 'place_of_worship', own: true, note: 'Masjid beratap limasan tumpang, di sebelah kantin karyawan Panin.' },
   w228016838: { n: 'Wuling Senayan (Maju Motor Group) & Corner Annex FamilyMart · Martabak Orins', h: 11.5, st: 2, t: 'commercial', own: true, note: 'Showroom modern ACP perak Wuling Senayan berhuruf timbul 3D WULING & layar LED biru raksasa di sisi utara, menyatu dengan ritel sudut FamilyMart, Snapy, warung Bang Osin, kios sudut Martabak Pizza Orins, kanopi rangka baja & papan LED sudut Jl. Asia Afrika–Hang Lekir I.' },
 
   /* 4) Adjacent Jl. Senopati Dalam II & Kebayoran Baru Tropical-Modern Villas & Boutique Offices (framing Image 1 & 2!) */
@@ -511,20 +512,10 @@ export function initSenayanSudirmanDetail(ctx, sharedMats = {}) {
     jup.putFloralParterreBed(cx, cz + 10.0, 0.03, 22.0, 2.4, { fid });
   });
 
-  /* Corridor Panin Annex Buildings (genuine open recessed glazing + clean roofscape!) */
-  for (const [cid, H, roofStyle] of [
-    ['w659759483',  8.0, 'mep'],
-    ['w659759485',  8.0, 'solar'],
-  ]) {
-    addDet(cid, ({ fid, ring }) => {
-      buildArticulatedShell(ring, H, fid, {
-        baseH: 0.95, spandrelMat: matSenWhite, pilasterMat: matSenChamp, glassMat: matWarmGlass,
-        floorH: 3.5, spandrelH: 0.78, pilSpacing: 5.2, pilThick: 0.48, recess: 0.56,
-      });
-      const ry = putCleanRoof(ring, H, matSenWhite, matSenRoof, fid, 0.95, 1.15);
-      putRoofZoneSafe(ring, ry, fid, roofStyle, { margin: 1.6, maxW: 16.0, maxD: 10.0, screenMat: matSenWhite, screenH: 1.9 });
-    });
-  }
+  const paninBack={ white:matSenWhite, green:matMosqueGrn, zinc:sharedMats.matDprZincBlue || matSenAcp,
+    tile:matBrickWarm, glass:matSenGlass, paving:matParkPave };
+  addDet('w659759483', b=>paninCanteen(ctx,paninBack,b));
+  addDet('w659759485', b=>paninMasjid(ctx,paninBack,b));
 
   /* w228016838: WULING SENAYAN (MAJU MOTOR GROUP) + FAMILYMART / SNAPY / MARTABAK PIZZA ORINS CORNER ANNEX
      (1:1 VERIFIED May 2025 SV `step_182.png`, `step_45_shot_1/2`, `step_43_shot_1` & Satellite `step_142_shot_1`!) */

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { aplFront, emitAplEntrance, emitAplIcon } from './laguna-arrival.js';
 import { put3DText, put3DStandingSign, mk3DChannelMat } from './text-3d.js';
 import { createGroundGrammar } from './ground-grammar.js';
 import { buildBelvedereCupolaTurret, buildArticulatedFacadeBays, putTectonicGazebo } from './tectonic-grammar.js';
@@ -70,13 +71,17 @@ export function initPodomoroCity(ctx) {
       const matSohoRedLed = patch(new THREE.MeshStandardMaterial({ color: 0xe63b42, emissive: 0xd92632, emissiveIntensity: 0.85, roughness: 0.30, metalness: 0.10 }), 'sohoRedLed');
       const gg = createGroundGrammar(ctx);
 
-      /* 1) APL TOWER (w277665612, 42F 188 m — REDESIGN 1:1 FOTO ALEX #2, #3, #4!):
-            - Badan menara prisma kristal kaca cyan-biru MERUNCING HALUS ke atas (1.00 -> 0.84, NOL kotak tangga menempel aneh!)
-            - Garis mullion horizontal perak-biru super halus (NOL stiker gelap di tengah dinding kaca!)
-            - Mahkota KISI PERFORASI GELAP RATA mengikuti kontur prisma dengan puncak ridge miring simetris mulus + emblem resmi APL (kotak biru + garis miring merah + 2 titik biru!) di mahkota
-            - Kanopi putih menyapu lebar + huruf 3D biru berdiri bebas "[APL] APL TOWER" persis foto #4! */
-      addDet('w277665612', ({ r, fid, ring, scaleR, cx, cz }) => {
-        const H = 176;
+      // APL Tower: retain the atlas prism and use its NE edge for the
+      // glazed entrance, raised blue channels and the pedestrian forecourt.
+      addDet('w277665612', ({ fid, ring, scaleR, cx, cz }) => {
+        // CTBUH lists 166.7 m to the architectural tip, not 176 m of glass
+        // plus a 17 m crown (188 m is a neighbouring residence).
+        const H = 152.4, tip = 166.7;
+        const faces = archGlassPBR(new THREE.MeshStandardMaterial({
+          color:0x0c5067, roughness:0.09, metalness:0.14, ...w1PO,
+        }), 'aplGlass', {floorH:3.8, bayW:2.4, envBoost:1.16, nightLit:0.62});
+        const white = mk3DChannelMat(patch,rep,'chan3d_shared',0xc9cbc4,'vec3(1.00,0.82,0.61)',{dayGlow:0,nightGlow:0.87});
+        const edgeLight = mk3DChannelMat(patch,rep,'chan3d_shared',0x728893,'vec3(0.38,0.64,0.95)',{dayGlow:0,nightGlow:0.45});
         const c0 = centroid(ring);
         /* Hitung orientasi polygon (signed area di XZ) agar taperedExt SELALU 100% outward normal! */
         let area2 = 0;
@@ -119,156 +124,47 @@ export function initPodomoroCity(ctx) {
           g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
           g.setIndex(idx); const gn = (g.index ? g.toNonIndexed() : g); gn.computeVertexNormals(); return gn;
         };
-        /* Badan utama kristal kaca cyan-biru tertanam kokoh dari y = -0.6 m -> 176 m (NOL melayang, 100% solid menapak terrain!) */
-        LMK.put(matAndesite, taperedExt(ring, -0.6, 8.8, 1.012, 1.002), fid);
-        LMK.put(matAplGlass, taperedExt(ring, 8.8, H, 1.000, 0.850), fid);
+
+        LMK.put(matCyanGlass, taperedExt(ring, -0.6, 8.8, 1.012, 1.002), fid);
+        LMK.put(faces, taperedExt(ring, 8.8, H, 1.000, 0.850), fid);
         /* Pita horizontal mullion perak halus + garis lantai dasar lobi */
         LMK.put(matCoolGrey, ext([scaleR(ring, 1.016)], 8.4, 9.0), fid);
-        for (let y = 12.6; y < H - 1; y += 4.0) {
-          const t = (y - 8.8) / (H - 8.8), sc = 1.000 - t * 0.150;
-          LMK.put(matCoolGrey, ext([scaleR(ring, sc + 0.008)], y, y + 0.24), fid);
-        }
-        /* Mahkota Kisi Gelap Rata Miring Simetris (y = 176 -> 192 m, 100% outward normal!) */
-        const crownPeakA = -0.75;
-        LMK.put(matDarkCharc, taperedExt(ring, H, H + 11.2, 0.852, 0.825, crownPeakA, 6.2), fid);
-        for (let dy = 2.0; dy <= 10.0; dy += 2.1) {
-          LMK.put(matCoolGrey, ext([scaleR(ring, 0.858 - dy * 0.002)], H + dy, H + dy + 0.18), fid);
-        }
-        /* Helper ikon resmi Agung Podomoro Land (kotak biru membulat + pita miring koral-merah + 2 titik biru!) */
-        const drawAplIcon = (c, x, y, sz) => {
-          c.save(); c.translate(x, y);
-          c.fillStyle = '#3668db'; c.beginPath(); c.roundRect(0, 0, sz, sz, sz * 0.22); c.fill();
-          c.fillStyle = '#edf3fc'; c.beginPath(); c.roundRect(sz * 0.13, sz * 0.13, sz * 0.74, sz * 0.74, sz * 0.14); c.fill();
-          c.fillStyle = '#224db3';
-          c.beginPath(); c.arc(sz * 0.68, sz * 0.34, sz * 0.11, 0, Math.PI * 2); c.fill();
-          c.beginPath(); c.arc(sz * 0.32, sz * 0.66, sz * 0.11, 0, Math.PI * 2); c.fill();
-          c.strokeStyle = '#e04e38'; c.lineWidth = sz * 0.17; c.lineCap = 'round';
-          c.beginPath(); c.moveTo(sz * 0.28, sz * 0.28); c.lineTo(sz * 0.72, sz * 0.72); c.stroke();
-          c.restore();
-        };
-        /* Emblem mahkota gelap APL (persis puncak foto menara APL!) */
-        const matAplCrownEmblem = mkGlowSignMat(256, 256, 'aplCrownEmb', (c, w, h) => {
-          c.clearRect(0, 0, w, h);
-          drawAplIcon(c, w * 0.22, h * 0.08, w * 0.56);
-          c.fillStyle = '#e4eefc'; c.font = '800 54px "Helvetica Neue", Arial, sans-serif';
-          c.textAlign = 'center'; c.textBaseline = 'middle';
-          c.fillText('APL', w * 0.5, h * 0.80);
-          c.font = '700 26px "Helvetica Neue", Arial, sans-serif';
-          c.fillText('TOWER', w * 0.5, h * 0.94);
-        }, 0.68);
-        /* Logo 3D huruf biru berdiri bebas di atas kanopi putih (1:1 foto close-up lobi APL!) */
-        const matAplCanopySign = mkGlowSignMat(1024, 192, 'aplCanopyTxt', (c, w, h) => {
-          c.clearRect(0, 0, w, h);
-          drawAplIcon(c, 18, 22, 146);
-          c.font = '900 118px "Helvetica Neue", Arial, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
-          for (let d = 7; d >= 2; d--) {
-            c.fillStyle = d > 4 ? '#152d6b' : '#244ba8';
-            c.fillText('APL TOWER', 186 + d, h * 0.54 + d * 0.7);
+        // Bands use the shaft's exact homothetic taper. scaleR switches to
+        // edge offsets near 1, which used to bury a group of storeys.
+        const scaled = s => ring.map(([x,z])=>[c0[0]+(x-c0[0])*s,c0[1]+(z-c0[1])*s]);
+        for (let y = 12.6; y < H - 1; y += 3.8) {
+          const t = (y - 8.8) / (H - 8.8);
+          const course = scaled(1.006 - t*0.15);
+          LMK.put(matCoolGrey, ext([course], y, y + 0.17), fid);
+          // APL's short light returns turn the eastern arris only.
+          const east = course.reduce((a,b) => a[0]>b[0]?a:b);
+          for (const e of edges(course, 12)) {
+            if (e.a !== east && e.b !== east) continue;
+            const [x,z] = east;
+            const [qx,qz] = e.a === east ? e.b : e.a;
+            const fr = frame(x,z,Math.atan2(qz-z,qx-x));
+            LMK.put(edgeLight,box(fr,3.34,0,y-0.052,6.8,0.205,0.18),fid);
           }
-          c.fillStyle = '#4f7ef0'; c.fillText('APL TOWER', 186, h * 0.54);
-          c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.strokeText('APL TOWER', 186, h * 0.54);
-        }, 0.66);
-        const matAplCanopyBack = mkGlowSignMat(1024, 192, 'aplCanopyBack', (c, w, h) => {
-          c.clearRect(0, 0, w, h);
-          drawAplIcon(c, 18, 22, 146);
-          c.font = '900 118px "Helvetica Neue", Arial, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
-          c.fillStyle = '#1b3882'; c.fillText('APL TOWER', 186, h * 0.54);
-        }, 0.22);
-        /* Tempel emblem APL di mahkota gelap (menghadap NE Jl. S. Parman & SE!) */
-        const crownRing = scaleR(ring, 0.845);
-        for (const e of edges(crownRing, 18)) {
-          const mx0 = (e.a[0] + e.b[0]) * 0.5, mz0 = (e.a[1] + e.b[1]) * 0.5;
-          let nx = e.n[0], nz = e.n[1]; if ((mx0 - cx) * nx + (mz0 - cz) * nz < 0) { nx = -nx; nz = -nz; }
-          if (nx > 0.25) placeSignOnEdge(e, cx, cz, H + 7.2, 14.0, 14.0, matAplCrownEmblem, 0.75);
         }
-
-        /* FASAD DEPAN UTAMA APL TOWER (edge 0: ring[0]->ring[1], 50.7 m menghadap NE Jl. S. Parman — 1:1 foto close-up pintu lobi APL!):
-           Pilih sisi dengan normal paling mengarah ke NE (+0.66, -0.75), BUKAN sisi gang SE! */
-        const frontE = edges(ring, 20).sort((a, b) => {
-          const score = e => {
-            const mx0 = (e.a[0] + e.b[0]) * 0.5, mz0 = (e.a[1] + e.b[1]) * 0.5;
-            let nx = e.n[0], nz = e.n[1]; if ((mx0 - cx) * nx + (mz0 - cz) * nz < 0) { nx = -nx; nz = -nz; }
-            return nx * 0.66 + nz * -0.75;
-          };
-          return score(b) - score(a);
-        })[0];
-        if (frontE) {
-          const mx = (frontE.a[0] + frontE.b[0]) * 0.5, mz = (frontE.a[1] + frontE.b[1]) * 0.5;
-          let nx = frontE.n[0], nz = frontE.n[1]; if ((mx - cx) * nx + (mz - cz) * nz < 0) { nx = -nx; nz = -nz; }
-          const ryFront = Math.atan2(nx, nz); // normal persis keluar ke NE Jl. S. Parman!
-          /* fFront: +u sejajar fasad ke arah Laguna, +v mengarah 100% KELUAR ke Jl. S. Parman! */
-          const fFront = frame(mx, mz, Math.atan2(nz, nx) - Math.PI * 0.5);
-
-          /* 1) Lantai Trotoar Granit (v=-0.5..8.5) + Driveway Drop-Off (v=8.5..17.5, ZERO overlap 75m^2!) */
-          LMK.put(stoneLM,       box(fFront, 0,  4.0, -0.25, 52.0, 0.62, 9.0), fid, { keepMacro: true, role: 'sidewalk', domain: 'sidewalk' });
-          LMK.put(matAndesite,   box(fFront, 0, 13.0, -0.35, 52.0, 0.52, 9.0), fid, { keepMacro: true, role: 'apron', domain: 'parcel_apron' });
-
-          /* 2) Dinding Lobi Kaca Tinggi + 3 Pintu Masuk Kaca Geser Otomatis berbingkai Stainless + Interior Hangat! */
-          const matAplLobby = mkGlowSignMat(512, 160, 'aplLobbyGlass', (c, w, h) => {
-            const g = c.createLinearGradient(0, 0, 0, h);
-            g.addColorStop(0, '#2a4554'); g.addColorStop(0.55, '#496e7d'); g.addColorStop(1, '#31444e');
-            c.fillStyle = g; c.fillRect(0, 0, w, h);
-            /* Cahaya lobi interior hangat & tiang resepsionis di balik kaca */
-            c.fillStyle = 'rgba(255, 226, 172, 0.34)'; c.fillRect(140, 26, 232, 124);
-            c.fillStyle = 'rgba(255, 240, 200, 0.55)'; c.fillRect(195, 42, 122, 18);
-            /* Mullion kaca vertikal & bingkai 3 pintu geser otomatis tengah */
-            c.strokeStyle = '#c8d4dc'; c.lineWidth = 4;
-            for (let x = 32; x < w; x += 48) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); }
-            c.beginPath(); c.moveTo(0, 52); c.lineTo(w, 52); c.stroke();
-            /* Bingkai portal pintu utama */
-            c.fillStyle = '#18242c'; c.fillRect(184, 58, 144, 102);
-            c.fillStyle = 'rgba(130, 195, 220, 0.35)';
-            c.fillRect(192, 64, 40, 94); c.fillRect(236, 64, 40, 94); c.fillRect(280, 64, 40, 94);
-            c.strokeStyle = '#e8eef2'; c.lineWidth = 5;
-            c.strokeRect(188, 62, 136, 98);
-            c.beginPath(); c.moveTo(234, 62); c.lineTo(234, 160); c.moveTo(278, 62); c.lineTo(278, 160); c.stroke();
-          }, 0.42);
-          const gLob = new THREE.PlaneGeometry(46.0, 8.2);
-          gLob.rotateY(ryFront); const [lx, lz] = fFront.P(0, 0.55);
-          gLob.translate(lx, 4.35, lz); const mLob = new THREE.Mesh(gLob, matAplLobby); mLob.receiveShadow = true; scene.add(mLob);
-          /* Portal bingkai 3D pintu masuk lobi + bollard bola marmer putih (persis foto close-up APL!) */
-          LMK.put(matDarkCharc,  box(fFront, 0, 0.85, 0.2, 13.4, 5.4, 1.1), fid);
-          LMK.put(matWhiteClean, box(fFront, 0, 1.35, 5.4, 13.8, 0.42, 1.6), fid);
-          for (const du of [-6.4, -2.2, 2.2, 6.4]) LMK.put(matCoolGrey, box(fFront, du, 1.45, 0.2, 0.28, 5.2, 0.32), fid);
-          for (const du of [-14, -9, -4.5, 4.5, 9, 14]) {
-            const [bx, bz] = fFront.P(du, 2.8);
-            const gBol = new THREE.SphereGeometry(0.42, 8, 6); gBol.translate(bx, 0.65, bz);
-            LMK.put(matWhiteClean, gBol, fid);
-          }
-
-          /* 3) Kanopi Putih Menyapu Lebar (50 m x 12.6 m, bergaris louver soffit bawah + 5 kolom bundar putih menapak tanah!) */
-          LMK.put(matWhiteClean, box(fFront, 1.5, 6.2, 6.15, 51.0, 0.92, 12.6), fid);
-          LMK.put(matAplGlass,   box(fFront, 1.5, 5.2, 6.42, 46.0, 0.38, 7.6), fid); // skylight kaca tipis di atap kanopi
-          LMK.put(matWhiteClean, box(fFront, 0, 12.3, 6.95, 44.0, 0.85, 0.55), fid); // lis parapet tempat duduk tulisan APL TOWER
-          /* Louver soffit bawah kanopi + lampu downlight hangat */
-          for (let du = -22; du <= 24; du += 3.2) LMK.put(matCoolGrey, box(fFront, du, 6.2, 6.02, 0.16, 0.14, 12.2), fid);
-          for (const du of [-18, -9, 0, 9, 18]) LMK.put(lbGlow, box(fFront, du, 6.4, 6.05, 1.4, 0.08, 0.5), fid);
-          for (const du of [-20, -10, 0, 10, 20]) LMK.put(matWhiteClean, cyl(...fFront.P(du, 10.8), -0.4, 6.65, 0.54, 0.52, 12), fid);
-
-          /* 4) TULISAN 3D BIRU BESAR "[APL] APL TOWER" BERDIRI BEBAS DI ATAS KANOPI PUTIH (persis foto close-up Alex!) */
-          const gAplF = new THREE.PlaneGeometry(31.0, 5.8);
-          gAplF.rotateY(ryFront); const [axf, azf] = fFront.P(0, 12.55);
-          gAplF.translate(axf, 10.35, azf);
-          const mAplF = new THREE.Mesh(gAplF, matAplCanopySign); mAplF.receiveShadow = true; mAplF.renderOrder = 3; scene.add(mAplF);
-          const gAplB = new THREE.PlaneGeometry(31.0, 5.8);
-          gAplB.rotateY(ryFront); const [axb, azb] = fFront.P(0, 12.12);
-          gAplB.translate(axb, 10.35, azb);
-          const mAplB = new THREE.Mesh(gAplB, matAplCanopyBack); mAplB.receiveShadow = true; mAplB.renderOrder = 2; scene.add(mAplB);
-
-          /* 5) Kolam Air Mancur Oval Reflektif berpagar Perdu Rapi + Kanstin Kuning-Hitam & Tanaman Tropis Kiri (1:1 foto close-up!) */
-          const [px, pz] = fFront.P(2.0, 16.4);
-          const gHdg = new THREE.CylinderGeometry(8.8, 9.2, 0.85, 24); gHdg.scale(1.38, 1, 0.68); gHdg.rotateY(ryFront); gHdg.translate(px, 0.35, pz);
-          LMK.put(matLeafL, gHdg, fid);
-          const gRim = new THREE.CylinderGeometry(7.3, 7.6, 0.92, 24); gRim.scale(1.36, 1, 0.64); gRim.rotateY(ryFront); gRim.translate(px, 0.42, pz);
-          LMK.put(stoneLM, gRim, fid);
-          const gWtr = new THREE.CylinderGeometry(6.7, 6.7, 0.88, 24); gWtr.scale(1.34, 1, 0.60); gWtr.rotateY(ryFront); gWtr.translate(px, 0.48, pz);
-          LMK.put(matAplGlass, gWtr, fid);
-          /* Kanstin kuning-hitam & taman perdu di sisi kiri driveway drop-off (du = -22..-14) */
-          for (let k = 0; k < 8; k++) {
-            LMK.put(k % 2 === 0 ? spbuYel : matDarkCharc, box(fFront, -22.5, 4.5 + k * 1.9, 0.05, 0.55, 0.32, 1.85), fid);
-          }
-          LMK.put(matLeafD, box(fFront, -24.5, 11.5, 0.1, 3.6, 1.4, 14.5), fid);
+        const peak = -0.75, lift = 4.3;
+        const crest = scaled(0.825);
+        const rises = crest.map(([x,z])=>lift*(0.5+0.5*Math.cos(Math.atan2(z-c0[1],x-c0[0])-peak)));
+        const base = tip - Math.max(...rises) - 0.11;
+        LMK.put(matDarkCharc, taperedExt(ring,H,base,0.852,0.825,peak,lift), fid);
+        for (let dy = 1.2; dy <= 9; dy += 1.6)
+          LMK.put(matCoolGrey, ext([scaled(0.858 - dy * 0.002)], H + dy, H + dy + 0.11), fid);
+        for (let i=0;i<crest.length;i++){
+          const j = (i+1)%crest.length;
+          LMK.put(white,tubeBetween([crest[i][0],base+rises[i],crest[i][1]],[crest[j][0],base+rises[j],crest[j][1]],0.11,6),fid);
         }
+        for (const e of edges(scaled(0.851),18)) {
+          const [x,z] = e.fr.P(e.l*0.5,0);
+          const s = (x-cx)*e.n[0]+(z-cz)*e.n[1] < 0 ? -1 : 1;
+          if (s*e.n[0] > 0.25)
+            emitAplIcon(ctx,fid,[x,H+5.74,z],Math.atan2(s*e.n[0],s*e.n[1]),white,spbuRed,2.15);
+        }
+        if (ctx.FT?.[fid]) Object.assign(ctx.FT[fid],{top:tip,hTxt:'166.7 m · 41 floors',hSrc:'CTBUH · Central Park Office Tower (architectural height)'});
+        emitAplEntrance(ctx, fid, aplFront(frame), gg);
       });
 
       /* 2) 3 KOMPLEKS APARTEMEN PODOMORO CITY (100% BERBEDA & AKURAT 1:1 FOTO SATELIT GOOGLE MAPS ALEX, NOL WEDDING CAKE GENERIK!):

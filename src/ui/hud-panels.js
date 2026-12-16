@@ -25,13 +25,17 @@ export function bindHudPanels(ctx, { collapsed, saveFold, isTyping }) {
   }
   function toggleFold() {
     if (dock.inert) return;
-    ctx.closeDisasters?.();
-    setFold(!more.inert);
+    ctx.closeScheduleCurve?.();
+    const nextFold = !more.inert;
+    if (nextFold) ctx.suspendDisasters?.();
+    setFold(nextFold);
+    if (!nextFold) ctx.resumeDisasters?.();
     render();
     saveFold(more.inert);
     ctx.audio?.playUiTick?.('btn');
   }
   function togglePanels() {
+    ctx.closeScheduleCurve?.();
     ctx.closeDisasters?.();
     const hidden = !dock.inert;
     if (hidden && (dock.contains(document.activeElement) || mini.contains(document.activeElement))) {
@@ -76,6 +80,8 @@ export function bindSegments(ctx, id, onPick) {
   buttons.forEach((button, i) => scope.trackListener(button, 'click', () => {
     ctx.audio?.playUiTick?.('seg');
     select(i);
-    onPick(+button.dataset.v);
+    const raw = button.dataset.v;
+    const num = Number(raw);
+    onPick(raw !== '' && !Number.isNaN(num) ? num : raw);
   }));
 }

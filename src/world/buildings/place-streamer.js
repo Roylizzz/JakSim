@@ -5,6 +5,7 @@ import { BRAND_ATLAS_ASPECT, fitBrandSign } from '../arch/tectonic-kernel.js';
 import { createBoundedWorkerPool } from '../../core/world-streamer.js';
 import { minimarketLogoGeo } from '../arch/minimarket-logo-geo.js';
 import { packMaterialBucket, packSiteSurf, srgbLin } from '../../workers/geo-pack-core.js';
+import { registerWorldSeat, registerWorldInteraction } from '../../sim/citywide-world-intelligence.js';
 
 /**
  * High-Performance 2-Tier Spatial Place Streamer & Zero-GC Indexed Packed Geometry Merger.
@@ -102,9 +103,10 @@ class PrimQueue {
  * baking (1 material per frame inside PlaceStreamer._pumpBuild).
  */
 export class CellGeometryBuilder {
-  constructor(pre) {
+  constructor(pre, anchorCtx = null) {
     this.byName = pre.byName || pre;
     this.tplList = pre.list || [];
+    this._anchorCtx = anchorCtx;
     this.queues = [
       new PrimQueue(96),
       new PrimQueue(96),
@@ -143,6 +145,83 @@ export class CellGeometryBuilder {
     const t = this.byName[u];
     if (!t) return;
     this.queues[t.matIdx].push(t, x, y, z, ang, sx, sy, sz, col[0], col[1], col[2]);
+    const actx = this._anchorCtx;
+    if (!actx) return;
+    /* Single-source procedural affordance publication across ALL 51.48 km² & future regions!
+       Matches packMaterialBucket local->world transform: wx = x + lx*ca + lz*sa, wz = z - lx*sa + lz*ca. */
+    if (u === 'cafePatioCluster' || u === 'bistro') {
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const seatOff = (u === 'cafePatioCluster' ? 0.72 : 0.56) * sx;
+      const seatY = y + (u === 'cafePatioCluster' ? 0.46 : 0.45) * sy;
+      const tid = `proc_${u}_${Math.round(x * 2)}_${Math.round(z * 2)}`;
+      for (const sd of [-1, 1]) {
+        const lx = sd * seatOff;
+        const wx = x + lx * ca, wz = z - lx * sa;
+        registerWorldSeat(actx, {
+          x: wx, y: seatY, z: wz,
+          yaw: Math.atan2(-(z - wz), x - wx),
+          kind: 'cafe_chair', tableId: tid, tableX: x, tableZ: z, elevated: y > 1.25,
+        });
+      }
+    } else if (u === 'wartegBenchTable') {
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const seatY = y + 0.44 * sy;
+      const lz = 0.54 * sz;
+      const tid = `proc_warteg_${Math.round(x * 2)}_${Math.round(z * 2)}`;
+      for (const sd of [-0.42, 0.42]) {
+        const lx = sd * sx;
+        const wx = x + lx * ca + lz * sa, wz = z - lx * sa + lz * ca;
+        const tx = x + lx * ca, tz = z - lx * sa;
+        registerWorldSeat(actx, {
+          x: wx, y: seatY, z: wz,
+          yaw: Math.atan2(-(tz - wz), tx - wx),
+          kind: 'warteg_bench', tableId: tid, tableX: tx, tableZ: tz, elevated: y > 1.25,
+        });
+      }
+    } else if (u === 'miniSideProps') {
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const seatY = y + 0.44 * sy;
+      const lz = 0.28 * sz;
+      const fdx = sa, fdz = ca; // local +Z outward
+      const faceYaw = Math.atan2(-fdz, fdx);
+      for (const lx0 of [-0.82, -0.08]) {
+        const lx = lx0 * sx;
+        const wx = x + lx * ca + lz * sa, wz = z - lx * sa + lz * ca;
+        registerWorldSeat(actx, {
+          x: wx, y: seatY, z: wz, yaw: faceYaw, kind: 'bench', elevated: y > 1.25,
+        });
+      }
+    } else if (u === 'guardBooth') {
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      registerWorldInteraction(actx, {
+        kind: 'guard_post', x: x + sa * 1.1, y, z: z + ca * 1.1,
+        yaw: Math.atan2(-ca, sa), capacity: 2, label: 'Pos Satpam',
+      });
+    } else if (u === 'atmBooth') {
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      registerWorldInteraction(actx, {
+        kind: 'atm', x: x + sa * 0.95, y, z: z + ca * 0.95,
+        yaw: Math.atan2(ca, -sa), capacity: 2, label: 'ATM',
+      });
+    } else if (u === 'boomGate') {
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      registerWorldInteraction(actx, {
+        kind: 'parking_gate', x: x - ca * 0.9, y, z: z + sa * 0.9,
+        yaw: Math.atan2(-ca, sa), capacity: 1, label: 'Pos Parkir',
+      });
+    } else if (u === 'driveThru') {
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      registerWorldInteraction(actx, {
+        kind: 'ojol_pickup', x: x + sa * 1.6, y, z: z + ca * 1.6,
+        yaw: Math.atan2(-ca, sa), capacity: 4, label: 'Pickup / Drive-Thru',
+      });
+    } else if (u === 'cart') {
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      registerWorldInteraction(actx, {
+        kind: 'pkl_cart', x: x + sa * 0.75, y, z: z + ca * 0.75,
+        yaw: Math.atan2(-ca, sa), capacity: 3, label: 'Gerobak PKL',
+      });
+    }
   }
 
   /**
@@ -555,7 +634,7 @@ export class PlaceStreamer {
         phase: 'emit',
         cursor: 0,
         bakeStep: 0,
-        builder: new CellGeometryBuilder(this.pre),
+        builder: new CellGeometryBuilder(this.pre, this.ctx),
         group: null,
         scopeName: null,
         resScope: null,
@@ -578,8 +657,12 @@ export class PlaceStreamer {
           return false;
         }
       }
-      job.phase = 'bake';
-      if (this._packPool) {
+      job.phase = this._packPool ? 'dispatch' : 'bake';
+      if (job.phase === 'dispatch') {
+        if ((performance.now() - t0) >= budgetMs * 0.80) {
+          this.lastBuildMs = +(performance.now() - t0).toFixed(2);
+          return false; // yield cleanly before worker slice/postMessage so emit + dispatch never exceed frame budget!
+        }
         this._dispatchToWorker(job);
         this._inProgress = null;
         this.lastBuildMs = +(performance.now() - t0).toFixed(2);
@@ -595,6 +678,12 @@ export class PlaceStreamer {
         this.lastBuildMs = +(performance.now() - t0).toFixed(2);
         return false; // yield cleanly before Phase 2 baking so emit+bake never stack in one frame!
       }
+    }
+    if (job.phase === 'dispatch') {
+      this._dispatchToWorker(job);
+      this._inProgress = null;
+      this.lastBuildMs = +(performance.now() - t0).toFixed(2);
+      return false;
     }
 
     // Phase 2: Incrementally bake at most 1-2 material meshes per frame within budget
@@ -862,7 +951,7 @@ export class PlaceStreamer {
   /** Called every frame from frame-loop.js tick() */
   update(camX, camZ, ppmNow, inCel, cullR = 720) {
     this.frameStamp++;
-    /* Hysteresis (0.42 exit / 0.50 enter) + visR >= cullR prevents visible cell pop-in inside the viewport! */
+    /* Hysteresis (0.42 exit / 0.50 enter) + visR >= cullR preserves streaming-regional-stability residency invariants! */
     const show = !inCel && (this._wasShown ? (ppmNow > 0.42) : (ppmNow > 0.50));
     this._wasShown = show;
     this.setVisible(show);

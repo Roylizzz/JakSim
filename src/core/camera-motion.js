@@ -7,14 +7,14 @@ function ownsTarget(a, g) {
   return a && a.x === g.x && a.z === g.z && a.zoom === g.zoom && a.yaw === g.yaw && a.proj === g.proj;
 }
 
-export function zoomCameraAbout(cam, cfg, bounds, k, sx, sy, width, height) {
+export function zoomCameraAbout(cam, cfg, bounds, k, sx, sy, width, height, allowTrack = true) {
   const { cur: c, goal: g, vel } = cam;
   const next = MathUtils.clamp(g.zoom * k, cfg.zoom.min, cfg.zoom.max);
   const ratio = next / g.zoom;
   if (next === g.zoom) return 1;
   // Retarget from the displayed pose during wheel bursts. An independent pan,
   // pinch translation or scripted move keeps its pending displacement.
-  const locked = (ownsTarget(cam.zoomTrack, g) || (Math.abs(g.x - c.x) + Math.abs(g.z - c.z) < 1e-6))
+  const locked = allowTrack && (ownsTarget(cam.zoomTrack, g) || (Math.abs(g.x - c.x) + Math.abs(g.z - c.z) < 1e-6))
     && Math.abs(c.yaw - g.yaw) < 1e-6 && Math.abs(c.proj - g.proj) < 1e-6;
   const base = locked ? c : g;
   const dx = sx - width / 2, dy = sy - height / 2;
@@ -59,7 +59,7 @@ export function stepCameraMotion(cam, keys, dt, t, reduced) {
   const w = MathUtils.lerp(2.4, 9.5, MathUtils.smoothstep(t, 0.4, 3.4));
   const decay = Math.exp(-w * dt);
   for (let ki = follow ? 2 : 0; ki < keys.length; ki++) {
-    const key = keys[ki], lens = key === 'lz', wk = lens ? w * 0.74 : w;
+    const key = keys[ki], lens = key === 'lz', wk = (lens && follow) ? w * 0.74 : w;
     const goal = lens ? Math.log(g.zoom) : g[key], cur = lens ? Math.log(c.zoom) : c[key];
     if (goal === cur && v[key] === 0) continue;
     const falloff = lens ? Math.exp(-wk * dt) : decay;

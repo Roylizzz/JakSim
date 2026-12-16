@@ -21,6 +21,9 @@ const REVIEWED_FLAT = new Map([
   ['vDamageId', 'aDamageId/aMeta.x: one owner per merged part; triangles never span parts'],
   ['vFallEdges', 'same aDamageId/aMeta.x owner for the entire primitive; each ghost draw has one row (span.w) per owner'],
   ['vFx', 'per-piece effect attribute; every vertex of a debris piece carries the same value'],
+  ['vSkyId', 'SkyGB.id(seed, style) is set once per tier before its walls/roof are emitted; no triangle spans two id() calls'],
+  ['vBldgOcc', 'texelFetch of uBldgOccTex at aMeta.x (building fid): one owner per merged part, same rule as vDamageId'],
+  ['vSkyPacked', 'aSkyHex is the tier OSM colour, written with the same bytes on every vertex of that tier'],
 ]);
 
 function* sources(dir) {

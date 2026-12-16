@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { tubeBetween } from '../arch/tectonic-kernel.js';
+import { registerWorldSeat } from '../../sim/citywide-world-intelligence.js';
 
 import { SARINAH_SCRIPT } from './sarinah-script-shape.js';
 
@@ -31,6 +32,13 @@ export function buildSarinahAnjungan(ctx,fid,m) {
       place(m.wood,x-.17,az,h-.07,going-.34,w-.54,.07);
       place(m.wood,x-going/2-.022,az,h-.38,.044,w-.54,.31);
       place(m.rail,x-going/2-.018,az,h-.41,.039,w-.54,.03);
+      // Register terraced Anjungan Sarinah wooden seating facing West (-X) toward Jl. M.H. Thamrin
+      for (const dz of [-3.8, 0.0, 3.8]) {
+        registerWorldSeat(ctx, {
+          x: x - 0.17, y: h, z: az + dz,
+          yaw: Math.PI, kind: 'amphi', venueOsmId: 'w97550317', elevated: h > 1.25,
+        });
+      }
     }
     for(const j of [0,1,2]){
       const xx=x-going/2+(j+.5)*going/3;

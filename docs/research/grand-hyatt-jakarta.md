@@ -55,3 +55,46 @@ compiled atlas variants. Suggested camera poses [x,z,zoom,yaw,hour]:
 [-630,1082,5,0.785,9], [-578,1138,10.5,0.785,9], [-540,1139,12.5,1.3,11],
 [-630,1082,4.7,0.785,19.5].
 
+
+
+## Thamrin-side overlap follow-up
+
+The Dec 2025 photograph and [owner report pp. 7 and 17](https://www.plazaindonesiarealty.com/uploads/downloads/annual-report/2025/2025-annual-report-01.pdf#page=17)
+show the hotel in front of The Plaza office mast from the HI viewpoint. The
+[office operator](https://www.theplazaofficetower.com/) confirms the
+shared podium. The nearest tower-face separation along Z in the render
+is 3.97 m; apparent upper intersection is occlusion. The folded glass in
+the hotel end wings is a narrow recess on each flat end, not corner-wide
+glazed bands. Those wings stay in place.
+
+The actual mesh error was below: the green barrel-vault gallery shared
+the opaque east screen backing. It now sits separately in front of the
+housing on a fluted solid base. Continue the stepped stone podium east of
+the hotel with the glazed link, planted coping and suspended canopy
+seen in the Dec 2025 photo. [LV's store page](https://us.louisvuitton.com/eng-us/point-of-sale/indonesia/louis-vuitton-jakarta-plaza-indonesia)
+confirms the location. The owner photo, not the store pin, anchors the
+raised silver panel volume, black sign bands and lower glazing. Remove
+the generic mid-Thamrin billboard occupying that same corner; the actual
+shoulder and north displays stay where modeled. Trim widths, roof
+planting and door/panel dimensions are not surveyed. There are still no
+new drivable lanes or access permissions in this art pass.
+
+## Street-level planting and BRT approach
+
+The [December 2025 facade photograph](https://commons.wikimedia.org/wiki/File:FACADE_PLAZA_INDONESIA_COMPLEX_DAYTIME_2025.jpg)
+and [owner oblique, p. 17](https://www.plazaindonesiarealty.com/uploads/downloads/annual-report/2025/2025-annual-report-01.pdf#page=17)
+show the layered landscaping below the LED and around the arrival deck.
+Keep palm crowns on the shoulders, not over the central PI inscription.
+The hedge, low planting beneath the ramp, pond returns, shaded verge by
+Saleh Ishak and split planting along Thamrin are reconstructions. Plant
+counts, species, spacing, furniture and dimensions are estimates, not a
+2026 survey.
+
+The former five planter anchors fell inside their own late no-tree masks.
+A raised root alone does not protect a tree from the district flush.
+PI_HARDSTAND covers paving and the pond without removing authored trees;
+test all roots against those masks and actual soil meshes. Check both
+atlases for walls, walks, entrance A and drives. The landing faces
+w741785159, not a second crossing at Z=1112. Keep the road-edge paint
+cut back from that zebra and both mapped driveways. See
+tests/plaza-indonesia-gardens.test.mjs.

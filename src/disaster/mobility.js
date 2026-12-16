@@ -6,6 +6,7 @@ import { createRoadSupport, roadBayStations, roadDeckCut, ROAD_PIER_SPACING as P
 import { createRailDamage } from './rail-damage.js';
 import { createPedestrianEvacuation } from './npc-evacuation.js';
 import { createVehicleWrecks } from './vehicle-wreck.js';
+import { createHazardSample, HAZARD_THRESHOLDS } from './hazard-field.js';
 // Keep actors in their real lane, tile and render pool. Only the damage and
 // temporary route decisions belong to the disaster clock.
 const BODIES = {
@@ -35,15 +36,39 @@ export const SWEEP = { moto: 0.1, car: 0.14, heavy: 0.22, road: 0.2, knock: 0.1,
 export const sweepThreshold = type => type === 'moto' || /^moto/.test(type || '') ? SWEEP.moto
   : /bus|container|truck|coach|semi/.test(type || '') ? SWEEP.heavy : SWEEP.car;
 
+const eventSpan = e => (e?.nuclear && e?.outer) ? e.outer : (e?.outer ?? e?.reach ?? 0);
+const eventKeyOf = e => {
+  if (!e) return 'evt:0';
+  if (e.eventId != null) return String(e.eventId);
+  if (e.quake) return `quake:${e.seed ?? e.id ?? 0}`;
+  return e.id != null ? `evt:${e.id}` : `evt:${e.seed ?? 0}`;
+};
+
 export function createMobility(ctx, sim) {
   const { roads, wrecks } = sim.ledger;
   const rolls = new Map();
-  const events = [], edges = [], parked = [], damaged = [], fleeing = new Set(), thrown = [], swept = [];
+  const events = [], edges = [], parked = [], quakeParked = [], quakeHistory = [], damaged = [], fleeing = new Set(), thrown = [], swept = [];
+  const damagedBuildings = new Map(), seenIndoorCasualties = new Set();
+  const hooks = {
+    onBuildingDamaged: new Set(),
+    onCasualty: new Set(),
+    onVehicleWrecked: new Set(),
+    onTrainDerailed: new Set(),
+    onTransitEgress: new Set(),
+    onEvacuate: new Set(),
+  };
   const from = { x: 0, y: 0, z: 0 }, to = { x: 0, y: 0, z: 0 };
+  const hzScratch = createHazardSample();
+  const dzScratch = { reason: null, severity: 0, x: 0, z: 0 };
   // Earthquake: one live shaking source at a time (main shock, then each
   // aftershock). Never allocate per actor: one mutable threat record.
   let quake = null, quakeEdges = false;
-  const qThreat = { quake: true, x: 0, z: 0, mmi: 0 };
+  const qThreat = { quake: true, x: 0, z: 0, mmi: 0, seed: 0, eventId: 'quake:0' };
+  const fieldThreat = {
+    fieldHazard: true, id: 'field', eventId: 'field', x: 0, z: 0, hasRadial: false,
+    severity: 0, overpressure: 0, windX: 0, windZ: 0, waterDepth: 0, waterVx: 0, waterVz: 0,
+    fireHeat: 0, toxicLevel: 0, collapseRisk: 0, blocked: false,
+  };
   const edgeAt = [0, 0, 0, 0];
   const pendingCuts = [];
   const decks = craterUniforms(ctx);
@@ -51,6 +76,47 @@ export function createMobility(ctx, sim) {
   const railDamage = createRailDamage(ctx, sim);
   const bodies = sim.vehicleWrecks = createVehicleWrecks(ctx, sim, wrecks);
   const CHUNK = 15;
+
+  function emitHook(name, payload) {
+    const set = hooks[name];
+    if (!set || !set.size) return;
+    for (const fn of set) fn(payload);
+  }
+  function on(name, fn) {
+    if (!hooks[name] || typeof fn !== 'function') return () => {};
+    hooks[name].add(fn);
+    return () => hooks[name].delete(fn);
+  }
+  function setHooks(map) {
+    if (!map || typeof map !== 'object') return () => {};
+    const unsubs = [];
+    for (const [k, fn] of Object.entries(map)) {
+      if (hooks[k] && typeof fn === 'function') unsubs.push(on(k, fn));
+    }
+    return () => { for (const u of unsubs) u(); };
+  }
+  const usesSkeletalRig = p => !!(p?._skeletalRig || ctx.humanRigBat || ctx.state?.humanRigBat);
+  function hasKnockedEvent(p, evKey) {
+    return !!p._knockEvents?.has(evKey);
+  }
+  function recordKnockedEvent(p, evKey) {
+    if (!p._knockEvents) p._knockEvents = new Set();
+    p._knockEvents.add(evKey);
+    p._lastKnockEventId = evKey;
+    p._knocked = true;
+  }
+  function markCasualty(p, source, reason = 'hazard') {
+    if (!fleeing.has(p)) fleeing.add(p);
+    if (!p._casualty) {
+      p._casualty = true;
+      casualties++;
+      emitHook('onCasualty', { agent: p, source, reason, x: p.x, y: p.y, z: p.z });
+    }
+    p.healthState = 'CASUALTY';
+    p.disasterPose = 'casualty';
+    p._knocked = true;
+    p.mv = 0;
+  }
   // A quake unseats the span over the rupture or the one that walked off its
   // bearings: the whole bay between its two piers falls, not a notch.
   function unseat(e, s, seed) {
@@ -129,6 +195,50 @@ export function createMobility(ctx, sim) {
     return true;
   }
 
+  function indexParkingQuake(q, src, at, list = ctx.WORLD_ANCHORS?.parkedVehicles) {
+    if (!list?.length) return 0;
+    const segs = sim.quake?.rifts?.() ?? [];
+    let queued = 0;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (!p || p._wreck || p._quakeQueued === src.seed) continue;
+      const rift = segs.length ? riftAt(segs, p.x, p.z) : null;
+      const overRift = !!rift && rift.gap < 1.5;
+      const m = at ? at(p.x, p.z) : null;
+      const strong = !!m && (m.pga >= 0.45 || m.liq >= 0.35);
+      if (!overRift && !strong) continue;
+      p._quakeQueued = src.seed;
+      const u = (hash(`qpark:${p.x}:${p.z}:${src.seed}`) % 1000) / 1000;
+      const due = overRift
+        ? (q.time ?? src.time ?? 0) + rift.tOpen + 0.15
+        : m.tS + m.td * (0.18 + 0.42 * u);
+      const dx = overRift ? rift.dx : (p.x - src.x);
+      const dz = overRift ? rift.dz : (p.z - src.z);
+      const power = overRift ? Math.max(0.45, Math.min(0.95, 0.55 + (m?.pga ?? 0.3) * 0.4))
+        : Math.min(0.88, Math.max(0.24, (m.pga || 0) * 0.72 + (m.liq || 0) * 0.5));
+      quakeParked.push({ p, due, dx, dz, power, overRift, pga: m?.pga ?? 0, liq: m?.liq ?? 0, u,
+        event: { quake: true, x: src.x, z: src.z, seed: src.seed, time: src.time } });
+      queued++;
+    }
+    return queued;
+  }
+
+  function processQuakeParked() {
+    for (let i = quakeParked.length - 1; i >= 0; i--) {
+      const item = quakeParked[i];
+      if (sim.time < item.due) continue;
+      const { p, dx, dz, power, overRift, pga, liq, u, event } = item;
+      quakeParked[i] = quakeParked[quakeParked.length - 1];
+      quakeParked.pop();
+      if (p._wreck) continue;
+      const inRift = overRift && (sim.quake?.blocked?.(p.x, p.z, 0.9) || !sim.quake?.blocked);
+      const quakeHit = inRift || (pga >= 0.55 && u < Math.min(0.75, (pga - 0.45) * 1.4)) || (liq >= 0.45 && u < liq * 0.7);
+      if (quakeHit) {
+        wreck(p, p.x, p.y, p.z, power, true, dx, dz, event);
+      }
+    }
+  }
+
   // Drivers brake and stop once the S wave reaches their street and stay
   // stopped for the strong phase; a rupture across the carriageway closes
   // it. Trains get a simulated early warning off the P wave (BMKG / UrEDAS
@@ -136,6 +246,7 @@ export function createMobility(ctx, sim) {
   function shakeStreets(q, src, at) {
     ctx.disasterMobility = api;
     quakeEdges = true;
+    quakeHistory.push({ q, src, at });
     let longest = 0;
     for (const tile of ctx.EDGE_TILES) for (const e of tile.edges) {
       const m = at(e.midX, e.midZ);
@@ -152,6 +263,8 @@ export function createMobility(ctx, sim) {
         due:m.tS+(unseated ? m.td*(.13+.18*weakness) : .15), reason:unseated ? 'bridge' : 'rupture' });
     }
     if (src.main) riftSpans(q);
+    indexParkingQuake(q, src, at);
+    if (quakeHistory.length === 1 && !events.length) parkedCount = ctx.WORLD_ANCHORS?.parkedVehicles?.length || 0;
     pendingCuts.sort((a,b)=>b.due-a.due);
     const warn = src.time + Math.max(0,src.depth / q.vp - (src.clock?.p ?? 0)) + .45;
     quake = { q, src, at, warn, warned: false, until: Math.max(longest, src.time + 30) + 60 };
@@ -216,28 +329,190 @@ export function createMobility(ctx, sim) {
       // Still at speed when the strong phase arrives: lateral rail motion
       // lifts the flanges off the head (Joetsu Shinkansen, 2004).
       const tx = quake.src.x - T._headX, tz = quake.src.z - T._headZ, l = Math.hypot(tx, tz) || 1;
-      T._wreck = { event: { quake: true, x: T._headX + tz / l * 5, z: T._headZ - tx / l * 5 }, time: sim.time,
+      T._wreck = { event: { quake: true, x: T._headX + tz / l * 5, z: T._headZ - tx / l * 5, seed: quake.src.seed }, time: sim.time,
         power: Math.min(1, Math.max(.2, (m.pga - .25) * 1.6 + (T.v - 8) * .02)) };
       T.v = T.acc = T.doorOpen = 0;
       derailed++;
+      emitHook('onTrainDerailed', { train: T, wreck: T._wreck });
     }
   }
   function quakeFlee(p, dt, e) {
     if (!fleeing.has(p)) fleeing.add(p);
     p.mv = 0;
-    // Drop, cover, hold on: down on the pavement until the strong phase passes.
-    if (!p._knock) {
-      p._knock = { left: 2.5 + Math.max(0, e.mmi - 5.5) * 1.6, vx: 0, vz: 0 };
-      p._knocked = true;
+    const evKey = eventKeyOf(e);
+    const skeletal = usesSkeletalRig(p);
+    const inRift = !!sim.quake?.blocked?.(p.x, p.z, 0.25);
+    let collapseRisk = 0;
+    if (sim.hazardField) {
+      sim.hazardField.sampleHazard(p.x, p.y ?? 0, p.z, hzScratch);
+      collapseRisk = hzScratch.collapseRisk;
+    }
+    if (p._casualty) {
+      const ground = ctx.getGroundY(p.x, p.z) - (skeletal ? 0 : 0.34);
+      p.y += (ground - p.y) * Math.min(1, dt * 10);
+      if (!skeletal) p.sitK = 1 + dt * 5;
+      else p.sitK = 0;
+      p.disasterPose = 'casualty';
+      return;
+    }
+    const lethalRoll = (hash(`qcas:${p.id ?? 0}:${Math.round(p.x)}:${Math.round(p.z)}:${evKey}`) % 1000) / 1000;
+    const lethalQuake = inRift || collapseRisk >= HAZARD_THRESHOLDS.collapseCasualty ||
+      (e.mmi >= HAZARD_THRESHOLDS.mmiCasualty && collapseRisk >= 0.45 && lethalRoll < 0.65);
+    if (lethalQuake && !hasKnockedEvent(p, `${evKey}:cas`)) {
+      recordKnockedEvent(p, `${evKey}:cas`);
+      recordKnockedEvent(p, evKey);
+      p._knock = { left: Infinity, vx: 0, vz: 0, pose: 'casualty' };
+      if (p._groundBefore == null) p._groundBefore = p.y;
+      markCasualty(p, e, inRift ? 'quake-rift' : 'quake-collapse');
+    } else if (!p._knock) {
+      const injured = (e.mmi >= 8.2 || collapseRisk >= 0.55) && lethalRoll < 0.35;
+      if (injured) {
+        p._injured = true;
+        p.healthState = 'INJURED';
+      }
+      const pose = injured ? 'fall_prone' : 'duck_cover';
+      p._knock = { left: 2.5 + Math.max(0, e.mmi - 5.5) * 1.6, vx: 0, vz: 0, pose };
+      p.disasterPose = pose;
+      recordKnockedEvent(p, evKey);
       if (p._groundBefore == null) p._groundBefore = p.y;
     }
-    p.y += (ctx.getGroundY(p.x, p.z) - 0.34 - p.y) * Math.min(1, dt * 10);
-    p.sitK = 1 + dt * 5;
-    if ((p._knock.left -= dt) <= 0) p._knock = null;
+    const ground = ctx.getGroundY(p.x, p.z) - (skeletal ? 0 : 0.34);
+    p.y += (ground - p.y) * Math.min(1, dt * 10);
+    if (skeletal) {
+      p.sitK = 0;
+      p.disasterPose = p._casualty ? 'casualty' : (p._knock?.pose || 'duck_cover');
+    } else {
+      p.sitK = 1 + dt * 5;
+      p.disasterPose = p._casualty ? 'casualty' : (p._knock?.pose || 'duck_cover');
+    }
+    if (p._knock && Number.isFinite(p._knock.left) && (p._knock.left -= dt) <= 0) {
+      p._knock = null;
+      if (!p._casualty) p.disasterPose = p._injured ? 'stumble' : 'none';
+    }
   }
+  function onBuildingDamaged(osmId, state, causePos = null, record = null, event = null) {
+    if (osmId == null || !(state >= 2)) return null;
+    const key = String(osmId);
+    const ent = record?.entity;
+    const cx = ent?.x ?? causePos?.x ?? 0;
+    const cz = ent?.z ?? causePos?.z ?? 0;
+    const x0 = ent?.x0 ?? (cx - 8), x1 = ent?.x1 ?? (cx + 8);
+    const z0 = ent?.z0 ?? (cz - 8), z1 = ent?.z1 ?? (cz + 8);
+    const prev = damagedBuildings.get(key);
+    const nextState = Math.max(prev?.state ?? 0, state);
+    const info = {
+      osmId: key, state: nextState, x: cx, z: cz, x0, x1, z0, z1,
+      causePos: causePos ?? (event ? { x: event.x ?? cx, z: event.z ?? cz } : { x: cx, z: cz }),
+      time: sim.time, eventId: event ? eventKeyOf(event) : (prev?.eventId ?? `bldg:${key}`),
+    };
+    damagedBuildings.set(key, info);
+    if (nextState >= 3 && sim.hazardField) {
+      sim.hazardField.onBuildingDamaged({ id: key, state: nextState, time: sim.time, entity: { id: key, x: cx, z: cz, x0, x1, z0, z1 } });
+    }
+    const occupants = [];
+    const intel = ctx.CITY_INTEL;
+    let doorway = null;
+    if (intel) {
+      const aff = intel.byOsmId?.get?.(key) ?? intel.affordances?.find?.(a => String(a.osmId ?? a.id) === key);
+      if (aff) {
+        doorway = { x: aff.doorX ?? aff.x ?? cx, y: aff.y ?? (ctx.getGroundY?.(cx, cz) ?? 0), z: aff.doorZ ?? aff.z ?? cz };
+      }
+      if (nextState >= 3 && typeof intel.markDestroyed === 'function') {
+        const displaced = intel.markDestroyed(key, nextState);
+        if (Array.isArray(displaced)) occupants.push(...displaced);
+      } else if (typeof intel.getOccupants === 'function') {
+        const occ = intel.getOccupants(key);
+        if (occ) for (const o of occ) occupants.push(o);
+      }
+    }
+    if (Array.isArray(record?.occupants)) occupants.push(...record.occupants);
+    if (Array.isArray(causePos?.occupants)) occupants.push(...causePos.occupants);
+    if (!doorway) doorway = { x: cx, y: ctx.getGroundY?.(cx, cz) ?? 0, z: cz };
+
+    const evacuated = [], injured = [], bldgCasualties = [];
+    const seenOcc = new Set();
+    for (let i = 0; i < occupants.length; i++) {
+      const occ = occupants[i];
+      const occId = typeof occ === 'object' ? (occ.id ?? i) : occ;
+      const dedupKey = `${key}:${occId}`;
+      if (seenOcc.has(dedupKey)) continue;
+      seenOcc.add(dedupKey);
+      const roll = (hash(`indoor:${dedupKey}:${info.eventId}`) % 1000) / 1000;
+      let outcome = 'evacuate';
+      if (nextState >= 4) {
+        outcome = roll < 0.75 ? 'casualty' : 'injured';
+      } else if (nextState === 3) {
+        outcome = roll < 0.25 ? 'casualty' : roll < 0.55 ? 'injured' : 'evacuate';
+      }
+      if (outcome === 'casualty') {
+        if (!seenIndoorCasualties.has(dedupKey)) {
+          seenIndoorCasualties.add(dedupKey);
+          casualties++;
+        }
+        if (occ && typeof occ === 'object') {
+          occ._casualty = true;
+          occ.healthState = 'CASUALTY';
+          occ.disasterPose = 'casualty';
+          occ.mv = 0;
+          if (!fleeing.has(occ)) fleeing.add(occ);
+        }
+        bldgCasualties.push(occ);
+      } else if (outcome === 'injured') {
+        if (occ && typeof occ === 'object') {
+          occ._injured = true;
+          occ.healthState = 'INJURED';
+          occ.disasterPose = nextState >= 4 ? 'fall_prone' : 'stumble';
+          occ.x = doorway.x; occ.y = doorway.y; occ.z = doorway.z;
+          occ.st = 'walk';
+          if (!fleeing.has(occ)) fleeing.add(occ);
+        }
+        injured.push(occ);
+      } else {
+        if (occ && typeof occ === 'object') {
+          occ.healthState = occ.healthState || 'ALIVE';
+          occ.disasterPose = 'startled';
+          occ.x = doorway.x; occ.y = doorway.y; occ.z = doorway.z;
+          occ.st = 'walk';
+          if (!fleeing.has(occ)) fleeing.add(occ);
+        }
+        evacuated.push(occ);
+      }
+    }
+    const result = {
+      osmId: key, state: nextState, closed: nextState >= 3,
+      causePos: info.causePos, doorway, evacuated, injured, casualties: bldgCasualties,
+    };
+    emitHook('onBuildingDamaged', result);
+    return result;
+  }
+
+  function queryDestroyedZone(x, z, pad = 0, out = null) {
+    const res = sim.hazardField?.queryDestroyedZone?.(x, z, pad, out) ?? null;
+    if (res) return res;
+    for (const b of damagedBuildings.values()) {
+      if (b.state < 3) continue;
+      if (x >= b.x0 - pad && x <= b.x1 + pad && z >= b.z0 - pad && z <= b.z1 + pad) {
+        if (out) {
+          out.reason = 'collapsed';
+          out.severity = b.state >= 4 ? 1 : 0.8;
+          out.x = x;
+          out.z = z;
+          return out;
+        }
+        return { reason: 'collapsed', severity: b.state >= 4 ? 1 : 0.8, x, z };
+      }
+    }
+    return null;
+  }
+
   // Blocks that lost storeys onto the street: their approaches get the
-  // same obstruction checks a blast zone does.
+  // same obstruction checks a blast zone does, and indoor occupants interrupt.
   function damage(record, event) {
+    if (!record) return;
+    if (record.state >= 2) {
+      const cause = event ? { x: event.x ?? record.entity?.x ?? 0, z: event.z ?? record.entity?.z ?? 0 } : null;
+      onBuildingDamaged(record.id ?? record.entity?.id, record.state, cause, record, event);
+    }
     if (!event?.quake || record.state < 3 || !record.entity) return;
     const b = record.entity, pad = Math.hypot(b.x1 - b.x0, b.z1 - b.z0) * .5 + 30;
     for (const tile of ctx.EDGE_TILES) {
@@ -362,12 +637,14 @@ export function createMobility(ctx, sim) {
     railDamage.impact(event);
     events.push(event);
     if (isMeteorRoll(event)) rolls.set(event, { x: event.x, z: event.z, wave: createLastWave(event) });
-    until = Math.max(until, event.time + sim.arrival(event, event.reach) + 0.65);
+    const span = eventSpan(event);
+    const tailDur = event.nuclear && event.outer ? ((event.energy?.duration ?? 1) * 3) : 0;
+    until = Math.max(until, event.time + sim.arrival(event, span) + tailDur + 0.65);
     for (const tile of ctx.EDGE_TILES) {
-      if (Math.hypot(tile.cx - event.x, tile.cz - event.z) > tile.radius + event.reach + 40) continue;
+      if (Math.hypot(tile.cx - event.x, tile.cz - event.z) > tile.radius + span + 40) continue;
       for (const e of tile.edges) {
         const distance = Math.hypot(e.midX - event.x, e.midZ - event.z) - e.pl.L * 0.5 - e.r.w;
-        if (distance > event.reach + 40) continue;
+        if (distance > span + 40) continue;
         if (!e._hazard) {
           e._hazard = true;
           edges.push(e);
@@ -398,14 +675,15 @@ export function createMobility(ctx, sim) {
   function indexParking(event) {
     const anchors = ctx.WORLD_ANCHORS?.parkedVehicles;
     const grid = ctx.trafficHazards.parkedGrid(anchors);
-    if (events.length === 1) parkedCount = anchors?.length || 0;
-    for (let gx = Math.floor((event.x - event.reach) / 240); gx <= (event.x + event.reach) / 240; gx++) {
-      for (let gz = Math.floor((event.z - event.reach) / 240); gz <= (event.z + event.reach) / 240; gz++) {
+    if (events.length === 1 && !quakeHistory.length) parkedCount = anchors?.length || 0;
+    const span = eventSpan(event);
+    for (let gx = Math.floor((event.x - span) / 240); gx <= (event.x + span) / 240; gx++) {
+      for (let gz = Math.floor((event.z - span) / 240); gz <= (event.z + span) / 240; gz++) {
         const cell = grid.get(((gx + 1024) << 12) | (gz + 1024));
         if (!cell) continue;
         for (const p of cell) {
           const distance = Math.hypot(p.x - event.x, p.z - event.z);
-          if (!p._wreck && distance <= event.reach) parked.push({ p, event, distance });
+          if (!p._wreck && distance <= span) parked.push({ p, event, distance });
         }
       }
     }
@@ -467,6 +745,7 @@ export function createMobility(ctx, sim) {
       v.brake = -1;
       if (v.spbu) v.spbu.spd = 0;
       ctx.trafficHazards.release(v);
+      emitHook('onVehicleWrecked', { vehicle: v, wreck: damage, source });
     }
   }
 
@@ -485,7 +764,8 @@ export function createMobility(ctx, sim) {
     railDamage.step();
     if (pendingCuts.length) applyCuts();
     if (quake) stepQuake();
-    if (!events.length && !edges.length) return;
+    if (quakeParked.length) processQuakeParked();
+    if (!events.length && !edges.length && !wrecks.length && !quakeParked.length && !sim.hazardField?.hasSources?.()) return;
     bodies.recheck(wrecks, thrown);
     for (let i = thrown.length - 1; i >= 0; i--) {
       if (!fly(thrown[i], dt)) {
@@ -494,13 +774,13 @@ export function createMobility(ctx, sim) {
         thrown.pop();
       }
     }
-    // Settled rubble can cut an otherwise empty approach long after the wave.
-    for (let i = 0; dirty > 0 && i < 6; i++, dirty--) {
+    // Settled rubble or fallen trees can cut an otherwise empty approach long after the wave.
+    for (let i = 0; dirty > 0 && i < 6 && edges.length > 0; i++, dirty--) {
       inspect(edges[cursor]);
       cursor = (cursor + 1) % edges.length;
     }
     // The shared obstruction index syncs at the end of this fixed tick.
-    const obstacles = sim.ledger.debris.length + (sim.ledger.props?.size ?? 0);
+    const obstacles = sim.ledger.debris.length + (sim.ledger.props?.size ?? 0) + (sim.ledger.trees?.size ?? 0);
     if (obstacles !== debrisCount) {
       debrisCount = obstacles;
       dirty = edges.length;
@@ -509,13 +789,19 @@ export function createMobility(ctx, sim) {
     const anchors = ctx.WORLD_ANCHORS?.parkedVehicles;
     if (anchors && anchors.length !== parkedCount) {
       ctx.trafficHazards.parkedGrid(anchors);
-      for (let i = anchors.length < parkedCount ? 0 : parkedCount; i < anchors.length; i++) {
+      const startIdx = anchors.length < parkedCount ? 0 : parkedCount;
+      const fresh = [];
+      for (let i = startIdx; i < anchors.length; i++) {
         const p = anchors[i];
         if (!p || p._wreck) continue;
+        fresh.push(p);
         for (const event of events) {
           const distance = Math.hypot(p.x - event.x, p.z - event.z);
-          if (distance <= event.reach) parked.push({ p, event, distance });
+          if (distance <= eventSpan(event)) parked.push({ p, event, distance });
         }
+      }
+      if (fresh.length && quakeHistory.length) {
+        for (const qh of quakeHistory) indexParkingQuake(qh.q, qh.src, qh.at, fresh);
       }
       parkedCount = anchors.length;
     }
@@ -557,17 +843,34 @@ export function createMobility(ctx, sim) {
     bodies.sync();
   }
 
+  function isEdgeFieldBlocked(edge) {
+    if (!edge?.pl || !sim.hazardField) return false;
+    const L = edge.pl.L;
+    for (let i = 0; i <= 2; i++) {
+      const s = L * i * 0.5;
+      edge.pl.atInto(s, edgeAt);
+      const y = edge.yat ? edge.yat(s) : (ctx.getGroundY?.(edgeAt[0], edgeAt[1]) ?? 0);
+      sim.hazardField.sampleHazard(edgeAt[0], y, edgeAt[1], hzScratch);
+      if (hzScratch.blocked || hzScratch.waterDepth >= 0.45 || hzScratch.fireHeat >= 0.45) return true;
+    }
+    return false;
+  }
+
   function roadGap(v, front, chooseNext) {
     const e = v.e;
-    if (v.nx?._cut && !v._noExit) {
+    const hasFieldSources = !!(sim.hazardField?.hasSources?.() || sim.ledger.fires?.length);
+    const nxFieldBlocked = hasFieldSources && v.nx && !v.nx._cut && isEdgeFieldBlocked(v.nx);
+    if ((v.nx?._cut || nxFieldBlocked) && !v._noExit) {
       const next = chooseNext(v);
-      if (next) {
+      if (next && !next._cut && !(hasFieldSources && isEdgeFieldBlocked(next))) {
         v.nx = next;
         reroutes++;
-      } else {
+      } else if (v.nx?._cut) {
         // A null next edge normally means "continue out of the map".
         // Retain the closed edge for resumption after reset instead.
         v._noExit = true;
+      } else {
+        return Math.max(0, e.pl.L - v.s - front - 1);
       }
     }
     if (!v.nx && !v._noExit) {
@@ -576,7 +879,7 @@ export function createMobility(ctx, sim) {
     }
     const noExit = v.nx?._cut || (!v.nx && v._noExit);
     let gap = noExit ? Math.max(0, e.pl.L - v.s - front - 1) : Infinity;
-    if (!e._hazard && !wrecks.length) return gap;
+    if (!e._hazard && !wrecks.length && !hasFieldSources) return gap;
     const lane = e.lanes[v.lane], lat = (v.lat || 0) + (v.laneSlide || 0);
     const look = Math.max(0, Math.min(e.pl.L - v.s, front + 7 + v.v * v.v / 6));
     const n = Math.max(1, Math.ceil(look / 1.5));
@@ -587,17 +890,26 @@ export function createMobility(ctx, sim) {
         gap = Math.min(gap, Math.max(0, d - front - 1.6));
         break;
       }
-      if (wrecks.length) {
+      if (wrecks.length || hasFieldSources || sim.ledger.zones?.length) {
         lane.atInto(Math.min(lane.L, v.s + d), at);
-        if (bodies.blocked(at[0] + lat * at[3], e.yat(v.s + d), at[1] - lat * at[2], 1.1, v._wreck)) {
+        const px = at[0] + lat * at[3], pz = at[1] - lat * at[2];
+        const py = e.yat ? e.yat(v.s + d) : (ctx.getGroundY?.(px, pz) ?? 0);
+        if (wrecks.length && bodies.blocked(px, py, pz, 1.1, v._wreck)) {
           gap = Math.min(gap, Math.max(0, d - front - 1.6));
           break;
         }
-      }
-      // Temporary exclusion must not become a permanent rubble cut.
-      if (sim.ledger.zones?.length && sim.contaminated(at[0], at[1])) {
-        gap = Math.min(gap, Math.max(0, d - front - 1.6));
-        break;
+        // Temporary exclusion must not become a permanent rubble cut.
+        if (sim.ledger.zones?.length && sim.contaminated(at[0], at[1])) {
+          gap = Math.min(gap, Math.max(0, d - front - 1.6));
+          break;
+        }
+        if (hasFieldSources && sim.hazardField) {
+          sim.hazardField.sampleHazard(px, py, pz, hzScratch);
+          if (hzScratch.blocked || hzScratch.waterDepth >= 0.45 || hzScratch.fireHeat >= 0.45) {
+            gap = Math.min(gap, Math.max(0, d - front - 1.6));
+            break;
+          }
+        }
       }
     }
     return gap;
@@ -627,12 +939,13 @@ export function createMobility(ctx, sim) {
       if (y < g - 1.4) continue;
       for (const e of events) {
         const dist = Math.hypot(at[0] - e.x, at[1] - e.z);
-        if (dist > e.reach || sim.wave(e) < dist) continue;
+        if (dist > eventSpan(e) || sim.wave(e) < dist) continue;
         const p = sim.pressure(e, at[0], at[1]);
         if (p < SWEEP.heavy && !(Math.abs(y - g) <= 2.5 && sim.terrain.blocked(at[0], at[1], 0))) continue;
         train._wreck = { event: e, time: sim.time, power: p };
         train.v = train.acc = train.doorOpen = 0;
         derailed++;
+        emitHook('onTrainDerailed', { train, wreck: train._wreck });
         return true;
       }
     }
@@ -643,11 +956,22 @@ export function createMobility(ctx, sim) {
     return railDamage.gap(train, length, { near, active: sim.time <= until, derail, onBrake: () => emergencyStops++ });
   }
 
+  function isRailBlackout(train) {
+    if (!train || !sim.outageAt) return false;
+    let x = train._headX, z = train._headZ;
+    if (x == null && train.c?.pl) {
+      train.c.pl.atInto(Math.max(0, Math.min(train.h ?? 0, train.c.pl.L)), at);
+      x = at[0]; z = at[1];
+    }
+    return x != null && sim.outageAt(x, z) > 0;
+  }
+
   function near(x, z, pad) {
     if (quake && sim.time < quake.until) return true;
+    if (sim.hazardField?.hasSources?.()) return true;
     for (let i = events.length - 1; i >= 0; i--) {
       const e = events[i];
-      if ((x - e.x) ** 2 + (z - e.z) ** 2 <= (e.reach + 40 + pad) ** 2) return true;
+      if ((x - e.x) ** 2 + (z - e.z) ** 2 <= (eventSpan(e) + 40 + pad) ** 2) return true;
     }
     return false;
   }
@@ -655,12 +979,18 @@ export function createMobility(ctx, sim) {
   function danger(x, z) {
     if (quake) {
       const mmi = sim.quake?.shakingAt?.(x, z) ?? 0;
-      if (mmi >= 5.5) { qThreat.x = x; qThreat.z = z; qThreat.mmi = mmi; return qThreat; }
+      if (mmi >= 5.5) {
+        qThreat.x = x; qThreat.z = z; qThreat.mmi = mmi;
+        qThreat.seed = quake.src?.seed ?? 0;
+        qThreat.eventId = `quake:${qThreat.seed}`;
+        return qThreat;
+      }
     }
     let threat = null, best = -Infinity;
     for (let i = events.length - 1; i >= 0; i--) {
       const e = events[i], d2 = (x - e.x) ** 2 + (z - e.z) ** 2;
-      if (d2 > (e.reach + 40) ** 2) continue;
+      const span = eventSpan(e);
+      if (d2 > (span + 40) ** 2) continue;
       const d = Math.sqrt(d2), age = sim.time - e.time - sim.arrival(e, d);
       if (age < 0) {
         if (d <= e.crater * 1.12 + 2 && sim.blocked(x, z, 1.8)) return e;
@@ -673,7 +1003,35 @@ export function createMobility(ctx, sim) {
       const score = p - age * 0.003;
       if (score > best) { best = score; threat = e; }
     }
-    return threat;
+    if (threat) return threat;
+    if (sim.hazardField?.hasActiveHazards?.()) {
+      const y = ctx.getGroundY?.(x, z) ?? 0;
+      sim.hazardField.sampleHazard(x, y, z, hzScratch);
+      if (hzScratch.severity >= HAZARD_THRESHOLDS.severityDanger || hzScratch.blocked ||
+          hzScratch.waterDepth >= HAZARD_THRESHOLDS.waterDanger ||
+          hzScratch.fireHeat >= HAZARD_THRESHOLDS.fireDanger ||
+          hzScratch.toxicLevel >= HAZARD_THRESHOLDS.toxicDanger ||
+          hzScratch.collapseRisk >= HAZARD_THRESHOLDS.collapseDanger) {
+        fieldThreat.id = hzScratch.eventId ?? 'field';
+        fieldThreat.eventId = fieldThreat.id;
+        fieldThreat.hasRadial = Number.isFinite(hzScratch.sourceX) && Number.isFinite(hzScratch.sourceZ);
+        fieldThreat.x = fieldThreat.hasRadial ? hzScratch.sourceX : x;
+        fieldThreat.z = fieldThreat.hasRadial ? hzScratch.sourceZ : z;
+        fieldThreat.severity = hzScratch.severity;
+        fieldThreat.overpressure = hzScratch.overpressure;
+        fieldThreat.windX = hzScratch.windX;
+        fieldThreat.windZ = hzScratch.windZ;
+        fieldThreat.waterDepth = hzScratch.waterDepth;
+        fieldThreat.waterVx = hzScratch.waterVx;
+        fieldThreat.waterVz = hzScratch.waterVz;
+        fieldThreat.fireHeat = hzScratch.fireHeat;
+        fieldThreat.toxicLevel = hzScratch.toxicLevel;
+        fieldThreat.collapseRisk = hzScratch.collapseRisk;
+        fieldThreat.blocked = hzScratch.blocked;
+        return fieldThreat;
+      }
+    }
+    return null;
   }
 
   // Choose a connected exit, never a straight-line shortcut through a building.
@@ -706,6 +1064,56 @@ export function createMobility(ctx, sim) {
 
   function flee(p, dt, e, heightAt, impulseOnly = false) {
     if (e.quake) { quakeFlee(p, dt, e); return true; }
+    const skeletal = usesSkeletalRig(p);
+    if (p._casualty && !p._knock) {
+      if (!fleeing.has(p)) fleeing.add(p);
+      p.mv = 0;
+      p.disasterPose = 'casualty';
+      const ground = ctx.getGroundY(p.x, p.z) - (skeletal ? 0 : 0.34);
+      p.y += (ground - p.y) * Math.min(1, dt * 14);
+      if (!skeletal) p.sitK = 1 + dt * 5;
+      else p.sitK = 0;
+      return true;
+    }
+    if (e.fieldHazard) {
+      if (!fleeing.has(p)) fleeing.add(p);
+      const evKey = eventKeyOf(e);
+      const wSpeed = Math.hypot(e.waterVx || 0, e.waterVz || 0);
+      const lethalField = (e.waterDepth >= HAZARD_THRESHOLDS.waterCasualty) ||
+        (e.fireHeat >= 0.95) || (e.collapseRisk >= 0.95);
+      if (lethalField && !hasKnockedEvent(p, `${evKey}:cas`)) {
+        recordKnockedEvent(p, `${evKey}:cas`);
+        recordKnockedEvent(p, evKey);
+        p._knock = { left: Infinity, vx: 0, vz: 0, pose: 'casualty' };
+        if (p._groundBefore == null) p._groundBefore = p.y;
+        markCasualty(p, e, 'field-hazard');
+        return true;
+      }
+      const pushFlow = (e.waterDepth >= 0.55 && wSpeed >= 1.6) || (e.overpressure >= SWEEP.knock);
+      if (pushFlow && !hasKnockedEvent(p, evKey)) {
+        recordKnockedEvent(p, evKey);
+        const vx = (e.waterVx || 0) * 0.8 + (e.windX || 0) * 0.4;
+        const vz = (e.waterVz || 0) * 0.8 + (e.windZ || 0) * 0.4;
+        p._knock = { left: 0.9, vx, vz, vy: 0, lift: 0, drag: 3.5, pose: 'stumble' };
+        p.disasterPose = 'stumble';
+        if (p._groundBefore == null) p._groundBefore = p.y;
+      }
+      if (p._knock) {
+        const k = p._knock, nx = p.x + k.vx * dt, nz = p.z + k.vz * dt;
+        const f = Math.exp(-(k.drag ?? 3.5) * dt);
+        k.vx *= f; k.vz *= f;
+        if (clearPath(p.x, p.z, nx, nz, 0.3)) { p.x = nx; p.z = nz; }
+        else k.vx = k.vz = 0;
+        p.disasterPose = p._casualty ? 'casualty' : (k.pose || 'stumble');
+        if (Number.isFinite(k.left) && (k.left -= dt) <= 0) {
+          p._knock = null;
+          p.disasterPose = p._injured ? 'stumble' : 'none';
+        }
+        return true;
+      }
+      if (!p._casualty) p.disasterPose = e.waterDepth >= 0.25 ? 'stumble' : 'startled';
+      return false;
+    }
     const cfd = !!p.cfdE, seg = cfd ? p.cfdE : p.seg;
     const pl = seg.pl, lat = p.lat || 0;
     const crossing = seg.kind === 'xw';
@@ -719,18 +1127,25 @@ export function createMobility(ctx, sim) {
       return true;
     }
     const away = Math.hypot(p.x - e.x, p.z - e.z) || 1;
+    const evKey = eventKeyOf(e);
     // The front itself knocks people down and slides them outward before they run.
-    if (!p._knocked && power > SWEEP.knock && sim.wave(e) >= away) {
+    // Keyed per event so multi-strike disasters affect survivors again.
+    if (!hasKnockedEvent(p, evKey) && power > SWEEP.knock && sim.wave(e) >= away) {
       // The blast wind behind a nuclear front throws a person bodily: the
       // speed follows the dynamic pressure, so the heavy zone flings people
       // tens of metres and a weak gust only shoves them over.
       const s = e.nuclear ? Math.min(38, 2 + 40 * power ** 1.2) : Math.min(9, 2 + 10 * power);
       // Close to the strike nobody gets back up.
       const down = power > SWEEP.casualty;
+      const pose = down ? 'casualty' : power > 0.22 ? 'fall_prone' : 'stumble';
       p._knock = { left: down ? Infinity : 1.1 + 4 * power, vx: (p.x - e.x) / away * s, vz: (p.z - e.z) / away * s,
-        vy: e.nuclear ? Math.min(9, 6 * power) : 0, lift: 0, drag: e.nuclear ? 1.6 : 4.5 };
-      if (down) casualties++;
-      p._knocked = true;
+        vy: e.nuclear ? Math.min(9, 6 * power) : 0, lift: 0, drag: e.nuclear ? 1.6 : 4.5, pose };
+      recordKnockedEvent(p, evKey);
+      if (down) markCasualty(p, e, 'blast');
+      else {
+        if (power > 0.25) { p._injured = true; p.healthState = 'INJURED'; }
+        p.disasterPose = pose;
+      }
       if (p._groundBefore == null) p._groundBefore = p.y;
     }
     if (p._knock) {
@@ -744,17 +1159,26 @@ export function createMobility(ctx, sim) {
         p.s = Math.max(0, Math.min(pl.L, p.s + (nx - p.x) * at[2] + (nz - p.z) * at[3]));
         p.x = nx; p.z = nz;
       } else k.vx = k.vz = k.vy = 0;
-      const ground = ctx.getGroundY(p.x, p.z) - 0.34;
+      const ground = ctx.getGroundY(p.x, p.z) - (skeletal ? 0 : 0.34);
       if (k.vy > 0 || k.lift > 0) {
         k.lift = Math.max(0, k.lift + k.vy * dt);
         k.vy -= 9.81 * dt;
         if (k.lift <= 0 && k.vy < 0) k.vy = k.lift = 0;
         p.y = ground + k.lift;
-      } else
-      // Seated pose lowered to the ground: down, legs out, then back up to run.
-      p.y += (ground - p.y) * Math.min(1, dt * 14);
-      p.sitK = 1 + dt * 5;
-      if ((k.left -= dt) <= 0) p._knock = null;
+      } else {
+        // Skeletal rig plays true stumble/fall_prone at ground level; legacy rig lowers sitK.
+        p.y += (ground - p.y) * Math.min(1, dt * 14);
+      }
+      if (skeletal) {
+        p.sitK = 0;
+      } else {
+        p.sitK = 1 + dt * 5;
+      }
+      p.disasterPose = p._casualty ? 'casualty' : (k.pose || 'fall_prone');
+      if (Number.isFinite(k.left) && (k.left -= dt) <= 0) {
+        p._knock = null;
+        if (!p._casualty) p.disasterPose = p._injured ? 'stumble' : 'none';
+      }
       return true;
     }
     if (impulseOnly) return false;
@@ -790,6 +1214,220 @@ export function createMobility(ctx, sim) {
     const y = cfd ? seg.yat(s) : heightAt(seg, s);
     p.y += (y - p.y) * Math.min(1, dt * 8);
     p.mv = k > 0 && dx * dx + dz * dz > 1e-8 ? 1 : 0;
+    if (!p._casualty) p.disasterPose = p._injured ? 'stumble' : 'none';
+  }
+
+  // Emergency transit & ride-hail egress: wrecked TransJakarta buses, derailed
+  // trains, and wrecked Gojek/GoCar release survivors cleanly at the actual
+  // wreck door/position (NEVER teleporting to stations/origin) or mark lethal
+  // casualties persistently.
+  function resolveTransitHazard(p, vehicleOrTrain, hazard = null) {
+    if (!p) return null;
+    const v = vehicleOrTrain;
+    const w = v?._wreck || null;
+    const isTrain = !!(v && (v.c?.pl || v._headX != null || v.isMRT || v.isLRT || p.st === 'riding_rail'));
+    const vType = isTrain ? 'train' : (w?.type || v?.type || v?.kind || 'car');
+    const isBus = !isTrain && /bus|tj|coach/i.test(vType);
+    const isMoto = !isTrain && /moto|ojol|bajaj/i.test(vType);
+
+    let wx, wy, wz, heading = 0;
+    if (w && Number.isFinite(w.x)) {
+      wx = w.x + (w.ox || 0);
+      wz = w.z + (w.oz || 0);
+      wy = Number.isFinite(w.y) ? w.y : (ctx.getGroundY?.(wx, wz) ?? 0);
+      heading = Number.isFinite(w.heading) ? (w.heading + (w.yaw || 0)) : (w.yaw || 0);
+    } else if (isTrain && Number.isFinite(v._headX)) {
+      wx = v._headX;
+      wz = v._headZ;
+      wy = Number.isFinite(v._headY) ? v._headY : (ctx.getGroundY?.(wx, wz) ?? 0);
+      heading = v._headYaw || 0;
+    } else if (v && Number.isFinite(v.x) && Number.isFinite(v.z)) {
+      wx = v.x;
+      wz = v.z;
+      wy = Number.isFinite(v.y) ? v.y : (ctx.getGroundY?.(wx, wz) ?? 0);
+      heading = v.yaw || v.ry || 0;
+    } else if (v?.e?.lanes?.[v.lane ?? 0]) {
+      v.e.lanes[v.lane ?? 0].atInto(Math.max(0, Math.min(v.e.pl.L, v.s || 0)), at);
+      wx = at[0]; wz = at[1];
+      wy = v.e.yat ? v.e.yat(v.s || 0) : (ctx.getGroundY?.(wx, wz) ?? 0);
+      heading = Math.atan2(-at[3], at[2]);
+    } else {
+      wx = p.x ?? 0; wz = p.z ?? 0; wy = p.y ?? 0;
+    }
+
+    const hz = hazard ?? (sim.hazardField ? sim.hazardField.sampleHazard(wx, wy, wz, hzScratch) : null);
+    const severe = !!(w || (hz && (hz.severity >= 0.45 || hz.blocked || hz.waterDepth >= 0.55 || hz.fireHeat >= 0.45)));
+    if (!severe) return { action: 'none', x: wx, y: wy, z: wz };
+
+    const rawPower = Math.max(
+      w?.power || 0,
+      hz?.overpressure || 0,
+      (hz?.fireHeat || 0) * 0.72,
+      (hz?.collapseRisk || 0) * 0.72,
+      (hz?.waterDepth || 0) >= HAZARD_THRESHOLDS.waterCasualty ? 0.9 : 0
+    );
+    const shield = isTrain ? 0.58 : isBus ? 0.68 : isMoto ? 1.0 : 0.78;
+    const effPower = rawPower * shield;
+    const evKey = eventKeyOf(w?.event) || (hz?.eventId ?? 'transit');
+    const roll = (hash(`egress:${p.id ?? 0}:${evKey}:${Math.round(wx)}`) % 1000) / 1000;
+    const lethal = effPower >= SWEEP.casualty ||
+      (effPower >= 0.28 && roll < (effPower - 0.22) * 1.4) ||
+      ((hz?.waterDepth || 0) >= HAZARD_THRESHOLDS.waterCasualty);
+
+    if (v?.passengers instanceof Set) v.passengers.delete(p.id);
+    if (v && v.passengerId === p.id) v.passengerId = null;
+
+    if (lethal) {
+      p.x = wx; p.y = wy; p.z = wz;
+      p._knock = { left: Infinity, vx: 0, vz: 0, pose: 'casualty' };
+      recordKnockedEvent(p, evKey);
+      markCasualty(p, w?.event ?? hz, isTrain ? 'rail-wreck' : 'vehicle-wreck');
+      p.onDeck = false;
+      p.railTrainId = null;
+      p.tjBusId = null;
+      p.hailReq = null;
+      const res = { action: 'casualty', x: wx, y: wy, z: wz, pose: 'casualty', healthState: 'CASUALTY' };
+      emitHook('onTransitEgress', { agent: p, vehicle: v, ...res });
+      return res;
+    }
+
+    // Release survivor cleanly right outside the actual wreck door (never teleport!).
+    const doorOffset = isTrain ? 1.9 : isBus ? 1.65 : isMoto ? 0.75 : 1.25;
+    const nx = -Math.sin(heading), nz = Math.cos(heading);
+    const cands = [
+      [wx + nx * doorOffset, wz + nz * doorOffset],
+      [wx - nx * doorOffset, wz - nz * doorOffset],
+    ];
+    let ex = wx, ez = wz, foundClear = false;
+    for (const [cx, cz] of cands) {
+      if (!sim.blocked(cx, cz, 0.35) && !queryDestroyedZone(cx, cz, 0.35, dzScratch)) {
+        ex = cx; ez = cz; foundClear = true;
+        break;
+      }
+    }
+    const ey = Math.max(ctx.getGroundY?.(ex, ez) ?? wy, isTrain && wy > (ctx.getGroundY?.(ex, ez) ?? 0) + 2.5 ? wy : (ctx.getGroundY?.(ex, ez) ?? wy));
+    p.x = ex; p.y = ey; p.z = ez;
+    p.st = 'walk';
+    p.onDeck = false;
+    p.railTrainId = null;
+    p.tjBusId = null;
+    p.hailReq = null;
+    p._egressedFrom = w?.id ?? v?.id ?? v?.uid ?? 'transit';
+    if (!fleeing.has(p)) fleeing.add(p);
+    if (!foundClear) {
+      p.mv = 0;
+      p.disasterPose = 'duck_cover';
+      const res = { action: 'trapped', x: ex, y: ey, z: ez, pose: 'duck_cover', healthState: p.healthState || 'ALIVE' };
+      emitHook('onTransitEgress', { agent: p, vehicle: v, ...res });
+      return res;
+    }
+    if (effPower >= 0.16) {
+      p._injured = true;
+      p.healthState = 'INJURED';
+      p.disasterPose = 'stumble';
+    } else {
+      p.healthState = p.healthState || 'ALIVE';
+      p.disasterPose = 'startled';
+    }
+    const res = { action: 'egress', x: ex, y: ey, z: ez, pose: p.disasterPose, healthState: p.healthState };
+    emitHook('onTransitEgress', { agent: p, vehicle: v, ...res });
+    return res;
+  }
+
+  // Retroactively replay active/past impacts AND earthquakes onto late-streamed
+  // West/South Jakarta regions (new edges, trees, props, parked vehicles, rail).
+  function replayLateRegion(regionBbox = null, newTrees = null, newProps = null, newParked = null) {
+    const inBox = (x, z, pad = 0) => !regionBbox || (
+      x >= regionBbox.x0 - pad && x <= regionBbox.x1 + pad &&
+      z >= regionBbox.z0 - pad && z <= regionBbox.z1 + pad
+    );
+    let edgesTouched = 0, parkedQueued = 0, propsReplayed = 0;
+    if (events.length || quakeHistory.length) ctx.disasterMobility = api;
+
+    // 1. Edges inside regionBbox
+    for (const tile of ctx.EDGE_TILES || []) {
+      if (regionBbox && (tile.cx + tile.radius < regionBbox.x0 || tile.cx - tile.radius > regionBbox.x1 ||
+          tile.cz + tile.radius < regionBbox.z0 || tile.cz - tile.radius > regionBbox.z1)) continue;
+      for (const e of tile.edges || []) {
+        for (const event of events) {
+          const span = eventSpan(event);
+          const dist = Math.hypot(e.midX - event.x, e.midZ - event.z) - e.pl.L * 0.5 - (e.r?.w || 4);
+          if (dist > span + 40) continue;
+          if (!e._hazard) { e._hazard = true; edges.push(e); edgesTouched++; }
+          if (dist <= event.crater + 5) inspect(e);
+          else if (sim.pressure(event, e.midX, e.midZ) >= SWEEP.road) {
+            if (sim.wave(event) >= Math.max(0, Math.hypot(e.midX - event.x, e.midZ - event.z) - e.pl.L * 0.5)) {
+              close(e, e.pl.L * 0.5, 'blast');
+            } else {
+              swept.push({ e, event, at: Math.max(0, Math.hypot(e.midX - event.x, e.midZ - event.z) - e.pl.L * 0.5) });
+            }
+          }
+        }
+        for (const { q, src, at: qAt } of quakeHistory) {
+          const m = qAt?.(e.midX, e.midZ);
+          if (!m || m.mmi < 5.5) continue;
+          e._qkFrom = m.tS + .4;
+          e._qkUntil = m.tS + m.td * .9 + 6 + 4 * (m.mmi - 5.5);
+          if (!e._hazard) { e._hazard = true; edges.push(e); edgesTouched++; }
+        }
+      }
+    }
+
+    // 2. Parked vehicles (explicit list or newly streamed anchors in regionBbox)
+    const anchors = ctx.WORLD_ANCHORS?.parkedVehicles || [];
+    const parkList = Array.isArray(newParked) && newParked.length
+      ? newParked
+      : anchors.filter(p => p && !p._wreck && inBox(p.x, p.z, 1));
+    if (anchors.length) {
+      ctx.trafficHazards?.parkedGrid?.(anchors);
+      parkedCount = anchors.length;
+    }
+    for (const p of parkList) {
+      if (!p || p._wreck) continue;
+      for (const event of events) {
+        const distance = Math.hypot(p.x - event.x, p.z - event.z);
+        if (distance > eventSpan(event)) continue;
+        if (sim.wave(event) >= distance) {
+          const power = sim.pressure(event, p.x, p.z);
+          if (power >= sweepThreshold(p.kind || 'car') || sim.terrain?.blocked?.(p.x, p.z, 0)) {
+            wreck(p, p.x, p.y, p.z, power, true, p.x - event.x, p.z - event.z, event);
+            parkedQueued++;
+          }
+        } else {
+          parked.push({ p, event, distance });
+          parkedQueued++;
+        }
+      }
+    }
+    for (const qh of quakeHistory) {
+      parkedQueued += indexParkingQuake(qh.q, qh.src, qh.at, parkList);
+    }
+    if (quakeParked.length) processQuakeParked();
+
+    // 3. Trees (impacts + active/past quakes)
+    const treesReplayed = sim.vegetation?.replayLateRegion?.(regionBbox, newTrees) ?? 0;
+
+    // 4. Props (impacts + active/past quakes)
+    if (sim.props) {
+      if (events.length) { sim.props.onStreetReady?.(); propsReplayed += events.length; }
+      for (const qh of quakeHistory) {
+        if (sim.props.shake) { sim.props.shake(qh.src, qh.at); propsReplayed++; }
+      }
+    }
+    if (newProps && Array.isArray(newProps) && !sim.props) propsReplayed = 0;
+
+    // 5. Rail tracks
+    railDamage.replay?.();
+    if (edgesTouched) dirty = edges.length;
+
+    return {
+      replayedEvents: events.length,
+      replayedQuakes: quakeHistory.length,
+      edgesTouched,
+      parkedQueued,
+      treesReplayed,
+      propsReplayed,
+    };
   }
 
   function reset() {
@@ -806,6 +1444,10 @@ export function createMobility(ctx, sim) {
         v._hasSnap = false;
       }
       v._wreck = null;
+      if (v._quakeQueued !== undefined) v._quakeQueued = null;
+    }
+    for (const p of ctx.WORLD_ANCHORS?.parkedVehicles || []) {
+      if (p && p._quakeQueued !== undefined) p._quakeQueued = null;
     }
     bodies.reset();
     for (const v of ctx.VEH) {
@@ -817,12 +1459,22 @@ export function createMobility(ctx, sim) {
     if (quakeEdges) for (const tile of ctx.EDGE_TILES || []) for (const e of tile.edges) e._qkFrom = e._qkUntil = 0;
     quake = null;
     quakeEdges = false;
+    quakeHistory.length = 0;
+    quakeParked.length = 0;
+    damagedBuildings.clear();
+    seenIndoorCasualties.clear();
     thrown.length = 0;
     rolls.clear();
     for (const p of fleeing) {
       p._detour = null;
       p._knock = null;
       p._knocked = false;
+      p._knockEvents = null;
+      p._lastKnockEventId = null;
+      p._casualty = false;
+      p._injured = false;
+      p.disasterPose = 'none';
+      p.healthState = 'ALIVE';
       if (p._groundBefore != null) {
         p.y = p._groundBefore;
         p._groundBefore = null;
@@ -853,14 +1505,16 @@ export function createMobility(ctx, sim) {
     }
   }
 
-  const pedestrians = createPedestrianEvacuation({ sim, danger, clearPath,
+  const pedestrians = createPedestrianEvacuation({ sim, danger, clearPath, queryDestroyedZone,
     react: (p, dt, threat, heightAt) => flee(p, dt, threat, heightAt, true) });
   const api = {
-    impact, airburst, step, reset, dispose: reset, roadGap, clearPath, railGap, near, danger, flee, pedestrians, damage, quake: shakeStreets,
-    supportLost,
+    impact, airburst, step, reset, dispose: reset, roadGap, clearPath, railGap, isRailBlackout,
+    near, danger, flee, pedestrians, damage, quake: shakeStreets,
+    onBuildingDamaged, queryDestroyedZone, resolveTransitHazard, replayLateRegion,
+    on, setHooks, supportLost,
     shocked: v => v._shockUntil > sim.time || (v.e?._qkUntil > sim.time && v.e._qkFrom <= sim.time),
     stats: () => ({ closedRoads: roads.size, bridgeCuts: roadSupport.stats(), wrecks: wrecks.length, reroutes, evacuations: fleeing.size,
-      pedestrianResponse: pedestrians.stats(), emergencyStops, casualties, derailed }),
+      pedestrianResponse: pedestrians.stats(), emergencyStops, casualties, derailed, damagedBuildings: damagedBuildings.size }),
   };
   return api;
 }

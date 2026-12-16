@@ -1,3 +1,4 @@
+import { hatiSuciSchool, hatiSuciWing } from './hati-suci.js';
 import * as THREE from 'three';
 import { createJakartaUrbanProps } from './jakarta-urban-props.js';
 
@@ -455,55 +456,8 @@ export function initTanahAbangSurroundings(ctx, shared) {
                PASAR GANDARIA, POS DAMKAR TANAH ABANG 112 & WAHID HASYIM EAST
      ============================================================================ */
 
-  /* 6) Kompleks Sekolah Hati Suci (r7296736 — Verified 1929 Cagar Budaya Colonial Indis Hollow Courtyard!)
-     NEVER caps the inner courtyard! Builds 4 pitched-roof white stucco quadrangle wings around open green/grey sports court! */
-  addDet('r7296736', ({ fid }) => {
-    const H = 8.4;
-    const fQ = frame(-1094.25, 23.75, 0);
-    /* 4 perimeter colonial Indis wings framing open inner courtyard x=[-1103..-1089.5], z=[15.5..43]
-       West/North/South wings -> dark terracotta clay-tile hipped roofs; East wing -> bright light-grey pitched roof (VERIFIED!) */
-    const wings = [
-      { u: -13.6, v:  0.0, L:  9.2, W: 47.0, roof: tileM },         // West colonial wing (x=-1112.5..-1103.2)
-      { u:  11.6, v:  0.0, L: 13.0, W: 47.0, roof: matCoolGrey },   // East wing (VERIFIED brighter light-grey pitched roof!)
-      { u:  -1.8, v: -16.0, L: 16.0, W: 15.2, roof: tileM },        // North colonial wing (z=0..15.2)
-      { u:  -1.8, v:  21.5, L: 16.0, W:  4.6, roof: tileM },        // South gallery wing (z=43.0..47.5)
-    ];
-    for (const w of wings) {
-      const fw = frame(...fQ.P(w.u, w.v), 0);
-      LMK.put(stoneLM,       box(fw, 0, 0, -0.15, w.L + 0.25, 0.72, w.W + 0.25), fid);
-      LMK.put(matWhiteClean, box(fw, 0, 0,  0.55, w.L, 1.55, w.W), fid);
-      LMK.put(w1SkyGlass,    box(fw, 0, 0,  2.05, w.L - 0.35, 2.35, w.W - 0.35), fid);
-      LMK.put(matWhiteClean, box(fw, 0, 0,  4.35, w.L, 1.25, w.W), fid);
-      LMK.put(w1SkyGlass,    box(fw, 0, 0,  5.55, w.L - 0.35, 2.05, w.W - 0.35), fid);
-      LMK.put(matWhiteClean, box(fw, 0, 0,  7.55, w.L, 0.90, w.W), fid);
-      /* Verified green eaves/fascia trim around colonial classrooms */
-      LMK.put(matSurEmer,    box(fw, 0, 0,  H - 0.10, w.L + 0.55, 0.28, w.W + 0.55), fid);
-      /* Vertical colonial window mullions/pilasters */
-      const nCols = Math.max(2, Math.round(w.W / 4.2));
-      for (let i = 0; i <= nCols; i++) {
-        const vv = -w.W * 0.48 + (i / nCols) * (w.W * 0.96);
-        LMK.put(matWhiteClean, box(fw, -w.L * 0.5, vv, 0.55, 0.34, H - 0.55, 0.34), fid);
-        LMK.put(matWhiteClean, box(fw,  w.L * 0.5, vv, 0.55, 0.34, H - 0.55, 0.34), fid);
-      }
-      const rise = Math.min(3.4, Math.min(w.L, w.W) * 0.30);
-      LMK.put(w.roof, hip(fw, -w.L * 0.54, w.L * 0.54, -w.W * 0.54, w.W * 0.54, H + 0.14, H + 0.14 + rise), fid);
-    }
-    /* VERIFIED Open-Air Inner Courtyard Green-and-Grey Sports Court (w497048608 at [-1096.3, 29.3]) */
-    const fCt = frame(-1096.2, 29.2, 0);
-    LMK.put(stoneLM,       box(fCt, 0, 0, -0.15, 13.0, 0.32, 26.8), fid);
-    LMK.put(matCoolGrey,   box(fCt, 0, 0,  0.17, 12.2, 0.05, 25.8), fid);
-    LMK.put(matCourtGreen, box(fCt, 0, 0,  0.21,  9.8, 0.05, 21.6), fid);
-    LMK.put(matSurMark,    box(fCt, 0, -10.6, 0.25, 9.6, 0.03, 0.12), fid);
-    LMK.put(matSurMark,    box(fCt, 0,  10.6, 0.25, 9.6, 0.03, 0.12), fid);
-    LMK.put(matSurMark,    box(fCt, -4.8, 0, 0.25, 0.12, 0.03, 21.3), fid);
-    LMK.put(matSurMark,    box(fCt,  4.8, 0, 0.25, 0.12, 0.03, 21.3), fid);
-    LMK.put(matSurMark,    box(fCt, 0, 0, 0.25, 9.6, 0.03, 0.12), fid);
-    putFlagpole(-1096.2, 17.6, 0.20, 8.8, fid);
-    /* Heritage Cagar Budaya Gate Sign facing Jl. Hati Suci (North edge, with full tangent & outward normal!) */
-    const hsSign = makeLabelSign('tasHatiSuci', 'KOMPLEKS SEKOLAH HATI SUCI', 'CAGAR BUDAYA · EST. 1914 · KAMPUNG BALI', '#145a3c', '#ffffff', '#e6c24a', 768, 176);
-    const eN = { a: [-1110, 0], b: [-1078, 0], l: 32, t: [1, 0], n: [0, -1], fr: frame(-1110, 0, 0) };
-    placeSignOnEdge(eN, -1094.25, 23.75, 4.35, 11.5, 1.35, hsSign, 0.65);
-  });
+  /* 6) Hati Suci: classroom galleries around an open court, access from the west. */
+  addDet('r7296736', b=>hatiSuciSchool(ctx,shared,b,matSurEmer));
 
   /* 7) Arthama Hotel Wahid-Hasyim Jakarta (w497054895 — Verified 11F 34 m dark charcoal ACP + bold horizontal orange accent band + blue/gold canopy!) */
   addDet('w497054895', ({ r, fid, ring, cx, cz }) => {
@@ -611,15 +565,13 @@ export function initTanahAbangSurroundings(ctx, shared) {
 
   /* East Wahid Hasyim / Kebon Kacang Raya surrounding hotels, school & commercial blocks */
   buildOfficeMidrise('w376203150', { wallMat: matSurIvory,   accentMat: matSurEmer,   awnMat: matSurEmer,   roofMat: matSurSlate, label: 'GREEN APPLE RESIDENCE', sub: 'KEBON SIRIH · JAKARTA PUSAT', signBg: '#166b47', minH: 13.5 });
-  buildOfficeMidrise('w494051916', { wallMat: matWhiteClean, accentMat: matSurNavy,   awnMat: matSurNavy,   roofMat: matSurSlate, label: 'ANA HOTEL JAKARTA', sub: 'KEBON KACANG RAYA', signBg: '#0e3b75', minH: 15.0 });
-  buildOfficeMidrise('w494051917', { wallMat: matSurSand,    accentMat: matRusunCoral,awnMat: matRusunCoral,roofMat: tileM,       label: 'HOTEL GRAND PICASSO', sub: 'KEBON KACANG · THAMRIN', signBg: '#8c2d23', minH: 15.0 });
   buildCivic('w494051900',         { wallMat: matSurIvory,   accentMat: matTaOrange,  label: 'RESTORAN SEDERHANA', sub: 'MASAKAN PADANG · KEBON KACANG', signBg: '#8c2d23', minH: 9.5 });
   buildCivic('w492945019',         { wallMat: matSurIvory,   accentMat: matSurEmer,   label: 'SMP & SMK AL IHSAN', sub: 'KEBON KACANG · TANAH ABANG', hasFlag: true, minH: 9.5 });
   buildMosque('w492945080',        { domeMat: matSurEmer,    hasLimasan: true });
   buildOfficeMidrise('w497054860', { wallMat: matTaCream,    accentMat: matSurSlate,  awnMat: matSurNavy,   roofMat: matSurSlate, minH: 16.0 });
   buildOfficeMidrise('w497093159', { wallMat: matSurIvory,   accentMat: matSurTeal,   awnMat: matSurTeal,   roofMat: tileM,       minH: 14.0 });
   buildOfficeMidrise('w497093151', { wallMat: matSurSand,    accentMat: matRusunCoral,awnMat: matRusunCoral,roofMat: matSurSlate, minH: 15.0 });
-  buildOfficeMidrise('w497096981', { wallMat: matWhiteClean, accentMat: matSurNavy,   awnMat: matSurNavy,   roofMat: matSurSlate, minH: 14.0 });
+  addDet('w497096981', b=>hatiSuciWing(ctx,shared,b));
 
   /* ============================================================================
      ZONE 14 — JATIBARU NORTH & CIDENG (Verified 17F Dinas Teknis Jatibaru,

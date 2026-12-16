@@ -66,8 +66,8 @@ export const Y_EDGE = 0.30;
 
 /* Lapangan Olahraga Komdigi: two ochre hard courts on the grey paved court between the front block and the rear block.
    Positions read off Google Maps satellite (Airbus/Maxar 2026) against the OSM blocks: INFERRED to about 1.5 m.
-   The paved court itself is a 44 x 58 m slab centred (-624, -945) with its top at 0.1455 m. */
-export const Y_COURT = 0.19;
+   The paved court is clipped to clear the annex and the lane. COURT_PAVING is its envelope. */
+export const Y_COURT = 0.216;
 export const COURTS = [
   { x: -624.3, z: -949.3, lx: 11.4, lz: 8.6, hoop: -1 },
   { x: -618.3, z: -930.0, lx: 10.7, lz: 8.6, hoop: 1 },
@@ -97,10 +97,10 @@ export const NAME_WALL = { x: -542.2, z: -940.0, len: 8.0 };
 export const LANTERN_X = [-552.0, -548.0, -544.5];
 export const CANOPY = { z0: AXIS_Z - 7.8, z1: AXIS_Z + 7.8, colX: -552.4, y: 4.6 };
 
-/* [x, z, species, scale]; tabebuya/glodokan are on the sidewalk-safe list in AGENTS.md */
+/* [x, z, species, scale]; palem/glodokan are on the sidewalk-safe list in AGENTS.md */
 export const PARCEL_TREES = [
-  [-544.0, -933.5, 'tabebuya', 0.7],
-  [-550.0, -932.5, 'tabebuya', 0.7],
+  [-544.0, -933.5, 'palem', 1.0],
+  [-550.0, -932.5, 'palem', .85],
   [-560.0, -975.6, 'glodokan', 1.0],
   [-554.5, -975.6, 'glodokan', 1.0],
   [-549.0, -975.6, 'glodokan', 1.0],

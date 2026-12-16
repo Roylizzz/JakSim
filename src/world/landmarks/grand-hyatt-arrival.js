@@ -6,6 +6,8 @@ import { buildSpaceframeSkylight } from './tectonic-grammar.js';
 // The OSM drive ends at the north portal. The graded private return to
 // the raised lobby is scenic; do not add a duplicate traffic centreline.
 const ARRIVAL = 6.6;
+export const HYATT_SHOULDER = Object.freeze({ x:-537.37, z:1125.43, w:16.2 });
+export const HYATT_GALLERY = Object.freeze({ u:22.2, v:12.4, length:11.15, span:4.05, y:13.87 });
 export const HYATT_APPROACH = [
   [-529.25,1122.6,-522.15,1122.6,0.32],
   [-529.25,1147.5,-522.15,1147.5,4.45],
@@ -179,14 +181,20 @@ export function buildHyattArrival(ctx, m, gh, hotel, mall, panels) {
   const curved = curvedCornerHousing(LMK,-603.5,1168.2,10.05,12.1,0.06,1.49,11.74,
     { radialDepth:5.6,segs:12,chassisMat:m.dark,browMat:m.light,fid:mall });
   panels.push({ ...curved,sd:7.2,fid:mall,nm:'PI-The-Curved' });
-  const east = frame(-537.37,1125.43,-Math.PI/2);
-  put(m.light,box(east,0,-3.02,-0.11,16.2,23.42,6.58),mall);
+  const east = frame(HYATT_SHOULDER.x,HYATT_SHOULDER.z,-Math.PI/2);
+  put(m.light,box(east,0,-3.02,-0.11,HYATT_SHOULDER.w,23.42,6.58),mall);
   panel(east,14.65,11.6,10.37,0.27,'PI-Shoulder-NE',8.1);
-  const gallery = frame(...gh.P(29.37,1.95),gh.a);
-  put(m.light,box(gallery,0,0,ARRIVAL,11.35,7.27,5.14));
+  // The short green barrel sits in front of (not inside) the screen wall.
+  // Ground it on the stepped deck; leave the column and return lane clear.
+  const g = HYATT_GALLERY;
+  const gallery = frame(...gh.P(g.u,g.v),gh.a);
+  put(m.light,box(gallery,0,0,ARRIVAL,11.35,g.y-ARRIVAL,5.14));
+  for (let u = -5.2; u <= 5.2; u += 0.8) {
+    put(m.stone,box(gallery,u,2.58,ARRIVAL,0.11,g.y-ARRIVAL,0.09));
+  }
   buildSpaceframeSkylight(LMK,LK,{ kind:'barrel',cx:gallery.cx,cz:gallery.cz,ang:gh.a,
-    len:11.15,span:4.05,yRoof:13.84,curbH:0.16,rise:2.1,nRibs:6 },
-  { curb:m.light,frame:m.bronze,glass:m.skylight },hotel);
+    len:g.length,span:g.span,yRoof:g.y,curbH:0.16,rise:2.1,nRibs:10 },
+  { curb:m.light,frame:m.bronze,glass:m.galleryGlass ?? m.skylight },hotel);
 
   // Pitched conservatory with two smaller hipped lights; paired banks of
   // architectural uplights live on the garden roof, not on the forecourt.

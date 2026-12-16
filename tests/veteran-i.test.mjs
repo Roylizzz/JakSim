@@ -8,7 +8,8 @@ import { initLandmarkToolkit } from '../src/world/landmarks/toolkit.js';
 import { createRoadCorridorIndex } from '../src/world/road-corridor-intel.js';
 import { filletGroundRoad } from '../src/world/roads.js';
 import { VETERAN_SHOPS, veteranStreetFootprint, veteranWalkGuard } from '../src/world/landmarks/veteran-i-plan.js';
-import { veteranRetail, veteranMaterials, sriwijaya } from '../src/world/landmarks/veteran-i.js';
+import { veteranCanal } from '../src/world/landmarks/veteran-i-canal.js';
+import { veteranRear, veteranRetail, veteranMaterials, sriwijaya } from '../src/world/landmarks/veteran-i.js';
 
 for(const suffix of ['', '-canonical']) {
   const rows=JSON.parse(gunzipSync(readFileSync(new URL('../public/compiled/world'+suffix+'.json.gz',import.meta.url))));
@@ -47,7 +48,18 @@ for(const suffix of ['', '-canonical']) {
     const street=[];
     for(const id of ids){
       const raw=idOf(id), copy=structuredClone(raw.ring);
-      const {bays,shift,gap,shell,length}=veteranRetail(ctx,raw,id,M);
+      const {bays,shift,gap,shell,length,roofs,face}=veteranRetail(ctx,raw,id,M);
+      assert.equal(roofs.filter(r=>r.role==='street').length,1,'front tiles run across leases');
+      assert.ok(Math.abs(roofs.reduce((s,r)=>s+ctx.areaR(r.poly),0)-ctx.areaR(shell))<.01,'roof coverage');
+      if(id==='w493611541'||id==='w493611559') {
+        assert.equal(roofs[0].normal,face.v,'front ridge runs parallel to street');
+        assert.ok(roofs.some(r=>r.role==='shed' && r.normal===face.u && r.rise<roofs[0].rise));
+        if(id==='w493611541'){
+          assert.ok(roofs[0].hi-roofs[0].lo>10 && roofs[0].hi-roofs[0].lo<12);
+          assert.equal(bays[2].wall,'salmon');
+          assert.ok(bays.slice(3).every(b=>b.wall==='ochre'));
+        }
+      }
       assert.deepEqual(raw.ring,copy,'raw atlas must not change');
       if(id==='w492891278' || id==='w493611559'){
         assert.ok(gap < -.85,'fixture must reproduce the old asphalt intrusion');
@@ -110,5 +122,62 @@ for(const suffix of ['', '-canonical']) {
     }
     assert.ok(min>.3 && tris<44000 && green>=36);
     t.diagnostic(tris+' triangles, '+green+' shrubs; nearest road clearance shops '+shopMin.toFixed(2)+' m, hotel '+min.toFixed(2)+' m');
+
+    const start=tris;
+    for(const n of [540,542,543,545,546,547,551,552,553,555,556,557,558,563]){
+      const prev=tris;
+      veteranRear(ctx,idOf('w493611'+n),M);
+      assert.ok(tris>prev+32,'visible rear host '+n);
+    }
+    assert.ok(tris-start<8500,'bounded rear visibility cost');
+    t.diagnostic((tris-start)+' rear triangles');
+    const channel=rows.find(o=>o.id==='w692557987');
+    ctx.REC.a=[channel];ctx.REC.w=[rows.find(o=>o.id==='w18082882')];ctx.WORLD_ANCHORS={};
+    const water=pts2(channel.r[0]);
+    let bankTris=0,streetMin=Infinity;
+    ctx.LMK.put=(m,g,id)=>{
+      assert.ok(m && id===-1);
+      const p=g.attributes.position;
+      bankTris+=(g.index||p).count/3;
+      for(let i=0;i<p.count;i++) {
+        const x=p.getX(i),z=p.getZ(i);
+        assert.ok(Number.isFinite(x+z+p.getY(i)));
+        assert.ok(!ctx.inRing(x,z,water),'no bank furniture in river '+x+' '+z);
+        streetMin=Math.min(streetMin,roads.minGroundEdgeClearance(x,z));
+      }
+      g.dispose();
+    };
+    const bank=veteranCanal(ctx,M);
+    assert.ok(bank);
+    const {cuts,trees,benches,motors,sign}=bank;
+    assert.ok(cuts[0].z-cuts.at(-1).z>=199 && cuts.every(q=>q.width>4));
+    assert.ok(trees.length>=14 && benches.length>=5);
+    assert.ok(streetMin>.06,'east walk stays off asphalt: '+streetMin);
+    assert.ok(bankTris<6500,'bounded street detail');
+    const both=veteranWalkGuard(rds.map(r=>({n:r.n,l:pts2(r.p),w:r.w})),true);
+    for(const p of trees){
+      assert.ok(motors.every(q=>Math.hypot(q.x-p.x,q.z-p.z)>1.8));
+      assert.ok(benches.every(q=>Math.hypot(q.x-p.x,q.z-p.z)>1.8));
+    }
+    assert.ok(trees.some(t=>t.z<-1590) && trees.filter(t=>t.z<-1505 && t.z>-1560).length>=3);
+    const parked=ctx.WORLD_ANCHORS.parkedVehicles;
+    assert.ok(motors.length>=6 && motors.length===parked.length);
+    assert.ok(parked.every(q=>q.kind==='moto' && roads.minGroundEdgeClearance(q.x,q.z)>1));
+    for(const q of cuts) assert.ok(both(...q.point(q.guide)),'avoid duplicated beds');
+    for(const [x,z,clear] of [
+      ...trees.map(q=>[q.x,q.z,1.0]),
+      ...benches.map(q=>[q.x,q.z,1.0]),
+      ...motors.map(q=>[q.x,q.z,1.78]),
+      [...sign.point(1.43),.8],
+    ]) {
+      assert.ok(!ctx.inRing(x,z,water));
+      for(let i=1;i<cuts.length;i++){
+        const a=cuts[i-1],b=cuts[i], [ax,az]=a.point(a.guide), [bx,bz]=b.point(b.guide);
+        const dx=bx-ax,dz=bz-az,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz)));
+        assert.ok(Math.hypot(x-ax-t*dx,z-az-t*dz)>clear,'keep guide clear: '+[x,z,clear]);
+      }
+    }
+    t.diagnostic([bankTris+' bank triangles',trees.length+' trees',benches.length+' benches',motors.length+' motos',streetMin.toFixed(2)+' m to asphalt'].join(', '));
+
   });
 }

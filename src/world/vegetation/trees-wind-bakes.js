@@ -1,3 +1,6 @@
+import { CIDENG_WORKS_PAVING, isCidengWorksiteFill } from '../landmarks/cideng-thamrin-plan.js';
+import { onSugbkPaving } from '../landmarks/sugbk-loop.js';
+import { paninStalls } from '../streetscape/panin-plan.js';
 import { KEMENDAGRI_FLAG, KEMENDAGRI_PAVING } from '../streetscape/kemendagri-square.js';
 import { HABITAT_PAVED_RING } from '../terrain-engine.js';
 import { craterUniforms, CRATER_POWER_GLSL, MAX_CRATERS } from '../../disaster/crater-shader.js';
@@ -508,8 +511,8 @@ function treeMat(leaf, far) {
             float _b1 = max(dot(-_Vd2, uSunDir), 0.0);
             float _backSun = (_b1 * _b1) * 0.85 + max(dot(-_Nt2, _sunV2), 0.0) * 0.38 + _wrapS;
             float _thinEdge = _fresT2 * (0.42 + 0.58 * _canH2);
-            vec3 _sssTint = mix(vec3(1.04, 1.36, 0.62), vec3(1.44, 1.08, 0.38), _warmT2);
-            reflectedLight.directDiffuse += diffuseColor.rgb * _sssTint * uSunCol * (_backSun * (0.84 + 0.36 * _warmT2) + _thinEdge * 0.62) * _sunGate;
+            vec3 _sssTint = mix(vec3(0.98, 1.30, 0.58), vec3(1.38, 1.06, 0.36), _warmT2);
+            reflectedLight.directDiffuse += diffuseColor.rgb * _sssTint * uSunCol * (_backSun * (0.68 + 0.30 * _warmT2) + _thinEdge * 0.48) * _sunGate;
           }
         }`);
       sh.fragmentShader = rep(sh.fragmentShader, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -646,6 +649,9 @@ const compactTrees = (dropFn) => {
 const BH_G = 24, BH_ALL = new Map();
 {
   const addRecB = r => {
+    if (r._skipOverlap && isCidengWorksiteFill(r)) return;
+    // The garden/playing pitch was encoded twice as a classroom block.
+    if (r._skipOverlap && (r._hatiSuciCourtFill || r._juandaForecourtFill)) return;
     const hasHoles = r.r && r.r.length > 1;
     const oriented = (!r._ring || hasHoles) ? orient(r.r.map(pts2)) : null;
     const ring = r._ring || oriented[0];
@@ -1367,7 +1373,7 @@ const BLOKM_NO_TREE_RECTS = [
   [-3180, -3162, 6316, 6334], // Taman Kota Peruri retention pond 3 & boardwalk
   [-3052, -2904, 6674, 6806], // Blok M Square & 4-side tiled sidewalks
 ];
-const _noTreeRects = [KEMENDAGRI_PAVING, ...(ctx.CUSTOM_NO_TREE_RECTS || []), ...PASPAMPRES_NO_TREE_RECTS, ...BLOKM_NO_TREE_RECTS, ...BANTENG_NO_TREE_RECTS, ...KARET_NO_TREE_RECTS, ...DUKUH_ATAS_NO_TREE_RECTS, ...KOTA_BNI_NO_TREE_RECTS, ...HI_NO_TREE_RECTS, ...SENAYAN_CITY_NO_TREE_RECTS, ...SENAYAN_GOLF_NO_TREE_RECTS, ...SENAYAN_PRECINCT_NO_TREE_RECTS, ...GBK_PRECINCT_NO_TREE_RECTS, ...THAMRIN_PRECINCT_NO_TREE_RECTS];
+const _noTreeRects = [KEMENDAGRI_PAVING, ...CIDENG_WORKS_PAVING, ...(ctx.CUSTOM_NO_TREE_RECTS || []), ...PASPAMPRES_NO_TREE_RECTS, ...BLOKM_NO_TREE_RECTS, ...BANTENG_NO_TREE_RECTS, ...KARET_NO_TREE_RECTS, ...DUKUH_ATAS_NO_TREE_RECTS, ...KOTA_BNI_NO_TREE_RECTS, ...HI_NO_TREE_RECTS, ...SENAYAN_CITY_NO_TREE_RECTS, ...SENAYAN_GOLF_NO_TREE_RECTS, ...SENAYAN_PRECINCT_NO_TREE_RECTS, ...GBK_PRECINCT_NO_TREE_RECTS, ...THAMRIN_PRECINCT_NO_TREE_RECTS];
 compactTrees(t => {
   const tx = t[0], tz = t[1];
   const inLBTrack = Math.abs(tx - 744) < 42 && Math.abs(tz + 1542) < 34;
@@ -2092,6 +2098,9 @@ const WIDE_HIGHWAY_BAN_SP = new Set([0, 1, 6, 7, 10, 14]);
       if (prot !== 2 && ctx.state.PODOMORO_NO_TREE_FN && ctx.state.PODOMORO_NO_TREE_FN(x, z)) { finalDrop++; continue; }
       if (prot !== 2 && ctx.state.TOMANG_NO_WILD_TREE_FN && ctx.state.TOMANG_NO_WILD_TREE_FN(x, z)) { finalDrop++; continue; }
       if (ctx.state.PEJAMBON_NO_TREE_FN && ctx.state.PEJAMBON_NO_TREE_FN(x, z)) { finalDrop++; continue; }
+      // Keep the trunk off the through-walk both before and after facade
+      // nudges. Roof gardens are on a different elevation.
+      if (!(t[6]>1) && ctx.thamrinFrontage?.treeConflict?.(x,z)) { finalDrop++; continue; }
       if (westway?.clearOfTrees(x,z)) { finalDrop++; continue; }
       /* Pre-bake SCBD exclusion gate: keeps stray OSM trees out of ASHTA, Pacific Place dome/tennis/pool, Discovery SCBD, SCBD Underpass trenches, Capital Res courtyard, Electronic City, H Club, SCBD Park Lot 8 & Bundaran core */
       if (x >= -2460 && x <= -1638 && z >= 4180 && z <= 5196) {
@@ -2174,7 +2183,7 @@ const WIDE_HIGHWAY_BAN_SP = new Set([0, 1, 6, 7, 10, 14]);
         const crN = CR[curSp] * scN;
         const effN = effectiveCrownRadius(curSp, scN);
         const treeHN = effectiveTreeHeight(curSp, scN);
-        if (!worstBld(nx, nz, crN, effN) && !hit(nx, nz, effN, treeHN) && !isInOpenWater(nx, nz, 0.90) && !inSultanClear(nx, nz, crN * 0.72 + 0.8) && !inSemanggiOrMrtClear(nx, nz, crN * 0.62 + 0.6)) {
+        if (!ctx.thamrinFrontage?.treeConflict?.(nx,nz) && !worstBld(nx, nz, crN, effN) && !hit(nx, nz, effN, treeHN) && !isInOpenWater(nx, nz, 0.90) && !inSultanClear(nx, nz, crN * 0.72 + 0.8) && !inSemanggiOrMrtClear(nx, nz, crN * 0.62 + 0.6)) {
           t[0] = nx; t[1] = nz; finalPush++; clean.push(t); continue;
         }
       }
@@ -2209,6 +2218,7 @@ const WIDE_HIGHWAY_BAN_SP = new Set([0, 1, 6, 7, 10, 14]);
 let gbkPlayingSurfaceDrop = 0, gbkParkingStripDrop = 0;
 compactTrees(([x,z]) => {
   if (gbkPlayingSurface.contains(x, z, 1.15)) { gbkPlayingSurfaceDrop++; return true; }
+  if (onSugbkPaving(x,z) || paninStalls(x,z,.6)) return true;
   if (isGbkSouthParkingStrip(x,z)) { gbkParkingStripDrop++; return true; }
   return false;
 });
@@ -2565,8 +2575,9 @@ let _stage1TreesDone = false;
         fresh.push([px, pz, sp0, 0, sc || 1.0, 3, yBase]);
         continue;
       }
+      if (ctx.thamrinFrontage?.treeConflict?.(px,pz)) continue;
       if (protMode !== 3 && inStage1NoRect(px, pz)) continue;
-      if (gbkPlayingSurface.contains(px, pz, 1.15) || isGbkSouthParkingStrip(px,pz)) continue;
+      if (gbkPlayingSurface.contains(px, pz, 1.15) || isGbkSouthParkingStrip(px,pz) || paninStalls(px,pz,.6)) continue;
       if (isInOpenWater(px, pz, 0.90)) continue;
       /* Zero JPO Deck, Flyover Deck, Open-Water Overhang & Bus-Shelter Penetration for Stage-1 ground trees */
       const scGpuSt1 = computeTreeInstanceScale(0, hj(px, pz), sc || 1.0, isMonasZone(px, pz));

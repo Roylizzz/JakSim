@@ -1,3 +1,5 @@
+import { museumNasional } from './museum-nasional.js';
+import { soedirmanExterior, westWingExterior } from './mni-south.js';
 import * as THREE from 'three';
 
 export function initHeritageNorthWest(ctx) {
@@ -683,7 +685,7 @@ export function initHeritageNorthWest(ctx) {
               w28715651 Gedung A. Yani 70 m, w292272609 S. Parman, w492953280 Urip Sumoharjo,
               w292272621 Bhinneka Tunggal Ika + Helipad Lapangan Bela Negara + Patung Bung Karno Berkuda + Emblem Resmi!)
            2) MUSEUM NASIONAL INDONESIA (r9123397: Gedung A "Gedung Gajah" 1862 + Gedung B "Gedung Arca" 2007 +
-              Jembatan Kaca + Amfiteater Setengah Lingkaran + Kolam Air Mancur Salib & Patung Gajah 1871 + 2 Meriam + Taman Arca!)
+              Atrium kaca, Sunken, Ku Yakin Sampai Di Sana, kolam Patung Gajah & Taman Arca)
            ========================================================================= */
         {
           const matKhWhite  = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xf2f1ed, roughness: 0.42, metalness: 0.03 }), 'khWht', { scale: 0.34, wetK: 0.16 });
@@ -716,53 +718,14 @@ export function initHeritageNorthWest(ctx) {
             c.fillText('KEMHAN RI', cx, cy + R * 0.87);
           }, 0.50);
 
-          /* 1A) GEDUNG JENDERAL SOEDIRMAN — KEMENTERIAN PERTAHANAN RI (r7237601 — 1:1 foto kh1_36687535.jpg!):
-                 Art Deco Nieuwe Bouwen putih murni berplint hitam, 3 garis kecepatan horizontal L2, mahkota tengah bertingkat +
-                 papan hitam besar "KEMENTERIAN PERTAHANAN / REPUBLIK INDONESIA" + Garuda Pancasila + Merah-Putih,
-                 kanopi hitam "JENDERAL SOEDIRMAN", Lapangan Bela Negara ber-helipad H oranye-putih, & Patung Bung Karno Berkuda! */
+          /* 1A) Gedung Jenderal Soedirman: public exterior, no invented interior. */
+          const khPalette = { white: matKhWhite, black: matKhBlack, glass: matMnGlass,
+            warm: matMnTrav, cream: matColCream, stone: matPosZinc, slate: matMnSlate,
+            alu: matPosZinc, red: matMnRedFl, grass: w1Green };
           { const kh = REC.b.find(b => b.id === 'r7237601');
             if (kh) {
-              const fid = BID.get(kh.id), rings = orient(kh.r.map(pts2)), outer = rings[0], holes = rings.slice(1);
-              /* Plint hitam khas Kemhan (-0.5..1.35 m) + badan putih 2 lantai + recessed dark-slate roof deck & hollow white Art Deco parapet! */
-              LMK.put(matKhBlack, ext([outer, ...holes], -0.5, 1.35), fid);
-              LMK.put(matKhWhite, ext([outer, ...holes], 1.35, 8.55), fid);
-              LMK.put(matMnSlate, ext([outer, ...holes], 8.50, 8.88), fid);
-              const khIn = insetRing ? insetRing(outer, 1.25) : null;
-              if (khIn) {
-                LMK.put(matKhWhite, ext([outer, khIn.slice().reverse()], 8.55, 9.65), fid);
-                LMK.put(matKhBlack, ext([outer, khIn.slice().reverse()], 9.60, 9.76), fid);
-              }
-              /* Screened MEP chillers & roof skylight monitors on Kemhan lateral wings */
-              for (const [mxK, mzK] of [[-625, -752], [-625, -692], [-662, -722]]) {
-                LMK.put(matKhAsph, box(frame(mxK, mzK, 0), 0, 0, 8.88, 14.0, 2.1, 7.6), fid);
-                LMK.put(matMnGlass, box(frame(mxK, mzK, 0), 0, 0, 10.98, 12.0, 0.55, 5.6), fid);
-              }
-              /* Sabuk overstek putih lantai 2 (4.35..4.85 m) & atap lebar (8.45..9.25 m) + deret jendela & 3 garis Deco horizontal! */
-              for (const e of edges(outer, 6)) {
-                const ef = e.fr, nW = Math.max(2, Math.floor(e.l / 5.2));
-                LMK.put(matKhWhite, box(ef, e.l / 2, -0.55, 4.35, e.l + 1.2, 0.45, 1.35), fid);
-                LMK.put(matKhWhite, box(ef, e.l / 2, -0.72, 8.45, e.l + 1.5, 0.72, 1.65), fid);
-                for (let i = 0; i < nW; i++) {
-                  const s = e.l * (i + 0.5) / nW;
-                  LMK.put(matMnGlass, box(ef, s, -0.15, 1.55, 3.2, 2.55, 0.22), fid); // jendela lebar L1
-                  LMK.put(matMnGlass, box(ef, s, -0.15, 5.25, 3.4, 2.65, 0.22), fid); // jendela vertikal L2
-                  for (const dm of [-1.1, 0, 1.1]) LMK.put(matKhWhite, box(ef, s + dm, -0.28, 5.25, 0.22, 2.65, 0.20), fid);
-                }
-                /* 3 garis kecepatan Art Deco horizontal di sepanjang dinding L2 (persis foto kh1_36687535.jpg!) */
-                for (const yL of [5.85, 6.55, 7.25]) LMK.put(matKhWhite, box(ef, e.l / 2, -0.34, yL, e.l + 0.3, 0.14, 0.26), fid);
-              }
-              /* Mahkota Blok Tengah Bertingkat 3 Lantai (pusat timur [-588, -719], y = 8.8..15.0 m) ber-atap dak gelap & parapet rongga! */
-              const fCr = frame(-587.5, -719.0, 0);
-              LMK.put(matKhWhite, box(fCr, 0, 0, 8.8, 22.0, 5.5, 28.0), fid);
-              LMK.put(matMnSlate, box(fCr, 0, 0, 14.3, 21.4, 0.35, 27.4), fid);
-              for (const sd of [-1, 1]) {
-                LMK.put(matKhWhite, box(fCr, sd * 10.8, 0, 14.3, 1.2, 1.15, 28.6), fid);
-                LMK.put(matKhWhite, box(fCr, 0, sd * 13.8, 14.3, 22.8, 1.15, 1.2), fid);
-              }
-              LMK.put(matKhAsph, box(fCr, -2.5, 0, 14.65, 9.5, 1.8, 13.5), fid);
-              for (const dz of [-4.5, -2.2, 0, 2.2, 4.5]) LMK.put(matKhWhite, box(fCr, 11.1, dz, 4.8, 0.65, 9.6, 0.75), fid); // pilaster Deco tengah
-              /* Papan Hitam Monumental "KEMENTERIAN PERTAHANAN / REPUBLIK INDONESIA" menghadap Timur (+X ke Monas) */
-              LMK.put(matKhBlack, box(fCr, 11.45, 0, 9.2, 0.75, 4.6, 17.6), fid);
+              const fid = BID.get(kh.id);
+              soedirmanExterior(ctx, fid, orient(kh.r.map(pts2)), khPalette);
               const matKhBoard = mkGlowSignMat(1024, 256, 'kemhanMainBoard', (c, w, h) => {
                 c.fillStyle = '#181b1f'; c.fillRect(0, 0, w, h);
                 c.fillStyle = '#ffffff'; c.font = '900 58px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -770,34 +733,8 @@ export function initHeritageNorthWest(ctx) {
                 c.font = '800 52px sans-serif';
                 c.fillText('REPUBLIK INDONESIA', w / 2, h * 0.70);
               }, 0.55);
-              placeFreeSign(-575.6, 11.5, -719.0, 17.0, 4.2, Math.PI / 2, matKhBoard);
-              /* Garuda Pancasila Perunggu di puncak papan + tiang bendera Merah-Putih (persis kh1_36687535.jpg!) */
-              ORN.garuda(fCr, 11.6, 0, 15.6, 1.35, fid);
-              LMK.put(spireM,     cyl(-576.8, -719.0, 15.0, 14.5, 0.11, 0.05, 8), fid);
-              LMK.put(matMnRedFl, box(frame(-576.8, -719.0, 0.25), 1.4, 0, 28.4, 2.6, 0.82, 0.08), fid);
-              LMK.put(matKhWhite, box(frame(-576.8, -719.0, 0.25), 1.4, 0, 27.58, 2.6, 0.82, 0.08), fid);
-              /* Kanopi Porte-Cochère Hitam bertuliskan "JENDERAL SOEDIRMAN" (persis foto kh1_36687535.jpg!) */
-              LMK.put(matKhBlack, box(fCr, 14.8, 0, 4.15, 7.2, 1.05, 16.4), fid);
-              LMK.put(matKhWhite, box(fCr, 14.8, 0, 5.18, 7.5, 0.24, 16.8), fid);
-              LMK.put(matKhWhite, box(fCr, 14.8, 0, 3.98, 7.5, 0.18, 16.8), fid);
-              for (const dz of [-7.4, 7.4]) LMK.put(matKhWhite, box(fCr, 17.8, dz, -0.3, 0.95, 4.4, 0.95), fid);
-              const matSoedSign = mkGlowSignMat(768, 96, 'jendSoedirmanCanopy', (c, w, h) => {
-                c.fillStyle = '#181a1d'; c.fillRect(0, 0, w, h);
-                c.fillStyle = '#e8ecf0'; c.font = 'bold 46px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-                c.fillText('JENDERAL SOEDIRMAN', w / 2, h / 2);
-              }, 0.45);
-              placeFreeSign(-569.0, 4.65, -719.0, 13.5, 0.95, Math.PI / 2, matSoedSign);
-              /* Halaman Dalam Courtyard Kemhan (r1): rumput hijau terawat + jalan setapak + semak botani */
-              for (const hl of holes) {
-                LMK.put(w1Green, ext([hl.slice().reverse()], 0.04, 0.22), fid);
-                const [hx, hz] = centroid(hl);
-                for (const [dx, dz] of [[-8, -12], [8, -12], [-8, 12], [8, 12]]) window.__EXTRA_SHRUBS.push([hx + dx, 0.22, hz + dz, dx * 0.7, 1.3, 1.05, 1.3, 0.22, 0.50, 0.16]);
-              }
-              /* LAPANGAN BELA NEGARA: Embedded (-0.18..0.14 m) ceremonial dark asphalt + black-white kanstin + HELIPAD + Perimeter Fence & Guardhouse (step_20_shot_2.png!) */
-              LMK.put(matKhAsph, box(frame(-558.5, -714.0, 0), 0, 0, -0.18, 29.0, 0.32, 62.0), fid);
-              for (let cz = -744; cz <= -684; cz += 2.2) {
-                LMK.put((Math.round(cz) & 1) ? matKhWhite : matKhBlack, box(frame(-572.5, cz, 0), 0, 0, -0.04, 0.45, 0.28, 1.1), fid);
-              }
+              // Existing apron below the mapped drives. No striped kerb through the portico.
+              LMK.put(matKhAsph, box(frame(-558.5,-714,0),0,0,-.15,29,.255,62),fid);
               /* Cream masonry base wall + cream square pillars + black wrought-iron spear fence along Jl. Medan Merdeka Barat (Apr 2025 Street View!) */
               for (let fz = -752; fz <= -674; fz += 6.0) {
                 if (Math.abs(fz + 719) < 8 || Math.abs(fz + 696) < 6) continue;
@@ -806,13 +743,9 @@ export function initHeritageNorthWest(ctx) {
                 LMK.put(matMnTrav,  box(frame(-545.6, fz + 3.0, 0), 0, 0, -0.18, 0.34, 0.92, 5.4), fid);
                 LMK.put(matKhBlack, box(frame(-545.6, fz + 3.0, 0), 0, 0, 0.74, 0.10, 1.85, 5.4), fid);
               }
-              /* Guardhouse Pos Jaga Kemhan + official dark sedans parked neatly off-road in flanking bays */
+              /* Existing freestanding forecourt pavilion */
               LMK.put(matKhWhite, box(frame(-551.5, -736.5, 0), 0, 0, -0.18, 4.4, 3.2, 3.8), fid);
               LMK.put(matMnSlate, box(frame(-551.5, -736.5, 0), 0, 0, 3.0, 5.2, 0.36, 4.6), fid);
-              for (let czCar = -740; czCar <= -728; czCar += 3.2) {
-                LMK.put(matKhBlack, box(frame(-565.5, czCar, 0), 0, 0, 0.16, 4.4, 0.68, 1.85), fid);
-                LMK.put(matMnGlass, box(frame(-565.5, czCar, 0), -0.15, 0, 0.84, 2.4, 0.56, 1.56), fid);
-              }
               const matKhHeli = mkGlowSignMat(512, 512, 'kemhanHelipad', (c, w, h) => {
                 c.clearRect(0, 0, w, h);
                 const cx = w / 2, cy = h / 2;
@@ -871,19 +804,36 @@ export function initHeritageNorthWest(ctx) {
             LMK.put(matKhAsph,  box(o, 0, 0, H + 0.12, o.L * 0.48, 3.8, o.W * 0.46), fid);
             LMK.put(matKhWhite, box(o, 0, 0, H + 3.92, o.L * 0.50, 0.35, o.W * 0.48), fid);
             LMK.put(spireM,     cyl(o.cx, o.cz, H + 4.25, 14.0, 0.16, 0.05, 8), fid);
-            /* Emblem resmi Kemhan RI raksasa di muka timur & utara mahkota Menara A. Yani menghadap Monas! */
+            // The publicly visible high-rise at the right edge of the Sapta
+            // skyline has two dark flutes around a pale vertical crest panel.
             const eastE = edges(ring, 10).sort((a, b) => (b.a[0] + b.b[0]) - (a.a[0] + a.b[0]))[0];
-            if (eastE) placeSignOnEdge(eastE, o.cx, o.cz, H - 6.5, 9.5, 9.5, matKemhanSeal, 1.05);
+            if (eastE) {
+              const mid=eastE.l*.5;
+              for(const side of [-1,1]){
+                LMK.put(matMnGlass,box(eastE.fr,mid+side*4.93,-.94,2.05,3.56,H-5.47,.83),fid);
+                LMK.put(matKhWhite,box(eastE.fr,mid+side*7.02,-.74,1.94,.72,H-3,1.65),fid);
+              }
+              LMK.put(matKhWhite,box(eastE.fr,mid,-.68,2.01,6.38,H-2.93,1.53),fid);
+              placeSignOnEdge(eastE, o.cx, o.cz, H - 4.32, 4.16, 4.16, matKemhanSeal, 1.56);
+            }
           });
-          for (const [kId, kH] of [['w292272609', 14.0], ['w492953280', 11.5], ['w292272621', 18.0]]) {
+          addDet('w292272621', site => westWingExterior(ctx, site, khPalette));
+          for (const [kId, kH] of [['w292272609', 14.0], ['w492953280', 11.5]]) {
             addDet(kId, ({ r, fid, ring, o, scaleR }) => {
               LMK.put(matKhBlack, ext([ring], -0.5, 1.25), fid);
               LMK.put(matMnGlass, ext([scaleR(ring, 0.985)], 1.25, kH - 1.2), fid);
               for (let y = 4.2; y <= kH - 1.5; y += 3.6) LMK.put(matKhWhite, ext([ring], y, y + 0.95), fid);
-              LMK.put(matMnSlate, ext([ring], kH - 1.4, kH + 0.10), fid);
+              // Lighter flat deck and restrained fascia along the long street
+              // wing. Use the footprint again at the parapet, not an OBB roof.
+              LMK.put(kId==='w292272609'?matPosZinc:matMnSlate, ext([ring], kH - 1.4, kH + 0.10), fid);
               const wIn = (insetRing && insetRing(ring, 1.15)) || scaleR(ring, 0.92);
               LMK.put(matKhWhite, ext([ring, wIn.slice().reverse()], kH - 1.4, kH + 0.95), fid);
-              LMK.put(matKhAsph,  box(o, 0, 0, kH + 0.10, o.L * 0.34, 1.85, o.W * 0.36), fid);
+              if (kId==='w292272609') {
+                LMK.put(matKhWhite,box(frame(-586.42,-611.1,.026),0,0,kH+.09,43.82,.4,7.46),fid);
+                LMK.put(matPosZinc,box(frame(-586.42,-611.1,.026),0,0,kH+.48,42.73,.12,6.39),fid);
+              } else {
+                LMK.put(matKhAsph,box(frame(-632,-637,.022),0,0,kH+.09,15.82,.83,8.57),fid);
+              }
               for (const e of edges(ring, 10)) {
                 const nP = Math.max(3, Math.round(e.l / 5.2));
                 for (let i = 0; i <= nP; i++) LMK.put(matKhWhite, box(e.fr, e.l * i / nP, -0.30, 1.2, 0.95, kH - 0.6, 0.85), fid);
@@ -891,222 +841,24 @@ export function initHeritageNorthWest(ctx) {
             });
           }
 
-          /* 2) MUSEUM NASIONAL INDONESIA — GEDUNG A (GEDUNG GAJAH, 1862) + GEDUNG B (GEDUNG ARCA, 2007)
-                (r9123397 — 1:1 foto musnas_a_0.jpg, musnas_a_1.jpg, musnas_b_0.jpg, musnas_b_1.jpg!):
-                - Gedung A (selatan z=-828..-764): neoklasik Yunani putih murni, daun jendela krepyak abu-arang, atap perisai slate gelap,
-                  portiko 6 kolom Doria berkanelur + pediment ganda + tulisan "M U S E U M" + lambang Museum Nasional,
-                  kolonade Doria & Taman Arca di courtyard dalam (r1)
-                - Gedung B (utara z=-889..-834): podium putih 6 kolom Doria + pediment ganda, badan utama batu travertine krem 3 lantai
-                  berjendela atrium lebar, lantai atik putih jendela 2-3-2
-                - Jembatan Kaca penghubung Gedung A <-> B + Amfiteater Setengah Lingkaran berundak panggung terakota (-566, -833)
-                - Halaman Depan: Kolam Air Mancur Bentuk Salib + Umpak Borobudur + Patung Gajah Perunggu 1871 + Tiang Merah-Putih (-563, -795),
-                  2 Meriam Perunggu Beroda Kolonial (-563, -785 & -563, -804), & Papan "MUSEUM NASIONAL INDONESIA"! */
-          { const mn = REC.b.find(b => b.id === 'r9123397');
-            if (mn) {
-              const fid = BID.get(mn.id), rings = orient(mn.r.map(pts2)), outer = rings[0], holes = rings.slice(1);
-              /* A) Fondasi & Badan Dasar Gedung A + B pada poligon OSM penuh (tertanam -0.5..7.8 m + dak slate gelap & kornis rongga, nol baji putih menyilaukan!) */
-              LMK.put(stoneLM,    ext([outer, ...holes], -0.5, 0.95), fid);
-              LMK.put(matKhWhite, ext([outer, ...holes], 0.90, 7.80), fid);
-              LMK.put(matMnSlate, ext([outer, ...holes], 7.75, 8.22), fid);
-              const mnIn = insetRing ? insetRing(outer, 1.35) : null;
-              if (mnIn) LMK.put(matKhWhite, ext([outer, mnIn.slice().reverse()], 7.80, 8.80), fid);
-              else LMK.put(matMnSlate, ext([outer, ...holes], 7.80, 8.65), fid);
-              /* Daun jendela krepyak abu-arang (musnas_a_0.jpg!) di fasad timur menghadap Jl. Medan Merdeka Barat */
-              for (const zW of [-771, -776, -781, -809, -814, -819, -844, -849, -873, -878]) {
-                LMK.put(matMnShut,  box(frame(-578.0, zW, 0), 0, 0, 2.0, 0.35, 4.4, 2.15), fid);
-                LMK.put(matKhWhite, box(frame(-577.7, zW, 0), 0, 0, 6.45, 0.45, 0.32, 2.55), fid);
-              }
-              /* B) GEDUNG A (GEDUNG GAJAH 1862, selatan z = -827..-764):
-                    Atap perisai SLATE ABU-GELAP (#474c52 persis musnas_a_0.jpg!) mengitari courtyard Taman Arca (r1) +
-                    Portiko 6 Kolom Doria + Pediment Depan (lambang Museum) + Paviliun Atik + Pediment Atas bertuliskan "M U S E U M"! */
-              const fGA = frame(-579.0, -795.5, 0);
-              /* Atap perisai slate abu-gelap untuk sayap selatan, utara, & barat Gedung A */
-              LMK.put(matMnSlate, hip(frame(-638, -775.5, 0), -58, 58, -11.5, 11.5, 8.55, 12.8), fid); // sayap selatan
-              LMK.put(matMnSlate, hip(frame(-638, -815.5, 0), -58, 58, -11.5, 11.5, 8.55, 12.8), fid); // sayap utara A
-              LMK.put(matMnSlate, hip(frame(-674, -795.5, 0), -24, 24, -30.5, 30.5, 8.55, 13.0), fid); // sayap barat A
-              /* Paviliun Atik Tengah Gedung A (y = 8.4..14.4 m) + Pediment Atas "M U S E U M" */
-              LMK.put(matKhWhite, box(fGA, -9.5, 0, 8.4, 22.0, 5.4, 21.5), fid);
-              for (const dz of [-7.5, -5.0, -2.5, 0, 2.5, 5.0, 7.5]) LMK.put(matMnShut, box(fGA, 1.55, dz, 9.6, 0.25, 2.4, 1.25), fid);
-              ORN.pediment(fGA, -18.0, 1.8, 0, 13.8, 22.0, fid, { entH: 1.0, pH: 4.0, medallion: false, roofMat: matMnSlate });
-              const matMusWord = mkGlowSignMat(512, 112, 'musnasPedimentTxt', (c, w, h) => {
-                c.clearRect(0, 0, w, h);
-                c.fillStyle = '#2a2e33'; c.font = 'bold 64px Georgia,serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-                c.fillText('M U S E U M', w / 2, h / 2);
-              }, 0.16);
-              placeFreeSign(-576.9, 15.65, -795.5, 9.2, 2.0, Math.PI / 2, matMusWord);
-              /* Portiko Hexastyle 6 Kolom Doria Berkanelur + Plafon Kayu Jati + Pediment Depan (persis musnas_a_0.jpg!) */
-              LMK.put(stoneLM,    box(fGA, 3.8, 0, -0.3, 8.8, 1.15, 23.6), fid);
-              for (let st = 0; st < 4; st++) LMK.put(stoneLM, box(fGA, 8.2 + st * 0.5, 0, -0.2, 0.52, 1.0 - st * 0.22, 20.5), fid);
-              LMK.put(matColTeak, box(fGA, 3.6, 0, 8.15, 8.2, 0.25, 22.2), fid);
-              for (let k = 0; k < 6; k++) {
-                const dv = -9.5 + k * 3.8, [qx, qz] = fGA.P(7.2, dv);
-                ORN.col(qx, qz, 1.15, 7.1, 0.44, 'doric', fid, matKhWhite, fGA.ry);
-              }
-              ORN.pediment(fGA, -0.5, 8.2, 0, 8.25, 23.2, fid, { entH: 1.15, pH: 3.6, medallion: true, roofMat: matMnSlate });
-              /* Taman Arca Courtyard Dalam (r1, [-648..-613, -803.5..-787.5]): kolonade Doria keliling + 6 arca batu kuno! */
-              for (const hl of holes) {
-                const hr = hl.slice().reverse(), inn = insetRing(hr, 2.4);
-                LMK.put(stoneLM, ext([hr], 0.04, 0.26), fid);
-                if (inn) {
-                  for (let k = 0; k < inn.length; k++) {
-                    const a = inn[k], b = inn[(k + 1) % inn.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-                    for (let u = 1.5; u < l - 0.5; u += 3.5) {
-                      const cxI = a[0] + (b[0] - a[0]) * u / l, czI = a[1] + (b[1] - a[1]) * u / l;
-                      ORN.col(cxI, czI, 0.26, 5.4, 0.30, 'doric', fid, matKhWhite, 0);
-                    }
-                  }
-                }
-                const [tcx, tcz] = centroid(hr);
-                for (const [dx, dz] of [[-10, -3], [0, -3], [10, -3], [-10, 3], [0, 3], [10, 3]]) {
-                  LMK.put(stoneLM, cyl(tcx + dx, tcz + dz, 0.26, 1.05, 0.65, 0.55, 8), fid);
-                  LMK.put(matMnTrav, cyl(tcx + dx, tcz + dz, 1.30, 1.45, 0.42, 0.28, 8), fid); // arca batu candi
-                }
-              }
-
-              /* C) GEDUNG B (GEDUNG ARCA 2007, utara z = -888..-836 — 1:1 Apr 2025 Street View step_26_shot_1 & step_26_shot_2!):
-                    Warm travertine stone body + tall recessed structural colonnade + iconic DARK SLATE-CHARCOAL upper 2-story crown
-                    with recessed vertical terracotta-framed slit openings + hollow parapet + central skylight monitor + LED display! */
-              const fGB = frame(-644.0, -861.5, 0);
-              LMK.put(matMnTrav,  box(fGB, 0, 0, 7.8, 114.0, 11.4, 46.0), fid); // badan travertine krem monumental!
-              /* Recessed glazed gallery bands + travertine pilasters on ALL 4 sides of Gedung B (zero blank walls!) */
-              for (const sdZ of [-1, 1]) {
-                LMK.put(matMnGlass, box(fGB, 0, sdZ * 23.06, 11.2, 104.0, 5.2, 0.28), fid);
-                for (let du = -48; du <= 48; du += 6.0) LMK.put(matMnTrav, box(fGB, du, sdZ * 23.22, 8.2, 1.15, 11.0, 0.52), fid);
-              }
-              LMK.put(matMnGlass, box(fGB, -57.08, 0, 11.2, 0.28, 5.2, 38.0), fid);
-              /* Iconic DARK SLATE-CHARCOAL upper 2-story crown (y = 19.2..24.8 m, Apr 2025 Street View step_26_shot_2.png!) */
-              LMK.put(matKhBlack, box(fGB, 0, 0, 19.2, 109.0, 5.6, 43.2), fid);
-              /* Recessed dark-slate waterproof roof deck + hollow charcoal parapet + central glass atrium skylight + screened MEP! */
-              LMK.put(matMnSlate, box(fGB, 0, 0, 24.6, 107.0, 0.28, 41.2), fid);
-              for (const sd of [-1, 1]) {
-                LMK.put(matKhBlack, box(fGB, sd * 54.0, 0, 24.6, 1.15, 1.15, 43.2), fid);
-                LMK.put(matKhBlack, box(fGB, 0, sd * 21.1, 24.6, 109.2, 1.15, 1.15), fid);
-              }
-              LMK.put(matMnGlass, box(fGB, 4.0, 0, 24.85, 42.0, 1.35, 12.5), fid);
-              for (let du = -15; du <= 23; du += 4.2) LMK.put(matKhWhite, box(fGB, du, 0, 25.55, 0.28, 1.50, 12.9), fid);
-              LMK.put(matKhAsph,  box(fGB, -36.0, 0, 24.85, 18.0, 2.2, 14.0), fid);
-              /* Vertical slit openings with warm terracotta-red inner reveals on East & North/South crown faces (step_26_shot_2.png!) */
-              for (const dz of [-15.5, -13.0, -3.4, 0, 3.4, 13.0, 15.5]) {
-                LMK.put(matKhMaroon, box(fGB, 54.55, dz, 20.1, 0.36, 3.8, 1.85), fid);
-                LMK.put(matMnGlass,  box(fGB, 54.68, dz, 20.3, 0.20, 3.4, 1.35), fid);
-              }
-              for (const sdZ of [-1, 1]) for (let du = -42; du <= 42; du += 12) {
-                LMK.put(matKhMaroon, box(fGB, du, sdZ * 21.65, 20.1, 1.75, 3.6, 0.32), fid);
-                LMK.put(matMnGlass,  box(fGB, du, sdZ * 21.76, 20.3, 1.25, 3.2, 0.20), fid);
-              }
-              /* Tall grey structural colonnade + recessed panoramic glass atrium + LED digital banner facing Jl. Medan Merdeka Barat! */
-              LMK.put(matMnGlass, box(fGB, 57.12, 0, 12.4, 0.42, 4.8, 25.0), fid);
-              for (let dz = -10.5; dz <= 10.5; dz += 3.0) LMK.put(matMnSlate, box(fGB, 57.42, dz, 12.4, 0.24, 4.8, 0.24), fid);
-              LMK.put(matKhBlack, box(fGB, 57.45, 0, 13.2, 0.32, 3.4, 11.2), fid);
-              LMK.put(lbGlow,     box(fGB, 57.64, 0, 13.4, 0.08, 2.9, 10.4), fid);
-              /* Portiko 6 Kolom Doria + Pediment Ganda Gedung B menghadap Timur */
-              const fGBP = frame(-576.0, -861.5, 0);
-              LMK.put(stoneLM,    box(fGBP, 3.0, 0, -0.3, 7.6, 1.15, 21.0), fid);
-              for (let k = 0; k < 6; k++) {
-                const dv = -8.2 + k * 3.28, [qx, qz] = fGBP.P(5.8, dv);
-                ORN.col(qx, qz, 1.15, 6.2, 0.38, 'doric', fid, matKhWhite, 0);
-              }
-              ORN.pediment(fGBP, -0.4, 6.6, 0, 7.35, 20.4, fid, { entH: 0.95, pH: 3.1, medallion: false, roofMat: matColTerra });
-              LMK.put(matKhWhite, box(fGBP, -4.5, 0, 7.8, 8.5, 4.2, 16.5), fid);
-              ORN.pediment(fGBP, -8.5, 0.2, 0, 12.0, 17.2, fid, { entH: 0.85, pH: 3.0, medallion: false, roofMat: matMnSlate });
-
-              /* D) JEMBATAN KACA PENGHUBUNG GEDUNG A <-> B + AMFITEATER SETENGAH LINGKARAN BERUNDAK (musnas_b_0.jpg!): */
-              LMK.put(matMnGlass, box(frame(-581.0, -832.5, 0), 0, 0, 2.6, 9.5, 4.1, 14.5), fid);
-              LMK.put(matKhWhite, box(frame(-581.0, -832.5, 0), 0, 0, 2.2, 10.2, 0.42, 15.2), fid);
-              LMK.put(matKhWhite, box(frame(-581.0, -832.5, 0), 0, 0, 6.7, 10.6, 0.45, 15.6), fid);
-              /* Amfiteater setengah lingkaran panggung terakota di (-566, -833 -> +11.6 m bebas jalan!) */
-              { const ax = -566.0, az = -833.0;
-                LMK.put(matColTerra, cyl(ax, az, 0.04, 0.14, 4.8, 4.8, 24), fid);
-                for (let st = 0; st < 5; st++) {
-                  const rIn = 5.2 + st * 1.15, rOut = rIn + 1.2, hS = 0.24 + st * 0.26;
-                  const sh = new THREE.Shape();
-                  for (let k = 0; k <= 16; k++) { const a = -Math.PI * 0.48 + Math.PI * 0.96 * (k / 16); const px = Math.cos(a) * rOut, py = Math.sin(a) * rOut; k ? sh.lineTo(px, py) : sh.moveTo(px, py); }
-                  for (let k = 16; k >= 0; k--) { const a = -Math.PI * 0.48 + Math.PI * 0.96 * (k / 16); sh.lineTo(Math.cos(a) * rIn, Math.sin(a) * rIn); }
-                  sh.closePath();
-                  LMK.put(stoneLM, new THREE.ExtrudeGeometry(sh, { depth: hS, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(ax, 0.04, az), fid);
-                }
-              }
-
-              /* E) HALAMAN DEPAN HERO (deeply embedded -0.18..0.16 m stone plaza + wrought-iron fence + iconic Red-Yellow Wavy City Tour Bus Shelter step_26_shot_1.png!): */
-              LMK.put(stoneLM, box(frame(-563.5, -826.0, 0), 0, 0, -0.18, 26.0, 0.34, 116.0), fid);
-              /* Perimeter wrought-iron fence & white pillars fronting Museum Nasional */
-              for (let fz = -884; fz <= -766; fz += 6.2) {
-                if (Math.abs(fz + 795.5) < 7.5 || Math.abs(fz + 861.5) < 6.5) continue;
-                LMK.put(matKhWhite, box(frame(-546.2, fz, 0), 0, 0, -0.18, 0.58, 2.75, 0.58), fid);
-                LMK.put(matKhBlack, box(frame(-546.2, fz + 3.1, 0), 0, 0, 0.55, 0.08, 1.85, 5.6), fid);
-                LMK.put(stoneLM,    box(frame(-546.2, fz + 3.1, 0), 0, 0, -0.18, 0.32, 0.78, 5.6), fid);
-              }
-              /* Iconic Red-and-Yellow Wavy-Canopy City Tour / Metrotrans Bus Shelter at Museum Nasional curb (step_26_shot_1.png!) */
-              { const bx = -542.2, bz = -812.0;
-                const shPts = [];
-                for (let s = 0; s <= 12; s++) {
-                  const t = s / 12, zOff = -5.8 + t * 11.6;
-                  const yW = 3.15 + Math.sin(t * Math.PI * 3.0) * 0.42;
-                  shPts.push(new THREE.Vector3(bx, yW, bz + zOff));
-                }
-                for (const dxW of [-1.1, 0, 1.1]) {
-                  const curve = new THREE.CatmullRomCurve3(shPts.map(p => new THREE.Vector3(p.x + dxW, p.y, p.z)));
-                  LMK.put(matMnRedFl, new THREE.TubeGeometry(curve, 16, 0.38, 6), fid);
-                }
-                for (const zP of [-4.6, -1.6, 1.6, 4.6]) {
-                  LMK.put(goldM, cyl(bx - 0.85, bz + zP, -0.10, 3.25, 0.13, 0.11, 6), fid);
-                  LMK.put(goldM, cyl(bx + 0.85, bz + zP, -0.10, 3.25, 0.13, 0.11, 6), fid);
-                }
-                LMK.put(lbGlow, box(frame(bx, bz, 0), 0, 0, 2.86, 0.65, 0.08, 8.8), fid);
-              }
-              { const ex = -563.0, ez = -795.5, V2 = (a, b) => new THREE.Vector2(a, b), V3 = (a, b, c) => new THREE.Vector3(a, b, c);
-                /* Kolam air mancur bentuk salib berundak batu andesit (tanpa kotak salib saling timpa) + air biru-hijau di atas alas batu + 8 semburan air putih! */
-                LMK.put(matKhAsph,  box(frame(ex, ez, 0), 0, 0, 0.14, 9.2, 0.32, 13.6), fid);
-                LMK.put(matKhAsph,  box(frame(ex - 5.45, ez, 0), 0, 0, 0.14, 1.7, 0.32, 8.2), fid);
-                LMK.put(matKhAsph,  box(frame(ex + 5.45, ez, 0), 0, 0, 0.14, 1.7, 0.32, 8.2), fid);
-                LMK.put(matBoroPool,box(frame(ex, ez, 0), 0, 0, 0.46, 8.2, 0.09, 12.4), fid);
-                LMK.put(matBoroPool,box(frame(ex - 4.9, ez, 0), 0, 0, 0.46, 1.6, 0.09, 7.2), fid);
-                LMK.put(matBoroPool,box(frame(ex + 4.9, ez, 0), 0, 0, 0.46, 1.6, 0.09, 7.2), fid);
-                for (const [jx, jz] of [[-3.8,-3.5],[3.8,-3.5],[-3.8,3.5],[3.8,3.5],[0,-5.0],[0,5.0],[-4.6,0],[4.6,0]]) {
-                  LMK.put(matKhWhite, cyl(ex + jx, ez + jz, 0.52, 0.95, 0.16, 0.05, 6), fid);
-                }
-                /* Umpak marmer putih ukir Borobudur bertingkat + Patung Gajah Perunggu hadiah Raja Chulalongkorn 1871 menghadap Timur (+X)! */
-                LMK.put(matKhWhite, new THREE.LatheGeometry([V2(0.01,0),V2(2.4,0),V2(2.4,0.4),V2(1.9,0.6),V2(1.7,2.4),V2(2.3,2.8),V2(2.3,3.3),V2(1.85,3.45),V2(0.01,3.45)], 4, Math.PI / 4).scale(1.15, 1, 0.92).translate(ex, 0.35, ez), fid);
-                const Yg = 3.78;
-                const el = (r0, a, b, c, sx, sy, sz) => LMK.put(matKhBronze, new THREE.SphereGeometry(r0, 14, 10).scale(sx, sy, sz).translate(ex + a, Yg + b, ez + c), fid);
-                const tb = (pts, rr) => LMK.put(matKhBronze, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([a, b, c]) => V3(ex + a, Yg + b, ez + c))), 12, rr, 8), fid);
-                el(1.0, 0, 1.55, 0, 1.45, 0.95, 0.85); el(0.55, 1.35, 2.05, 0, 1.0, 1.0, 0.9);
-                for (const sd of [-1, 1]) { el(0.5, 1.15, 2.05, sd * 0.55, 0.25, 1.1, 0.95); tb([[1.75, 1.75, sd * 0.25], [2.05, 1.55, sd * 0.32], [2.2, 1.4, sd * 0.3]], 0.07); }
-                tb([[1.8, 1.9, 0], [2.15, 1.3, 0], [2.2, 0.7, 0], [2.0, 0.35, 0]], 0.15); tb([[-1.4, 1.8, 0], [-1.55, 1.3, 0], [-1.5, 0.95, 0]], 0.05);
-                for (const [lx, lz] of [[0.9, 0.42], [0.9, -0.42], [-0.85, 0.42], [-0.85, -0.42]]) LMK.put(matKhBronze, new THREE.LatheGeometry([V2(0.32, 0), V2(0.3, 0.6), V2(0.27, 1.2), V2(0.3, 1.25), V2(0, 1.25)], 12).translate(ex + lx, Yg, ez + lz), fid);
-                /* Tiang Bendera Merah-Putih tepat di belakang Patung Gajah (persis musnas_a_0.jpg!) */
-                LMK.put(spireM,     cyl(ex - 4.8, ez, 0.14, 15.5, 0.10, 0.05, 8), fid);
-                LMK.put(matMnRedFl, box(frame(ex - 4.8, ez, 0.2), 1.3, 0, 14.6, 2.4, 0.76, 0.07), fid);
-                LMK.put(matKhWhite, box(frame(ex - 4.8, ez, 0.2), 1.3, 0, 13.84, 2.4, 0.76, 0.07), fid);
-                /* 2 Meriam Perunggu Kolonial Beroda di kiri (-563, -785) & kanan (-563, -804) kolam gajah (persis musnas_a_1.jpg!) */
-                for (const czC of [-785.0, -804.0]) {
-                  LMK.put(stoneLM,     box(frame(-563.0, czC, 0), 0, 0, 0.14, 3.2, 0.42, 2.0), fid);
-                  LMK.put(matKhBronze, new THREE.CylinderGeometry(0.16, 0.26, 2.6, 12).rotateZ(-Math.PI / 2 + 0.14).translate(-562.8, 1.38, czC), fid);
-                  for (const sd of [-0.62, 0.62]) LMK.put(matKhBronze, new THREE.TorusGeometry(0.58, 0.065, 6, 16).translate(-563.0, 1.14, czC + sd), fid);
-                }
-                /* Lampu taman klasik + deret pot & semak botani bergoyang angin di tepi pelataran Museum Nasional */
-                for (const dz of [-14, -8.5, 8.5, 14]) {
-                  LMK.put(matKhBlack, cyl(ex + 6.5, ez + dz, 0.14, 3.6, 0.09, 0.05, 6), fid);
-                  LMK.put(lampLM, new THREE.SphereGeometry(0.24, 8, 6).translate(ex + 6.5, 3.85, ez + dz), fid);
-                  window.__EXTRA_SHRUBS.push([ex + 4.8, 0.14, ez + dz, dz * 0.7, 1.25, 1.0, 1.25, 0.23, 0.51, 0.16]);
-                }
-              }
-              /* Papan Monumen Resmi "MUSEUM NASIONAL INDONESIA" menghadap Jl. Medan Merdeka Barat (-546, -795 & -546, -862) */
-              const matMusSign = mkGlowSignMat(768, 160, 'musnasFrontSign', (c, w, h) => {
-                c.fillStyle = '#22262b'; c.fillRect(0, 0, w, h);
-                c.strokeStyle = '#d4af5a'; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16);
-                c.fillStyle = '#f6f2e8'; c.font = 'bold 44px Georgia,serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-                c.fillText('MUSEUM NASIONAL', w / 2, h * 0.40);
-                c.fillStyle = '#e6c674'; c.font = '700 28px Georgia,serif';
-                c.fillText('I N D O N E S I A · GEDUNG GAJAH', w / 2, h * 0.76);
-              }, 0.48);
-              LMK.put(stoneLM, box(frame(-546.0, -795.5, 0), 0, 0, -0.2, 1.1, 2.8, 11.4), fid);
-              placeFreeSign(-545.38, 1.65, -795.5, 10.6, 2.2, Math.PI / 2, matMusSign);
-              LMK.put(stoneLM, box(frame(-546.0, -861.5, 0), 0, 0, -0.2, 1.1, 2.6, 9.6), fid);
-              placeFreeSign(-545.38, 1.55, -861.5, 9.0, 1.9, Math.PI / 2, mkCivicPlaque('musnasArcaSign', 'GEDUNG ARCA', 'MUSEUM NASIONAL INDONESIA', '#22262b', '#f2dfa2'));
-              if (fid >= 0) Object.assign(FT[fid], { top: 28, hTxt: '24,5 m (Gedung Gajah 1862 & Gedung Arca 2007)', hSrc: 'Museum Nasional Indonesia: neoklasik putih 6 kolom Doria & pediment ganda MUSEUM, Gedung Arca travertine 4 lantai, jembatan kaca & amfiteater, kolam air mancur salib + Patung Gajah 1871 + 2 meriam kolonial.' });
-            }
-          }
+          /* 2) MUSEUM NASIONAL INDONESIA: A + B + rear wing and the Sunken entrance.
+             Gedung B DARK SLATE-CHARCOAL upper 2-story crown and
+             Red-and-Yellow Wavy-Canopy City Tour stop: see museum-nasional.js. */
+          const mineral = (key,color,roughness,metalness=.04) =>
+            archSolidPBR(new THREE.MeshStandardMaterial({color,roughness,metalness}),key,{scale:.37,wetK:.22});
+          museumNasional(ctx, {
+            ivory:matKhWhite, shell:matMnTrav, stone:stoneLM, slate:matMnSlate,
+            silver:matPosZinc, dark:matKhAsph, black:matKhBlack, bronze:matKhBronze,
+            glass:matMnGlass, windows:matMnShut, red:matMnRedFl, maroon:matKhMaroon,
+            gold:goldM, lawn:mineral('mniLawn',0x68804a,.9), tile:mineral('mniTile',0x503d39,.74),
+            patina:mineral('mniBronze',0x38504a,.56,.58), water:mineral('mniPool',0x40605d,.19,.22),
+            lite:mineral('mniCanopy',0x8bacb8,.26,.3), board:mkGlowSignMat(512,144,'mniBoard',(c,w,h)=>{
+              c.fillStyle='#244552'; c.fillRect(0,0,w,h);
+              c.font='bold 38px Georgia,serif'; c.fillStyle='#f5ebe1'; c.textAlign='center';
+              c.fillText('MUSEUM NASIONAL',w/2,71);
+              c.font='23px Georgia,serif'; c.fillText('I N D O N E S I A',w/2,110);
+            },.43),
+          });
         }
       }
 }

@@ -1,9 +1,14 @@
+import { theresiaEdge } from './theresia-edge.js';
+import { WISMA_LOT } from './wisma-mandiri-access.js';
+import { onSugbkPaving, sugbkNoThroughTraffic } from '../landmarks/sugbk-loop.js';
+import { isPaninLot, paninLane } from './panin-plan.js';
 import { GAMBIR_PJ_ID, gambirStopRecord } from './gambir-public-plan.js';
 import { gambirStationKerbs } from './gambir-station-cuts.js';
 import { melatiAvenue, melatiCourt, melatiKerbCuts } from './melati-edges.js';
 import { PlacementPages } from './placement-pages.js';
 import { SARINAH_JPO, buildSarinahLanding } from './sarinah-jpo.js';
 import { isThamrinPromenade } from './thamrin-verge.js';
+import { platformEdge } from './thamrin-frontage.js';
 import { pacificArrivalReserve } from './pacific-frontage-plan.js';
 import { clashesWithPacificArrival } from './pacific-clearance.js';
 import { gunawarmanCuts, gunawarmanSection } from './gunawarman-verges.js';
@@ -112,13 +117,14 @@ export function createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, 
   const cellRad = CELL_S * 0.72 + 18;
   let mountedLazy = 0, visibleLazy = 0, builtLazy = 0, evictedLazy = 0, residentBytes = 0, streamVisible = true;
   const _wantCands = [], _evictCands = [];
-  const mountLazyCell = (entry, curFrame) => {
+  const mountLazyCell = (entry, curFrame, castNow) => {
     if (entry.mesh) return false;
     let mesh = null;
     if (entry.kind === 'static') {
       mesh = _buildStaticBandMesh(unitList, mat, streetDepthMat, CELL_S, C, entry.uIdxArr, entry.qBuf, entry.cnt, entry.nV, entry.nI, entry.bm, entry.cx, entry.cz);
       ctx.disaster?.props?.bind(entry, mesh.geometry);
       mesh.userData.noCold = true;
+      mesh.castShadow = castNow;
     } else {
       const cfg = entry.cfg, cnt = entry.cnt, qBuf = entry.qBuf;
       const matBuf = new Float32Array(cnt * 16);
@@ -142,7 +148,7 @@ export function createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, 
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor.needsUpdate = true;
       mesh.customDepthMaterial = cfg.dmat;
-      mesh.castShadow = cfg.cast;
+      mesh.castShadow = castNow;
       mesh.receiveShadow = true;
       mesh.layers.set(cfg.layer);
       mesh.matrixAutoUpdate = false;
@@ -187,6 +193,8 @@ export function createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, 
       const rz=Math.max(Math.abs(bb.min.z),Math.abs(bb.max.z))*sz;
       // Circumscribed horizontal footprint is independent of shrub yaw.
       const roadPad=Math.max(0.18, Math.hypot(rx,rz));
+      if(row[1]<1.2 && (ctx.thamrinFrontage?.onPath?.(x,z,roadPad) ||
+          ctx.thamrinFrontage?.reserved(x,z,roadPad)))return false;
       const roads=getRoadCorridorIntel(ctx);
       return !!roads && !roads.isOnGroundCarriageway(x,z,roadPad)
         && (pcpRoof || !ctx.inBld?.(x,z,Math.max(0.18, rx, rz)))
@@ -222,6 +230,20 @@ export function createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, 
     update(camX, camZ, ppmNow, curFrame, cam) {
       if (!streamVisible || !lazyCells.length) return 0;
       const tierMul = ctx.GPU?.tier ? 1 : 1.25;
+      /* Early-out at overview zooms where zero street cells can be visible (avoids scanning thousands of cells across 51.48 km^2 every frame!) */
+      if (ppmNow < 0.72 * tierMul) {
+        if (visibleLazy > 0) {
+          for (let i = 0; i < lazyCells.length; i++) {
+            const m = lazyCells[i].mesh;
+            if (m && m.visible) {
+              m.visible = false;
+              if (m.castShadow) { m.castShadow = false; if (ctx.state) ctx.state._staticVisDirty = true; }
+            }
+          }
+          visibleLazy = 0;
+        }
+        return 0;
+      }
       const vh = ctx.viewH ? Math.max(1, ctx.viewH(ctx.CAM?.cur?.zoom || 1.5)) : ((ctx.CFG?.frustumH || 900) / Math.max(0.18, ctx.CAM?.cur?.zoom || 1.5));
       const maxDist = vh * 1.15 + cellRad;
       const hasFrust = !!(cam && cam.projectionMatrix && cam.matrixWorldInverse);
@@ -274,7 +296,8 @@ export function createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, 
         for (let i = 0; i < _wantCands.length && built < (moving ? 1 : 3); i++) {
           const cand = _wantCands[i];
           if (residentBytes + cand.estBytes > maxResidentBytes) continue;
-          if (mountLazyCell(cand, curFrame)) { built++; visibleLazy++; }
+          const castNow = Boolean(cand.cast && ppmNow >= cand.castZ * tierMul);
+          if (mountLazyCell(cand, curFrame, castNow)) { built++; visibleLazy++; }
           if (performance.now() - t0 >= capMs) break;
         }
         if (ctx.state && typeof ctx.state._frameStreamBudgetMs === 'number') {
@@ -282,8 +305,8 @@ export function createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, 
         }
       }
 
-      // Byte-budgeted LRU eviction of off-screen cells (prevents VRAM growth without thrashing visible cells)
-      if (residentBytes > maxResidentBytes * 0.85 && (curFrame & 7) === 0) {
+      // Amortized LRU eviction (<= 2 cells/frame) prevents 6 MB single-frame disposal spikes while keeping VRAM bounded!
+      if (residentBytes > maxResidentBytes * 0.85 && (curFrame & 3) === 0) {
         _evictCands.length = 0;
         for (let i = 0; i < lazyCells.length; i++) {
           const e = lazyCells[i];
@@ -291,7 +314,7 @@ export function createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, 
         }
         _evictCands.sort((a, b) => a.lastFrame - b.lastFrame);
         const targetBytes = maxResidentBytes * 0.72;
-        for (let i = 0; i < _evictCands.length && residentBytes > targetBytes; i++) {
+        for (let i = 0; i < _evictCands.length && i < 2 && residentBytes > targetBytes; i++) {
           unmountLazyCell(_evictCands[i]);
         }
         _evictCands.length = 0;
@@ -385,9 +408,13 @@ for (let ri = 0; ri < ROADS.length; ri++) {
     }
   }
 }
-/* [FIX roadNear]: Flat typed-index 2D grid (zero string allocs, zero Map hashing) + AABB early-reject + d2! */
+/* [FIX roadNear]: Flat typed-index 2D grid (zero string allocs, zero Map hashing) + AABB early-reject + d2;
+   falls back cleanly to live roadIntel post-hydration so runtime obstacle checks never go blind! */
 function roadNear(x, z, skip, pad = 0.8, maxY = 1.6) {
-  if (!RSH_ARR) return null;
+  if (!RSH_ARR) {
+    if (!roadIntel || maxY < 0.2) return null;
+    return roadIntel.isOnGroundCarriageway(x, z, pad) ? true : null;
+  }
   const cx0 = Math.floor(x / RSC) - _rGX0, cz0 = Math.floor(z / RSC) - _rGZ0, rng = pad > 2.2 ? 1 : 0;
   const zMin = cz0 - rng < 0 ? 0 : cz0 - rng, zMax = cz0 + rng >= _rNZ ? _rNZ - 1 : cz0 + rng;
   const xMin = cx0 - rng < 0 ? 0 : cx0 - rng, xMax = cx0 + rng >= _rNX ? _rNX - 1 : cx0 + rng;
@@ -471,21 +498,187 @@ for (let oi = 0; oi < OCC.length; oi++) {
     }
   }
 }
+/* Lightweight compact TypedArray CSR building index kept alive post-hydration (~2.8-6.5 MB, zero JS objects)
+   so runtime LocalCrowdNavigator, late West/South regions & shrub intake never lose building obstacle queries! */
+let _compactBld = null;
+function _inFlatRing(x, z, xy, start, count) {
+  let inside = false;
+  for (let i = 0, j = count - 1; i < count; j = i++) {
+    const xi = xy[(start + i) * 2], zi = xy[(start + i) * 2 + 1];
+    const xj = xy[(start + j) * 2], zj = xy[(start + j) * 2 + 1];
+    if (((zi > z) !== (zj > z)) && (x < ((xj - xi) * (z - zi)) / (zj - zi || 1e-9) + xi)) inside = !inside;
+  }
+  return inside;
+}
+function _buildCompactBldIndex(occList, keepPoly) {
+  const n = occList ? occList.length : 0;
+  if (!n) return null;
+  const cell = 32;
+  const gx0 = Math.floor((SX0 - 80) / cell), gz0 = Math.floor((SZ0 - 80) / cell);
+  const nx = Math.ceil((SW + 160) / cell) + 2, nz = Math.ceil((SD + 160) / cell) + 2;
+  const nCells = nx * nz;
+  const aabb = new Float32Array(n * 4);
+  const counts = new Uint32Array(nCells);
+  let totalVerts = 0;
+  for (let i = 0; i < n; i++) {
+    const rg = occList[i];
+    if (!rg || rg.length < 3) continue;
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let k = 0; k < rg.length; k++) {
+      const x = rg[k][0], z = rg[k][1];
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (z < z0) z0 = z; if (z > z1) z1 = z;
+    }
+    const o = i * 4;
+    aabb[o] = x0; aabb[o + 1] = x1; aabb[o + 2] = z0; aabb[o + 3] = z1;
+    if (keepPoly) totalVerts += rg.length;
+    const cx0 = Math.max(0, Math.floor((x0 - 2) / cell) - gx0);
+    const cx1 = Math.min(nx - 1, Math.floor((x1 + 2) / cell) - gx0);
+    const cz0 = Math.max(0, Math.floor((z0 - 2) / cell) - gz0);
+    const cz1 = Math.min(nz - 1, Math.floor((z1 + 2) / cell) - gz0);
+    for (let cz = cz0; cz <= cz1; cz++) {
+      const row = cz * nx;
+      for (let cx = cx0; cx <= cx1; cx++) counts[row + cx]++;
+    }
+  }
+  const cellOff = new Uint32Array(nCells + 1);
+  for (let i = 0; i < nCells; i++) cellOff[i + 1] = cellOff[i] + counts[i];
+  const cellIds = new Uint32Array(cellOff[nCells]);
+  counts.fill(0);
+  const ringOff = keepPoly ? new Uint32Array(n + 1) : null;
+  const ringXY = keepPoly ? new Float32Array(totalVerts * 2) : null;
+  let vCur = 0;
+  for (let i = 0; i < n; i++) {
+    const rg = occList[i];
+    if (keepPoly) ringOff[i] = vCur;
+    if (!rg || rg.length < 3) continue;
+    if (keepPoly) {
+      for (let k = 0; k < rg.length; k++) {
+        ringXY[vCur * 2] = rg[k][0];
+        ringXY[vCur * 2 + 1] = rg[k][1];
+        vCur++;
+      }
+    }
+    const o = i * 4;
+    const cx0 = Math.max(0, Math.floor((aabb[o] - 2) / cell) - gx0);
+    const cx1 = Math.min(nx - 1, Math.floor((aabb[o + 1] + 2) / cell) - gx0);
+    const cz0 = Math.max(0, Math.floor((aabb[o + 2] - 2) / cell) - gz0);
+    const cz1 = Math.min(nz - 1, Math.floor((aabb[o + 3] + 2) / cell) - gz0);
+    for (let cz = cz0; cz <= cz1; cz++) {
+      const row = cz * nx;
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const sl = row + cx;
+        cellIds[cellOff[sl] + counts[sl]++] = i;
+      }
+    }
+  }
+  if (keepPoly) ringOff[n] = vCur;
+  return { n, cell, gx0, gz0, nx, nz, aabb, cellOff, cellIds, ringOff, ringXY };
+}
 const inBld = (x, z, pad = 0.8) => {
-  if (!OCC_ARR) return false;
-  const ix = Math.floor(x / OG_C) - _oGX0, iz = Math.floor(z / OG_C) - _oGZ0;
-  if (ix < 0 || ix >= _oNX || iz < 0 || iz >= _oNZ) return false;
-  const arr = OCC_ARR[iz * _oNX + ix]; if (!arr) return false;
-  for (let i = 0; i < arr.length; i++) {
-    const b = arr[i];
-    if (x < b[1] - pad || x > b[2] + pad || z < b[3] - pad || z > b[4] + pad) continue;
-    const rg = b[0];
-    if (inRing(x, z, rg) || inRing(x + pad, z, rg) || inRing(x - pad, z, rg) || inRing(x, z + pad, rg) || inRing(x, z - pad, rg)) return true;
+  if (OCC_ARR) {
+    const ix = Math.floor(x / OG_C) - _oGX0, iz = Math.floor(z / OG_C) - _oGZ0;
+    if (ix < 0 || ix >= _oNX || iz < 0 || iz >= _oNZ) return false;
+    const arr = OCC_ARR[iz * _oNX + ix]; if (!arr) return false;
+    for (let i = 0; i < arr.length; i++) {
+      const b = arr[i];
+      if (x < b[1] - pad || x > b[2] + pad || z < b[3] - pad || z > b[4] + pad) continue;
+      const rg = b[0];
+      if (inRing(x, z, rg) || inRing(x + pad, z, rg) || inRing(x - pad, z, rg) || inRing(x, z + pad, rg) || inRing(x, z - pad, rg)) return true;
+    }
+    return false;
+  }
+  const cb = _compactBld;
+  if (!cb) return false;
+  const ix = Math.floor(x / cb.cell) - cb.gx0, iz = Math.floor(z / cb.cell) - cb.gz0;
+  if (ix < 0 || ix >= cb.nx || iz < 0 || iz >= cb.nz) return false;
+  const sl = iz * cb.nx + ix;
+  const s0 = cb.cellOff[sl], s1 = cb.cellOff[sl + 1];
+  const aabb = cb.aabb, rOff = cb.ringOff, rXY = cb.ringXY;
+  for (let k = s0; k < s1; k++) {
+    const bi = cb.cellIds[k];
+    const o = bi * 4;
+    if (x < aabb[o] - pad || x > aabb[o + 1] + pad || z < aabb[o + 2] - pad || z > aabb[o + 3] + pad) continue;
+    if (!rOff) return true;
+    const rs = rOff[bi], cnt = rOff[bi + 1] - rs;
+    if (cnt < 3) continue;
+    if (
+      _inFlatRing(x, z, rXY, rs, cnt) ||
+      _inFlatRing(x + pad, z, rXY, rs, cnt) ||
+      _inFlatRing(x - pad, z, rXY, rs, cnt) ||
+      _inFlatRing(x, z + pad, rXY, rs, cnt) ||
+      _inFlatRing(x, z - pad, rXY, rs, cnt)
+    ) return true;
   }
   return false;
 };
-/* Stage-1 west/south modules never query these grids, so they can go at hydration (inBld/roadNear then answer false). */
-(ctx._bootCleanupsEarly || ctx._bootCleanups)?.push(() => { RSH_ARR = null; RAIL_ARR = null; OCC_ARR = null; });
+const obstacleIndex = {
+  inBld,
+  roadNear,
+  isCompact: () => !!_compactBld,
+  queryBuildings(x, z, radius, outAabbs, maxOut = 128) {
+    let wrote = 0;
+    const r = Math.max(1, radius);
+    if (_compactBld) {
+      const cb = _compactBld;
+      const cx0 = Math.max(0, Math.floor((x - r) / cb.cell) - cb.gx0);
+      const cx1 = Math.min(cb.nx - 1, Math.floor((x + r) / cb.cell) - cb.gx0);
+      const cz0 = Math.max(0, Math.floor((z - r) / cb.cell) - cb.gz0);
+      const cz1 = Math.min(cb.nz - 1, Math.floor((z + r) / cb.cell) - cb.gz0);
+      const aabb = cb.aabb;
+      const xMin = x - r, xMax = x + r, zMin = z - r, zMax = z + r;
+      for (let cz = cz0; cz <= cz1 && wrote < maxOut; cz++) {
+        const row = cz * cb.nx;
+        for (let cx = cx0; cx <= cx1 && wrote < maxOut; cx++) {
+          const sl = row + cx;
+          const s0 = cb.cellOff[sl], s1 = cb.cellOff[sl + 1];
+          for (let k = s0; k < s1 && wrote < maxOut; k++) {
+            const o = cb.cellIds[k] * 4;
+            if (aabb[o + 1] < xMin || aabb[o] > xMax || aabb[o + 3] < zMin || aabb[o + 2] > zMax) continue;
+            const d = wrote * 4;
+            outAabbs[d] = aabb[o]; outAabbs[d + 1] = aabb[o + 1];
+            outAabbs[d + 2] = aabb[o + 2]; outAabbs[d + 3] = aabb[o + 3];
+            wrote++;
+          }
+        }
+      }
+      return wrote;
+    }
+    if (OCC_ARR) {
+      const cx0 = Math.max(0, Math.floor((x - r) / OG_C) - _oGX0);
+      const cx1 = Math.min(_oNX - 1, Math.floor((x + r) / OG_C) - _oGX0);
+      const cz0 = Math.max(0, Math.floor((z - r) / OG_C) - _oGZ0);
+      const cz1 = Math.min(_oNZ - 1, Math.floor((z + r) / OG_C) - _oGZ0);
+      const xMin = x - r, xMax = x + r, zMin = z - r, zMax = z + r;
+      for (let cz = cz0; cz <= cz1 && wrote < maxOut; cz++) {
+        const row = cz * _oNX;
+        for (let cx = cx0; cx <= cx1 && wrote < maxOut; cx++) {
+          const arr = OCC_ARR[row + cx];
+          if (!arr) continue;
+          for (let k = 0; k < arr.length && wrote < maxOut; k++) {
+            const b = arr[k];
+            if (b[2] < xMin || b[1] > xMax || b[4] < zMin || b[3] > zMax) continue;
+            const d = wrote * 4;
+            outAabbs[d] = b[1]; outAabbs[d + 1] = b[2];
+            outAabbs[d + 2] = b[3]; outAabbs[d + 3] = b[4];
+            wrote++;
+          }
+        }
+      }
+    }
+    return wrote;
+  },
+};
+ctx.obstacleIndex = obstacleIndex;
+/* Preserve lightweight TypedArray building CSR index + live roadIntel post-hydration before dropping heavy boot JS grids! */
+(ctx._bootCleanupsEarly || ctx._bootCleanups)?.push(() => {
+  if (!_compactBld && OCC && OCC.length) {
+    _compactBld = _buildCompactBldIndex(OCC, !ctx.CFG?.mobileLite);
+  }
+  RSH_ARR = null;
+  RAIL_ARR = null;
+  OCC_ARR = null;
+});
 /* Unified Authoritative Indonesian 3D APILL System (Permenhub PM 49/2014):
    Tiang Siku cantilever + Tiang Lurus + Pedestrian 2-aspect Pelican heads + ATCS cabinets,
    100% synced 1:1 with UnifiedJunctionController (zero decorative fake lights, zero asphalt/crosswalk overlap!). */
@@ -516,6 +709,7 @@ const apillSystem = buildUnifiedApillSystem({
   groundAt: 0.26,
 });
 const updateSignals = apillSystem.updateSignals;
+ctx.updateSignals = updateSignals;
 if (typeof window !== 'undefined') window.__apillAudit = () => apillSystem.getAudit();
 
 /* ---------- kerb + EKSPOR TROTOAR BERSIH ASPAL & GEDUNG (WORLD_ANCHORS.sidewalks) ---------- */
@@ -523,7 +717,7 @@ loaderSet('Kerb & halte…', 0.74); await tick0();
 const gunawarmanWays = [], senopatiShops = [];
 { const kerbChunks = new Map(), ST = 4.2;
   const swOut = ctx.WORLD_ANCHORS ? ctx.WORLD_ANCHORS.sidewalks : null;
-  const SW_ROADS = new Set(['primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street', 'primary_link', 'secondary_link', 'tertiary_link']);
+  const SW_ROADS = new Set(['primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street', 'service', 'primary_link', 'secondary_link', 'tertiary_link']);
   let _kt0 = performance.now();
   for (let ri = 0; ri < ROADS.length; ri++) {
     if ((ri & 127) === 0) await maybeYield();
@@ -531,11 +725,13 @@ const gunawarmanWays = [], senopatiShops = [];
     const frontage = ctx.sudirmanFrontage;
     if (gunawarmanSection(r)) gunawarmanWays.push(rd);
     else if (senopatiSection(r)) senopatiShops.push(rd);
-    const wantKerb = !ctx.CFG?.mobileLite && DRIVE.has(r.c) && !r.y && !r.underpass && cls >= 2;
-    const wantSw = swOut && (SW_ROADS.has(r.c) || r._precinctSw) && !r.y && !r.underpass && !/^motorway/.test(r.c || '') && rd.pl.L >= 10;
+    const wantKerb = !r._garageApron && !ctx.CFG?.mobileLite && !sugbkNoThroughTraffic(r.id) && !paninLane(r.id) && DRIVE.has(r.c) && !r.y && !r.underpass && cls >= 2;
+    const minSwLen = r.c === 'service' ? 8 : 10;
+    const wantSw = swOut && (SW_ROADS.has(r.c) || r._precinctSw) && !r.y && !r.underpass && !/^motorway/.test(r.c || '') && rd.pl.L >= minSwLen;
     if (!wantKerb && !wantSw) continue;
     for (const sd of [1, -1]) {
       if (sd === -1 && melatiAvenue(r)) continue;
+      if (sd === -1 && !wantKerb && r.c === 'service' && (r.w || 4) <= 4.6) continue;
       const pts = [], swPts = [];
       for (let s = 0; s <= rd.pl.L + 0.01; s += Math.min(ST, rd.pl.L)) {
         const [x, z, tx, tz] = rd.pl.at(s), nx = tz * sd, nz = -tx * sd;
@@ -548,9 +744,12 @@ const gunawarmanWays = [], senopatiShops = [];
         }
         if (wantSw) {
           /* Jalur pejalan kaki di tengah trotoar (r.w/2 + 1.05 m), DIJAMIN bebas badan jalan lain, busway, simpang, & gedung! */
-          const oSw = r.c === 'living_street' ? Math.max(0.55, r.w * 0.5 + 0.25) : (r.w * 0.5 + 1.05);
+          const isTightWalk = r.c === 'living_street' || r.c === 'service';
+          const outsideBike = sd===1 && ctx.thamrinFrontage?.flanks?.has(r.id);
+          const oSw = isTightWalk ? Math.max(0.55, r.w * 0.5 + 0.25) : (r.w * 0.5 + (outsideBike ? 3.8 : 1.05));
           const wx = x + nx * oSw, wz = z + nz * oSw;
-          const bad = roadNear(wx, wz, r.c === 'living_street' ? ri : -1, 0.45) || inBld(wx, wz, 0.45);
+          const padSw = isTightWalk ? 0.35 : 0.45;
+          const bad = roadNear(wx, wz, isTightWalk ? ri : -1, padSw) || inBld(wx, wz, padSw);
           swPts.push(bad ? null : [wx, wz]);
         }
       }
@@ -615,7 +814,8 @@ const gunawarmanWays = [], senopatiShops = [];
         const melati = openCidengKerb(south, melatiKerbCuts(rd,sd), sd);
         const publicRamp = r.id===GAMBIR_PJ_ID && ctx.gambirPejambon;
         const gambirCuts = publicRamp ? [publicRamp.cut] : gambirStationKerbs(rd);
-        const station = openCidengKerb(melati, gambirCuts, sd);
+        const slipi = openCidengKerb(melati, ctx.slipiWalks?.cuts.get(r.id), sd);
+        const station = openCidengKerb(slipi, gambirCuts, sd);
         for (const q of openCidengKerb(station, ctx.cidengCuts?.get(r.id), sd)) { if (q) run.push(q); else flush(); } flush();
       }
       if (wantSw) {
@@ -665,15 +865,32 @@ const gunawarmanWays = [], senopatiShops = [];
   kerbChunks.clear(); }
 _sfMark('kerbAndIndex');
 
-// halte: diikat ke ruas busway terdekat, bus berhenti 7 detik
+// halte: diikat ke ruas busway terdekat (BRT), atau ruas arteri/kolektor terdekat untuk Mikrotrans/non-BRT!
 const STOPS = [];
+const _curbEdgesForStops = (ctx.EDGES || []).filter(e => e && !e.bus && !e.isToll && e.r && e.r.c !== 'footway' && e.r.c !== 'service');
 for (const [x2, z2, n] of (DX.stop?.d || [])) { const x = x2 * Qd, z = z2 * Qd; let best = null, bd = 16, bs = 0;
   for (const e of BUS_E.length ? BUS_E : []) { const p = e.pl.p; for (let i = 0; i < p.length - 1; i++) { const ax = p[i][0], az = p[i][1], dx = p[i + 1][0] - ax, dz = p[i + 1][1] - az, l2 = dx * dx + dz * dz || 1; let t = ((x - ax) * dx + (z - az) * dz) / l2; t = Math.max(0, Math.min(1, t));
     const d = Math.hypot(ax + dx * t - x, az + dz * t - z); if (d < bd) { bd = d; best = e; bs = e.pl.c[i] + Math.sqrt(l2) * t; } } }
   const gambirCurb = gambirStopRecord(x,z,n);
   if (gambirCurb) best = null;
   if (best) (best.stops ||= []).push(bs);
-  STOPS.push({ x, z, n, e: best, ...(gambirCurb && {gambirCurb:gambirCurb.key}) }); }
+  let curbEdge = null, curbS = 0;
+  if (!best) {
+    let bdc = 18;
+    for (let ei = 0; ei < _curbEdgesForStops.length; ei++) {
+      const e = _curbEdgesForStops[ei];
+      if (Math.abs(e.midX - x) > e.pl.L * 0.55 + 22 || Math.abs(e.midZ - z) > e.pl.L * 0.55 + 22) continue;
+      const p = e.pl.p;
+      for (let i = 0; i < p.length - 1; i++) {
+        const ax = p[i][0], az = p[i][1], dx = p[i + 1][0] - ax, dz = p[i + 1][1] - az, l2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+        const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
+        if (d < bdc) { bdc = d; curbEdge = e; curbS = e.pl.c[i] + Math.sqrt(l2) * t; }
+      }
+    }
+    if (curbEdge) (curbEdge.curbStops ||= []).push(curbS);
+  }
+  STOPS.push({ x, z, n, e: best, curbEdge, curbS, stopKind: best ? 'brt' : (curbEdge ? 'curb_bus' : 'shelter'), ...(gambirCurb && {gambirCurb:gambirCurb.key}) }); }
 
 /* ---------- halte TransJakarta & shelter: modul arsitektur foto-akurat 30 halte + papan nama + totem + turnstile JakLingko ---------- */
 const HSTAND = [];
@@ -1348,6 +1565,16 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
             for (const cu of [-1.2, 1.2]) for (const cv of [-1.3, 1.3]) {
               jpoBox(JPO_SG, 0.18, twH, 0.18, txF + ax * cu - az * cv, 0.2 + twH * 0.5, tzF + az * cu + ax * cv, angSpan, 0, 0, STL);
             }
+            if (ctx.WORLD_ANCHORS) {
+              ctx.WORLD_ANCHORS.jpoStairs = ctx.WORLD_ANCHORS.jpoStairs || [];
+              ctx.WORLD_ANCHORS.jpoStairs.push({
+                gx: txF + ax * 1.35, gy: 0.24, gz: tzF + az * 1.35,
+                midX: txF, midY: 0.24 + (yTop - 0.24) * 0.5, midZ: tzF,
+                tx: x0, ty: yTop, tz: z0,
+                tower: true,
+                name: r.n || 'JPO', jpoId: r.id || `jpo_${ri}`,
+              });
+            }
           }
         }
       }
@@ -1447,7 +1674,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     if (!arr) return false;
     for (let i = 0; i < arr.length; i++) {
       const p = arr[i];
-      if (authoredOnly && !SCBD_COURTS[p.r.id] && !isGbkSouthLot(p.r.id)) continue;
+      if (authoredOnly && !SCBD_COURTS[p.r.id] && !isGbkSouthLot(p.r.id) && !isPaninLot(p.r.id) && p.r.id!==WISMA_LOT) continue;
       if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1 && inRing(x, z, p.rg)) return true;
     }
     return false;
@@ -1537,7 +1764,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     }
   }
   const inCustomSterile = (x, z, pad = 0) => {
-    if (pacificArrivalReserve(x, z, pad) || ctx.sudirmanFrontage?.reserved(x,z,pad) || ctx.thamrinFrontage?.reserved(x,z,pad)) return true;
+    if (onSugbkPaving(x,z) || pacificArrivalReserve(x, z, pad) || ctx.sudirmanFrontage?.reserved(x,z,pad) || ctx.thamrinFrontage?.reserved(x,z,pad) || ctx.thamrinFrontage?.onPath?.(x,z,pad)) return true;
     const arr = _STERILE_G.get(_sk(Math.floor(x / _ST_C), Math.floor(z / _ST_C)));
     if (!arr) return false;
     for (let i = 0; i < arr.length; i++) {
@@ -1622,6 +1849,8 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
         const yCurb = (isArchBus && rd.yfn) ? rd.yfn(s) : rd.y0;
         for (const sd of [-1, 1]) {
           const px = x + tz * sd * (w / 2 + 0.14), pz = z - tx * sd * (w / 2 + 0.14);
+          // Railings and boarding nosings own the *inside* station edge.
+          if (platformEdge(r.id,sd,pz) || ctx.thamrinFrontage?.crossing?.(px,pz,.72)) continue;
           if (px > -3222.4 && px < -3210.6 && pz > 5502 && pz < 5630) continue;
           if (px > -785 && px < -692 && pz > -1822 && pz < -1732) continue; // Keep Simpang Harmoni open junction clear of busway separator islands
           if ((!isArchBus || yCurb < rd.y0 + 0.5) && cutBusSep(px, pz, rdIdx, tx, tz)) continue;
@@ -1638,6 +1867,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     for (let s = 6; s < L - 6; s += 15) for (const sd of [-1, 1]) { const [x, z, tx, tz] = pl.at(s), a = Math.atan2(-tz, tx), o = w / 2 - 0.35; if (roadNear(x + tz * sd * (o + 1.5), z - tx * sd * (o + 1.5), rd.ri ?? -2, 0.2)) continue;
       if (ctx.sudirmanFrontage?.cuts.get(r.id)?.some(([a,b])=>s>a-.45 && s<b+.45)) continue;
       if (ctx.pacificRoadEdges?.cuts.get(r.id)?.some(([a,b,both]) => both && s > a - .45 && s < b + .45)) continue;
+      if (ctx.thamrinFrontage?.reserved(x + tz * sd * o, z - tx * sd * o, .54)) continue;
       add('grate', x + tz * sd * o, rd.y0 - 0.02, z - tx * sd * o, a, 0.9, 0.05, 0.45, [0.12, 0.12, 0.13]); }
     if (!side && !isTrunk) continue;
     // This pass uses (+tz,-tx), the reverse of the landmark frames. Keep
@@ -1653,7 +1883,9 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     }
     if (side) {
       for (let s = 2; s < L - 2; s += 4.1) for (const sd of [-1, 1]) { const [x, z, tx, tz] = pl.at(s), a = Math.atan2(-tz, tx), o = w / 2 + 1.75, px = x + tz * sd * o, pz = z - tx * sd * o; // tutup saluran
-        if ((px > -785 && px < -692 && pz > -1822 && pz < -1732) || roadNear(px, pz, -1, -0.2)) continue; add('grate', px, 0.205, pz, a, 3.95, 0.05, 0.55, [0.6, 0.59, 0.56]); }
+        if ((px > -785 && px < -692 && pz > -1822 && pz < -1732) || roadNear(px, pz, -1, -0.2)) continue;
+        if (ctx.thamrinFrontage?.reserved(px,pz,2) || ctx.thamrinFrontage?.onPath?.(px,pz,.45)) continue;
+        add('grate', px, 0.205, pz, a, 3.95, 0.05, 0.55, [0.6, 0.59, 0.56]); }
     }
     if (main) {
       for (let s = 3; s < L - 3; s += isTrunk ? 4.2 : 2.6) for (const sd of [-1, 1]) {
@@ -1678,7 +1910,8 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     }
     for (let s = 25 + h1(seed) * 26; s < L - 10; s += main ? 52 : 95) for (const sd of [-1, 1]) {
       const [x, z, tx, tz] = pl.at(s), a = Math.atan2(-tz, tx), promenade = isThamrinPromenade(r,x,z);
-      const o = w / 2 + (promenade ? .48 : isTrunk ? 2.1 : 1.25), px = x + tz * sd * o, pz = z - tx * sd * o, q = h1(seed + s * 0.13 + sd);
+      // Keep poles off the Theresia centre walk. Match the curb-side band of the promenade.
+      const o = w / 2 + (promenade || theresiaEdge(r.id,x,z) ? .48 : isTrunk ? 2.1 : 1.25), px = x + tz * sd * o, pz = z - tx * sd * o, q = h1(seed + s * 0.13 + sd);
       if (park && sd === -1 && z < 4990) continue;
       if (roadNear(px, pz, rdIdx, isTrunk ? 0.8 : 0.1) || railNear(px, pz, 6.2) || inBld(px, pz, 0.9) || inCustomSterile(px, pz, 0.45) || window.__elevDeckAt?.(px, pz, 2.5)) continue;
       const nearCk = civicNear(px, pz, 52);
@@ -1945,7 +2178,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       const { r: lot, rg, x0, x1, z0, z1 } = PA_AREAS[pi];
       // GBK's lazy landmark owns coherent pavement, paint and native vehicle
       // anchors. Never decimate its bays as a random city-wide roadside row.
-      if (isGbkSouthLot(lot.id)) continue;
+      if (isGbkSouthLot(lot.id) || isPaninLot(lot.id) || lot.id===WISMA_LOT) continue;
       const wA = x1 - x0, dA = z1 - z0;
       if (wA < 10 || dA < 10) continue;
       const cxP = (x0 + x1) * 0.5, czP = (z0 + z1) * 0.5;
@@ -2020,7 +2253,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     for (let ri = 0; ri < ROADS.length; ri++) {
       if ((ri & 127) === 0) await maybeYield();
       const rd = ROADS[ri], r = rd.r;
-      if (r.y || r.c !== 'service' || (r.w || 4) > 4.2 || rd.pl.L < 14 || rd.pl.L > 95 || gbkSouthNoStalls(r.id)) continue;
+      if (r.y || r.c !== 'service' || (r.w || 4) > 4.2 || rd.pl.L < 14 || rd.pl.L > 95 || gbkSouthNoStalls(r.id) || sugbkNoThroughTraffic(r.id) || paninLane(r.id)) continue;
       const pMid = rd.pl.at(rd.pl.L * 0.5);
       if (isPaSterile(pMid[0], pMid[1]) || inParkingArea(pMid[0], pMid[1])) continue;
       if (!isModernCivicCorridor(pMid[0], pMid[1])) continue;
@@ -2088,7 +2321,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     for (let ri = 0; ri < ROADS.length; ri++) {
       if ((ri & 127) === 0) await maybeYield();
       const rd = ROADS[ri], r = rd.r;
-      if (r.y || !PARK_ROAD.test(r.c || '') || gunawarmanSection(r)) continue;
+      if (r.y || !PARK_ROAD.test(r.c || '') || sugbkNoThroughTraffic(r.id) || gunawarmanSection(r)) continue;
       const pl = rd.pl, L = pl.L, w = r.w || 5;
       if (L < 22) continue;
       const nm = r.n || '', nearGI = /Teluk Betung|Saleh Ishak|Kebon Kacang|Mashabi|Imam Bonjol|Sutan Syahrir/i.test(nm) || (pl.p[0][0] > -980 && pl.p[0][0] < -470 && pl.p[0][1] > 1140 && pl.p[0][1] < 1480);
@@ -2820,6 +3053,8 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       if (!q || q.length < 7 || !Number.isFinite(q[0]) || !Number.isFinite(q[2])) continue;
       /* Zero Ground-Shrub Building, Road & Open-Water Penetration: reject any non-elevated shrub clipping inside a solid building, ground carriageway, or river/canal */
       if (q[1] < 1.2) {
+        const pathPad=Math.max(q[4]||1,q[6]||1)*.65;
+        if(ctx.thamrinFrontage?.onPath?.(q[0],q[2],pathPad)||ctx.thamrinFrontage?.reserved(q[0],q[2],pathPad))continue;
         if (inBld(q[0], q[2], Math.max(0.75, (q[4] || 1) * 0.60))) continue;
         if (roadIntel ? roadIntel.isOnGroundCarriageway(q[0], q[2], 0.22) : roadNear(q[0], q[2], -1, 0.25)) continue;
         if (fastNearStop(q[0], q[2], 4.6, 6.5)) continue;

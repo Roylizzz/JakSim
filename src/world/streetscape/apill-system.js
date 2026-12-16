@@ -57,11 +57,11 @@ function makeLensDisk(radius, code, x, y, z, rotY = 0) {
 }
 
 function makeVisorHood(radius, depth, x, y, z, rotY = 0) {
-  /* Crisp upper brow sun visor (topi lampu APILL) that frames the lens without hiding it from elevated views */
+  /* Crisp upper brow sun visor (topi lampu APILL) arched over +Y top of lens (-PI/2 maps +Z arc -> +Y top!) */
   const g = new THREE.CylinderGeometry(radius * 1.12, radius * 1.08, depth * 0.65, 8, 1, true, -Math.PI * 0.42, Math.PI * 0.84);
-  g.rotateX(Math.PI * 0.5);
+  g.rotateX(-Math.PI * 0.5);
   if (rotY) g.rotateY(rotY);
-  g.translate(x, y + radius * 0.16, z - depth * 0.18);
+  g.translate(x, y + radius * 0.06, z + depth * 0.08);
   return prepNonIndexed(g);
 }
 
@@ -223,8 +223,8 @@ export function buildUnifiedApillSystem({
       float _isY = step(0.30, vSigY) * (1.0 - step(0.70, vSigY));
       float _isG = step(0.70, vSigY);
       float _on  = clamp(_isR * vSigCol.r + _isY * vSigCol.g + _isG * vSigCol.b, 0.0, 1.0);
-      vec3 _lensC = _isR * vec3(1.0, 0.06, 0.02) + _isY * vec3(1.0, 0.68, 0.02) + _isG * vec3(0.06, 1.0, 0.38);
-      totalEmissiveRadiance += _lensC * (0.04 + _on * (2.8 + 4.8 * uNight));
+      vec3 _lensC = _isR * vec3(1.0, 0.07, 0.02) + _isY * vec3(1.0, 0.70, 0.03) + _isG * vec3(0.06, 1.0, 0.42);
+      totalEmissiveRadiance += _lensC * (0.02 + _on * (3.6 + 5.2 * uNight));
     }`);
   });
 
@@ -432,7 +432,10 @@ export function buildUnifiedApillSystem({
       if (cnt) m.computeBoundingSphere();
       scene.add(m);
     }
-    if (mLens.instanceColor) mLens.instanceColor.needsUpdate = true;
+    if (mLens.instanceColor) {
+      mLens.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      mLens.instanceColor.needsUpdate = true;
+    }
     return { mSteel, mDark, mAccent, mLens, cap, list, lastCode: new Int8Array(cap).fill(-1) };
   };
 
@@ -574,11 +577,13 @@ export function buildUnifiedApillSystem({
       const vis = junctionController.getArmVisualState(p.junctionId, p.armIdx);
       let code, r, g, b;
       if (isPed) {
-        if (vis.ped === 'G') { code = 2; r = 0; g = 0; b = 1; }
+        if (vis.ped === 'off') { code = 5; r = 0; g = 0; b = 0; }
+        else if (vis.ped === 'G') { code = 2; r = 0; g = 0; b = 1; }
         else if (vis.ped === 'y') { code = blinkOn ? 3 : 4; r = 0; g = 0; b = blinkOn ? 1 : 0.1; }
         else { code = 0; r = 1; g = 0; b = 0; }
       } else {
-        if (vis.veh === 'g') { code = 2; r = 0; g = 0; b = 1; }
+        if (vis.veh === 'off') { code = 5; r = 0; g = 0; b = 0; }
+        else if (vis.veh === 'g') { code = 2; r = 0; g = 0; b = 1; }
         else if (vis.veh === 'y') { code = 1; r = 0; g = 1; b = 0; }
         else { code = 0; r = 1; g = 0; b = 0; }
       }
@@ -608,6 +613,20 @@ export function buildUnifiedApillSystem({
 
   function getAudit() {
     const jcAudit = junctionController ? junctionController.getAuditSnapshot() : {};
+    let liveG = 0, liveY = 0, liveR = 0, liveOff = 0;
+    const countGroup = (grp) => {
+      for (let i = 0; i < grp.list.length; i++) {
+        const p = grp.list[i];
+        const vis = junctionController ? junctionController.getArmVisualState(p.junctionId, p.armIdx) : null;
+        if (!vis) continue;
+        if (vis.veh === 'g') liveG++;
+        else if (vis.veh === 'y') liveY++;
+        else if (vis.veh === 'off') liveOff++;
+        else liveR++;
+      }
+    };
+    countGroup(cantGroup);
+    countGroup(strGroup);
     return {
       ...jcAudit,
       apillCantileverPoles: cantGroup.list.length,
@@ -616,6 +635,7 @@ export function buildUnifiedApillSystem({
       apillControllerCabinets: cabinetSpots.length,
       apillLandmarkSynced: landmarkAttachedCount,
       apillTotalPoles: cantGroup.list.length + strGroup.list.length + pedGroup.list.length,
+      apillLiveAspects: { g: liveG, y: liveY, r: liveR, off: liveOff },
       signalGpuUploads: _syncUpdates,
       decorativeFakeApills: 0,
     };
@@ -628,6 +648,15 @@ export function buildUnifiedApillSystem({
     getAudit,
     groups: { cantGroup, strGroup, pedGroup, cabMesh },
   };
+  const pending = ctx?.apillRegistry?._pendingLandmarkApills;
   if (ctx) ctx.apillRegistry = registry;
+  if (pending && pending.length) {
+    for (let i = 0; i < pending.length; i++) {
+      const q = pending[i];
+      attachLandmarkApill(q.x, q.z, q.yaw, q.opts);
+    }
+    pending.length = 0;
+    updateSignals();
+  }
   return registry;
 }

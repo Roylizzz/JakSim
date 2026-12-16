@@ -1,3 +1,4 @@
+import { createGelongBlock, inGelongCourt } from './gelong-baru.js';
 import { parkVehicle } from '../../sim/parked-cars.js';
 import * as THREE from 'three';
 import { mk3DChannelMat, put3DText, put3DTextOnRing, put3DStackedText } from './text-3d.js';
@@ -764,25 +765,18 @@ export function initSparmanTomangZone(ctx) {
     LMK.put(matMandiriGold,  box(fSb, 0, 0, 12.35, sbL + 2.6, 0.45, 5.5), fid);
   });
 
-  /* Relocated Collision-Free Mandiri Tennis Courts (cx = -3902, cz = -994, aligned to S. Parman) + Clubhouse w521474172 */
+  const gelongShrubs = [];
+  const gelong = createGelongBlock(ctx, {
+    white: matWhiteClean, cream: matWarmCream, beige: matBeigeGranite,
+    teal: matDeepTealGls, glass: matDarkSlateGls, graphite: matDarkCharc,
+    silver: matCoolSilver, chrome: matChromeCol, stone: matAndesite, paver: matConblock,
+    green: matCourtGreen, blue: matCourtBlue, brick: matCourtTerra, soil: w1Green,
+    turquoise: matLpgGreen, red: matTelkomRed, navy: mat3DNavy, glow: mat3DWhiteGlow,
+    shadow: matCarBlk, tile: matTerra,
+  }, gelongShrubs);
+  gelong.tennis();
   {
     const tcAng = Math.atan2(145.5, 167.2);
-    const fTn = frame(-3902.0, -994.0, tcAng);
-    LMK.put(matAndesite,   box(fTn, 0, 0, -0.12, 29.0, 0.30, 21.0), -1);
-    LMK.put(matCourtGreen, box(fTn, 0, 0, 0.18, 28.0, 0.12, 20.0), -1);
-    for (const du of [-6.4, 6.4]) {
-      LMK.put(matCourtBlue,  box(fTn, du, 0, 0.28, 10.6, 0.06, 17.5), -1);
-      LMK.put(matWhiteClean, box(fTn, du, 0, 0.34, 10.8, 0.05, 0.18), -1);
-      LMK.put(matDarkCharc,  box(fTn, du, 0, 0.38, 10.4, 0.85, 0.08), -1);
-    }
-    // Perimeter fence posts + top rail + 4 corner floodlights
-    for (const du of [-13.8, -6.9, 0, 6.9, 13.8]) for (const dv of [-9.8, 9.8]) {
-      LMK.put(matCourtGreen, cyl(...fTn.P(du, dv), 0.18, 3.1, 0.07, 0.07, 6), -1);
-    }
-    for (const du of [-13.6, 13.6]) for (const dv of [-9.6, 9.6]) {
-      LMK.put(matDarkCharc, cyl(...fTn.P(du, dv), 0.18, 7.2, 0.10, 0.14, 6), -1);
-      LMK.put(lbGlow, box(fTn, du, dv, 7.35, 0.75, 0.35, 0.45), -1);
-    }
     // EV Charging bay, Mandiri Entry/Exit Gates, Grand Forecourt, Ojol/Smoking Shelter, ATM Booth, Motorcycle Shelter & Loading Dock!
     const fEv = frame(-3935.0, -1036.0, tcAng);
     LMK.put(matConblock, box(fEv, 0, 0, 0.24, 18.0, 0.14, 12.0), -1);
@@ -812,7 +806,7 @@ export function initSparmanTomangZone(ctx) {
     gg.emitLoadingDockBay(frame(-4006.0, -1148.0, tcAng), { y0: 0.26, nBays: 2, trucks: 1 });
     gg.composeServiceAndLoadingZone(frame(-4018.0, -1158.0, tcAng), { y0: 0.26, len: 18, wid: 10 });
     putPerimeterFence(frame(-3985.0, -1042.0, tcAng), -28, 28, 13.5, 0.26, { planter: true, planterOut: -0.95 });
-    for (const [lx, lz] of [[-4015, -1072], [-3984, -1042], [-3952, -1012], [-3918, -996]]) {
+    for (const [lx, lz] of [[-4015, -1072], [-3984, -1042], [-3952, -1012], [-3924, -1006]]) {
       putCourtyardLamp(lx, lz, 0.10, 5.8);
     }
     gg.plantBiodiverseGrove([[-4008, -1072, 3], [-3996, -1060, 3], [-3982, -1048, 3], [-3968, -1034, 3]], { species: [3], scale: 1.05, flowers: true, isBlocked });
@@ -939,141 +933,9 @@ export function initSparmanTomangZone(ctx) {
      5) SUCOFINDO (w156926497), TELKOM HQ + PLASA TELKOM (w156926468),
         GABLED HALL (w521466384), & OPERATIONAL ANNEX (w1396568462)
      ========================================================================= */
-  addDet('w156926497', ({ fid, ring, scaleR, cx, cz }) => {
-    const H = 21.0;
-    LMK.put(matAndesite,   ext([scaleR(ring, 1.012)], -0.15, 1.2), fid);
-    LMK.put(matWhiteClean, ext([safeInset(ring, 0.85)], 1.2, H - 0.8), fid);
-    for (const e of edges(ring, 14)) {
-      const [nx, nz] = outNormal(e, cx, cz);
-      const fE = frame(e.a[0], e.a[1], Math.atan2(e.t[1], e.t[0]));
-      const sOut = (fE.v[0] * nx + fE.v[1] * nz) >= 0 ? 1 : -1;
-      recessedBayGrid(LMK, fE, {
-        u0: 1.4, u1: e.l - 1.4, y0: 3.2, y1: H - 1.4, vFace: sOut * 0.25, outDir: sOut,
-        cols: Math.max(4, Math.floor(e.l / 4.2)), floors: 5, pierW: 0.88, spandrelH: 0.80,
-        recessD: 0.75, wallMat: matWhiteClean, glassMat: matDarkSlateGls, sillMat: matCoolSilver, fid,
-      });
-    }
-    profiledParapet(LMK, ring, H - 0.5, {
-      parH: 1.15, wallT: 1.05, capOut: 0.20, capH: 0.22,
-      deckMat: matDarkCharc, wallMat: matWhiteClean, capMat: mat3DNavy, fid,
-    });
-    const fCan = edges(ring, 16).sort((a, b) => b.l - a.l)[0];
-    if (fCan) {
-      const [nx, nz] = outNormal(fCan, cx, cz);
-      const frC = frame(fCan.a[0], fCan.a[1], Math.atan2(fCan.t[1], fCan.t[0]));
-      const sOut = (frC.v[0] * nx + frC.v[1] * nz) >= 0 ? 1 : -1;
-      tectonicCanopy(LMK, frC, {
-        uMid: fCan.l * 0.5, vWall: 0, outDir: sOut, yCanopy: 4.4,
-        width: 14.0, depth: 4.2, thick: 0.45, support: 'columns', nSupports: 2,
-        fasciaMat: matWhiteClean, soffitMat: matDarkCharc, steelMat: matCoolSilver, colMat: matCoolSilver, fid,
-      });
-      put3DTextOnRing(LMK, edges, mat3DNavy, 'SUCOFINDO', ring, cx, cz, nx, nz, H - 0.2, 2.2, 0.35, fid);
-    }
-    const sucAng = 0.72;
-    gg.emitMallEntryGateComplex(frame(-3843.0, -922.0, sucAng - Math.PI * 0.5), {
-      mode: 'entry', y0: 0.26, carLanes: 1, motoLane: true, canopyLen: 10.0, clearH: 4.2, accentMat: spbuBlu,
-    });
-    gg.composeCommercialForecourt(frame(-3842.0, -935.0, sucAng), { y0: 0.26, len: 26, depth: 12, pedDepth: 4.5, parkingBays: true });
-    gg.emitLobbyDropOffKit(frame(-3844.0, -938.0, sucAng), { y0: 0.28, accentMat: spbuBlu, withSecurity: false });
-    const fSucYd = frame(cx - 16, cz + 12, sucAng);
-    LMK.put(matConblock, box(fSucYd, 0, 0, 0.22, 24.0, 0.14, 13.0), -1);
-    putCarParkingRow(fSucYd, -2.0, 2.2, 6, 2.75, Math.PI * 0.5, 0.30, { fillProb: 0.85 });
-    putMotoParkingShelter(fSucYd, 9.5, -3.5, 7.5, 3.8, 0.28, { roofMat: matDarkCharc });
-    putSubBuilding('genset', frame(cx + 18, cz - 14, sucAng), 0.28);
-    putPerimeterFence(frame(cx - 18, cz + 16, sucAng), -14, 14, 7.2, 0.26, { planter: true, planterOut: -0.95 });
-    putCourtyardLamp(cx - 22, cz + 10, 0.10, 5.5);
-  });
-
-  addDet('w156926468', ({ fid, ring, scaleR, cx, cz }) => {
-    /* Verified 1:1 telkom1.jpg, telkom2.jpg, telkom3.jpg, & mandiri_midea.jpg:
-       Main 7F dark-glass & vertical red-fin tower (H = 26 m) + 3F white/red STO wing + 68 m red-white lattice tower! */
-    const H = 26.0;
-    LMK.put(matAndesite,    ext([scaleR(ring, 1.015)], -0.15, 1.15), fid);
-    LMK.put(matDarkSlateGls,ext([safeInset(ring, 0.78)], 1.15, H - 0.8), fid);
-
-    for (const e of edges(ring, 16)) {
-      const [nx, nz] = outNormal(e, cx, cz);
-      const fE = frame(e.a[0], e.a[1], Math.atan2(e.t[1], e.t[0]));
-      const sOut = (fE.v[0] * nx + fE.v[1] * nz) >= 0 ? 1 : -1;
-      recessedBayGrid(LMK, fE, {
-        u0: 1.2, u1: e.l - 1.2, y0: 4.4, y1: H - 1.2, vFace: sOut * 0.22, outDir: sOut,
-        cols: Math.max(5, Math.floor(e.l / 4.2)), floors: 6, pierW: 0.44, spandrelH: 0.48,
-        recessD: 0.70, wallMat: matDarkCharc, glassMat: matDarkSlateGls, fid,
-      });
-      // Left white ACP wing + 2 full-height polished chrome cylindrical columns + 9 tall vertical bright-red fins on right third!
-      if (e.l >= 24) {
-        LMK.put(matWhiteClean, box(fE, e.l * 0.10, sOut * 0.20, 1.15, e.l * 0.18, H - 1.6, 0.48), fid);
-        for (const uCol of [e.l * 0.34, e.l * 0.56]) {
-          const [px, pz] = fE.P(uCol, sOut * 0.48);
-          LMK.put(matChromeCol, cyl(px, pz, 1.15, H - 1.8, 0.52, 0.52, 12), fid);
-        }
-        for (let k = 0; k < 9; k++) {
-          const uFin = e.l * 0.64 + (k / 8) * (e.l * 0.32);
-          LMK.put(matTelkomRed, box(fE, uFin, sOut * 0.45, 4.4, 0.28, H - 5.2, 0.78), fid);
-        }
-      }
-    }
-    profiledParapet(LMK, ring, H - 0.5, {
-      parH: 1.1, wallT: 0.95, capOut: 0.18, capH: 0.20,
-      deckMat: matDarkCharc, wallMat: matWhiteClean, capMat: matTelkomRed, fid,
-    });
-
-    // Bold Red Box Canopy "PLASA TELKOM GROUP" + upper "Telkom Indonesia" & "TELKOMSEL" 3D letters on SW S. Parman facade!
-    const frontE = edges(ring, 20).filter(e => outNormal(e, cx, cz)[0] < -0.25).sort((a, b) => b.l - a.l)[0];
-    if (frontE) {
-      const [nx, nz] = outNormal(frontE, cx, cz);
-      const fFr = frame(frontE.a[0], frontE.a[1], Math.atan2(frontE.t[1], frontE.t[0]));
-      const sOut = (fFr.v[0] * nx + fFr.v[1] * nz) >= 0 ? 1 : -1;
-      tectonicCanopy(LMK, fFr, {
-        uMid: frontE.l * 0.45, vWall: 0, outDir: sOut, yCanopy: 4.5,
-        width: 14.5, depth: 4.6, thick: 1.55, support: 'columns', nSupports: 2,
-        fasciaMat: matTelkomRed, soffitMat: matDarkCharc, steelMat: matChromeCol, colMat: matChromeCol, glowMat: lbGlow, fid,
-      });
-      const [sx, sz] = fFr.P(frontE.l * 0.45, sOut * 4.72);
-      put3DText(LMK, mat3DWhiteGlow, 'PLASA TELKOM GROUP', sx, 4.95, sz, nx, nz, 1.05, 0.18, fid, 0.12, 0.04);
-      put3DTextOnRing(LMK, edges, mat3DWhiteGlow, 'Telkom Indonesia', ring, cx, cz, nx, nz, H - 1.6, 2.0, 0.30, fid);
-      put3DTextOnRing(LMK, edges, mat3DWhiteGlow, 'TELKOMSEL', ring, cx, cz, nx, nz, H - 4.2, 1.45, 0.24, fid);
-    }
-
-    // 68 m Red-and-White Tapered Lattice Telecom Tower in NW courtyard corner (verified collision-free)
-    const tx0 = cx - 22, tz0 = cz - 14;
-    for (let seg = 0; seg < 8; seg++) {
-      const yA = seg * 8.2, rB = 3.4 - seg * 0.34, rT = 3.4 - (seg + 1) * 0.34;
-      const mSeg = (seg % 2 === 0) ? spbuRed : matWhiteClean;
-      for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        LMK.put(mSeg, cyl(tx0 + dx * rB * 0.58, tz0 + dz * rB * 0.58, yA, 8.3, 0.22, 0.26, 6), fid);
-      }
-      LMK.put(mSeg, box(frame(tx0, tz0, 0), 0, 0, yA + 4.1, rB * 1.35, 0.28, rB * 1.35), fid);
-      if (seg === 4 || seg === 6) {
-        LMK.put(matCoolSilver, cyl(tx0, tz0, yA + 7.8, 0.28, rT * 1.45, rT * 1.45, 12), fid);
-        LMK.put(matWhiteClean, cyl(tx0 + rT * 0.9, tz0, yA + 8.6, 1.35, 0.55, 0.55, 10), fid);
-      }
-    }
-    LMK.put(matWhiteClean, cyl(tx0, tz0, 65.6, 5.5, 0.10, 0.22, 6), fid);
-    LMK.put(mat3DRed,      cyl(tx0, tz0, 71.1, 0.55, 0.22, 0.18, 8), fid);
-
-    // Telkom Entry Gate Complex, Stone Retaining Wall, Telkom Akses Fleet Vans, Moto Shelter, Musholla & Service Yard (telkom1/2/3.jpg)
-    const tAng = 0.72;
-    gg.emitMallEntryGateComplex(frame(-3830.0, -912.0, tAng - Math.PI * 0.5), {
-      mode: 'entry', y0: 0.26, carLanes: 1, motoLane: true, canopyLen: 10.0, clearH: 4.2, accentMat: matTelkomRed,
-    });
-    const fTy = frame(cx - 18, cz + 18, tAng);
-    LMK.put(matConblock, box(fTy, 0, 0, 0.22, 30.0, 0.14, 15.0), -1);
-    putCarParkingRow(fTy, -2.0, 2.4, 7, 2.80, Math.PI * 0.5, 0.30, { fillProb: 0.88, forceVan: true });
-    putMotoParkingShelter(fTy, 10.5, -4.0, 9.0, 4.0, 0.28, { roofMat: matTelkomRed });
-    putPerimeterFence(frame(cx - 20, cz + 19, tAng), -18, 18, 7.6, 0.26, { wallMat: matAndesite, planter: true, planterOut: -0.95 });
-    putGuardBooth(cx - 28, cz + 12, tAng, matWhiteClean, matTerra, 0.28);
-    putSubBuilding('musholla', frame(cx + 14, cz - 24, tAng), 0.28);
-    gg.composeServiceAndLoadingZone(frame(cx + 22, cz + 6, tAng), { y0: 0.26, len: 14, wid: 8 });
-    putCourtyardLamp(cx - 24, cz + 12, 0.24, 5.6);
-    // Structured Shared Parking Compound in open lot between Telkom & w156926494 (-3775, -895)
-    const fShLot = frame(-3775.0, -895.0, tAng);
-    LMK.put(matConblock, box(fShLot, 0, 0, 0.22, 26.0, 0.14, 18.0), -1);
-    putCarportCanopyRow(fShLot, -2.5, -4.2, 6, 0.30, matDarkCharc);
-    putCarParkingRow(fShLot, -2.5, 4.2, 6, 2.75, -Math.PI * 0.5, 0.30, { fillProb: 0.85 });
-    gg.emitFramedPlanter(fShLot, 9.5, 0, 0.28, 3.2, 12.0, { wallH: 0.28, flowers: true });
-    putCourtyardLamp(-3785, -895, 0.24, 5.5);
-  });
+  addDet('w156926497', gelong.rearWing);
+  addDet('w156926468', gelong.telkom);
+  gelong.avenue();
 
   /* Gabled Hall Pavilion (w521466384) & Telkom Rear Annex (w1396568462) */
   addDet('w521466384', ({ fid, ring, scaleR }) => {
@@ -1104,57 +966,15 @@ export function initSparmanTomangZone(ctx) {
   });
 
   /* =========================================================================
-     6) COMMERCIAL OFFICES (w156926494, w521466489) & TOTAL BUILDING (w521422055 / w521422054)
+     6) S. PARMAN 109 / GELONG BARU UTARA / TOTAL BUILDING
      ========================================================================= */
-  addDet('w156926494', ({ fid, ring, scaleR, cx, cz }) => {
-    const H = 21.0;
-    LMK.put(matAndesite,  ext([scaleR(ring, 1.015)], -0.15, 4.2), fid);
-    LMK.put(matWarmCream, ext([safeInset(ring, 0.85)], 4.2, H - 0.8), fid);
-    for (const e of edges(ring, 12)) {
-      const [nx, nz] = outNormal(e, cx, cz);
-      const fE = frame(e.a[0], e.a[1], Math.atan2(e.t[1], e.t[0]));
-      const sOut = (fE.v[0] * nx + fE.v[1] * nz) >= 0 ? 1 : -1;
-      recessedBayGrid(LMK, fE, {
-        u0: 1.1, u1: e.l - 1.1, y0: 4.4, y1: H - 1.2, vFace: sOut * 0.25, outDir: sOut,
-        cols: Math.max(3, Math.floor(e.l / 5.2)), floors: 4, pierW: 0.76, spandrelH: 0.82,
-        recessD: 0.78, wallMat: matWarmCream, glassMat: matDeepTealGls, sillMat: w1Bronze, fid,
-      });
-    }
-    profiledParapet(LMK, ring, H - 0.5, {
-      parH: 1.1, wallT: 0.95, capOut: 0.18, capH: 0.20,
-      deckMat: matDarkCharc, wallMat: matWarmCream, capMat: w1Bronze, fid,
-    });
-    LMK.put(matCoolSilver, box(frame(cx, cz, dominantWallAngle(ring)), 0, 0, H - 0.3, 12.0, 2.2, 8.0), fid);
-    const cAng = 0.72;
-    gg.emitMallEntryGateComplex(frame(-3753.0, -831.0, cAng - Math.PI * 0.5), {
-      mode: 'entry', y0: 0.26, carLanes: 1, motoLane: true, canopyLen: 9.5, clearH: 4.2, accentMat: w1Bronze,
-    });
-    gg.composeCommercialForecourt(frame(cx - 14, cz + 14, cAng), { y0: 0.26, len: 24, depth: 11, pedDepth: 4.2, parkingBays: true });
-    putCarParkingRow(frame(cx - 18, cz + 16, cAng), 0, 2.2, 6, 2.75, Math.PI * 0.5, 0.30, { fillProb: 0.85 });
-    putMotoParkingShelter(frame(cx + 12, cz - 14, cAng), 0, 0, 7.5, 3.8, 0.28, { roofMat: matDarkCharc });
-    putPerimeterFence(frame(cx - 18, cz + 18, cAng), -14, 14, 7.2, 0.26, { planter: true, planterOut: -0.95 });
-    putCourtyardLamp(cx - 20, cz + 10, 0.24, 5.5);
-  });
-
-  addDet('w521466489', ({ fid, ring, scaleR, cx, cz }) => {
-    const H = 21.0;
-    LMK.put(matDarkCharc,  ext([scaleR(ring, 1.014)], -0.15, 3.8), fid);
-    LMK.put(matCoolSilver, ext([safeInset(ring, 0.82)], 3.8, H - 0.8), fid);
-    for (const e of edges(ring, 14)) {
-      const [nx, nz] = outNormal(e, cx, cz);
-      const fE = frame(e.a[0], e.a[1], Math.atan2(e.t[1], e.t[0]));
-      const sOut = (fE.v[0] * nx + fE.v[1] * nz) >= 0 ? 1 : -1;
-      recessedBayGrid(LMK, fE, {
-        u0: 1.2, u1: e.l - 1.2, y0: 4.0, y1: H - 1.2, vFace: sOut * 0.24, outDir: sOut,
-        cols: Math.max(4, Math.floor(e.l / 5.4)), floors: 4, pierW: 0.68, spandrelH: 0.76,
-        recessD: 0.76, wallMat: matCoolSilver, glassMat: matDarkSlateGls, sillMat: matDarkCharc, fid,
-      });
-    }
-    profiledParapet(LMK, ring, H - 0.5, {
-      parH: 1.05, wallT: 0.90, capOut: 0.18, capH: 0.20,
-      deckMat: matDarkCharc, wallMat: matCoolSilver, capMat: matDarkCharc, fid,
-    });
-  });
+  addDet('w156926494', gelong.garuda);
+  addDet('w521466489', gelong.offices);
+  addDet('w521466487', gelong.carLife);
+  gelong.motorCourt();
+  gelong.eastFrontage();
+  if (ctx.streetStreamer?.enqueueShrubs) ctx.streetStreamer.enqueueShrubs('gelong-baru-utara',gelongShrubs);
+  else window.__EXTRA_SHRUBS.push(...gelongShrubs);
 
   /* TOTAL BUILDING (w521422055, 44 m — 1:1 verified total_real.jpg!) */
   addDet('w521422055', ({ fid, ring, scaleR, cx, cz }) => {
@@ -1250,7 +1070,7 @@ export function initSparmanTomangZone(ctx) {
   });
 
   /* =========================================================================
-     7) SUBZONE B & C: 11 CURATED GELONG BARU / TOMANG RESIDENTIAL, KOST & RUKO
+     7) SUBZONE B & C: 10 CURATED GELONG BARU / TOMANG RESIDENTIAL, KOST & RUKO
         + LAPANGAN FUTSAL MANDIRI POCKET PARK + BOTANICAL ECOSYSTEM
      ========================================================================= */
   const resEntries = [
@@ -1259,7 +1079,6 @@ export function initSparmanTomangZone(ctx) {
     ['w521466366', 10.5, 'kost', matWhiteClean, matDarkCharc],
     ['w521474149', 10.5, 'kost', matBeigeGranite, matTerra],
     ['w521466383', 10.5, 'ruko', matWarmCream,  matTerra],
-    ['w521466487', 10.5, 'ruko', matCoolSilver, matDarkCharc],
     ['w521474151',  7.6, 'villa', matWarmCream, matTerra],
     ['w521466381', 10.2, 'villa', matBeigeGranite, matTerra],
     ['w521466476', 10.2, 'villa', matWarmCream, matDarkCharc],
@@ -1342,7 +1161,6 @@ export function initSparmanTomangZone(ctx) {
 
   /* Neighborhood Sub-Buildings: 2 Portal Gang Komplek + Pos Kamling & Employee Warung / Warkop */
   putSubBuilding('pos_kamling', frame(-3938.0, -1018.0, 0.72), 0.26); // Portal Gang Jl. Gelong Baru Utara II
-  putSubBuilding('pos_kamling', frame(-3698.0,  -882.0, 0.72), 0.26); // Portal Gang Jl. Gelong Baru Barat IX
   putSubBuilding('warung',      frame(-3849.0, -1087.5, 0.72), 0.28); // Warung / Kantin Karyawan behind Mandiri/Sucofindo
 
   /* Vacant Setback Parcels: layered soil, turf, crushed gravel, stepping stones, boundary posts & natural scrub */
@@ -1407,7 +1225,7 @@ export function initSparmanTomangZone(ctx) {
       const h1 = hDet(x, z), h2 = hDet(z, x);
       const px = x + (h1 - 0.5) * 10, pz = z + (h2 - 0.5) * 10;
       /* Strictly keep East S. Parman zone trees on the NE/East side of Tol Dalam Kota (never spill onto Tol/Central Park/Neo Soho!) */
-      if (px - pz <= -2965) continue;
+      if (px - pz <= -2965 || inGelongCourt(px, pz)) continue;
       if (isBlocked(px, pz, 3.0, 1.5)) continue;
       if (!treeHash.tryInsert(px, pz, 7.5)) continue;
       const sp = spList[(spIdx++) % spList.length];

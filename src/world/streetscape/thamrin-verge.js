@@ -1,19 +1,31 @@
+import { MRT_PORTAL_NODES } from './mrt-portals-plan.js';
+
 // Section limits along the atlas (+z south), not hard-coded parallel curbs.
 // The Jaya parcel, Sarinah landings, forecourt entries and cross streets
 // own the gaps. Depth is a budget, never a claim on someone's front door.
 const EAST = [
-  [-267,-65,5.6], [-8,72,5.8], [103,166,5.2], [215,272,6.1],
+  [-267,-65,5.6], [-8,72,5.8], [215,272,6.1],
   [294,351,6.2], [402,446,5.0], [489,531,5.4], [554,616,6.5],
   [626,680,6.6], [694,742,6.0], [754,830,6.0], [844,922,6.5], [934,976,6.1],
+  [982,1009,5.7], [1023,1049,6.1], [1064,1110,6.4], [1123,1151,5.6],
+  // The HI circle has its own walking edge. Resume at the straight section.
+  [1350,1399,6.3], [1426,1506,7.9], [1513,1531,7.8], [1578,1624,7.6],
+  [1660,1711,8.3], [1717,1756,7.9], [1792,1821,8.1], [1832,1917,8.5], [1930,1980,8.2],
 ];
 const WEST = [
   [-272,-63,6], [-8,86,6], [112,184,5.6], [198,248,5.8],
   [399,422,4.4], [436,447,4.4], [491,560,4.7], [596,670,6.4], [682,748,6.1],
-  [762,868,6.4], [878,954,6.4],
+  [762,820,6.4], [845,868,6.4], [878,954,6.4],
+  // w453439715 at PI and the HI circle are built by their parcel owners.
+  [1351,1384,6.5], [1396,1428,6.2], [1441,1474,6.7], [1487,1520,6.2],
+  [1586,1646,8.8], [1673,1690,8.2], [1709,1732,8.6], [1748,1765,8.1],
+  [1824,1850,8.1], [1877,1920,8.8], [1931,1984,8.6],
 ];
 const pathTypes = new Set(['footway','steps','pedestrian','path','cycleway']);
-const main = r => r.c === 'primary' && /\bThamrin\b/i.test(r.n);
-const inSection = z => z >= -272 && z <= 976;
+const main = r => r.c==='primary' &&
+  (r.n==='Jalan Mohammad Husni Thamrin'||r.n==='Jalan Jenderal Sudirman');
+const inSection = z => z >= -280 && z <= 1997;
+const portals=MRT_PORTAL_NODES.filter(p=>p.station==='bundaranHI'||p.station==='dukuhAtas');
 
 // Replaces only unlocated random benches, pots and bins. Keep OSM drainage,
 // lamps, signals and road names; the grade/crossing pass owns curb breaks.
@@ -32,12 +44,14 @@ function near(x,z,a,b,pad) {
 export function thamrinVerge(ctx) {
   const buckets=new Map(), at=z=>buckets.get(Math.floor(z/16))||[];
   for (const {r,pl} of ctx.ROADS||[]) {
-    if (r.y || r.underpass || !pl?.p) continue;
+    // Short canal bridges can be only 55 cm above grade (Wahid Hasyim).
+    // Match roadIntel: those are not usable ground beneath a flyover.
+    if (r.y>=2.2 || r.underpass || !pl?.p) continue;
     const route=main(r) ? 1 : r.c==='busway' ? 2 : 0;
     for (let i=1;i<pl.p.length;i++) {
       const a=pl.p[i-1], b=pl.p[i];
       const low=Math.min(a[1],b[1]), high=Math.max(a[1],b[1]);
-      if (low>990 || high< -300 || Math.min(a[0],b[0])> -300 || Math.max(a[0],b[0])< -650) continue;
+      if (low>2020 || high< -324 || Math.min(a[0],b[0])> -300 || Math.max(a[0],b[0])< -650) continue;
       const hw=(r.w||3)*0.5, walk=pathTypes.has(r.c);
       const seg={a,b,hw,walk,route,low,high};
       for (let k=Math.floor((low-hw-4)/16);k<=Math.floor((high+hw+4)/16);k++) {
@@ -57,7 +71,7 @@ export function thamrinVerge(ctx) {
       const x=raw[i]*q, z=raw[i+1]*q;
       l=Math.min(x,l); r=Math.max(x,r); t=Math.min(z,t); d=Math.max(z,d);
     }
-    if (l< -300 && r> -650 && t<998 && d> -298) buildings.push({pts:ctx.pts2(raw),l,r,t,d});
+    if (l< -300 && r> -650 && t<2020 && d> -324) buildings.push({pts:ctx.pts2(raw),l,r,t,d});
   }
   const road=(x,z,pad=0,driveOnly=false)=>at(z).some(s=>
     (!driveOnly || !s.walk) && near(x,z,s.a,s.b,s.hw+pad));
@@ -72,7 +86,15 @@ export function thamrinVerge(ctx) {
   }
   function reserved(x,z,pad=0) {
     return (x> -527-pad && x< -463+pad && z>449-pad && z<487+pad) ||
+      // CP201 hoarding, Sari Pacific's three access throats and the
+      // pedestrian bypass are authored by sari-pacific-thamrin10.
+      (x> -464-pad && x< -429+pad && z>93-pad && z<183+pad) ||
+      (x> -458-pad && x< -440+pad && z>188-pad && z<275+pad) ||
       (x> -526-pad && x< -509+pad && z>423-pad && z<435+pad) ||
+      // Hold back from portals even when this landmark is built before
+      // initMrtPortals. Keep room for the stair run and threshold landing.
+      portals.some(p=>Math.abs(x-p.x)<3.15+pad && Math.abs(z-p.z)<(p.lift?4:13.4)+pad) ||
+      !!ctx.mrtPortals?.reserved?.(x,z,pad) ||
       !!ctx.thamrinFrontage?.reserved(x,z,pad);
   }
   function profile(z) {
@@ -118,7 +140,7 @@ export function thamrinVerge(ctx) {
       const edge=z=>sign<0 ? profile(z)?.left : profile(z)?.right;
       // Extend the existing 2.1 m shader-paved footway inland. Keep that
       // tactile band and kerb visible and do not cap service-road mouths.
-      const slabs=Math.ceil((to-from)/6);
+      const spans=[], slabs=Math.ceil((to-from)/4);
       for (let j=0;j<slabs;j++) {
         const a=from+(to-from)*j/slabs, b=from+(to-from)*(j+1)/slabs;
         const x0=edge(a), x1=edge(b);
@@ -131,7 +153,28 @@ export function thamrinVerge(ctx) {
                 || reserved(x+sign*u,z,.68)) { d=u-.5; break; }
           }
         }
-        if (d>2.55) aprons.push([[x0+sign*1.99,a],[x0+sign*d,a],[x1+sign*d,b],[x1+sign*1.99,b]]);
+        if (d>2.55) {
+          aprons.push([[x0+sign*1.99,a],[x0+sign*d,a],[x1+sign*d,b],[x1+sign*1.99,b]]);
+          spans.push({a,b,x0,x1,d});
+        }
+      }
+      // Require support over the full bay, not two endpoint samples.
+      // A tapered slab can shrink behind a driveway even when the nominal
+      // depth and the middle of a bench both appear clear.
+      function supported(x,z,hw,hl) {
+        let start=z-hl;
+        for (const {a,b,x0,x1,d} of spans) {
+          if (b<=start) continue;
+          if (a>start+1e-6) return false;
+          const end=Math.min(b,z+hl);
+          for (const s of [start,end]) {
+            const u=sign*(x-x0-(x1-x0)*(s-a)/(b-a));
+            if (u-hw<2.25 || u+hw>d-.04) return false;
+          }
+          if (end>=z+hl-1e-6) return true;
+          start=end;
+        }
+        return false;
       }
       const narrow=depth<5, n=Math.max(1,Math.round((to-from)/(narrow?15:17)));
       const pitch=(to-from)/n;
@@ -140,14 +183,13 @@ export function thamrinVerge(ctx) {
         if (curb==null || z-halfZ<from || z+halfZ>to) return;
         // 2.1 m already drawn by roads.js, tactile centre at +1.08.
         // Furniture only on the extension, never over the tactile route.
-        for (const offset of [3.25,4.3,5.35]) {
+        // South of HI the first strip beyond the kerb may instead be
+        // a two-metre bicycle lane. Leave room for a walk *after* it.
+        const bike=sign<0 ? z>=1525.5 : z>=1408.5;
+        for (const offset of bike?[5.55,6.65,7.5]:[3.25,4.3,5.35]) {
           const x=curb+sign*offset;
           if (offset+halfX>depth-.1 || !available(x,z,halfX,halfZ)) continue;
-          const overhang=[z-halfZ,z+halfZ].some(zz=>{
-            const e=edge(zz);
-            return e==null || (x-e)*sign-halfX<2.25 || (x-e)*sign+halfX>depth;
-          });
-          if (overhang) continue;
+          if (!supported(x,z,halfX,halfZ)) continue;
           placed.push({x,z,sign,kind,halfX,halfZ,idx,narrow});
           return;
         }
@@ -163,6 +205,35 @@ export function thamrinVerge(ctx) {
       }
     }
     return placed;
+  }
+  // The later CFD scatter has its own RNG, but not a second right to
+  // replant the same kerb, cycle track, median or pedestrian through-way.
+  function publicEdge(x,z,pad=0) {
+    if (!inSection(z) || x< -562-pad || x> -418+pad) return false;
+    const p=profile(z);
+    const shoulder=z>=1408.5 ? 9 : 7;
+    return !!p && x>p.left-shoulder-pad && x<p.right+shoulder+pad;
+  }
+  function refuges() {
+    const rows=[];
+    // Only plant continuous residual space BETWEEN the actual opposing
+    // envelopes. Skip the station boxes, crossings and CP201 work fronts.
+    for (let i=0,z=-265;z<969;z+=13.5,i++) {
+      if ((z> -65 && z<11) || (z>336 && z<550) || (z>247 && z<307)) continue;
+      const p=profile(z);
+      if (!p || p.clear<3.45) continue;
+      const x=p.median;
+      const tree=i%3!==1;
+      if(tree && available(x,z,1.38,1.45))rows.push({x,z,tree,idx:i});
+      // Split beds give irregular rhythm and leave sight lines
+      // through to the opposite carriageway. Never span a refuge walk.
+      for(const dz of tree?[-3.9,3.9]:[0]){
+        const at=profile(z+dz);
+        if(!at || at.clear<3.35 || !available(at.median,z+dz,.76,1.96))continue;
+        rows.push({x:at.median,z:z+dz,tree:false,idx:i+(dz<0?1:0)});
+      }
+    }
+    return rows;
   }
   function wahidBays() {
     const bays=[];
@@ -182,5 +253,5 @@ export function thamrinVerge(ctx) {
     }
     return bays;
   }
-  return {profile,road,building,reserved,available,plan,aprons,wahidBays};
+  return {profile,road,building,reserved,available,plan,aprons,wahidBays,publicEdge,refuges};
 }

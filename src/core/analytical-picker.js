@@ -360,6 +360,20 @@ export function createAnalyticalPicker(opts = {}) {
     if (tBox < 0) return;
 
     if (e.kind === 'b' || e.kind === 'm' || e.kind === 'hi') {
+      // Opt-in detail for multi-level landmark silhouettes. Keep damage
+      // clipping and broad-phase ownership unchanged, return one hit per id.
+      const prisms = FT[e.id]?.pickPrisms;
+      if (prisms?.length) {
+        let nearest = Infinity;
+        for (let i = 0; i < prisms.length; i++) {
+          const part = prisms[i], ceiling = Math.min(part.top, top);
+          if (ceiling <= part.bottom) continue;
+          const d = rayExtrudedPrism(ox, oy, oz, dx, dy, dz, part.rings, part.bottom, ceiling, inRingFn);
+          if (d >= 0 && d < nearest) nearest = d;
+        }
+        if (nearest < Infinity) hits.push({ id: e.id, d: nearest, pri: e.pri });
+        return;
+      }
       if (e.hasPoly) {
         const rings = resolveRings(e);
         if (rings && rings.length && rings[0].length >= 3) {

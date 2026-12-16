@@ -46,13 +46,19 @@ for(const path of ['data/jakpus','compiled/world']) test(path+': Sunda parcels c
   for(const [id,build] of Object.entries(builders)) {
     const ring=neighbours.find(([key])=>key===id)[1];
     const counts={};
-    let top=0, low=Infinity, high=0;
+    let top=0, low=Infinity, high=0, flights=0, rearHoods=0, bankslope=false, cafeCover=false;
     ctx.LMK={put(mat,geo,fid){
       assert.ok(mat); assert.equal(fid,id);
       audit.record(geo,{fid:Number(id.slice(1)),matKey:mat});
       const p=geo.attributes.position;
       tris+=(geo.index?.count??p.count)/3;
       counts[mat]=(counts[mat]||0)+1;
+      geo.computeBoundingBox();
+      const {min,max}=geo.boundingBox;
+      if(id==='w317753794'&&mat==='ivory'&&min.z>544&&max.z<548&&max.y-min.y>2.5)flights++;
+      if(id==='w122152170'&&mat==='stone'&&min.z>601&&max.y-min.y<.28&&max.x-min.x>2.4)rearHoods++;
+      if(id==='w397395408'&&mat==='dark'&&max.y>8&&min.y>6.5&&max.z-min.z>29)bankslope=true;
+      if(id==='w383945591'&&mat==='ivory'&&min.y>2.65&&max.y<3&&max.z-min.z>10)cafeCover=true;
       let x0=Infinity,x1=-Infinity;
       for(let i=0;i<p.count;i++) {
         const x=p.getX(i),z=p.getZ(i),y=p.getY(i);
@@ -77,10 +83,12 @@ for(const path of ['data/jakpus','compiled/world']) test(path+': Sunda parcels c
     assert.ok(low>=538.4 && low<540.4,id+' threshold '+low);
     assert.ok(counts.glass>=1 && counts.paving===1);
     if(id==='w317753794') {
+      assert.equal(flights,4);
       assert.ok(counts.neon>=7 && counts.mural===2 && high>0);
     }
-    if(id==='w122152170') assert.ok(counts.red>=9);
-    if(id==='w397395408') assert.ok(counts.gold);
+    if(id==='w122152170') assert.ok(counts.red>=9&&rearHoods>=27);
+    if(id==='w397395408') assert.ok(counts.gold&&bankslope);
+    if(id==='w383945591') assert.ok(cafeCover);
   }
   fronts.sort(([x],[y])=>x-y);
   for(let i=1;i<fronts.length;i++)assert.ok(fronts[i][0]>fronts[i-1][1],fronts[i][2]+' overlaps adjacent apron');

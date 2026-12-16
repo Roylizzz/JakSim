@@ -6,7 +6,8 @@ import { roofGear } from './roof-gear.js';
 import { flowerKit } from './street-lots.js';
 import { shopRow } from './shop-row.js';
 import * as MP from './mabesad-plan.js';
-import { veteranRetail, sriwijaya, veteranMaterials } from './veteran-i.js';
+import { veteranCanal } from './veteran-i-canal.js';
+import { veteranRear, veteranRetail, sriwijaya, veteranMaterials } from './veteran-i.js';
 
 export function initMabesadVeteran(ctx) {
   const { BID, LMK, LK, ORN, REC, addDet, box, cyl, edges, ext, goldM, lampLM, orient, patch, pts2, rep, spireM, stoneLM } = ctx, { frame, hollowParapet, offR, polyLimasan, safeInset } = LK;
@@ -79,6 +80,7 @@ export function initMabesadVeteran(ctx) {
 
   /* East-facing street fronts, registered once per OSM owner. */
   const materials = veteranMaterials(ctx, paint, t, terra, slate);
+  veteranCanal(ctx,materials);
   const front = b => veteranRetail(ctx,b,b.r.id,materials);
   addDet('w493611541', front);
   addDet('w493611559', front);
@@ -86,6 +88,21 @@ export function initMabesadVeteran(ctx) {
   addDet('w493611550', front);
   addDet('w492891278', front);
   addDet('w493611560', b => { const put = colonial(b, { H: 4.4, rise: 2.6, tile: terra, wall: paint.grey }), e = edges(b.ring, 8).map(q => ({ l: q.l, f: outward(q, b.ring) })).sort((p, q) => q.l * q.f.v[0] - p.l * p.f.v[0])[0]; put(paint.grey, box(e.f, 0, 0.2, 0, e.l, 3.4, 0.4)); ['turq', 'green', 'yellow', 'blue'].forEach((c, i) => { for (let k = 0; k < 4; k++) put(paint[c], new THREE.CylinderGeometry(0.3 + k * 0.12, 0.3 + k * 0.12, 0.04, 6).rotateX(Math.PI / 2).rotateY(e.f.ry).translate(...[e.f.P(-8 + i * 5 + k * 0.5, 0.43 + k * 0.01)].flatMap(p => [p[0], 1.1 + (k * 7 + i) % 3 * 0.5, p[1]]))); }); });
+  const annex = b => veteranRear(ctx,b,materials);
+  addDet('w493611540', annex);
+  addDet('w493611542', annex);
+  addDet('w493611543', annex);
+  addDet('w493611545', annex);
+  addDet('w493611546', annex);
+  addDet('w493611547', annex);
+  addDet('w493611551', annex);
+  addDet('w493611552', annex);
+  addDet('w493611553', annex);
+  addDet('w493611555', annex);
+  addDet('w493611556', annex);
+  addDet('w493611557', annex);
+  addDet('w493611558', annex);
+  addDet('w493611563', annex);
   const hotel = b => sriwijaya(ctx,b,b.r.id,materials);
   addDet('w493611561', hotel);
   addDet('w493611562', hotel);

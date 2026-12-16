@@ -52,7 +52,7 @@ function frontage(ctx, { ring, fid }, m) {
     bar(m.paving,u,-d/2,PLINTH_EMBED_Y,w,.17-PLINTH_EMBED_Y,d);
     // Flush linear channel behind the street edge, with narrow divider bars.
     bar(m.dark,u,-d+.24,.17,w-.4,.044,.17);
-    for(let x=u-w/2+1; x<u+w/2-.4; x+=1.55) bar(m.metal,x,-d+.24,.214,.13,.035,.2);
+    for(let x=u-w/2+1; x<u+w/2-.4; x+=2.25) bar(m.metal,x,-d+.24,.214,.13,.035,.2);
   }
   function bays(u, v, count, occupied) {
     for(let i=0;i<=count;i++) {
@@ -76,10 +76,21 @@ export function buildArtotel(ctx,b,m) {
   // photographed entrance. The reveal continues into the lift/stair bay.
   apron('artotel',0,18.94,4.78);
   bar(m.glass,0,27.14,PLINTH_EMBED_Y,18.4,4.95,52.25);
-  bar(m.glass,6.5,2.83,4.8,5.45,11.75,5.72);
+  bar(m.glass,6.5,4.78,4.8,5.45,11.75,1.82);
+  for(const s of [-1,1])bar(m.glass,6.5+s*2.64,2.0,4.8,.21,11.75,3.74);
   for(const u of [-8.8,-5.2,-2.2,1,3.98,6.5,9.06])
     bar(m.metal,u,u<3 ? .69 : -.12,.59,.14,u<3 ? 4.21 : 15.96,u<3 ? .71 : .24);
   bar(m.dark,0,.69,3.69,18.1,.18,.64);
+  // The glazing wraps a light stairwell, not a void in the mural.
+  for(let i=0;i<4;i++){
+    const flight=new THREE.BoxGeometry(4.76,.24,1.54);
+    const pos=flight.attributes.position;
+    for(let j=0;j<pos.count;j++)pos.setY(j,pos.getY(j)+pos.getX(j)*(i%2?-1:1)*2.76/4.76);
+    flight.computeVertexNormals();
+    put(m.ivory,flight.rotateY(f.ry).translate(...f.P3(6.5,1.2+i%2*1.7,6.19+2.76*i)));
+  }
+  for(let i=1;i<=4;i++)bar(m.stone,6.5+(i%2?2.33:-2.33),2.05,4.69+i*2.76,.51,.24,3.66);
+  for(let i=1;i<=3;i++)bar(m.metal,6.5,.11,4.79+i*2.76,5.35,.095,.14);
   for(const u of [-6.37,-4.08]) bar(m.metal,u,.75,.59,.14,3.10,.58);
   bar(m.white,-6.55,-.88,3.75,5.42,.72,4.02);
   bar(m.dark,-6.55,-2.89,3.82,3.47,.57,.09);
@@ -129,6 +140,11 @@ export function buildArtotel(ctx,b,m) {
   const raised=[f.P(-7.2,20.79),f.P(7.5,20.79),f.P(7.5,50.41),f.P(-7.2,50.41)];
   put(m.metal,hollowParapet(raised,31.9,32.23,0,.19));
   bar(m.stone,.15,38.5,31.9,5.72,.34,14.6);
+  // Small, light service roof beside the darker rear clerestory.
+  bar(m.metal,-4.8,32.4,31.9,3.31,.65,6.2);
+  bar(m.ivory,-4.8,32.4,32.55,3.58,.14,6.55);
+  for(const v of [27.4,30,32.6,35.2,37.8,40.4])
+    bar(m.dark,5.08,v,31.9,2.6,.14,.24);
   bar(m.glass,.15,38.5,32.24,5.27,.16,14.18);
   for(let j=-4;j<=4;j++) bar(m.metal,.15,38.5+j*1.56,32.4,5.62,.12,.18);
   for(const side of [-1,1]) {
@@ -212,11 +228,18 @@ export function buildDafam(ctx,b,m) {
       bar(m.dark,u,-1.36,y+1.18,3.4,.1,.15);
     }
     for(const s of [-1,1]) for(let j=0;j<8;j++){
-      const v=4.2+j*5.17, u=s*18.75-v*.007;
+      const v=4.2+j*5.17, u=s*18.76-v*.0077;
       bar(m.glass,u,v,y+.66,.184,2.61,2.1);
       bar(m.stone,u,v,y+.43,.78,.23,2.48);
     }
-    for(let j=-4;j<=4;j++)bar(m.glass,j*3.92,46.25+j*.052,y+.71,2.13,2.58,.21);
+    // Rear bays read from Theresia. Project onto the actual skew south
+    // return so the sill and reveal do not hover outboard at either end.
+    for(let j=-4;j<=4;j++){
+      const v=46.28+j*.052;
+      bar(m.glass,j*3.92,v+.1,y+.71,2.13,2.58,.23);
+      bar(m.stone,j*3.92,v+.29,y+.48,2.52,.23,.69);
+    }
+    bar(m.ivory,-.25,46.39,y+3.7,36.72,.23,.91);
   }
   // Recessed access crown, visible from the north street.
   const crest = new THREE.Shape();
@@ -231,6 +254,10 @@ export function buildDafam(ctx,b,m) {
   bar(m.dark,-7.85,30.92,23.87,7.96,.91,.16);
   for(let j=0;j<3;j++)bar(m.metal,-7.85,30.84,24.02+j*.28,8,.105,.14);
   bar(m.stone,2.48,37,23.82,1.62,.06,15.34);
+  // Light rear service roof offset from the smaller dark access stair.
+  bar(m.stone,10.2,31.4,23.82,12.7,1.42,12.8);
+  bar(m.ivory,10.2,31.4,25.24,13.15,.19,13.26);
+  for(const x of [5.8,8.7,11.6,14.5])bar(m.metal,x,31.4,25.43,.13,.085,13.14);
   bar(m.stone,-1.015,36.97,23.82,5.37,.06,1.5);
   plant('dafam');
 }
@@ -245,7 +272,11 @@ export function buildHongKongCafe(ctx,b,m) {
   for(const u of [-4.41,-1.33,1.33,4.41]) bar(m.dark,u,-.351,.26,.17,5.76,.65);
   bar(m.wood,0,-.33,3.7,9.45,.48,.8);
   words(m.white,'HONG KONG CAFE',0,-.73,3.74,.39);
-  bar(m.dark,0,-1.41,3.35,9.7,.27,2.7);
+  bar(m.ivory,0,-1.41,3.35,9.7,.27,2.7);
+  // Narrow shelter to the right of the central walk; preserve both
+  // the Overture return to the west and the HC blade visible from Sunda.
+  bar(m.ivory,3.55,-15,2.72,2.64,.18,11.3);
+  for(const v of [-9.7,-15,-20.3])bar(m.dark,4.61,v,.17,.14,2.55,.14);
   for(const u of [-4.47,4.47])bar(m.dark,u,-2.35,.17,.19,3.18,.2);
   for(const u of [-3.06,3.06])bed(u,-3.94,3.32);
   for(const v of [-10,-16,-22]){
@@ -263,7 +294,7 @@ export function buildHongKongCafe(ctx,b,m) {
   // Preserve the extract's low pitched-roof classification (rf:1).
   const ridge=ctx.LK.frame(...f.P(0,12.5),f.a+Math.PI/2);
   bar(m.dark,0,12.5,6.48,10.32,.22,25.32);
-  put(m.wood,ctx.LK.hip(ridge,-12.66,12.66,-5.16,5.16,6.7,8.42));
+  put(m.dark,ctx.LK.hip(ridge,-12.66,12.66,-5.16,5.16,6.7,8.42));
   bar(m.dark,0,12.5,8.38,.17,.16,15.05);
   for(const s of [-1,1]) for(const v of [4,8,12,16,20]) {
     bar(m.wood,s*4.98,v,.36,.24,6.12,.24);
@@ -273,7 +304,7 @@ export function buildHongKongCafe(ctx,b,m) {
 }
 
 export function buildSundaBank(ctx,b,m) {
-  const {put,bar,face,words,apron,bed,bays,plant,utility,ext}=frontage(ctx,b,m);
+  const {f,put,bar,face,words,apron,bed,bays,plant,ext}=frontage(ctx,b,m);
   apron('bank',0,15.98,13.63);
   bays(-7.24,-5.63,3,[0,2]);
   bed(6.03,-3.72,3.3,.17,'palem');
@@ -298,6 +329,13 @@ export function buildSundaBank(ctx,b,m) {
     bar(m.glass,u,v,.81,.20,4.82,3.56);
     bar(m.white,u,v,3.22,.86,.35,3.79);
   }
-  utility(6.49);
+  // Aerial: low charcoal hipped cap with a pale return, not the default
+  // flat roof with two identical condenser housings. Keep a closed soffit.
+  const ridge=ctx.LK.frame(...f.P(-.19,14.57),f.a+Math.PI/2);
+  put(m.ivory,ctx.LK.box(ridge,0,0,6.49,29.46,.24,16.82));
+  put(m.dark,ctx.LK.hip(ridge,-14.73,14.73,-8.41,8.41,6.73,8.52));
+  put(m.metal,ctx.LK.box(ridge,0,0,8.47,12.82,.17,.24));
+  bar(m.ivory,5.94,-1.36,6.34,3.69,.22,2.68);
+  for(const u of [4.3,7.57])bar(m.white,u,-.9,6.14,.17,.2,1.88);
   plant('bank');
 }

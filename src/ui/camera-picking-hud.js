@@ -5,6 +5,7 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { animate, press } from 'motion';
 import { bindHudPanels, bindSegments } from './hud-panels.js';
+import { createCurveSelector, JAKARTA_SCHEDULE_MODES } from './curve-selector.js';
 import { createAnalyticalPicker } from '../core/analytical-picker.js';
 import {
   DISTRICT_ID_LIST,
@@ -271,8 +272,8 @@ function applyCamera() {
 }
 const clampT = () => { const g = CAM.goal; g.x = Math.max(SX0, Math.min(SX1, g.x)); g.z = Math.max(SZ0, Math.min(SZ1, g.z)); g.zoom = Math.max(CFG.zoom.min, Math.min(CFG.zoom.max, g.zoom)); };
 function panBy(dx, dy) { const g = CAM.goal, vpH = Math.max(1, innerHeight), wpp = viewH(CAM.cur.zoom) / vpH, y = CAM.cur.yaw, sp = Math.sin(PITCH); g.x += -Math.cos(y) * dx * wpp - Math.sin(y) * dy * wpp / sp; g.z += Math.sin(y) * dx * wpp - Math.cos(y) * dy * wpp / sp; clampT(); }
-function zoomAt(k, sx, sy) {
-  const kk = zoomCameraAbout(CAM, CFG, ctx, k, sx, sy, Math.max(1, innerWidth), Math.max(1, innerHeight));
+function zoomAt(k, sx, sy, allowTrack = true) {
+  const kk = zoomCameraAbout(CAM, CFG, ctx, k, sx, sy, Math.max(1, innerWidth), Math.max(1, innerHeight), allowTrack);
   if (Math.abs(kk - 1) > 1e-4) ctx.audio?.notifyZoom?.(Math.log2(kk) * 2.8);
 }
 const MOUSE = { x: -1, y: -1, dirty: false, in: false, gx: 0, gz: 0, push: 0 };
@@ -312,7 +313,8 @@ canvas.addEventListener('pointermove', e => {
     if (ctx.state.pinnedF < 0) clearFocusLock();
     const [a, b] = [...ptrs.values()];
     const d = Math.hypot(a[0] - b[0], a[1] - b[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    if (pinch0 >= 20 && d >= 16) zoomAt(Math.max(0.75, Math.min(1.35, d / pinch0)), mid[0], mid[1]);
+    const hasPanOrRot = Boolean(lastPinchMid && (Math.hypot(mid[0] - lastPinchMid[0], mid[1] - lastPinchMid[1]) > 0.25 || Math.abs(ang - pinchAng0) > 0.004));
+    if (pinch0 >= 20 && d >= 16) zoomAt(Math.max(0.75, Math.min(1.35, d / pinch0)), mid[0], mid[1], !hasPanOrRot);
     if (lastPinchMid) {
       panBy(mid[0] - lastPinchMid[0], mid[1] - lastPinchMid[1]);
       let dAng = ang - pinchAng0;
@@ -518,7 +520,7 @@ function renderTipDOM(container, fi) {
       }
       if (street?.roadId) rows.push(['Muka gerai', `${street.name || street.roadId} (${street.access === 'vehicle-capable' ? 'jalan kendaraan' : 'pejalan kaki'})`]);
     }
-    if (pr?.placeName && r.n && pr.placeName.toLowerCase() !== String(r.n).toLowerCase()) {
+    if (pr?.placeName && r.n && pr.placeName !== F.placeNameAlias && pr.placeName.toLowerCase() !== String(r.n).toLowerCase()) {
       rows.push(['Tenant / Tempat', pr.placeName]);
     }
     if (pr && pr.inferredLu > 0) {
@@ -542,7 +544,9 @@ function renderTipDOM(container, fi) {
       rows.push(['Tenant', `${logo?.displayName || 'Toko tipologi'} · ${TENANT_PROV_LABEL[tenant.provenance]}`]);
     }
     if (pr && pr.fidelityTier >= 0) rows.push(['Tier fidelitas', FIDELITY_TIER_NAME[pr.fidelityTier]]);
-    if (pr && pr.groupKind === GROUP_KIND.TOWNHOUSE_CLUSTER) {
+    if (F.compoundLabel) {
+      rows.push(['Blok', F.compoundLabel]);
+    } else if (pr && pr.groupKind === GROUP_KIND.TOWNHOUSE_CLUSTER) {
       rows.push(['Blok', `Cluster Townhouse (${pr.groupSize} unit)`]);
     } else if (pr && pr.groupKind === GROUP_KIND.ESTATE_KOMPLEK) {
       rows.push(['Blok', `Komplek Perumahan (${pr.groupSize} unit)`]);
@@ -625,10 +629,26 @@ function offsetLine(pts, d) { return pts.map((p, i) => { const a = pts[Math.max(
 const ROAD_BY_ID = new Map();
 for (let i = 0; i < ROADS.length; i++) if (ROADS[i].yfn) ROAD_BY_ID.set(ROADS[i].id, ROADS[i]);
 function outlineSegs(fi) {
-  const F = FT[fi], r = F.rec, S = []; if (!F) return S;
+  const F = FT[fi], S = []; if (!F) return S;
+  const r = F.rec;
   const seg = (a, b) => S.push(a[0], a[1], a[2], b[0], b[1], b[2]);
   const loop = (ring, y) => { for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; seg([a[0], y, a[1]], [b[0], y, b[1]]); } };
   const poly = (pts, yf) => { for (let i = 1; i < pts.length; i++) seg([pts[i - 1][0], yf(i - 1), pts[i - 1][1]], [pts[i][0], yf(i), pts[i][1]]); };
+  if (F.kind === 'b' && F.pickPrisms?.length) {
+    // Never project the full podium to tower height. Use the same stepped
+    // outlines as the analytical hit test, with sparse uprights on curves.
+    for (const { rings, bottom, top } of F.pickPrisms) {
+      const edge = miterOut(rings[0], .18);
+      if (!bottom) loop(edge, .12);
+      loop(edge, top + .12);
+      const stride = Math.max(1, Math.ceil(edge.length / 10));
+      for (let i = 0; i < edge.length; i += stride) {
+        const [x, z] = edge[i];
+        seg([x, bottom + .12, z], [x, top + .12, z]);
+      }
+    }
+    return S;
+  }
   if (F.kind === 'b') {
     const rings = r.r ? orient(r.r.map(pts2)) : null; if (!rings) return S;
     const y0 = (r.mh || 0) + 0.12, y1 = r.h + 0.18, out = miterOut(rings[0], 0.3);
@@ -773,6 +793,8 @@ const AREA_LABELS = [
   ['Pasar Baru', 'Sawah Besar', 106.83420, -6.16720, 24, 'pasarbaru', 3],
   ['Lapangan Banteng', 'Istiqlal · Katedral', 106.83480, -6.17080, 42, 'pasarbaru', 2],
   ['Kebon Sirih', 'Menteng Utara', 106.82680, -6.18350, 32, 'menteng', 1],
+  // Limit this local neighbourhood crumb to its block, not the nearby Thamrin corridor.
+  ['Gondangdia · Santa Theresia', 'Gereja Theresia', 106.82594, -6.18976, 14, 'menteng', 1, 155],
   ['Thamrin · Bundaran HI', 'Koridor CBD', 106.82300, -6.19496, 65, 'thamrin', 3],
   ['Kebon Kacang', 'Tanah Abang Timur', 106.81850, -6.19120, 34, 'tanahabang', 1],
   ['Menteng', 'Taman Suropati', 106.83260, -6.19920, 22, 'menteng', 3],
@@ -806,9 +828,9 @@ const MACROS = MACRO_AREAS.map(([key, name, lon, lat, prio], i) => {
   return M;
 });
 /* Data koordinat sub-kawasan HANYA dipakai untuk breadcrumb header #hereT (NOL elemen chip/tooltip regional di peta!) */
-const LABELS = AREA_LABELS.map(([t, d, lon, lat, h, macro, prio], i) => {
+const LABELS = AREA_LABELS.map(([t, d, lon, lat, h, macro, prio, radius = 1100], i) => {
   const [cx, cz] = toXZ(lon, lat);
-  return { t, d, macro, cx, cz, y: h, prio, i };
+  return { t, d, macro, cx, cz, y: h, prio, i, radius2: radius * radius };
 });
 /* breadcrumb header: "Menteng › Taman Suropati". Jika judul chip sudah memuat nama makro, pakai subjudul agar tidak dobel */
 const hereEl = $('#hereT');
@@ -817,9 +839,9 @@ function crumbOf(L) { const M = MACRO_BY_KEY.get(L.macro); if (!M) return L.t; c
 function updateHere() {
   if (!hereEl) return;
   const c = CAM.cur; let best = null, bd = Infinity;
-  for (const L of LABELS) { const d = (L.cx - c.x) ** 2 + (L.cz - c.z) ** 2; if (d < bd) { bd = d; best = L; } }
+  for (const L of LABELS) { const d = (L.cx - c.x) ** 2 + (L.cz - c.z) ** 2; if (d < bd && d < L.radius2) { bd = d; best = L; } }
   let txt;
-  if (best && bd < 1100 * 1100) txt = crumbOf(best);
+  if (best) txt = crumbOf(best);
   else {
     const dk = resolveJakartaDistrict(c.x, c.z, ctx.state.ZONEAT ? ctx.state.ZONEAT(c.x, c.z) : 'mixed');
     const dl = DISTRICT_DISPLAY_NAME[dk];
@@ -837,6 +859,7 @@ const _cmpLbl = (a, b) => (b.prio - a.prio) || ((b.shown ? 1 : 0) - (a.shown ? 1
 function layoutTier(list, vis, vpW, vpH, isMacro) {
   _lblAccepted.length = 0;
   const cands = [];
+  let needMeasure = false;
   for (const L of list) {
     if (vis <= 0.01) { if (L.el.style.display !== 'none') L.el.style.display = 'none'; L.shown = false; continue; }
     const [x, y, d] = project(L.cx, L.y + (isMacro ? 0 : 8), L.cz);
@@ -844,10 +867,19 @@ function layoutTier(list, vis, vpW, vpH, isMacro) {
     const onScreen = d < 1 && (REV_Z ? d > 0 : d > -1) && !inHud && x > 12 && x < vpW - (isMacro ? 12 : 120) && y > 60 && y < vpH - 20;
     if (!onScreen) { if (L.el.style.display !== 'none') L.el.style.display = 'none'; L.shown = false; continue; }
     if (L.el.style.display === 'none') L.el.style.display = 'flex';
-    if (!L.w) { L.w = L.el.offsetWidth; L.h = L.el.offsetHeight; }
-    /* makro: jangkar di tengah teks; chip: pin di kiri bawah (offset lama) */
-    const px = isMacro ? x - L.w / 2 : x + L.ox, py = isMacro ? y - L.h / 2 : y + L.oy;
-    L._x = px; L._y = py; L._sx = x; L._sy = y; cands.push(L);
+    if (!L.w) needMeasure = true;
+    L._sx = x; L._sy = y; cands.push(L);
+  }
+  if (needMeasure) {
+    for (let i = 0; i < cands.length; i++) {
+      const L = cands[i];
+      if (!L.w) { L.w = L.el.offsetWidth; L.h = L.el.offsetHeight; }
+    }
+  }
+  for (let i = 0; i < cands.length; i++) {
+    const L = cands[i];
+    L._x = isMacro ? L._sx - L.w / 2 : L._sx + L.ox;
+    L._y = isMacro ? L._sy - L.h / 2 : L._sy + L.oy;
   }
   cands.sort(_cmpLbl);
   const pad = isMacro ? 14 : 6;
@@ -933,14 +965,64 @@ $('#compass').addEventListener('click', () => { ctx.audio?.playUiTick?.('rot'); 
 bindSegments(ctx, '#wx', v => setWxMode(v));
 function setDayMode(v) {
   v = +v; CITY_SCHED.dayMode = v;
-  /* Otomatis geser jam ke momen ikonik jika user mengklik Jumat / CFD dari jam lain, agar langsung terlihat hidup! */
-  if (v === 1 && (ENV.hour < 10.7 || ENV.hour > 13.6)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 11.85; timeEl.value = ENV.hour; }
+  /* Otomatis geser jam ke momen ikonik jika user memilih Weekday (07:00) / Jumat / CFD agar langsung terlihat hidup! */
+  if (v === 0) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 7.0; timeEl.value = ENV.hour; }
+  else if (v === 1 && (ENV.hour < 10.7 || ENV.hour > 13.6)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 11.85; timeEl.value = ENV.hour; }
   else if (v === 2 && (ENV.hour < 5.8 || ENV.hour > 10.2)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 7.45; timeEl.value = ENV.hour; }
   CITY_SCHED.update(ENV.hour);
 }
 if ($('#daym')) bindSegments(ctx, '#daym', setDayMode);
-/* Default rutinitas = Jumat (index.html pre-presses that button). Set directly: setDayMode(1) would jump the clock to 11:51. */
-CITY_SCHED.dayMode = 1; CITY_SCHED.update(ENV.hour);
+function setEventMode(v) {
+  CITY_SCHED.eventMode = String(v || 'none');
+  if (CITY_SCHED.eventMode === 'ramadan' && (ENV.hour < 16.0 || ENV.hour > 21.0)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 17.85; timeEl.value = ENV.hour; }
+  else if (CITY_SCHED.eventMode === 'lebaran' && (ENV.hour < 6.0 || ENV.hour > 9.0)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 7.25; timeEl.value = ENV.hour; }
+  else if ((CITY_SCHED.eventMode === 'gbk_match' || CITY_SCHED.eventMode === 'gbk_concert') && (ENV.hour < 16.5 || ENV.hour > 22.5)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 18.25; timeEl.value = ENV.hour; }
+  else if (CITY_SCHED.eventMode === 'sat_nightlife' && (ENV.hour > 3.0 && ENV.hour < 19.0)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 20.5; timeEl.value = ENV.hour; }
+  CITY_SCHED.update(ENV.hour);
+  ctx.bldgOccGpu?.markDirty?.();
+}
+if ($('#evtm')) bindSegments(ctx, '#evtm', setEventMode);
+/* Default rutinitas = Jumat. Set directly: setDayMode(1) would jump the clock to 11:51. */
+CITY_SCHED.dayMode = 1; CITY_SCHED.eventMode = 'none'; CITY_SCHED.update(ENV.hour);
+{
+  const schedBtn = $('#schedBtn'), schedCurveEl = $('#schedCurve');
+  const schedLbl = $('#schedLbl'), schedSub = $('#schedSub'), schedIcon = $('#schedIcon');
+  const DAY_SHORT = ['Weekday', 'Friday', 'CFD'];
+  function syncSchedButton(item) {
+    if (!item) return;
+    if (schedLbl) schedLbl.textContent = item.label;
+    if (schedSub) {
+      schedSub.textContent = item.eventMode !== 'none' && item.dayMode === null
+        ? (DAY_SHORT[CITY_SCHED.dayMode] || item.sub)
+        : item.sub;
+    }
+    if (schedIcon) {
+      schedIcon.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${item.svg}</svg>`;
+    }
+    if (schedBtn) schedBtn.title = item.title;
+  }
+  if (schedBtn && schedCurveEl) {
+    const curve = createCurveSelector(ctx, {
+      trigger: schedBtn,
+      container: schedCurveEl,
+      dock: $('#dock'),
+      onSelect(item) {
+        if (item.eventMode === 'none') {
+          CITY_SCHED.eventMode = 'none';
+          setDayMode(item.dayMode);
+          ctx.bldgOccGpu?.markDirty?.();
+        } else {
+          if (item.dayMode !== null && item.dayMode !== undefined) CITY_SCHED.dayMode = item.dayMode;
+          setEventMode(item.eventMode);
+        }
+        syncSchedButton(item);
+      },
+    });
+    curve.setSelection(CITY_SCHED.dayMode, CITY_SCHED.eventMode);
+    syncSchedButton(curve.getActiveItem() || JAKARTA_SCHEDULE_MODES[1]);
+    ctx.scheduleCurve = curve;
+  }
+}
 function setProj(v) {
   v = v ? 1 : 0; CAM.goal.proj = v;
   const b = $('#pjb'); if (b) b.setAttribute('aria-pressed', String(!!v));
@@ -960,6 +1042,13 @@ const phaseOf = h => {
 };
 const phaseCondOf = h => {
   const wd = CITY_SCHED.dayMode !== 2;
+  const ev = CITY_SCHED.eventMode || 'none';
+  if (ev === 'ramadan' && h >= 2.5 && h < 4.8) return { key: 'jumat', title: 'Ramadan Sahur' };
+  if (ev === 'ramadan' && h >= 16.2 && h < 19.5) return { key: 'jumat', title: 'Ngabuburit & Buka Puasa' };
+  if (ev === 'ramadan' && h >= 19.5 && h < 21.2) return { key: 'jumat', title: 'Tarawih' };
+  if (ev === 'lebaran' && h >= 6.0 && h < 8.8) return { key: 'jumat', title: 'Shalat Idul Fitri' };
+  if (ev === 'gbk_match' && h >= 16.5 && h < 23.0) return { key: 'rush', title: 'GBK Match Surge' };
+  if (ev === 'sat_nightlife' && (h >= 19.5 || h < 2.5)) return { key: 'rush', title: 'Jakarta Nightlife' };
   if (CITY_SCHED.dayMode === 2 && h >= 6.0 && h < 10.0) return { key: 'cfd', title: 'Car Free Day (CFD)' };
   if (wd && h >= 7.0 && h < 9.25) return { key: 'rush', title: 'Morning rush hour' };
   if (CITY_SCHED.dayMode === 1 && h >= 11.2 && h < 13.4) return { key: 'jumat', title: 'Friday prayers' };

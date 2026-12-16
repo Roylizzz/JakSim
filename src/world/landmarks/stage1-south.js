@@ -1,3 +1,4 @@
+import { plantSlipiVerge } from './slipi-verges.js';
 import { initSenayanGbkDpr } from './senayan-gbk-dpr.js';
 import { initGbkVenuesDetail, OVERRIDDEN_GBK_VENUE_IDS } from './gbk-venues-detail.js';
 import { initSenayanCityZone } from './senayan-city-zone.js';
@@ -37,6 +38,7 @@ export function getSouthLandmarkTasks(ctx) {
     ['gbkPrecinctDetail', () => initGbkPrecinctDetail(ctx)],
     ['gbkRoadCorridorEngine', () => initGbkRoadCorridorEngine(ctx)],
     ['dprSenayanPalmerahBlocks', () => initDprSenayanPalmerahBlocks(ctx)],
+    ['slipiVerge', () => plantSlipiVerge(ctx)],
     ['jakselIconicVenues', () => initJakselIconicVenues(ctx)],
     ['scbdSemanggi', () => initScbdSemanggi(ctx)],
     ['scbdOuterDistrict', () => initScbdOuterDistrict(ctx)],

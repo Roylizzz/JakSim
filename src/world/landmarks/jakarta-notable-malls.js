@@ -1,3 +1,4 @@
+import { buildPejomponganJdc } from './pejompongan-junction.js';
 import { FESTIVAL_ROOFS } from './satrio-malls-plan.js';
 import * as THREE from 'three';
 import { mk3DChannelMat, put3DText } from './text-3d.js';
@@ -30,7 +31,7 @@ export const JAKARTA_NOTABLE_MALLS_CURATION = {
   w660496972: { n: 'Apartemen Ambasador Kuningan', h: 114.0, st: 3, t: 'apartments', own: true, note: 'Apartemen Ambasador Kuningan (30 lantai, 114 m): menara hunian precast putih dengan pita vertikal jendela-balkon hijau zamrud & penthouse mekanikal di sisi timur Mall Ambasador.' },
   w121129218: { n: 'Setiabudi One', h: 19.5, st: 3, t: 'mall', own: true, note: 'Setiabudi One (Jl. H.R. Rasuna Said): mal gaya hidup & bioskop memanjang dengan rangka tulang punggung baja terakota, 4 modul atap berundak, kanopi masuk setengah lingkaran, & pelataran parkir teduh.' },
   w120827484: { n: 'CityWalk Sudirman', h: 30.5, st: 3, t: 'mall', own: true, note: 'CityWalk Sudirman (Jl. K.H. Mas Mansyur): mal gaya hidup kaca-travertine modern dengan helipad kotak hijau ber-marka H di atap, layar kisi mekanikal, & promenade drop-off luas.' },
-  w120908549: { n: 'Jakarta Design Center (JDC)', h: 28.0, st: 3, t: 'mall', own: true, note: 'Jakarta Design Center (Jl. Gatot Subroto / Slipi): pusat desain & arsitektur modernis putih-krem dengan 2 pita skylight utara, monitor atrium tengah, kisi brise-soleil, & plaza masuk lengkung.' },
+  w120908549: { n: 'Jakarta Design Center (JDC)', h: 28.0, st: 3, t: 'mall', own: true, note: 'Jakarta Design Center (Jl. Gatot Subroto / Slipi): fasad renovasi dengan lis gelap, tiga kotak merah JDC dan kanopi lebar.' },
   w122152128: { n: 'City Plaza · Wisma Mulia', h: 42.0, st: 3, t: 'mall', own: true, note: 'City Plaza (Jl. Gatot Subroto): podium komersial & menara fasad sampanye berlekuk S dengan dek atap ber-penthouse mekanikal, rel BMU, & atrium skylight gergaji biru.' },
   w481734017: { n: 'Menteng Huis', h: 14.0, st: 3, t: 'mall', own: true, note: 'Menteng Huis (Jl. Cikini Raya No. 2-4): mal butik modernis Menteng beratap gelap arang dengan pita skylight panjang di tengah, bingkai kornis putih, & pelataran parkir teduh.' },
   w293807197: { n: 'Menteng Central', h: 14.5, st: 3, t: 'mall', own: true, note: 'Menteng Central (Jl. H.O.S. Cokroaminoto): pusat kuliner & komersial Menteng dengan arkade kaca reses, atap pelana metal bertingkat, & dek chiller ber-kisi.' },
@@ -123,6 +124,18 @@ export function initJakartaNotableMalls(ctx) {
     ctx.CUSTOM_STERILE_RECTS.push([x0 - 8, x1 + 8, z0 - 8, z1 + 8]);
     return { r, fid, ring, cx, cz, x0, x1, z0, z1, ang };
   };
+
+  /* 6) JAKARTA DESIGN CENTER / JDC, west forecourt facing Gatot Subroto. */
+  {
+    const m = getRec('w120908549');
+    if (m) {
+      buildPejomponganJdc(ctx, m, {
+        matSlate: mSlate, matDarkGls: mGlassWarm, matLightGr: mWhite, matAlu: mSilver,
+        matCoolGrey: mRoofDeck, matCream: mTrav, matWhite: m3dWhite, matIron: mGarVoid, matRed:m3dRed,
+      });
+      if (m.fid >= 0) Object.assign(FT[m.fid], { top: 30, hTxt: '28 m (6 lantai)', hSrc: 'Jakarta Design Center · fasad renovasi Hadiprana, 2025; dimensi perkiraan.' });
+    }
+  }
 
   /** Emit articulated recessed commercial facades + entrance canopy + grounded plinth + signage along perimeter edges. */
   const dressMallPerimeter = (info, H, opts = {}) => {
@@ -923,26 +936,6 @@ export function initJakartaNotableMalls(ctx) {
       mountLogoOnFrame(ctx, frame(m.cx - 26.0, m.z1 + 0.18, 0), 0, 0.18, 4.2, 5.4, 1.55, 0, logoIdmM, { mat: mWhite, depth: 0.22, fid: m.fid, label: 'Indomaret CityLofts Sudirman' });
 
       if (m.fid >= 0) Object.assign(FT[m.fid], { top: H + 7, hTxt: '30.5 m (6 lantai + helipad)', hSrc: 'CityWalk Sudirman (1:1 SV May 2025/Mar 2026): fasad grid putih & kaca toska, kanopi West Lobby bersirip miring, air mancur marmer gelap, Starbucks, J.CO, Indomaret, Lawson, BCA, mural HALO/CIAO & helipad utara.' });
-    }
-  }
-
-  /* 6) JAKARTA DESIGN CENTER / JDC (w120908549 — Modernist white-cream cubic mall w/ twin north skylights & central dark atrium monitor!) */
-  {
-    const m = getRec('w120908549');
-    if (m) {
-      const H = 28.0;
-      dressMallPerimeter(m, H, { wallMat: mWhite, glassMat: mGlassBlue, accentMat: mSilver, signText: 'JAKARTA DESIGN CENTER', signMat: m3dWhite, preferDir: [0, -1], floors: 6 });
-      const sb = safeRoofBox(m.ring, { margin: 2.2, maxW: 1e4, maxD: 1e4 });
-      if (sb) {
-        const fJ = frame(sb.cx, sb.cz, sb.ang);
-        const [s1x, s1z] = fJ.P(-sb.pw * 0.16, -sb.pd * 0.34);
-        const [s2x, s2z] = fJ.P( sb.pw * 0.14, -sb.pd * 0.34);
-        buildSpaceframeSkylight(LMK, ctx.LK, { kind: 'pitched', cx: s1x, cz: s1z, yRoof: H, ang: sb.ang, len: 18, span: 8.5, rise: 2.2, curbH: 0.65, nRibs: 6 }, { curb: mWhite, frame: mWhite, glass: mSkylight }, m.fid);
-        buildSpaceframeSkylight(LMK, ctx.LK, { kind: 'pitched', cx: s2x, cz: s2z, yRoof: H, ang: sb.ang, len: 14, span: 8.5, rise: 2.2, curbH: 0.65, nRibs: 5 }, { curb: mWhite, frame: mWhite, glass: mSkylight }, m.fid);
-        LMK.put(mSlate, box(fJ, 0, 0, H + 0.1, 12, 3.2, 10), m.fid);
-        buildLouveredMepYard(LMK, ctx.LK, fJ, { u: 0, v: sb.pd * 0.28, yRoof: H, w: 18, d: 11, h: 3.4, nFans: 3 }, { pad: gg.matConcreteSlab, screen: mWhite, dark: mSlate, pipe: mSilver }, m.fid);
-      }
-      if (m.fid >= 0) Object.assign(FT[m.fid], { top: H + 7, hTxt: '28 m (6 lantai)', hSrc: 'Jakarta Design Center (terverifikasi satelit z18): fasad modernis krem-putih, skylight utara kembar, & monitor atrium.' });
     }
   }
 

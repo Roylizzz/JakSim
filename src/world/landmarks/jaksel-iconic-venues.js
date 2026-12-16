@@ -1982,8 +1982,8 @@ export function initJakselIconicVenues(ctx) {
         [-3048, 4994, 3], [-3042, 5018, 11], [-3044, 5048, 6], [-3052, 5078, 11], [-3074, 5096, 3],
         [-3106, 5100, 11], [-3138, 5094, 3],
         /* Barisan palem & pohon rindang Panin Bank Center & Ratu Plaza (depan & samping) */
-        [-3136, 4946, 3], [-3120, 4946, 3], [-3076, 4946, 3], [-3060, 4944, 3],
-        [-3152, 4922, 11], [-3150, 4898, 6], [-3042, 4908, 11], [-3028, 4882, 6],
+        // The front lot and the boulevard edge now use planted Panin beds.
+        [-3152, 4922, 11], [-3150, 4898, 6],
         /* Bingkai taman halaman depan Kementerian ATR/BPN (Jl. Sisingamangaraja No. 2) */
         [-3182, 5024, 3], [-3174, 5038, 3], [-3154, 5032, 11], [-3150, 5090, 3],
         [-3174, 5096, 3], [-3184, 5112, 11], [-3214, 5034, 6], [-3224, 5120, 1],

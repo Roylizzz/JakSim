@@ -62,11 +62,16 @@ test('Layer 1: shared WorldContext & Utility AI drive contextual Jakarta diurnal
   assert.equal(isAgentScheduledIndoors(ARCH_OFFICE, undefined, wLate, 0.5), true);
   assert.equal(assignAgentArchetype('petugas_tj', 7), ARCH_STAFF);
 
-  /* Source contract: zero roleScale dwarf-shrinking assignments in trains-peds-life.js */
+  /* Source contract: zero roleScale dwarf-shrinking assignments & GPU 22-bone BAT rig wired in trains-peds-life.js */
   const pedSrc = fs.readFileSync('src/sim/trains-peds-life.js', 'utf8');
+  const rigSrc = fs.readFileSync('src/sim/human-rig-bat.js', 'utf8');
   assert.equal(/\broleScale\s*=/.test(pedSrc), false, 'roleScale shrinking assignment must never return');
-  assert.ok(pedSrc.includes('attribute vec4 aPed2;'), 'pedMat must use separate aPed2 so aPed.x seed never strobes clothing');
-  assert.ok(pedSrc.includes('float ph = aPed2.x;'), 'pedMat gait phase must come from displacement-locked aPed2.x');
+  assert.ok(pedSrc.includes("from './human-rig-bat.js'"), 'trains-peds-life.js must import GPU 22-bone BAT rig from human-rig-bat.js');
+  assert.ok(pedSrc.includes('createHumanGeometry()') && pedSrc.includes('createHumanMaterials('), 'trains-peds-life.js must instantiate procedural BAT geometry & materials');
+  assert.ok(pedSrc.includes("setAttribute('aAnim0'") && pedSrc.includes("setAttribute('aAnim1'") && pedSrc.includes("setAttribute('aMeta'"), 'pedMesh must bind instanced aAnim0/aAnim1/aMeta attributes');
+  assert.ok(pedSrc.includes('pedMesh.customDepthMaterial = pedDepthMat'), 'pedMesh must attach animated customDepthMaterial for pose-accurate DYN shadows');
+  assert.ok(rigSrc.includes('attribute vec4 aAnim0;') && rigSrc.includes('attribute vec4 aAnim1;') && rigSrc.includes('attribute vec4 aMeta;'), 'BAT shader must declare separate aAnim0/aAnim1/aMeta so aMeta.x clothing seed never strobes');
+  assert.ok(rigSrc.includes("_pedFetchClipBone(cA, aAnim0.y") && rigSrc.includes("'ped3'") && rigSrc.includes("'pedUmb'") && rigSrc.includes("'pedDepth'"), 'BAT rig must drive phase from displacement-locked aAnim0.y and keep ped3/pedUmb/pedDepth material keys');
 });
 
 test('Layer 2: 3-tier LOD classification and O(1) PedSeparationGrid avoid ghost overlaps with zero NaN', () => {

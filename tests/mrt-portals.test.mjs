@@ -56,8 +56,8 @@ test('invented pavilion spots are gone from the host modules', () => {
 // The plan is a pure function of the compiled atlas. Lock what fits, so a
 // road or data change that drops a portal fails here instead of silently.
 const EXPECT_SKIPPED = {
-  world: ['n10121357652', 'n11871166079', 'n11871166077', 'n13736908074'],
-  'world-canonical': ['n10121357652', 'n11871166079', 'n13456511728', 'n13456511730', 'n11871166077', 'n13736908074'],
+  world: ['n10121357652', 'n11871166077', 'n13736908074'],
+  'world-canonical': ['n10121357652', 'n13456511728', 'n13456511730', 'n11871166077', 'n13736908074'],
 };
 
 for (const variant of ['world', 'world-canonical']) test('portal envelopes clear asphalt, walks, buildings and each other: ' + variant, t => {
@@ -81,7 +81,17 @@ for (const variant of ['world', 'world-canonical']) test('portal envelopes clear
   for (const [id, node] of MRT_PORTAL_SHELL_HOSTS) {
     const b = data.find(r => r.id === id), n = MRT_PORTAL_NODES.find(m => m.node === node);
     const ring = pts2(b.r[0]), c = ring.reduce((s, [x, z]) => [s[0] + x / ring.length, s[1] + z / ring.length], [0, 0]);
-    assert.ok(Math.hypot(c[0] - n.x, c[1] - n.z) < 8, id + ' is not at ' + node);
+    if (id==='w492893119') {
+      // 25.5 m long: the doorway lies at the street end, not in its centre.
+      const entry=plan.active.find(p=>p.node===node);
+      assert.ok(entry && entry.ref==='B' && entry.tx<-.999);
+      for (const u of [0,entry.depth]) for (const v of [-entry.hw,entry.hw]) {
+        const [x,z]=entry.at(u,v);
+        assert.ok(x>Math.min(...ring.map(p=>p[0])) && x<Math.max(...ring.map(p=>p[0])));
+        assert.ok(z>Math.min(...ring.map(p=>p[1])) && z<Math.max(...ring.map(p=>p[1])));
+      }
+      assert.ok(Math.hypot(...entry.at(entry.depth/2,0).map((a,i)=>a-c[i]))<1);
+    } else assert.ok(Math.hypot(c[0] - n.x, c[1] - n.z) < 8, id + ' is not at ' + node);
   }
   const ids = new Set(data.filter(r => r.k === 'b').map(r => r.id));
   for (const id of Object.keys(MRT_PORTAL_SHELL_CURATION)) assert.ok(ids.has(id), 'shell ' + id + ' missing from ' + variant);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import {
-  HI_FOOTPRINT_ID, HI_SLAB, HI_WING, HI_TERRACE, HI_LOBBY, HI_PORTE, HI_PODIUM, rectRing, hiSlabRoof, hiWingRoof, wingVaults,
+  HI_FOOTPRINT_ID, HI_SLAB, HI_WING, HI_TERRACE, HI_LOBBY, HI_PORTE, HI_PODIUM, HI_GARDEN, rectRing, hiSlabRoof, hiWingRoof, wingVaults,
 } from '../src/world/landmarks/hotel-indonesia-plan.js';
 
 const raw = JSON.parse(gunzipSync(readFileSync(new URL('../public/data/jakpus.json.gz', import.meta.url))));
@@ -53,12 +53,15 @@ test('massing parts abut without overlapping', () => {
   assert.equal(HI_PODIUM.ring[2][0], HI_SLAB.x0);
 });
 
-test('the slab clears the wing and podium, and the sign wall rises above the wing roof', () => {
-  assert.ok(hiSlabRoof() > hiWingRoof() + 10 && hiSlabRoof() > HI_PODIUM.h + 10 && hiWingRoof() > HI_LOBBY.h);
+test('long teal east-west Ramayana rises above white 8-storey Ganesha, sign wall clears crown', () => {
+  assert.equal(HI_WING.floors+1,14);
+  assert.equal(HI_SLAB.floors+1,8);
+  assert.ok(HI_WING.x1-HI_WING.x0>120 && HI_SLAB.z1-HI_SLAB.z0>90);
+  assert.ok(hiWingRoof() > hiSlabRoof() + 10 && hiWingRoof() > HI_PODIUM.h + 10 && hiSlabRoof() > HI_LOBBY.h);
   assert.ok(HI_WING.endWall.top - hiWingRoof() > 2 * HI_WING.sign.charH);
   const v = wingVaults();
   assert.equal(v.length, HI_WING.vaults);
-  assert.ok(v[0].x0 >= HI_SLAB.x0 && v.at(-1).x1 <= HI_WING.endWall.x0 + 1e-9);
+  assert.ok(v[0].x0 >= HI_WING.x0 && v.at(-1).x1 <= HI_WING.endWall.x0 + 1e-9);
 });
 
 test('porte-cochere spans the drop-off lane with its columns off every carriageway', () => {
@@ -70,4 +73,18 @@ test('porte-cochere spans the drop-off lane with its columns off every carriagew
     assert.ok(!inside([HI_PORTE.colX, z], FOOT));
   }
   assert.equal(HI_PORTE.x0, HI_LOBBY.x1);
+});
+
+test('Sky Pool on shared mall roof west of the drum, never atop the bedrooms or the PV field', () => {
+  for(const name of ['jakpus','jakpus-canonical']){
+    const rows=JSON.parse(gunzipSync(readFileSync(new URL('../public/data/'+name+'.json.gz',import.meta.url))));
+    const host=pairs(rows.find(r=>r.id==='w120691243').r[0]);
+    for(const corner of rectRing(HI_GARDEN))assert.ok(inside(corner,host),name+' '+corner);
+    for(const [u,v] of HI_GARDEN.pool){
+      const p=[u-668,v+1310];
+      assert.ok(inside(p,rectRing(HI_GARDEN))&&inside(p,host)&&!inside(p,FOOT));
+    }
+    assert.equal(HI_GARDEN.z1,HI_WING.z0);
+    assert.ok(HI_GARDEN.deck<hiWingRoof() && HI_GARDEN.deck>HI_PODIUM.h+1.35);
+  }
 });

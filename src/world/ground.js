@@ -1,3 +1,5 @@
+import { WISMA_LOT } from './streetscape/wisma-mandiri-access.js';
+import { isPaninLot } from './streetscape/panin-plan.js';
 import * as THREE from 'three';
 import { installCraterShader } from '../disaster/crater-shader.js';
 import { addFountainBasin, basinUniforms, DRY_BASIN_GLSL, markBasinWater } from '../disaster/fountain-basins.js';
@@ -137,6 +139,7 @@ const terrain = (() => {
     addBBox(x0 - 20, z0 - 20, x1 + 20, z1 + 20);
   }
   const FLAT_BOXES = [
+    [-471, -27, -300, 181], // Wisma Mandiri I/II and Thamrin 10: keep grass below the paved alleys and MRT works.
     HABITAT_LOT6_DATUM, // Habitat Park boardwalk, viewing apron and pond (Lot 6)
     [-510, -1355, 405, -360], // Full Taman Monas (central plaza, cross-axes, Plaza Selatan, South Pool, IRTI, Galeri MRT, Taman Rusa)
     [-875, -1435, -635, -1175], // Petojo Selatan superblock (Grha PPI, Masjid Al Mubaarok, Aroem Resto, Kampung Kecil & w1434974438/439 parking lots)
@@ -494,7 +497,15 @@ const GROUND_FRAG = {
           c = srgb(mix(vec3(0.38,0.36,0.34),vec3(0.50,0.46,0.41),_rdN)) * (1.0 - 0.20 * grout);
         } else c = srgb(mix(vec3(0.39,0.33,0.25),vec3(0.56,0.48,0.36),_rdN));
       }
-      if (isBus > 0.5) c = srgb(mix(vec3(0.42,0.24,0.22), vec3(0.50,0.30,0.27), _rdN));
+      if (isBus > 0.5) {
+        c = srgb(mix(vec3(0.42,0.24,0.22), vec3(0.50,0.30,0.27), _rdN));
+        // HI's concrete running strip, inside the existing directional
+        // busway (not a second mesh over the crossing or a new lane).
+        if (finish > 9.5 && vWPos.z >= 1019.5) {
+          float edge = smoothstep(0.30,0.40 + acFw,min(ac,wR-ac));
+          c = mix(c, srgb(mix(vec3(0.46,0.45,0.43),vec3(0.55,0.54,0.52),_rdN)),edge);
+        }
+      }
       if (isFoot > 0.5 && finish > 8.5) {
         // Sudirman: ashlar set to the tangent. Integrate the 30 cm
         // tactile guide into the host ribbon, not a coincident decal.
@@ -523,6 +534,15 @@ const GROUND_FRAG = {
         float dashSym = abs(fract(al / 9.0) - 0.5);
         float dashPat = mix(0.46, 1.0 - smoothstep(max(0.0, 0.23 - dashFw * 0.75), 0.23 + dashFw * 0.75, dashSym), dashFade);
         float mk = (1.0 - smoothstep(stripeW, stripeW + aaAc, abs(ac - 0.3))) * (1.0 - muteNeg) + (1.0 - smoothstep(stripeW, stripeW + aaAc, abs(ac - (wR - 0.3)))) * (1.0 - mutePos);
+        if (finish > 10.5 && finish < 11.5) {
+          // Veteran I runs north. The east/canal edge is the negative
+          // normal. Paint on the existing ribbon, never a second road.
+          float run = smoothstep(8.0,12.0,al) * (1.0 - smoothstep(210.0,216.0,al));
+          float band = 1.0 - smoothstep(0.45,0.49 + aaAc,abs(ac - 0.91));
+          float paint = run * endF * (1.0 - muteNeg) * detP;
+          c = mix(c, srgb(vec3(0.16,0.45,0.33)), 0.76 * band * paint);
+          mk = max(mk, (1.0 - smoothstep(0.045,0.045 + aaAc,abs(ac-1.45))) * dashPat * paint);
+        }
         if (finish > 3.5 && finish < 6.5) {
           // Positive normal = left kerb. Leave hospital gates and junctions clear.
           float d = wR - ac;
@@ -542,7 +562,7 @@ const GROUND_FRAG = {
           mk = max(mk, _ln * _ctr);
         }
         float _inHarmOpen = step(-785.0, vWPos.x) * step(vWPos.x, -668.0) * step(-1822.0, vWPos.z) * step(vWPos.z, -1718.0);
-        if (finish > 6.5) mk = 0.0; // unlined: preserve kerb and real crossings
+        if (finish > 6.5 && finish < 10.5 && (finish < 9.5 || vWPos.z >= 1019.5)) mk = 0.0; // unlined: preserve kerb and real crossings
         mk *= endF * step(1.5, cls) * (1.0 - noMark) * (1.0 - _inHarmOpen);
         float zeb = 0.0;
         if (cls > 3.5 && isBus < 0.5 && noZeb < 0.5 && noMark < 0.5 && Lr > 40.0) {
@@ -1418,7 +1438,7 @@ const waterMat = patch(_waterRawMat, 'water4', sh => {
     let [k] = AREA_KIND[r.t] || [1, 0.08], y = ADEPTH.get(r) ?? 0.08;
     // Gambir has surveyed parcel bounds and individually fitted parking rows.
     // Do not paint the shader's world-aligned phantom stalls across the aisles.
-    if (r.id==='w1160588289' && k===8) k=3;
+    if (k===8 && (r.id==='w1160588289' || r.id===WISMA_LOT || isPaninLot(r.id))) k=3;
     /* 'pf' (platform) hanya peron bila dekat rel (≤ 25 m dari garis rel OSM). Di Taman Monas & plaza, tag yang sama dipakai untuk pelataran pejalan
        kaki → dulu jadi pelat beige 0,9 m dengan bayangan tajam di tengah taman. Di luar rel: paving rata tanah (seperti 'pv') */
     if (r.t === 'pf') { const c0 = centroid(rings[0]); let nearRail = false; for (const l of REC.l) { if (l.tn || (l.y || 0) < -0.5) continue; const P = l.p; for (let i = 0; i + 1 < P.length && !nearRail; i += 2) if (Math.hypot(P[i] * Qd - c0[0], P[i + 1] * Qd - c0[1]) < 25 + Math.sqrt(Math.abs(areaR(rings[0]))) / 2) nearRail = true; if (nearRail) break; } if (!nearRail) { k = 3; r.t = 'pv'; } else y = 0.9; }

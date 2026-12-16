@@ -38,14 +38,14 @@ function parcel(ctx, {ring, fid}, m, key) {
   }
   // Compact, low roof screens. No copied plant layout or invented solar array.
   function plant(y,w,d) {
-    const p = safeRoofBox(ring,{maxW:w,maxD:d,margin:1.8});
-    if(!p) return;
-    const f = frame(p.cx,p.cz,p.ang);
-    bar(m.trim,f,0,0,y,p.pw,.18,p.pd);
+    const rb = safeRoofBox(ring,{maxW:w,maxD:d,margin:1.8});
+    if(!rb) return;
+    const f = frame(rb.cx,rb.cz,rb.ang);
+    bar(m.trim,f,0,0,y,rb.pw,.18,rb.pd);
     for(const u of [-.27,.27]) {
-      bar(m.stone,f,u*p.pw,0,y+.18,.39*p.pw,.84,p.pd*.82);
-      bar(m.roof,f,u*p.pw,0,y+1.02,.32*p.pw,.08,p.pd*.62);
-      for(let i=-2;i<=2;i++) bar(m.trim,f,u*p.pw+i*.056*p.pw,0,y+1.1,.13,.075,.57*p.pd);
+      bar(m.stone,f,u*rb.pw,0,y+.18,.39*rb.pw,.84,rb.pd*.82);
+      bar(m.roof,f,u*rb.pw,0,y+1.02,.32*rb.pw,.08,rb.pd*.62);
+      for(let i=-2;i<=2;i++) bar(m.trim,f,u*rb.pw+i*.056*rb.pw,0,y+1.1,.13,.075,.57*rb.pd);
     }
   }
   return {put,bar,slab,rim,axis,pave,bed,plant,finish};

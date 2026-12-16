@@ -1,3 +1,4 @@
+import { buildMercureSabang } from './thamrin-hotel-passes.js';
 import { civicKit } from './civic-kit.js';
 import { midriseKit } from './midrise-kit.js';
 import * as THREE from 'three';
@@ -2089,61 +2090,11 @@ export function initMonasSouthAndRing(ctx) {
     mountLogoOnFrame(ctx, o, wuLeft - wingW * 0.5 - 0.72, vM, H - 2.0, Math.min(18, vS * 0.72), 3.0, -Math.PI * 0.5, sArya, { mat: matDanaWhite, depth: 0.48, fid, label: 'Aryaduta_W' });
   });
 
-  /* E2) HOTEL MERCURE JAKARTA SABANG (r8386148, 34m — 1:1 MERCURE_SABANG.JPG!)
-         Reflective teal-blue glass + warm guestroom glow + projecting stepped glass bays +
-         white perforated batik screen + glowing coffered entrance canopy + central courtyard pool! */
-  addDet('r8386148', ({ r, fid, ring, o, cx, cz, scaleR }) => {
-    const H = 34;
-    const rings = orient(r.r.map(pts2));
-    /* Build hollow perimeter walls preserving the real central courtyard hole (holes: 1) OPEN TO THE SKY! */
-    LMK.put(matBlackGran,  ext(rings, 0, 4.2), fid);
-    LMK.put(matMercTealG,  ext(rings, 4.2, H - 1.4), fid);
-    LMK.put(matCivicRoof,  ext(rings, H - 1.4, H), fid);
-    LMK.put(matCivicBurg,  hollowParapet(scaleR(ring, 1.012), H - 0.6, H + 1.15, 0.25, 0.95), fid);
-    const eS = pickFacingEdge(ring, cx, cz, 0, 1, 14);
-    put3DOnEdge(eS, cx, cz, H - 2.65, 'MERCURE', mat3DWhite, 1.95, 0.40, fid, 0.42, matCivicBurg, 3.05, 0.68);
-    /* Rooftop sky-lounge & solar deck perched cleanly on the south roof wing without covering the courtyard hole */
-    LMK.put(matDarkCharc,  new THREE.BoxGeometry(16.0, 2.2, 8.5).translate(cx, H + 1.1, cz + 15.5), fid);
-    for (const dx of [-14, 14]) LMK.put(matSolar, new THREE.BoxGeometry(8.5, 0.24, 6.2).translate(cx + dx, H + 0.30, cz + 15.5), fid);
-    LMK.put(w1Green,       new THREE.BoxGeometry(24.0, 0.32, 5.2).translate(cx, H + 0.16, cz - 17.5), fid);
-    /* Crisp silver curtain-wall floor mullions keeping the courtyard hole open */
-    const outExp = [scaleR(ring, 1.004), ...rings.slice(1)];
-    for (let y = 7.6; y < H - 1.5; y += 3.5) {
-      LMK.put(matAluSilver, ext(outExp, y, y + 0.34), fid);
-    }
-    /* Central courtyard turquoise swimming pool + sun loungers & parasols right inside the real OSM courtyard hole! */
-    if (rings.length > 1) {
-      const holeC = centroid(rings[1]);
-      LMK.put(woodLM,  new THREE.BoxGeometry(16, 0.35, 14).translate(holeC[0], 0.25, holeC[1]), fid);
-      LMK.put(w1Pool,  new THREE.BoxGeometry(12.5, 0.25, 9.5).translate(holeC[0], 0.44, holeC[1]), fid);
-      for (const dx of [-4.0, 0, 4.0]) {
-        LMK.put(matWhiteClean, new THREE.BoxGeometry(1.0, 0.28, 2.0).translate(holeC[0] + dx, 0.56, holeC[1] + 5.6), fid);
-        LMK.put(w1Bronze,      cyl(holeC[0] + dx, holeC[1] + 5.8, 0.56, 2.1, 0.05, 0.06, 6), fid);
-        LMK.put(matWhiteClean, cyl(holeC[0] + dx, holeC[1] + 5.8, 2.65, 0.22, 1.25, 0.14, 8), fid);
-      }
-      addPalm(holeC[0] - 6.8, holeC[1], 0.40, 5.8, fid);
-      addPalm(holeC[0] + 6.8, holeC[1], 0.40, 5.8, fid);
-    }
-    /* Street-facing Jl. H. Agus Salim (-X) signature + TRUE 3D EXTRUDED WHITE-ON-BURGUNDY "MERCURE" lettering + queued Blue Bird taxis! */
-    const eW = pickFacingEdge(ring, cx, cz, -1, 0, 14);
-    if (eW) {
-      const fW = frame(eW.mx, eW.mz, Math.atan2(-eW.ox, eW.oz));
-      LMK.put(matDanaWhite, box(fW, -eW.l * 0.32, 0.22, 4.5, eW.l * 0.24, H - 6.5, 0.72), fid);
-      for (const lv of [10, 18, 25]) {
-        LMK.put(matMercTealG, box(fW, eW.l * 0.26, 0.65, lv, eW.l * 0.30, 5.6, 1.65), fid);
-        LMK.put(matAluSilver, box(fW, eW.l * 0.26, 0.70, lv + 5.5, eW.l * 0.31, 0.32, 1.72), fid);
-      }
-      LMK.put(matAluSilver,  box(fW, 0, 2.6, 5.4, 14.5, 0.65, 6.8), fid);
-      LMK.put(matWarmSoffit, box(fW, 0, 2.5, 5.15, 13.0, 0.22, 5.6), fid);
-      for (const du of [-6.0, 6.0]) LMK.put(matAluSilver, cyl(...fW.P(du, 5.2), -0.2, 5.65, 0.26, 0.24, 8), fid);
-      put3DOnEdge(eW, cx, cz, 6.28, 'MERCURE', mat3DWhite, 1.25, 0.28, fid, 5.82, matCivicBurg, 2.05, 0.60);
-      put3DOnEdge(eW, cx, cz, H - 2.65, 'MERCURE', mat3DWhite, 1.95, 0.40, fid, 0.42, matCivicBurg, 3.05, 0.68);
-      for (let ci = 0; ci < 3; ci++) {
-        const [tx, tz] = fW.P(-6.5 + ci * 6.5, 8.2);
-        putCivicCar(tx, tz, fW.a, ci % 2 === 0 ? matCarTaxi : matCarBlk, 0.22);
-      }
-    }
-  });
+  addDet('r8386148', site => buildMercureSabang(ctx, site, {
+    dark: matBlackGran, stone: matDanaWhite, roof: matCivicRoof, glass: matMercTealG,
+    metal: matAluSilver, water: w1Pool, deck: woodLM, paving: matAndesite,
+    earth: matCivicBurg, leaf: ctx.matLeafL, letters: mat3DWhite,
+  }));
 
   /* E3) MAHKAMAH KONSTITUSI Gedung I and the street frontage shared with Gedung II: mk-complex.js, mk-site-plan.js */
   const mkMats = {

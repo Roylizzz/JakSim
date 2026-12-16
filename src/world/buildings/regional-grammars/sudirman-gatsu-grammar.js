@@ -109,8 +109,8 @@ export const SG_VERIFIED_BUILDINGS = {
   //  w120827475 Wisma ANZ & w484873756 Sudirman Suites promoted to own:true in sudirman-benhil-precinct-plan.js)
 
   // SG-6 Gatot Subroto West (Slipi - Pejompongan - BPK; w626432196 Menara Pejompongan BNI now bespoke-owned in dpr-senayan-palmerah-blocks.js)
-  w122159905:  { n: 'Apartemen Semanggi', t: 'apartments', st: 1 },
-  w493550878:  { n: 'GP Plaza Slipi', t: 'apartments', st: 2 },
+  // Apartments w122159905: single owner in pejompongan-junction.js.
+  // GP Plaza now has one bespoke owner in manggala-gp.js.
 
   // SG-7 Gatot Subroto East (Kuningan - Kemenaker - Tendean - Pancoran)
   w107147947:  { n: 'Menara Global Gatot Subroto', t: 'office', st: 2 },

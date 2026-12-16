@@ -1,8 +1,9 @@
+import { hotelSite } from './hotel-site.js';
 import * as THREE from 'three';
 import { put3DText, measure3DText } from './text-3d.js';
 import { putRecessedFacadeRing, putMiteredParapetCrown } from './tectonic-grammar.js';
 import {
-  HI_SLAB, HI_WING, HI_TERRACE, HI_LOBBY, HI_PORTE, HI_PODIUM, HI_NO_TREE_RECTS, rectRing, hiSlabRoof, hiWingRoof, slabFloors, wingVaults,
+  HI_SLAB, HI_WING, HI_GARDEN, HI_TERRACE, HI_LOBBY, HI_PORTE, HI_PODIUM, HI_NO_TREE_RECTS, rectRing, hiSlabRoof, hiWingRoof, slabFloors, wingVaults,
 } from './hotel-indonesia-plan.js';
 import { registerParcelExclusion } from '../arch/parcel-ledger.js';
 
@@ -22,49 +23,53 @@ export function buildHotelIndonesia(ctx, M, fid) {
   /* Axis-aligned box from world bounds. */
   const bx = (m, x0, x1, z0, z1, y0, y1) => put(m, box(X, (x0 + x1) / 2, (z0 + z1) / 2, y0, x1 - x0, y1 - y0, z1 - z0));
 
-  /* ---- Main slab: 14 storeys, teal ribbon glazing behind thin white floor edges, solid tan stone end walls. ---- */
-  const S = HI_SLAB, yS = hiSlabRoof(), gIn = 0.62, eW = S.endWall;
-  bx(M.lobbyGlass, S.x0 + 1.2, S.x1 - 1.2, S.z0 + eW, S.z1 - eW, -0.1, S.ground);
-  bx(M.glass, S.x0 + gIn, S.x1 - gIn, S.z0 + eW, S.z1 - eW, S.ground, yS);
-  for (const y of slabFloors()) bx(M.white, S.x0, S.x1, S.z0 + eW, S.z1 - eW, y - 0.16, y + 0.16);
-  for (const [xg, s] of [[S.x0 + gIn, -1], [S.x1 - gIn, 1]]) {
-    for (let z = S.z0 + eW + 1.8; z < S.z1 - eW - 0.4; z += 1.8) bx(M.dark, xg - 0.06 + s * 0.06, xg + 0.06 + s * 0.06, z - 0.05, z + 0.05, S.ground, yS);
-    /* Ground-floor stone piers carry the first floor edge; the lobby glass sits behind them. */
-    for (let z = S.z0 + eW + 3.0; z < S.z1 - eW - 1; z += 6.0) bx(mTanStone, xg - 0.35, xg + 0.35, z - 0.4, z + 0.4, -0.15, S.ground);
+  // Ganesha: the low white return seen from the roundabout. Private loggias
+  // occupy two stacks in the central reveal, not the entire guest-room grid.
+  const S=HI_SLAB,yS=hiSlabRoof(),W=HI_WING,yW=hiWingRoof(),EW=W.endWall;
+  bx(M.lobbyGlass,S.x0+.7,S.x1-1.1,S.z0+S.endWall,S.z1,-.15,S.ground);
+  const body=ccw(rectRing({...S,z0:S.z0+S.endWall}));
+  putRecessedFacadeRing(LMK,LK,{wall:M.cream,glass:M.glass,slab:M.white,winFrame:M.white},
+    body,0,0,S.ground,yS,fid,{floorH:S.floorH,bayW:3.85,recess:.59,spandrelH:1.08,pierW:.34,cornerPierW:.81,openingMode:'framed'});
+  for(let z=S.z0+2.4;z<S.z1;z+=5.6)bx(mTanStone,S.x1-.85,S.x1-.21,z-.28,z+.28,-.15,S.ground);
+  bx(mTanStone,S.x0,S.x1,S.z0,S.z0+S.endWall,-.15,yS+.92);
+  putMiteredParapetCrown(LMK,LK,{wall:M.white,coping:M.white,roof:mMembrane},body,yS,.92,fid,{wallThick:.36,corniceOut:.14});
+  for(const y of slabFloors().slice(2,-1))for(const z of [1282,1294]){
+    bx(M.white,S.x1-.32,S.x1+1.35,z-2.45,z+2.45,y-.23,y+.09);
+    bx(M.cream,S.x1+1.13,S.x1+1.35,z-2.45,z+2.45,y+.09,y+1.07);
+    for(const side of [-2.34,2.34])bx(M.white,S.x1-.1,S.x1+1.13,z+side-.11,z+side+.11,y+.09,y+1.07);
+    bx(M.dark,S.x1+1.08,S.x1+1.4,z-2.48,z+2.48,y+1.07,y+1.17);
   }
-  for (const [z0, z1] of [[S.z0, S.z0 + eW], [S.z1 - eW, S.z1]]) bx(mTanStone, S.x0 - 0.25, S.x1 + 0.25, z0, z1, -0.15, yS + S.parapet + 0.5);
-  {
-    const roof = ccw(rectRing({ x0: S.x0, x1: S.x1, z0: S.z0 + eW, z1: S.z1 - eW }));
-    put(mMembrane, ext([roof], yS - 0.2, yS + 0.12));
-    put(M.white, hollowParapet(roof, yS, yS + S.parapet, 0, 0.35));
-    /* Roof plant: lift motor room on the core, two louvred cooling towers and a service walkway between them. */
-    const cx = (S.x0 + S.x1) / 2;
-    bx(mTanStone, cx - 4.2, cx + 4.2, 1281, 1297, yS + 0.12, yS + 4.4);
-    bx(M.white, cx - 4.5, cx + 4.5, 1280.7, 1297.3, yS + 4.4, yS + 4.75);
-    for (const zc of [1256, 1264.5]) {
-      bx(M.louver, cx - 3.3, cx + 3.3, zc - 3.3, zc + 3.3, yS + 0.12, yS + 3.6);
-      bx(M.dark, cx - 3.4, cx + 3.4, zc - 3.4, zc + 3.4, yS + 3.6, yS + 3.8);
-      for (const [dx, dz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) put(M.dark, cyl(cx + dx, zc + dz, yS + 3.8, 0.7, 1.25, 1.25, 12));
-    }
-    bx(M.grating, cx - 0.6, cx + 0.6, 1268.5, 1280.7, yS + 0.12, yS + 0.28);
-  }
+  for(const side of [-1,1])bx(mSeam,-616,-600,S.z0+46+side*20-6,S.z0+46+side*20+6,yS,yS+.41);
 
-  /* ---- White south wing: punched window grid, stone east end wall carrying KEMPINSKI, segmented vaulted roof. ---- */
-  const W = HI_WING, yW = hiWingRoof(), EW = W.endWall;
-  const wingRing = ccw(rectRing({ x0: W.x0, x1: EW.x0, z0: W.z0, z1: W.z1 }));
-  bx(M.lobbyGlass, W.x0 + 0.8, EW.x0, W.z0 + 0.8, W.z1 - 0.8, -0.1, W.ground);
-  for (let x = W.x0 + 4; x < EW.x0 - 1; x += 5.4) for (const z of [W.z0 + 0.5, W.z1 - 0.5]) bx(mTanStone, x - 0.35, x + 0.35, z - 0.35, z + 0.35, -0.15, W.ground);
-  putRecessedFacadeRing(LMK, LK, { wall: M.cream, glass: M.glass, slab: M.white, winFrame: M.white }, wingRing, 0, 0, W.ground, yW, fid,
-    { floorH: W.floorH, bayW: 3.6, recess: 0.5, spandrelH: 1.25, pierW: 0.62, cornerPierW: 1.0, openingMode: 'framed' });
-  putMiteredParapetCrown(LMK, LK, { wall: M.white, coping: M.white, roof: mMembrane }, wingRing, yW, 0.9, fid, { wallThick: 0.4, corniceOut: 0.22 });
+  // Ramayana: teal spandrels, thin paired slab edges and a scalloped crown
+  // across the eastern part only. The west service bay abuts the garden.
+  bx(M.lobbyGlass,W.x0+.6,EW.x0,W.z0+.8,W.z1-.8,-.1,W.ground);
+  for(let x=W.x0+3;x<EW.x0-1;x+=5.6)for(const z of [W.z0+.5,W.z1-.5])
+    bx(mTanStone,x-.32,x+.32,z-.33,z+.33,-.15,W.ground);
+  bx(M.glass,W.x0+.55,EW.x0,W.z0+.59,W.z1-.59,W.ground,yW);
+  bx(mTanStone,W.x0,W.x0+.55,W.z0,W.z1,-.15,yW+2.1);
+  for(let i=0;i<=W.floors;i++){
+    const y=W.ground+i*W.floorH;
+    bx(M.white,W.x0+.42,EW.x0,W.z0,W.z1,y-.16,y+.08);
+    if(i===W.floors)break;
+    for(const z of [W.z0+.35,W.z1-.35]){
+      bx(M.teal,W.x0+.55,EW.x0,z-.25,z+.25,y+.08,y+.83);
+      bx(mSeam,W.x0+.55,EW.x0,z-.32,z+.32,y+.83,y+.91);
+    }
+  }
+  for(let x=W.x0+1.6;x<EW.x0;x+=1.84)
+    bx(mSeam,x-.045,x+.045,W.z0+.39,W.z0+.64,W.ground,yW);
+  bx(M.cream,W.x0,W.vaultFrom,W.z0+.17,W.z1-.17,yW+.08,yW+2.2);
+  bx(mMembrane,W.x0,W.vaultFrom,W.z0-.3,W.z1+.3,yW+2.2,yW+2.45);
+  bx(M.glass,W.vaultFrom,EW.x0,W.z0+.6,W.z1-.6,yW+.08,yW+2.12);
   for (const v of wingVaults()) {
-    const span = v.x1 - v.x0 - 0.5, r = span / 2, sh = new THREE.Shape();
-    sh.moveTo(-r, 0);
-    for (let i = 1; i <= 16; i++) { const t = Math.PI * (1 - i / 16); sh.lineTo(r * Math.cos(t), W.vaultRise * Math.sin(t)); }
-    const len = W.z1 - W.z0 - 1.6;
-    const g = new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: false, curveSegments: 1 }).translate((v.x0 + v.x1) / 2, yW + 0.35, W.z0 + 0.8);
-    put(mSeam, g);
-    bx(M.white, v.x0 - 0.25, v.x0 + 0.25, W.z0 + 0.6, W.z1 - 0.6, yW, yW + 0.55);
+    const r=(v.x1-v.x0)/2,sh=new THREE.Shape();
+    sh.moveTo(-r,0);
+    for(let i=1;i<=14;i++){
+      const t=Math.PI*(1-i/14);sh.lineTo(r*Math.cos(t),W.vaultRise*Math.sin(t));
+    }
+    const g=new THREE.ExtrudeGeometry(sh,{depth:W.z1-W.z0+1.4,bevelEnabled:false,curveSegments:1});
+    put(mSeam,g.translate((v.x0+v.x1)/2,yW+2.12,W.z0-.7));
   }
   bx(mTanStone, EW.x0, EW.x1, W.z0 - 0.4, W.z1 + 0.4, -0.15, EW.top);
   bx(M.white, EW.x0 - 0.1, EW.x1 + 0.1, W.z0 - 0.5, W.z1 + 0.5, EW.top, EW.top + 0.25);
@@ -85,10 +90,9 @@ export function buildHotelIndonesia(ctx, M, fid) {
     for (const [a, b] of [[[T.x0 + 0.25, T.z0 + 0.25], [T.x1 - 0.25, T.z0 + 0.25]], [[T.x0 + 0.25, T.z0 + 0.25], [T.x0 + 0.25, T.z1]], [[T.x1 - 0.25, T.z0 + 0.25], [T.x1 - 0.25, T.z1]]]) {
       bx(M.railGlass, Math.min(a[0], b[0]) - 0.03, Math.max(a[0], b[0]) + 0.03, Math.min(a[1], b[1]) - 0.03, Math.max(a[1], b[1]) + 0.03, T.h - 0.7, T.h + 0.4);
     }
-    for (let x = T.x0 + 3; x < T.x1 - 2; x += 5) {
-      bx(mTanStone, x - 0.6, x + 0.6, T.z0 + 0.6, T.z0 + 1.8, T.h - 0.7, T.h - 0.1);
-      put(M.leafD, new THREE.IcosahedronGeometry(0.75, 1).scale(1.1, 0.8, 1.1).translate(x, T.h + 0.35, T.z0 + 1.2));
-    }
+    const terrace=hotelSite(ctx,fid,X,M,'hi-ramayana-terrace');
+    for(const x of [-579.5,-574.5,-564.8,-560.2])terrace.bed(x,T.z0+1.53,2.4,1.22,T.h-.7);
+    terrace.finish();
   }
 
   /* ---- East lobby on the drop-off lane and its porte-cochere. ---- */
@@ -98,6 +102,13 @@ export function buildHotelIndonesia(ctx, M, fid) {
     for (let z = L.z0 + 0.6; z <= L.z1 - 0.5; z += (L.z1 - L.z0 - 1.2) / 8) bx(mTanStone, L.x1 - 0.7, L.x1 - 0.1, z - 0.22, z + 0.22, -0.15, L.h - 1.0);
     bx(M.white, L.x0, L.x1, L.z0, L.z1, L.h - 1.0, L.h);
     put(mMembrane, ext([ccw(rectRing({ x0: L.x0 + 0.4, x1: L.x1 - 0.4, z0: L.z0 + 0.4, z1: L.z1 - 0.4 }))], L.h - 0.1, L.h + 0.05));
+    // w229295072 stays fully open below the canopy. Paving ends at
+    // the near edge of the drive, not in the turning lane or median.
+    const lobby=hotelSite(ctx,fid,frame(L.x1-.51,1286,-Math.PI/2),M,'hi-lobby');
+    lobby.apron(0,22,3.1);
+    lobby.doors(0,5.2,2);
+    for(const u of [-8.4,8.4])lobby.bed(u,1.8,4.1,1.1);
+    lobby.finish();
     bx(M.white, P.x0, P.x1, P.z0, P.z1, P.y, P.y + 0.55);
     bx(M.dark, P.x1 - 0.12, P.x1, P.z0, P.z1, P.y - 0.25, P.y + 0.75);
     bx(M.warmLed, P.x0 + 0.6, P.x1 - 0.6, P.z0 + 0.6, P.z1 - 0.6, P.y - 0.04, P.y);
@@ -150,5 +161,63 @@ export function buildHotelIndonesia(ctx, M, fid) {
     const P = HI_PORTE;
     registerParcelExclusion(ctx, (P.x0 + P.x1) / 2, (P.z0 + P.z1) / 2, (P.x1 - P.x0) / 2 + 1, (P.z1 - P.z0) / 2 + 1, 0, 'hi_porte_cochere');
   }
-  return { slabRoof: yS, wingRoof: yW };
+  skyGarden(ctx,M,fid);
+  return { slabRoof: yS, wingRoof: yW, top: EW.top+.25 };
+}
+
+// Sky Pool sits on the East Mall deck. Access from the Ramayana and
+// Residence ends does NOT mean a pool on top of the bedroom slab.
+function skyGarden(ctx,M,fid) {
+  const G=HI_GARDEN,y=G.deck;
+  const {bar,bed,slab,drum,finish}=hotelSite(ctx,fid,ctx.LK.frame(-668,1310,0),M,'hi-sky-garden');
+  bar(M.stone,-1.75,-5.5,HI_PODIUM.h,20.5,y-HI_PODIUM.h-.15,63,'podium');
+  bar(M.deck,-1.75,-5.5,y-.15,20.5,.15,63,'deck');
+  bar(M.cream,-11.88,-5.5,y,.24,1.13,63,'coping');
+  bar(M.cream,8.38,-7.5,y,.24,1.13,59,'coping');
+  bar(M.cream,-1.75,-36.85,y,20,.3,.3,'coping');
+  bar(M.cream,-3.44,25.85,y,16.88,.96,.3,'coping');
+  slab(M.white,G.pool,y,y+.21,'coping');
+  slab(M.pool,G.pool.map(([x,z])=>[x*.92,z*.955]),y+.21,y+.27,'water');
+  // Lower covered promenade behind the curved planter line.
+  for(let z=-29;z<=21;z+=5)for(const x of [-11.4,-9.2])
+    bar(M.dark,x,z,y,.17,2.62,.17,'post');
+  for(const x of [-11.4,-9.2])bar(M.deck,x,-4,y+2.62,.22,.18,51,'beam');
+  for(let z=-29.3;z<21.5;z+=.52)bar(M.deck,-10.3,z,y+2.8,2.75,.12,.32,'slat');
+  for(const z of [-28,-22,-16,-10,-4,2,8,14,20]){
+    bed(7.49,z,1.42,5.64,y);
+    if(z<-13||z>10)bed(-7.42,z,1.45,5.58,y);
+  }
+  for(const z of [-7.4,-2.35,3.2,8.4]){
+    for(const off of [-.69,.69]){
+      bar(M.dark,-6.85,z+off,y,2.11,.26,.81,'lounger');
+      bar(M.cream,-6.85,z+off,y+.26,1.99,.09,.75,'cushion');
+      bar(M.cream,-7.62,z+off,y+.35,.44,.15,.75,'pillow');
+    }
+  }
+  for(const x of [-3.65,.54,4.73]){
+    drum(M.dark,x,-13.2,y,2.29,.065);
+    drum(M.blue,x,-13.2,y+2.29,.5,1.62,.11,8,'shade');
+    for(const dx of [-.74,.74])bar(M.dark,x+dx,-13.2,y,.81,.36,2.01,'lounger');
+  }
+  // Roof bar and sheltered edge. The raised deck meets the south wing at
+  // the east end; the access is not a route across the water.
+  bar(M.glass,-.3,-30.6,y,12.5,3.2,8.85,'bar');
+  bar(M.deck,-.3,-29.5,y+3.2,13.64,.27,12.8,'bar-roof');
+  for(const x of [-6.32,-2.32,1.68,5.68])bar(M.metal,x,-23.41,y,.15,3.2,.15,'post');
+  for(const z of [-20.5,16,20.5])for(const x of [-3.3,1.2,4.5]){
+    drum(M.dark,x,z,y,.7,.12);
+    drum(M.cream,x,z,y+.7,.09,.64);
+    for(const dx of [-1,1])bar(M.deck,x+dx,z,y,.52,.49,.56,'seat');
+  }
+  // An L turn on the mall roof brings the deck to the west *face* of
+  // Ramayana, not a zero-width point contact on the NW corner.
+  bar(M.stone,8.75,24,HI_PODIUM.h,.5,y-HI_PODIUM.h,4,'landing');
+  bar(M.stone,7,27.9,HI_PODIUM.h,4,y-HI_PODIUM.h-.15,3.8,'landing');
+  bar(M.deck,7,27.9,y-.15,4,.15,3.8,'link');
+  bar(M.cream,5.1,27.9,y,.2,1.08,3.8,'coping');
+  bar(M.cream,7,29.7,y,4,1.08,.2,'coping');
+  bar(M.lobbyGlass,8.935,27.89,y,.15,2.69,2.62,'access');
+  bar(M.metal,8.8,27.89,y,.12,2.69,.08,'jamb');
+  bar(M.white,8.46,27.89,y+2.69,1.12,.21,3.21,'shade');
+  finish();
 }

@@ -58,6 +58,7 @@ import {
   buildPerimeterWallAndDivider,
   buildMotoShelterBay,
 } from '../arch/component-builders.js';
+import { registerWorldInteraction } from '../../sim/citywide-world-intelligence.js';
 
 /**
  * 2-Tier 6-Layer Jakarta Building & Place Emitter:
@@ -194,6 +195,13 @@ function emitOfficeCompoundInfrastructure({ typ, H, l, m, cw, frame, ledger, sin
         accentCol,
         minZ: 0.58,
       });
+      if (ctx) {
+        const [gx, gz] = ef.P(slot.uEf, gateO);
+        registerWorldInteraction(ctx, {
+          kind: 'parking_gate', x: gx, y: (ef.yBase || 0) + 0.24, z: gz,
+          yaw: Math.atan2(-ef.n[1], ef.n[0]), capacity: 1, label: 'Pos Parkir',
+        });
+      }
     }
   }
 
@@ -216,6 +224,13 @@ function emitOfficeCompoundInfrastructure({ typ, H, l, m, cw, frame, ledger, sin
         trimCol: accentCol,
         minZ: 0.58,
       });
+      if (ctx) {
+        const [sx, sz] = ef.P(ef.uOf(guardU), guardO + 1.15);
+        registerWorldInteraction(ctx, {
+          kind: 'guard_post', x: sx, y: (ef.yBase || 0) + 0.24, z: sz,
+          yaw: Math.atan2(-ef.n[1], ef.n[0]), capacity: 2, label: 'Pos Satpam',
+        });
+      }
     }
   }
 

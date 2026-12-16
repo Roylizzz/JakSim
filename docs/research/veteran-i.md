@@ -3,8 +3,8 @@
 Public-facing reconstruction, 2026-12-15. Frame identified by the Istiqlal
 dome, the elevated railway, the curved Veteran I row and the junction with
 Veteran. The three hotel volumes belong to **Veteran**, not Veteran I. The
-viewport includes other buildings: this ledger covers only the five street
-hosts and those three hotel wings. It is not a land register or a tenant survey.
+viewport includes other buildings: this pass covers the five street hosts, fourteen unnamed rear outlines,
+the three hotel wings and the opposite canal walk. It is not a land register or a tenant survey.
 
 ## What the frontage evidence supports
 
@@ -50,17 +50,37 @@ driveable lane by about 2.35 and 0.92–0.95 m. The visual shell and pedestrian
 occupancy both use the same road-aware cut. Original atlas rings stay intact.
 Entry and public-strip intervals take priority over furniture in the occupancy
 ledger. Aprons end at the existing tactile pavement; no duplicate footway,
-parking bays on the sidewalk, speculative parking or invented ad boards.
+parking over the guide strip or invented ad boards.
 Plants go to the shared street streamer, not a separate mesh set.
 
 Widths, heights, rooftop pitches, materials, side and rear windows, entrance
 offsets and plant positions are artistic estimates. Street pins support the
-order of businesses, not legal parcel limits or door locations. This is not a
-live Street View survey. No active status is implied for unverified units.
+order of businesses, not legal parcel limits or door locations. The public panorama below is dated April 2025, not a live survey. No active status is implied for unverified units.
+
+## 2026-12-16: the roofs, back row and east bank
+
+- [Street View, April 2025, west](https://www.google.com/maps/@-6.16975,106.8300156,6a,90y,270h,102t/data=!3m5!1e1!3m3!1sourPpwMqIMj0zJHyCE7UwQ!2e0!7i16384):
+  pale upper ribbon over dark red slats; salmon above Ragusa's white shade;
+  shared ochre upper storey, lower tile shade and yellow disc at Bakmi Kelinci.
+  Use the older photo for the recessed shop door, not the upper paint colour.
+- [Aerial overview](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/135573/208863)
+  and [Ragusa detail](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/19/271146/417726):
+  roof ridges run along the street, independently of tenant seams. The
+  approximately 11 m front tile depth, pale rear pitches and north return
+  are visual estimates. No new OSM parcel limits or invented rear tenants.
+- [East from the same spot](https://www.google.com/maps/@-6.16975,106.8300156,6a,90y,88h,91t/data=!3m5!1e1!3m3!1sourPpwMqIMj0zJHyCE7UwQ!2e0!7i16384)
+  and [looking south](https://www.google.com/maps/@-6.16975,106.8300156,6a,90y,194.01h,101.32t/data=!3m5!1e1!3m3!1sourPpwMqIMj0zJHyCE7UwQ!2e0!7i16384):
+  shaded walk and retaining wall, seats, motorcycle parking and green cycling
+  paint on the canal side. Keep the [repaired guide](https://news.detik.com/berita/d-5491732/before-after-perbaikan-guiding-block-tunanetra-yang-sempat-nabrak-tiang)
+  free. Intersect the filleted east curb of w28719452 with the landward bank
+  of w692557987. Check w18082882 too: its broad 12 m proxy can reject
+  trees on dry pavement. Keep existing canal and rail geometry. Avoid
+  reconstructing angled car parking on west segments where the remaining
+  width would block either the road or the pedestrian corridor.
 
 Run `node --test tests/veteran-i.test.mjs` for both maps and both road fillets.
 Checks include street-pin projection, order, retained polygon area, unblocked
-entry, geometry/road clearance and hotel approach. Camera at 1384×730:
+entry, roof coverage, geometry/road clearance, hotel approach, bank and guide clearance. Camera at 1384×730:
 `__jaksimJump(174,-1510,4.3,.84,0,9)`; Ragusa closer at
-`__jaksimJump(265,-1529,36,1.42,0,10)`. Local Chrome QA uses
-`?e2e=1&cohorts=0`; it does not check the streamed cohort mode.
+`__jaksimJump(267,-1529,19,2.17,0,12)`; both banks
+`__jaksimJump(245,-1537,11,-.4,0,13)`. Default / also exercises the streamed entry.

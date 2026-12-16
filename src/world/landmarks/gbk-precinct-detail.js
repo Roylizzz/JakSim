@@ -7,6 +7,7 @@ import {
 } from '../arch/tectonic-kernel.js';
 import { put3DText } from './text-3d.js';
 import { GBK_SOUTH_PLAZA, isLegacyGbkStatueFountain } from './gbk-south-plaza-plan.js';
+import { runnerParcels } from './gbk-runner-parcels.js';
 import { addGbkSouthWalks } from './gbk-south-walks.js';
 import { addGbkPromenade, gbkPlazaPlanting } from './gbk-south-promenade.js';
 import { addGbkSouthPlaza } from './gbk-south-plaza.js';
@@ -26,10 +27,10 @@ import {
  * PLAZAS, REAL OSM SPORTS FIELDS, PARKIR TIMUR & CONTEXTUAL WAYFINDING
  * ---------------------------------------------------------------------------------
  * Grounded in 2024–2026 visual references (`docs/research/gbk-precinct-gate1.md`):
- *   - Plaza Tenggara Hero Ensemble: On Your Right & Eatitude (`w755282387`, stale OSM
- *     `toilets` reconstructed 1:1 from day/dusk/satellite photos with cantilevered beveled
+ *   - Plaza Tenggara Hero Ensemble: On Your Right (`w755282387`, stale OSM
+ *     `toilets` reconstructed from day/dusk/satellite photos with cantilevered beveled
  *     off-white roof + true open-air central skylight void, white structural grid frame,
- *     continuous perimeter bench + warm under-bench LED strip, deeply recessed black
+ *     entry-gapped perimeter bench + warm under-bench LED strip, deeply recessed black
  *     steel-framed glass & warm-lit cafe interior), Locker Plaza Tenggara (`w755282386`,
  *     3-bay ribbed polycarbonate/steel runner hub), & Asian Games 2018 Cauldron Fountain.
  *   - Plaza Timur, Stadion Akuatik West & Parkir Timur: 4 unowned pavilions (`w403720931`,
@@ -56,8 +57,8 @@ import {
 
 export const GBK_PRECINCT_CURATION = {
   // Cluster A: Plaza Tenggara Hero Ensemble (2)
-  w755282387:  { n: 'On Your Right & Eatitude (Plaza Tenggara GBK)', h: 5.2, st: 2, t: 'cafe', own: true, note: 'Hub kafe gaya hidup pasca-olahraga modern tropis (menggantikan tag lama toilets): rangka grid beton putih berbangku perimeter berlampu LED hangat, fasad kaca bingkai baja hitam reses, & atap kantilever miring putih dengan skylight tengah terbuka.' },
-  w755282386:  { n: 'Locker Plaza Tenggara GBK', h: 4.5, st: 2, t: 'commercial', own: true, note: 'Paviliun smart locker (PopBox/PaxelBox), ruang bilas & toilet pelari beratap 3-bay polikarbonat bergelombang & rangka baja gelap di tenggara On Your Right.' },
+  w755282387:  { n: 'On Your Right (Plaza Tenggara GBK)', h: 4.74, st: 2, t: 'cafe', own: true, note: 'Kafe pelari dekat Pintu 5, dengan teras di balik kolom putih dan akses dari lintasan. Status Eatitude di lokasi ini belum pasti.' },
+  w755282386:  { n: 'Locker Plaza Tenggara GBK', h: 4.17, st: 2, t: 'commercial', own: true, note: 'Paviliun loker dan ruang bilas pelari dengan tiga jalur atap di sisi timur On Your Right.' },
   // Cluster B: Plaza Timur, Stadion Akuatik West & Parkir Timur (4)
   w403720931:  { n: 'Paviliun Plaza Timur & Kridaloka Selatan', h: 5.4, st: 2, t: 'commercial', own: true, note: 'Paviliun layanan pelari & kuliner barat Stadion Akuatik berfasad beton krem-abu terang, kisi kayu jati, kaca reses & parapet dak datar ber-HVAC tersaring.' },
   w403722793:  { n: 'Mushola Taman Kridaloka & Akuatik GBK', h: 5.2, st: 2, t: 'mosque', own: true, note: 'Mushola modern tropis GBK berteras wudhu granit, dinding roster beton putih berlubang, pintu kayu jati reses & atap datar berlantera clerestory.' },
@@ -304,182 +305,23 @@ export function initGbkPrecinctDetail(ctx) {
      CLUSTER A — PLAZA TENGGARA HERO ENSEMBLE (w755282387 & w755282386)
      ============================================================================ */
 
-  /* 1) ON YOUR RIGHT & EATITUDE (w755282387 — 1:1 to Alex's 3 Day/Dusk/Satellite Photos!) */
+  const stops = runnerParcels(ctx, {
+    dark: matCharcoal, light: matOffWhite, white: matPureWhite, led: matWarmLed,
+    glass: matCafeGlass, timber: matTeak, steel: matSteelSilv, clay: matTerraStone,
+    paving: matGraniteLt, stone: matGraniteDk, soil: matTurfA, cream: matCream,
+    red: matGbkRed, blue: matCourtBlue, yellow: matSafetyYel, blueRoof: matCafeGlass,
+  }, { putSafeTree, putShrub, putBench });
   addDet('w755282387', ({ fid, ring }) => {
-    const { fr, L, W, hL, hW } = rectFromRing(ring, frame);
-    // Dark charcoal concrete plinth + crisp raised white plinth trim band
-    LMK.put(matCharcoal, box(fr, 0, 0, PLINTH_EMBED_Y, L + 0.55, 0.44 - PLINTH_EMBED_Y, W + 0.55), fid);
-    // Hollow 4-side white plinth edge band (zero coplanar z-fight with plinth top!)
-    for (const sd of [-1, 1]) {
-      LMK.put(matOffWhite, box(fr, 0, sd * (hW + 0.18), 0.36, L + 0.72, 0.22, 0.34), fid);
-      LMK.put(matOffWhite, box(fr, sd * (hL + 0.18), 0, 0.36, 0.34, 0.22, W + 0.04), fid);
-    }
-    // Recessed 3-step dark charcoal corner entry stairs (NW & SW corners meeting the lawn)
-    for (const su of [-1, 1]) {
-      for (let st = 0; st < 3; st++) {
-        const rise = 0.14 * (st + 1);
-        LMK.put(matCharcoal, box(fr, su * (hL - 2.4), -(hW + 0.85 - st * 0.28), PLINTH_EMBED_Y, 4.4, rise - PLINTH_EMBED_Y, 0.34), fid);
-      }
-    }
-
-    // Minimalist White Concrete Structural Perimeter Grid Frame (all 4 facades!)
-    const pierV = hW - 0.18, pierU = hL - 0.18;
-    const nLong = Math.max(8, Math.round(L / 3.35));
-    const wideBays = new Set([Math.floor(nLong * 0.33), Math.floor(nLong * 0.67), nLong - 1]);
-    for (const sd of [-1, 1]) {
-      // Rhythmic slender white columns + wide architectural shear piers
-      for (let i = 0; i <= nLong; i++) {
-        const du = -pierU + (i / nLong) * (pierU * 2);
-        const pw = wideBays.has(i) ? 1.38 : 0.42;
-        LMK.put(matPureWhite, box(fr, du, sd * pierV, 0.44, pw, 3.08, 0.42), fid);
-      }
-      // Upper horizontal white concrete transom beam (y = 2.74..2.98 m)
-      LMK.put(matPureWhite, box(fr, 0, sd * pierV, 2.74, L - 0.10, 0.24, 0.38), fid);
-      // Continuous cantilevered white concrete built-in perimeter bench ledge (y = 0.66..0.80 m)
-      LMK.put(matPureWhite, box(fr, 0, sd * (pierV - 0.14), 0.66, L - 0.30, 0.14, 0.64), fid);
-      // Short recessed vertical knee brackets under the cantilevered bench
-      const nBrk = Math.max(10, Math.round(L / 2.2));
-      for (let b = 0; b <= nBrk; b++) {
-        const bu = -(hL - 0.8) + (b / nBrk) * (L - 1.6);
-        DET.put(matOffWhite, box(fr, bu, sd * (pierV - 0.22), 0.44, 0.16, 0.22, 0.42), fid);
-      }
-      // SIGNATURE DUSK/NIGHT WARM RECESSED LINEAR UNDER-BENCH LED STRIP (Image 3!)
-      DET.put(matWarmLed, box(fr, 0, sd * (pierV + 0.08), 0.56, L - 0.60, 0.09, 0.14), fid);
-    }
-    // Short ends (NW & SE structural frame piers + transom + bench)
-    const nShort = Math.max(4, Math.round(W / 3.4));
-    for (const su of [-1, 1]) {
-      for (let i = 1; i < nShort; i++) {
-        const dv = -pierV + (i / nShort) * (pierV * 2);
-        LMK.put(matPureWhite, box(fr, su * pierU, dv, 0.44, 0.42, 3.08, 0.42), fid);
-      }
-      LMK.put(matPureWhite, box(fr, su * pierU, 0, 2.74, 0.38, 0.24, W - 0.60), fid);
-      if (su < 0) {
-        // NW entry end gets recessed bench & warm LED flanking central glass doorway
-        for (const sv of [-1, 1]) {
-          LMK.put(matPureWhite, box(fr, su * (pierU - 0.14), sv * (hW * 0.56), 0.66, 0.60, 0.14, W * 0.32), fid);
-          DET.put(matWarmLed,   box(fr, su * (pierU + 0.04), sv * (hW * 0.56), 0.58, 0.12, 0.07, W * 0.28), fid);
-        }
-      }
-    }
-
-    // Deeply Recessed Matte-Black Steel-Framed Floor-to-Ceiling Glass Storefront (recess = 0.80 m!)
-    const glL = L - 1.60, glW = W - 1.60;
-    const gL2 = glL * 0.5, gW2 = glW * 0.5;
-    // Recessed glass perimeter shell (hollow 4 glass walls around warm café interior)
-    for (const sd of [-1, 1]) {
-      LMK.put(matCafeGlass, box(fr, 0, sd * gW2, 0.44, glL, 3.04, 0.14), fid);
-      LMK.put(matCharcoal,  box(fr, 0, sd * gW2, 0.44, glL + 0.12, 0.12, 0.22), fid);
-      LMK.put(matCharcoal,  box(fr, 0, sd * gW2, 3.38, glL + 0.12, 0.14, 0.22), fid);
-      const nMul = Math.max(12, Math.round(glL / 1.85));
-      for (let m = 0; m <= nMul; m++) {
-        const mu = -gL2 + (m / nMul) * glL;
-        DET.put(matCharcoal, box(fr, mu, sd * gW2, 0.44, 0.10, 3.06, 0.20), fid);
-      }
-    }
-    for (const su of [-1, 1]) {
-      LMK.put(matCafeGlass, box(fr, su * gL2, 0, 0.44, 0.14, 3.04, glW), fid);
-      LMK.put(matCharcoal,  box(fr, su * gL2, 0, 3.38, 0.22, 0.14, glW + 0.12), fid);
-      const nMulS = Math.max(5, Math.round(glW / 2.1));
-      for (let m = 0; m <= nMulS; m++) {
-        const mv = -gW2 + (m / nMulS) * glW;
-        DET.put(matCharcoal, box(fr, su * gL2, mv, 0.44, 0.20, 3.06, 0.10), fid);
-      }
-    }
-
-    // Visible Warm-Lit Cafe Interior (two glowing interior dining wings split around central open skylight!)
-    const skyL = Math.min(12.6, L * 0.31), skyW = Math.min(3.5, W * 0.24);
-    for (const su of [-1, 1]) {
-      const wingCenterU = su * (skyL * 0.5 + (gL2 - skyL * 0.5) * 0.52);
-      const wingLen = Math.max(4.0, gL2 - skyL * 0.5 - 1.6);
-      // Warm glowing interior backwall core + brushed stainless L-bar counter + communal timber tables
-      LMK.put(matInteriorWm, box(fr, wingCenterU, 0, 0.44, wingLen * 0.62, 2.95, W * 0.34), fid);
-      DET.put(matSteelSilv,  box(fr, wingCenterU, -W * 0.22, 0.44, wingLen * 0.56, 1.02, 0.78), fid);
-      DET.put(matWarmLed,    box(fr, wingCenterU, -W * 0.26, 0.48, wingLen * 0.52, 0.08, 0.08), fid);
-      // Warm interior ceiling pendant light rails
-      for (const sv of [-1, 1]) {
-        DET.put(matWarmLed, box(fr, wingCenterU, sv * (gW2 - 1.15), 3.22, wingLen * 0.85, 0.09, 0.16), fid);
-        DET.put(matTeak,    box(fr, wingCenterU, sv * (gW2 - 1.25), 1.12, wingLen * 0.72, 0.08, 0.88), fid);
-      }
-    }
-
-    // Central Open-Air Skylight Courtyard Planter Bed (visible directly from aerial/plan views!)
-    LMK.put(matOffWhite, box(fr, 0, 0, 0.44, skyL - 0.6, 0.46, skyW - 0.5), fid);
-    LMK.put(matHedge,    box(fr, 0, 0, 0.84, skyL - 1.1, 0.24, skyW - 1.0), fid);
-    for (const duP of [-skyL * 0.30, 0, skyL * 0.30]) {
-      const [px, pz] = fr.P(duP, 0);
-      putShrub(px, pz, 0.78, 0.92);
-    }
-
-    // DRAMATIC CANTILEVERED BEVELED OFF-WHITE FASCIA ROOF WITH TRUE OPEN-AIR CENTRAL SKYLIGHT VOID!
-    // Empirically detect which end faces Locker Plaza Tenggara (-2566.8, 4010.8) so that end trims cleanly to +0.30 m!
-    const dotL = (-2566.8 - fr.cx) * fr.u[0] + (4010.8 - fr.cz) * fr.u[1];
-    const roofU0 = dotL > 0 ? -(hL + 1.50) : -(hL + 0.30);
-    const roofU1 = dotL > 0 ?  (hL + 0.30) :  (hL + 1.50);
-    const nwSign = dotL > 0 ? -1 : 1;
-    const dotS = (-2757.3 - fr.cx) * fr.v[0] + (3865.5 - fr.cz) * fr.v[1];
-    const sSign = dotS >= 0 ? 1 : -1;
-    const roofL = roofU1 - roofU0, roofW = W + 2.80;
-    const roofMidU = (roofU0 + roofU1) * 0.5;
-    const rW2 = roofW * 0.5;
-    const sL2 = skyL * 0.5, sW2 = skyW * 0.5;
-    const sideWingW = rW2 - sW2;
-    // Seamless single extruded ring-with-hole in exact CCW outer / CW hole (x, -z) order wrapped with orient()
-    const putHollowRoofLayer = (mat, y0, h, inset = 0) => {
-      const uA = roofU0 + inset, uB = roofU1 - inset;
-      const vA = -(rW2 - inset), vB = (rW2 - inset);
-      const outerPoly = [fr.P(uA, vB), fr.P(uB, vB), fr.P(uB, vA), fr.P(uA, vA)];
-      const holePoly  = [fr.P(-sL2, -sW2), fr.P(sL2, -sW2), fr.P(sL2, sW2), fr.P(-sL2, sW2)];
-      LMK.put(mat, ext(orient([outerPoly, holePoly]), y0, y0 + h), fid);
-    };
-    // Dark charcoal ribbed overhanging soffit (y = 3.48..3.66 m)
-    putHollowRoofLayer(matCharcoal, 3.48, 0.18, 0.0);
-    // Crisp transverse dark soffit ribs under cantilevered eaves
-    const nRibs = Math.max(12, Math.round(roofL / 3.1));
-    for (let r = 0; r <= nRibs; r++) {
-      const ru = roofU0 + 0.4 + (r / nRibs) * (roofL - 0.8);
-      if (Math.abs(ru) < sL2) {
-        for (const sd of [-1, 1]) {
-          DET.put(matDarkSlate, box(fr, ru, sd * (sW2 + sideWingW * 0.5), 3.44, 0.14, 0.08, sideWingW - 0.2), fid);
-        }
-      } else {
-        DET.put(matDarkSlate, box(fr, ru, 0, 3.44, 0.14, 0.08, roofW - 0.2), fid);
-      }
-    }
-    // 5-tier inward-tapering beveled off-white architectural fascia (origami roofline in Image 2 & 3!)
-    const bevelSteps = 5;
-    for (let k = 0; k < bevelSteps; k++) {
-      const y0 = 3.66 + k * 0.20;
-      const ins = k * 0.16;
-      putHollowRoofLayer(k === bevelSteps - 1 ? matPureWhite : matOffWhite, y0, 0.21, ins);
-    }
-    // Crisp raised white skylight well curb + dark interior reveal + warm skylight cove glow
-    for (const sd of [-1, 1]) {
-      LMK.put(matPureWhite, box(fr, 0, sd * (sW2 + 0.16), 4.66, skyL + 0.64, 0.22, 0.32), fid);
-      LMK.put(matCharcoal,  box(fr, 0, sd * (sW2 + 0.05), 3.56, skyL + 0.08, 1.12, 0.10), fid);
-      DET.put(matWarmLed,   box(fr, 0, sd * (sW2 + 0.02), 3.52, skyL - 0.30, 0.08, 0.10), fid);
-    }
-    for (const su of [-1, 1]) {
-      LMK.put(matPureWhite, box(fr, su * (sL2 + 0.16), 0, 4.66, 0.32, 0.22, skyW + 0.04), fid);
-      LMK.put(matCharcoal,  box(fr, su * (sL2 + 0.05), 0, 3.56, 0.10, 1.12, skyW + 0.08), fid);
-    }
-    // Matte-black bistro terrace tables under SUGBK-facing overhang
-    for (const duT of [-13.5, -9.0, -4.5, 4.5, 9.0, 13.5]) {
-      putBistroSet(fr, duT, sSign * (hW + 0.65), 0.06, fid);
-    }
-    // 3D Architectural Signage: ON YOUR RIGHT facing Jl. Lkr. Gelora / SUGBK & free NW short end!
-    {
-      const [sx1, sz1] = fr.P(roofMidU, sSign * (rW2 - 0.26));
-      put3DText(LMK, matCharcoal, 'ON YOUR RIGHT', sx1, 3.92, sz1, sSign * fr.v[0], sSign * fr.v[1], 0.58, 0.14, fid, 0.10, 0.04);
-      const nwU = nwSign < 0 ? (roofU0 + 0.26) : (roofU1 - 0.26);
-      const [sx2, sz2] = fr.P(nwU, 0);
-      put3DText(LMK, matCharcoal, 'ON YOUR RIGHT', sx2, 3.92, sz2, nwSign * fr.u[0], nwSign * fr.u[1], 0.50, 0.14, fid, 0.10, 0.04);
-    }
+    stops.cafe(rectFromRing(ring, frame), fid, 'ON YOUR RIGHT');
   });
 
-  /* 2) LOCKER PLAZA TENGGARA GBK (w755282386 — 3-Bay Ribbed Translucent Runner Hub, 1:1 Image 1!) */
+  /* 2) LOCKER PLAZA TENGGARA GBK (w755282386 — Three-bay covered runner hub) */
   addDet('w755282386', ({ fid, ring }) => {
-    const { fr, L, W, hL, hW } = rectFromRing(ring, frame);
+    const locker = rectFromRing(ring, frame);
+    // Pull the west roof edge back from the shared wall at the café notch.
+    const { W, hW } = locker, L = locker.L - 1.18, hL = L / 2;
+    const fr = frame(...locker.fr.P(0.59, 0), locker.fr.a);
+    stops.locker({ fr, hL, hW }, fid);
     // Grounded concrete runner plinth terrace
     LMK.put(matGraniteLt, box(fr, 0, 0, PLINTH_EMBED_Y, L + 0.4, 0.34 - PLINTH_EMBED_Y, W + 0.4), fid);
     LMK.put(matCharcoal,  box(fr, 0, 0, 0.32, L + 0.5, 0.06, W + 0.5), fid);
@@ -505,7 +347,7 @@ export function initGbkPrecinctDetail(ctx) {
       DET.put(matPureWhite, box(fr, -coreL * 0.18, sd * (coreW * 0.5 + 0.68), 0.52, 4.3, 1.75, 0.06), fid);
       DET.put(matWarmLed,   box(fr, -coreL * 0.18, sd * (coreW * 0.5 + 0.44), 2.55, 4.4, 0.08, 0.16), fid);
     }
-    // 3-Bay Ribbed Translucent Polycarbonate & Standing-Seam Steel Roof (1:1 Satellite Image 1!)
+    // 3-Bay Ribbed Translucent Polycarbonate & Standing-Seam Steel Roof
     const bayW = (W + 1.2) / 3;
     for (let b = 0; b < 3; b++) {
       const bv = -(W + 1.2) * 0.5 + (b + 0.5) * bayW;
@@ -523,12 +365,13 @@ export function initGbkPrecinctDetail(ctx) {
     for (const cv of [-hW * 0.68, hW * 0.68]) {
       DET.put(matWarmLed, box(fr, 0, cv, 3.84, L - 2.0, 0.08, 0.16), fid);
     }
-    putBikeRack(fr, hL - 2.4, hW - 1.2, 0.34, 6, fid);
-    putBench(fr, -hL + 2.8, hW - 1.2, 0.34, 2.6, false, fid);
-    putBench(fr,  hL - 2.8, -hW + 1.2, 0.34, 2.6, false, fid);
+    putBikeRack(fr, hL - 2.4, hW - 1.2, 0.38, 6, fid);
+    putBench(fr, -hL + 2.8, hW - 1.2, 0.38, 2.6, false, fid);
+    putBench(fr,  hL - 2.8, -hW + 1.2, 0.38, 2.6, false, fid);
     // 3D Fascia Sign
-    const [sx, sz] = fr.P(0, hW + 0.62);
-    put3DText(LMK, matPureWhite, 'LOCKER PLAZA TENGGARA', sx, 3.94, sz, fr.v[0], fr.v[1], 0.34, 0.10, fid, 0.08, 0.04);
+    LMK.put(matCharcoal, box(fr, 0, hW + 0.54, 3.71, 6.34, 0.52, 0.23), fid);
+    const [sx, sz] = fr.P(0, hW + 0.66);
+    put3DText(LMK, matPureWhite, 'LOCKER PLAZA TENGGARA', sx, 3.80, sz, fr.v[0], fr.v[1], 0.34, 0.10, fid, 0.08, 0.04);
   });
 
   /* ============================================================================
@@ -808,6 +651,7 @@ export function initGbkPrecinctDetail(ctx) {
   addDet('w403720944', ({ fid, ring }) => {
     const { fr, L, W, hL, hW } = rectFromRing(ring, frame);
     LMK.put(matGraniteLt, box(fr, 0, 0, PLINTH_EMBED_Y, L + 1.4, 0.38 - PLINTH_EMBED_Y, W + 1.4), fid);
+    stops.canteen({ fr, hW }, fid);
     // Recessed food stall counter wall + warm glowing menu headers (recess >= 0.65 m)
     LMK.put(matCream,     box(fr, 0, 0, 0.38, L - 1.4, 4.15, W - 1.4), fid);
     LMK.put(matCafeGlass, box(fr, 0, 0, 1.05, L - 1.22, 2.35, W - 1.22), fid);
@@ -840,6 +684,7 @@ export function initGbkPrecinctDetail(ctx) {
   /* 15) Pergola Makan Outdoor Plaza Barat GBK (w754512459 — Dark Charcoal Louvered Pergola!) */
   addDet('w754512459', ({ fid, ring }) => {
     const { fr, L, W, hL, hW } = rectFromRing(ring, frame);
+    stops.pergola({ fr, hW }, fid);
     // Light granite outdoor dining patio deck
     LMK.put(matGraniteLt, box(fr, 0, 0, PLINTH_EMBED_Y, L + 1.6, 0.28 - PLINTH_EMBED_Y, W + 1.8), fid);
     // Slim dark-charcoal steel portal frames + overhead slatted shade louvers
@@ -882,6 +727,7 @@ export function initGbkPrecinctDetail(ctx) {
     addDet(psId, ({ fid, ring }) => {
       const { fr, L, W, hL, hW } = rectFromRing(ring, frame);
       LMK.put(matGraniteLt, box(fr, 0, 0, PLINTH_EMBED_Y, L + 1.2, 0.36 - PLINTH_EMBED_Y, W + 1.2), fid);
+      stops.south({ fr, hL, hW }, fid, psId === 'w403720951');
       // Recessed glazed body + crisp white structural piers
       LMK.put(matOffWhite,  box(fr, 0, 0, 0.36, L - 1.1, 3.35, W - 1.1), fid);
       LMK.put(matCafeGlass, box(fr, 0, 0, 0.95, L - 0.92, 2.15, W - 0.92), fid);
@@ -1329,19 +1175,20 @@ export function initGbkPrecinctDetail(ctx) {
       }
       // Clean Plaza Barat South Granite Promenade linking Tennis Indoor SE, Food Court (w403720944), Pergola (w754512459) & Outdoor Courts (eliminates dark muddy shadow gap!)
       const pbSouthPads = [
-        [-2945.0, 3964.0, 28.0, 34.0, 0],
-        [-2936.0, 3998.0, 34.0, 32.0, 0],
-        [-2928.0, 4026.0, 44.0, 26.0, 0],
+        [-2945.0, 3962.0, 23.0, 41.0, 0],
+        [-2933.0, 3998.0, 40.0, 31.0, 0],
+        [-2928.0, 4026.5, 44.0, 26.0, 0],
       ];
       for (const [px, pz, pw, pd, pa] of pbSouthPads) {
         if (safePoint(px, pz, 14.0)) {
           LMK.put(matGraniteLt, box(frame(px, pz, pa), 0, 0, 0.04, pw, 0.08, pd), fidEnv);
         }
       }
-      for (const [bx, bz] of [[-2958, 3976], [-2956, 3996], [-2914, 3982], [-2918, 4004], [-2948, 4018]]) {
+      for (const [bx, bz] of [[-2958, 3976], [-2956, 3996], [-2914, 3982], [-2948, 4018]]) {
         if (safePoint(bx, bz, 4.0) && !hitsPublicRoad(bx, bz, 1.8)) {
           LMK.put(matGraniteLt, cyl(bx, bz, 0.08, 0.34, 1.65, 1.65, 12), fidEnv);
-          LMK.put(matHedge,     cyl(bx, bz, 0.36, 0.38, 1.35, 1.20, 12), fidEnv);
+          LMK.put(matTurfA,     cyl(bx, bz, 0.36, 0.10, 1.35, 1.2, 12), fidEnv);
+          for (let k = 0; k < 6; k++) putShrub(bx + 0.73 * Math.cos(k * Math.PI / 3), bz + 0.73 * Math.sin(k * Math.PI / 3), 0.64, 0.44);
           putParkLamp(bx + 2.2, bz, 4.2, fidEnv);
         }
       }

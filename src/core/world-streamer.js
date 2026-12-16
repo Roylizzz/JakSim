@@ -87,7 +87,7 @@ export const SPATIAL_REGIONS = Object.freeze([
     bundle: 'south',
     bbox: Object.freeze([-3640, 2220, -2100, 5320]),
     cx: -2870, cz: 3770, r: 1750,
-    tasks: Object.freeze(['senayanGbkDpr', 'gbkVenuesDetail', 'gbkPrecinctDetail', 'gbkRoadCorridorEngine', 'dprSenayanPalmerahBlocks', 'jakselIconicVenues']),
+    tasks: Object.freeze(['senayanGbkDpr', 'gbkVenuesDetail', 'gbkPrecinctDetail', 'gbkRoadCorridorEngine', 'dprSenayanPalmerahBlocks', 'slipiVerge', 'jakselIconicVenues']),
   }),
   Object.freeze({
     id: 'south_senayan_city',
@@ -346,6 +346,7 @@ export function createPredictiveWorldStreamer({
   onError,
   getBuildField,
   isPointerBusy,
+  isMotionBusy,
   hasPackPressure,
   mobileLite = false,
   memLean = false,
@@ -568,7 +569,11 @@ export function createPredictiveWorldStreamer({
   // Bundle resolution and module dispatch both happen between camera updates.
   // A ready bundle alone is not permission to emit geometry.
   function _canBuild(r) {
-    return r.forced || (allowBuild && (r.requested || r.ring <= 1) && !hasPackPressure?.());
+    if (r.forced) return true;
+    if (!allowBuild || hasPackPressure?.()) return false;
+    /* Keep network prefetch active, but pause speculative Ring-1 CPU builds (and fast flyby Ring-0 > 160m/s) while actively panning so monolithic builders never freeze motion! */
+    if (!r.requested && (isPointerBusy?.() || isMotionBusy?.()) && (r.ring >= 1 || kin.speed > 160)) return false;
+    return r.requested || r.ring <= 1;
   }
 
   function _pickNextCandidate() {
@@ -808,6 +813,7 @@ export function createPredictiveWorldStreamer({
     requestRegion,
     isBundleAllResident,
     allDone,
+    isBusy: () => _building,
     getKinematics: () => kin,
     getRegionState: (id) => regionMap.get(id)?.state ?? null,
     getStats,

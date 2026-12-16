@@ -4,7 +4,7 @@ import { ParcelOccupancyLedger, registerParcelExclusion } from '../arch/parcel-l
 import { getBuildingSiteContext } from '../arch/site-context.js';
 import { getRoadCorridorIntel } from '../road-corridor-intel.js';
 import { civicKit } from './civic-kit.js';
-import { band, veteranStreetFootprint, VETERAN_SHOPS } from './veteran-i-plan.js';
+import { band, veteranStreetFootprint, veteranRoofPlan, VETERAN_SHOPS } from './veteran-i-plan.js';
 import { wingRoof } from './wing-roof.js';
 import { measure3DText, mk3DChannelMat } from './text-3d.js';
 
@@ -29,7 +29,7 @@ export function veteranShopPlan(ctx, b, id) {
   const units = VETERAN_SHOPS[id], total = units.reduce((s,q)=>s+q[1],0);
   const ledger = new ParcelOccupancyLedger(length, 12);
   let at = from;
-  const bays = units.map(([key,weight,wall,h,roof],i) => {
+  const bays = units.map(([key,weight,wall,h],i) => {
     const w = length*weight/total, u=at+w/2;
     const a = i ? U+at+.012 : U-100, c = i+1<units.length ? U+at+w-.012 : U+100;
     const poly = band(shell, face.u, a, c);
@@ -59,9 +59,9 @@ export function veteranShopPlan(ctx, b, id) {
     }
     if (!key && apron>1.62 && w>7.5) place('bed',-w*.26,.78,1.46,.81);
     at+=w;
-    return {key,f,poly,w,h,wall,roof,door,depth,apron,props};
+    return {key,f,poly,w,h,wall,door,depth,apron,props};
   });
-  return {bays,ledger,shift,face,gap,length,shell};
+  return {bays,ledger,shift,face,gap,length,shell,roofs:veteranRoofPlan(id,shell,face)};
 }
 
 function furnishing(ctx,b,K,shrubs) {
@@ -117,14 +117,72 @@ function plant(ctx,id,rows) {
   else (globalThis.__EXTRA_SHRUBS ||= []).push(...rows);
 }
 
+// Pitch in the measured parcel frame. Keep split edges identical even at
+// skewed end walls; a separate box per lease used to break each ridge.
+function shopRoofs(ctx,roofs,h,materials,put) {
+  const {terra,paint}=materials;
+  for(const {poly,normal,ridge,lo,hi,rise,finish} of roofs) {
+    const tile = finish==='tile', mat=tile?(ctx.tileM || terra):paint[finish];
+    for(const side of [-1,1]) {
+      const edge=band(poly,normal,side<0?-Infinity:ridge,side<0?ridge:hi+.01);
+      const geo=ctx.ext([edge],h-.05,h+.14);
+      const pos=geo.attributes.position;
+      for(let i=0;i<pos.count;i++) if(pos.getY(i)>h) {
+        const q=pos.getX(i)*normal[0]+pos.getZ(i)*normal[1];
+        pos.setY(i,h+.14+rise*Math.max(0,1-Math.abs(q-ridge)*2/(hi-lo)));
+      }
+      geo.computeVertexNormals();
+      put(mat,geo);
+    }
+    const w=tile?.105:.062;
+    const crown=band(poly,normal,ridge-w,ridge+w);
+    put(tile?paint.ridge:paint.flashing,ctx.ext([crown],h+rise+.065,h+rise+(tile?.218:.183)));
+  }
+}
+
+// Pale metal roofs with the street's tile returning around the north court.
+// Follow the fourteen mapped outlines instead of a random residential style.
+// No names or individual functions inferred from roof colour.
+export function veteranRear(ctx,b,materials) {
+  const {LMK,LK,ext}=ctx, {ring,r,fid}=b, {paint}=materials, K=civicKit(ctx);
+  const put=(m,g)=>LMK.put(m,g,fid);
+  const short=r.h<5, tile=r.id==='w493611542', g=LK.obbOf(ring);
+  const eave=(short?3.55:6.8)-(tile?1.08:.52);
+  const wall=short?K.cream:paint.white;
+  put(K.path,ext([ring],PLINTH_EMBED_Y,.39));
+  put(wall,ext([ring],.38,eave));
+  if(!short) put(K.tones[2],ext([LK.offR(ring,.042)],3.25,3.42));
+  const inner=LK.safeInset(ring,.055);
+  put(K.deck,ext([LK.offR(ring,.045),[...inner].reverse()],eave-.2,eave+.03));
+  const normal=g.v, d=ring.map(p=>dot(p,normal));
+  const lo=Math.min(...d),hi=Math.max(...d),ridge=(lo+hi)/2;
+  const finish=tile?'tile':short || r.id==='w493611552' || r.id==='w493611558'?'zinc':'silver';
+  const rise=Math.min(tile?1.33:.83,(hi-lo)*.13);
+  shopRoofs(ctx,[{poly:ring,normal,lo,hi,ridge,rise,finish}],eave,materials,put);
+  // Recessed service air slots below the eave only where the wall is exposed.
+  for(const edge of ctx.edges(ring,3.5)) {
+    const f=K.outward(edge,ring);
+    if(ctx.inBld?.(...f.P(0,.56),.08)) continue;
+    const n=Math.floor(edge.l/3.35);
+    for(let i=0;i<n;i++){
+      const u=((i+.5)/n-.5)*edge.l;
+      put(K.path,ctx.box(f,u,.016,eave-.96,1.52,.47,.066));
+      put(paint.sash,ctx.box(f,u,.063,eave-.9,1.36,.33,.037));
+      put(wall,ctx.box(f,u,.077,eave-.72,1.42,.055,.092));
+      put(K.deck,ctx.box(f,u,.115,eave-.53,1.68,.072,.26));
+    }
+  }
+}
+
 export function veteranRetail(ctx,b,id,materials) {
-  const { paint,t,terra,slate,glass }=materials;
+  const { paint,t,terra,glass }=materials;
   const plan = veteranShopPlan(ctx,b,id);
   const K = civicKit(ctx), {ext,LK,lampLM} = ctx, shrubs=[];
   const {part,put,name,accessory}=furnishing(ctx,b,K,shrubs);
   const roads=getRoadCorridorIntel(ctx);
+  shopRoofs(ctx,plan.roofs,plan.bays[0].h,materials,put);
   for (const bay of plan.bays) {
-    const {key,f,w,h,wall,roof,door,poly,props,depth}=bay, m=paint[wall];
+    const {key,f,w,h,wall,door,poly,props,depth}=bay, m=paint[wall];
     const block=(mat,...args)=>part(mat,f,...args);
     const text=(mat,s,...args)=>name(mat,s,f,...args);
     const v0=dot([f.cx,f.cz],f.v);
@@ -147,18 +205,12 @@ export function veteranRetail(ctx,b,id,materials) {
         part(K.cream,side,u,.16,4.75,1.53,.14,.32);
       }
     }
-    if(roof==='flat') {
-      put(K.deck,ext([LK.safeInset(poly,.09)],h-.04,h+.07));
-      put(m,LK.hollowParapet(poly,h-.04,h+.54,0,.18));
-      block(K.iron,0,-4.5,h+.06,Math.min(3.5,w*.61),.14,1.75);
-      // Compact screened condensers, not a water tank and a hut on every lot.
-      for(const s of [-1,1]) {
-        block(K.deck,s*.67,-4.5,h+.19,1.23,.64,1.23);
-        put(K.iron,ctx.cyl(...f.P(s*.67,-4.5),h+.82,.042,.44,.44,12));
-        block(K.tones[1],s*.67,-3.88,h+.22,1.11,.43,.06);
-      }
-    } else put(roof==='tile'?terra:slate,wingRoof([poly],h-.02,1.85,.005));
-
+    // Fixed gutter and downpipe at exposed party-line returns. Keep the
+    // stepped service roofs behind, not an equipment platform on the ridge.
+    block(K.deck,0,.121,h-.046,w,.096,.196);
+    if(key==='factory' || key==='ambo' || key==='kopi' || key==='babah') {
+      block(K.tones[1],-w/2+.104,.084,PAVING,.094,h-PAVING,.106);
+    }
     // Leave the public path outside the counter/planter strip. The paving
     // follows the varying road gap; each end is clamped independently.
     const corners=[[-1,0],[1,0],[1,1],[-1,1]].map(([s,out])=>{
@@ -172,16 +224,41 @@ export function veteranRetail(ctx,b,id,materials) {
     block(K.iron,door,.7,PAVING+.089,1.73,.02,.092);
     for(const p of props) accessory(f,p);
     // Fascia, recessed upper sash and divided transom.
-    const wood=key==='babah'?K.path:key==='ragusa'?paint.blue:K.iron;
-    const count=key==='babah' ? 4 : Math.max(2,Math.round(w/3.3));
+    const heritage=id==='w493611541', yellow=wall==='ochre';
+    const wood=key==='babah'?K.maroon:key==='ragusa'?paint.white:K.iron;
+    const count=heritage ? Math.max(2,Math.round(w/2.18)) : Math.max(2,Math.round(w/3.3));
     const span=(w-.6)/count;
     block(paint.sash,0,-.74,4.4,w-.46,h-5.55,.16);
     block(wood,0,-.605,h-1.93,w-.53,.085,.13);
     block(K.cream,0,-.12,4.42,w-.04,.16,.48);
-    block(K.cream,0,-.11,h-.39,w-.04,.19,.47);
+    block(yellow?paint.ochre:K.cream,0,-.11,h-.39,w-.04,.19,.47);
+    if(heritage) {
+      // Upper ribbon sash, shared tiled sunshade north of Ragusa, and
+      // shallow white corrugated flashings above the salmon upper storey.
+      block(yellow?paint.ochre:K.white,0,.18,h-.15,w,.18,.59);
+      block(K.iron,0,.073,5.12,w-.36,.046,.095);
+      if(yellow) {
+        const shade=ctx.box(f,0,.59,3.48,w,.17,1.52);
+        const pos=shade.attributes.position;
+        for(let i=0;i<pos.count;i++){
+          const v=(pos.getX(i)-f.cx)*f.v[0]+(pos.getZ(i)-f.cz)*f.v[1];
+          pos.setY(i,pos.getY(i)+.35*(1.35-v));
+        }
+        shade.computeVertexNormals();
+        put(ctx.tileM || terra,shade);
+        block(paint.ochre,0,1.34,3.41,w,.14,.08);
+        if(key==='kelinci') for(const u of [-w*.31,w*.31]) {
+          block(K.deck,u,.18,4.04,1.15,.12,.78);
+          block(K.cream,u,.18,4.14,1.04,.67,.54);
+          put(K.iron,new THREE.CylinderGeometry(.249,.249,.06,12).rotateX(Math.PI/2).rotateY(f.ry).translate(...f.P3(u,.46,4.48)));
+        }
+      }
+      if(key==='ragusa') for(let j=-15;j<=15;j++)
+        block(K.tones[2],j*w/32,.204,h+.018,.065,.048,.52);
+    }
     for(let j=0;j<=count;j++) {
       const u=(j-count/2)*span, thick= j===0 || j===count;
-      block(m,u,-.415,4.4,thick?.58:.31,h-5.47,.88);
+      block(m,u,-.415,4.4,thick?.46:heritage?.16:.31,h-5.47,.88);
       if(j>0) block(wood,u-span/2,-.62,4.45,.075,h-5.68,.1);
     }
     for(const s of [-1,1]) {
@@ -212,7 +289,7 @@ export function veteranRetail(ctx,b,id,materials) {
         }
         block(K.path,u-span/2,-.435,.4,.14,3.01,.86);
       }
-      block(roof==='tile'?terra:K.iron,0,.36,3.27,w-.22,.17,1.02);
+      if(!yellow) block(heritage?K.maroon:K.iron,0,.36,3.27,w-.22,.17,1.02);
     }
     const sign=(label,bg,fg,size=.62)=>{
       block(bg,0,.123,3.44,w-.6,.96,.28);
@@ -250,7 +327,9 @@ export function veteranRetail(ctx,b,id,materials) {
       text(t.tRed,'Ragusa',0,1.55,4.74,.804,3.88);
       text(paint.blue,'ES ITALIA',0,1.55,3.88,.54,3.59);
     } else if(key==='babah') {
-      block(m,0,-.25,3.4,w-.11,1.24,.84);
+      block(paint.turq,0,-.25,3.4,w-.11,1.24,.84);
+      for(let j=0;j<10;j++) block(paint.lacquer,0,.21,3.37+j*.132,w-.19,.064,.18);
+      for(const s of [-1,1]) block(paint.turq,s*(w/2-.34),-.015,.34,.61,3.11,.43);
       for(const s of [-1,1]) {
         block(K.path,s*3.54,-.37,.37,4.24,3.06,.32);
         block(glass,s*3.54,-.185,.61,3.93,2.51,.085);
@@ -269,7 +348,6 @@ export function veteranRetail(ctx,b,id,materials) {
         name(t.tGold,'BABAH',sf,0,.06,3.14,.263,1.27);
       }
     } else if(key==='kelinci') {
-      block(K.maroon,0,.61,3.38,w-.3,.18,1.51);
       block(K.iron,0,.39,3.54,.16,2.53,.8);
       put(paint.yellow,new THREE.CylinderGeometry(1.21,1.21,.18,32).rotateX(Math.PI/2).rotateY(f.ry).translate(...f.P3(0,.83,4.89)));
       text(K.maroon,'BAKMI',0,.92,5.12,.35,1.72);
@@ -303,6 +381,13 @@ export function veteranMaterials(ctx,paint,t,terra,slate) {
   const K=civicKit(ctx);
   return {
     paint:{...paint,
+      salmon:K.solid(0xda8b62,'vetRagusaUpper',.72),
+      ochre:K.solid(0xe3b452,'vetKelinciUpper',.67),
+      lacquer:K.solid(0x7d2e31,'vetBabahSlat',.7),
+      flashing:K.deck,
+      zinc:K.solid(0x8e938c,'vetZinc',.59,.15),
+      silver:K.solid(0xadb1a8,'vetSheet',.7,.1),
+      ridge:K.solid(0x9f563b,'vetRidge',.77),
       turq:K.solid(0x14696e,'vetBabahTeal',.73),
       tile:K.solid(0x94c3d5,'vetBlueTile',.38),
       sash:K.solid(0x425861,'vetUpperPane',.24,.19),

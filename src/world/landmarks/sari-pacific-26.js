@@ -315,6 +315,30 @@ export function buildSariGround(ctx,m) {
     b(m.light,x,z,4.036,.44,.42,.12,'light');
   }
 
+  // Beyond the CP201 plot: a shaded belt toward Jl. H. Agus Salim.
+  // The eastern wedge outside the park is also tree-covered in imagery.
+  // Keep the existing Sabang shops, low shelters and service lane clear.
+  for(const [x,z,w,l] of [
+    [-444.6,110.3,3.75,3.4],[-428,107.1,4.2,4.2],[-392.1,99.1,4.4,4.05],
+    [-380.6,97.8,5.11,5.7],[-366.73,89.85,5.52,6.23],[-352.4,91.4,6.25,6.4],
+    [-343,100.44,6.4,7.1],[-326.2,107.84,5.96,5.2],[-341,115.21,6.45,7.35],
+    [-349.2,126.1,5.88,6.65],[-328.63,128.25,6.71,6.91],[-309,131,6.2,5.86],
+    [-296.3,126.6,6.1,6.6],[-301.1,145.1,5.78,5.5],[-322.61,142.08,5.67,5.92],
+    [-342.87,139.2,5.63,5.78],[-337.2,154.7,6.9,7.65],[-314.25,154.31,6.21,5.97],
+    [-292.1,156.3,6.25,6.44],[-354.2,106.95,5.68,6.4]
+  ]){
+    b(m.leaf,x,z,-.15,w,l,.39,'soil');
+    tree(x,z,.24,w>6?'trembesi':'ketapang_tier',w>6?1.05:.94);
+  }
+  // Two short paths from the Thamrin–Sabang footway. Deliberately no
+  // vehicle link from the bank through the former food court.
+  for(const [a,c] of [
+    [[-364.1,80.2],[-361.85,104.52]],[[-361.85,104.52],[-346.3,117.5]],
+    [[-346.3,117.5],[-337.4,130.7]],[[-337.4,130.7],[-327.4,150.8]],
+    [[-327.4,150.8],[-318.04,160.44]],[[-318.04,160.44],[-282.8,161.7]],
+    [[-314.5,124.6],[-311.2,140.3]],[[-311.2,140.3],[-318.04,160.44]]
+  ])line(m.paver,a,c,.163,1.74,.074,'gardenPath');
+
   // Connect the public walk along Thamrin to the preserved Mandiri alley and
   // each estate entrance without running a raised kerb across drive lanes.
   // All crossings are at parcel throats, not new crossings of the arterial.

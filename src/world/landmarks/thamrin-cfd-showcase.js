@@ -1,3 +1,6 @@
+import { buildTheresia } from './theresia-campus.js';
+import { buildSarinahDeck, buildSarinahCanopy } from './theresia-north.js';
+import { buildAi, buildLiberty, buildSmart, buildSmartPorch, buildClay } from './dukuh-hotels.js';
 import { buildThamrinRuko } from './thamrin-ruko.js';
 import { buildMelatiStreet } from "./melati-street.js";
 import { buildDukuhPinggir } from './dukuh-pinggir.js';
@@ -7,6 +10,7 @@ import { buildGrhaNiagaFrontage } from './grha-niaga-frontage.js';
 import * as THREE from 'three';
 import { pointInRing, distToRingBoundary } from '../arch/tectonic-kernel.js';
 import { pickEdgeFacing } from './official-logos.js';
+import { buildOneTower, buildOneAnnex, joinIndonesiaOne } from './indonesia-one.js';
 import { buildBca, buildBcaArrival } from './menara-bca.js';
 import { put3DText, put3DTextOnRing, put3DStandingSign, put3DTextOnArc, mk3DChannelMat } from './text-3d.js';
 import {
@@ -19,7 +23,7 @@ import {
  * Curated metadata & real-world heights for Thamrin CFD Super-Corridor Showcase:
  * - Thamrin City Superblock (Mall + Rotunda + Cosmo Park rooftop village + Cosmo Mansion/Residence + Ascott + Thamrin Residences)
  * - Menara BCA (230 m RTKL chamfered glass tower + SKYE circular crown + 3D BCA lettering)
- * - Indonesia-1 North (303 m) & South (306 m) Twin Supertalls (Mercurio Design Lab)
+ * - Indonesia One · works phase with two separate bridge assemblies (DS / CSCODS, October 2026)
  * - Fifty Seven Promenade (Sky57 201.6 m & City57 130 m + 82 m Skybridge Pool)
  * - North Thamrin Heritage & Protocol: Gereja Santa Theresia (1934), Sekolah Santa Theresia, Parkir Sarinah, Oil Center, Artotel
  * All `own: true` so ZERO Stage-2 wireframe ghosts or generic OSM balok ever appear!
@@ -44,20 +48,19 @@ export const THAMRIN_CFD_SHOWCASE_CURATION = {
   w492250605: { n: 'Menara BCA (Grand Indonesia)', h: 230, st: 3, t: 'office', own: true, note: 'Menara BCA, sirip vertikal dan teras SKYE lantai 56. Interpretasi bentuk dari foto.' },
   w1376348439: { n: 'Kanopi Grand Indonesia · East Mall', h: 7.85, st: 6, t: 'roof', own: true, note: 'Kanopi kaca sisi timur di atas jalan akses, dimensi perkiraan.' },
   w1374482408: { n: 'Kanopi akses Grand Indonesia', h: 4.3, st: 6, t: 'roof', own: true, note: 'Kanopi pendek jalur masuk, w1374482408.' },
-  w851599145: { n: 'Indonesia-1 North Tower', h: 303, st: 3, t: 'office', own: true, note: 'Indonesia-1 North Tower (Mercurio Design Lab, 303 m): menara kembar supertall kaca sampanye-perak, skybridge kantilever bertingkat di tengah, & kubus mahkota kaca berisi atrium pahatan emas melayang.' },
-  w851599144: { n: 'Indonesia-1 South Tower', h: 280, st: 3, t: 'office', own: true, note: 'Indonesia-1 South Tower (Mercurio Design Lab, 280 m): menara kembar supertall kaca sampanye-perak dengan mahkota kisi diagrid 3D & skybridge kantilever penghubung.' },
+  w851599145: { n: 'Indonesia One · North Tower', h: 303, st: 3, t: 'office', own: true, note: 'OSM 303 m (rencana). Proyek menara utara di Jl. M.H. Thamrin 13. Kantor, hotel dan apartemen servis; belum dimodelkan beroperasi.' },
+  w851599144: { n: 'Indonesia One · South Tower', h: 306, st: 3, t: 'apartments', own: true, note: 'OSM 306 m (rencana). Konversi menjadi hunian. Dua jembatan terpisah menghubungkan kedua menara.' },
+  w851599143: { n: 'Bangunan rendah utara · Thamrin', h: 14, st: 3, t: 'building', own: true, note: 'Empat tingkat dari OSM. Bentuk rangka dan atap diperkirakan, fungsi belum terverifikasi.' },
   w884084448: { n: 'Fifty Seven Promenade · Sky57 Tower', h: 201.6, st: 3, t: 'apartments', own: true, note: 'Sky57 Fifty Seven Promenade (Broadway Malyan, 201,6 m): menara residensial kaca sampanye dengan skybridge kolam renang 82 m.' },
   w884084449: { n: 'Fifty Seven Promenade · City57 Tower', h: 130, st: 3, t: 'apartments', own: true, note: 'City57 Fifty Seven Promenade (Broadway Malyan, 130 m): menara kondominium kembar terhubung skybridge ke Sky57.' },
-  w485813982: { n: 'Gereja Katolik Santa Theresia Menteng (1934)', h: 24, st: 3, t: 'church', own: true, note: 'Gereja Santa Theresia Menteng (1934, J.Th. van Oyen, Cagar Budaya): gereja Art Deco kolonial berbentuk salib beratap pelana genteng terakota curam, 3 portal kaca patri, & menara lonceng putih bersalib emas.' },
-  w127338668: { n: 'Sekolah Santa Theresia · Gedung B', h: 12, st: 3, t: 'school', own: true, note: 'Kompleks Sekolah Santa Theresia Menteng (Gedung B): sayap kolonial beratap genteng terakota mengelilingi lapangan hijau.' },
-  w486500801: { n: 'TK Santa Theresia Menteng', h: 9.5, st: 3, t: 'kindergarten', own: true, note: 'TK Santa Theresia Menteng: paviliun sekolah heritage beratap genteng terakota.' },
-  w486500803: { n: 'Sekolah Santa Theresia · Gedung A', h: 12, st: 3, t: 'school', own: true, note: 'Sekolah Santa Theresia Menteng (Gedung A): bangunan pendidikan heritage beratap genteng terakota.' },
-  w1514023977:{ n: 'Gedung Parkir Sarinah Thamrin', h: 16, st: 3, t: 'parking', own: true, note: 'Gedung Parkir Bertingkat Sarinah (belakang Sarinah Thamrin): dek beton berkisi louver terbuka & parkiran atap.' },
+  w1514023977:{ n: 'Gedung Parkir Sarinah Thamrin', h:16, st:3, t:'parking', own:true, note:'Lima tingkat baja, teras bertingkat di timur dan lajur parkir merah dari foto Davy Sukamta & Partners. Dimensi, ramp dan lanskap perkiraan.' },
+  w1514023984:{ n:'Kanopi parkir Sarinah · Jalan Sunda', h:4.2, st:6, t:'roof', own:true, note:'Kanopi pipih berkisi di foto insinyur, bentang sesuai OSM. Detail struktur diasumsikan.' },
   w120691386: { n: 'Oil Center · Pertamina Training & Consulting', h: 32, st: 3, t: 'office', own: true, note: 'Oil Center Thamrin (Jl. M.H. Thamrin Kav. 55): perkantoran modernis krem-biru tepat di selatan Sinarmas Land Plaza.' },
   /* ARTOTEL Thamrin (w317753794) owned canonically by kebon-sirih-hotels.js */
-  w123620142: { n: 'AI Hotel Thamrin', h: 35, st: 3, t: 'hotel', own: true, note: 'AI Hotel Thamrin (Jl. Blora / Jl. M.H. Thamrin selatan Chubb Square): hotel butik modern fasad kaca & batu abu.' },
-  w499209228: { n: 'Liberty Hotel Thamrin', h: 28, st: 3, t: 'hotel', own: true, note: 'Liberty Hotel Thamrin (Jl. Kendal / Thamrin Nine selatan): hotel butik krem-perunggu modern.' },
-  w120827500: { n: 'Smart Hotel Thamrin', h: 45.5, st: 3, t: 'hotel', own: true, note: 'Smart Hotel Thamrin (Jl. M.H. Thamrin selatan Chubb Square): menara hotel modern 12 lantai putih-biru.' },
+  w123620142: { n: 'AI Hotel Thamrin', h: 35, st: 3, t: 'hotel', own: true, note: 'AI Hotel Jakarta Thamrin, Jl. Tanjung Karang. Kisi gelap bergantian dan J.CO Reserve di lantai dasar.' },
+  w499209228: { n: 'Liberty Hotel Thamrin', h: 28, st: 3, t: 'hotel', own: true, note: 'Liberty Hotel Thamrin, Jl. Sungai Gerong. Kanopi hitam, balkon tanaman, sirip keemasan dan area parkir tamu.' },
+  ov_10ba8755f0: { n: '', h: 4.23, st: 1, rf: 0, t: 'roof', own: true, note: 'Jejak Overture menempel pada area masuk Smart Hotel. Bentuk dan fungsi sebagai teras beratap merupakan perkiraan.' },
+  w120827500: { n: 'Smart Hotel Thamrin', h: 45.5, st: 3, t: 'hotel', own: true, note: 'Smart Hotel Thamrin, Jl. Tanjung Karang. Sudut kaca mengikuti tapak Sizzler. Detail akses dan tinggi perkiraan.' },
   /* Immediate Bundaran HI & Thamrin Nine neighboring buildings — bespoke own:true eliminating raw procedural blocks! */
   w276160438: { n: 'Menara BCA South Annex', h: 28, st: 3, t: 'office', own: true, note: 'Gedung Perkantoran Thamrin Selatan Menara BCA: fasad batu krem & kaca biru-perak ber-pilaster.' },
   w276160439: { n: 'Thamrin Commercial Pavilion', h: 14, st: 3, t: 'commercial', own: true, note: 'Paviliun Komersial Jl. M.H. Thamrin utara Thamrin Plaza: podium ritel kaca modern & taman atap.' },
@@ -67,9 +70,9 @@ export const THAMRIN_CFD_SHOWCASE_CURATION = {
   w338596271: { n: 'Seribu Rasa Menteng', h: 9, st: 3, t: 'restaurant', own: true, note: 'Seribu Rasa Menteng (Jl. H. Agus Salim): restoran tropis modern ber-kanopi kayu-batu & taman palem.' },
   w122140788: { n: 'Wisma Nusantara East Annex', h: 46, st: 3, t: 'office', own: true, note: 'Menara Perkantoran Timur Wisma Nusantara / Pullman: fasad modernis putih-biru ber-kisi horizontal.' },
   w120827523: { n: 'Gedung Tatapuri Thamrin', h: 45, st: 3, t: 'office', own: true, note: 'Gedung Tatapuri (Jl. Kebon Kacang / Thamrin Nine selatan): menara perkantoran modernis krem-kaca & parapet gelap.' },
-  /* All Seasons Jakarta Thamrin (w120827522) owned canonically by kebon-sirih-hotels.js (zero duplicate shell!) */
+  /* Mercure Jakarta Thamrin (w120827522) owned canonically by kebon-sirih-hotels.js (zero duplicate shell!) */
   w499209227: { n: 'Asia Pro Building', h: 25, st: 3, t: 'office', own: true, note: 'Asia Pro Building (Jl. Kota Bumi / Thamrin Nine selatan): gedung kantor kaca biru-krem.' },
-  w303431173: { n: 'Clay Hotel Jakarta', h: 25, st: 3, t: 'hotel', own: true, note: 'Clay Hotel Jakarta (Jl. Blora / Dukuh Atas): hotel butik modern putih-terakota.' },
+  w303431173: { n: 'Clay Hotel Jakarta', h: 25, st: 3, t: 'hotel', own: true, note: 'Clay Hotel Jakarta, Jl. Blora. Bidang berlubang keunguan, akses bertangga dan kanopi kaca.' },
 };
 
 export function initThamrinCfdShowcase(ctx) {
@@ -78,7 +81,7 @@ export function initThamrinCfdShowcase(ctx) {
     BID, FT, LMK, OCC, REC, ROADS, SLAB_CLIP, addFeat,
     addDet, archGlassPBR, archSolidPBR, box, centroid, cyl, edges, ext,
     goldM, hoverable, inRing, lbGlow, matAndesite, matDarkCharc, matLeafD, matLeafL,
-    matWhiteClean, obbOf, orient, patch, pts2, rep, scene, spireM, stoneLM,
+    matWhiteClean, matCoolGrey, obbOf, orient, patch, pts2, rep, scene, spireM, stoneLM,
     w1Bronze, w1Champ, w1Green, w1PO, w1Pool, w1SkyGlass, woodLM,
   } = ctx;
 
@@ -120,7 +123,7 @@ export function initThamrinCfdShowcase(ctx) {
 
   const matTcRotundaG = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x1e6da6, roughness: 0.05, metalness: 0.24, ...w1PO }), 'tcRotG', { floorH: 3.6, bayW: 2.0, envBoost: 2.08, nightLit: 1.45, warmTint: true });
   const matBcaGlass   = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x1c4a5e, roughness: 0.05, metalness: 0.26, ...w1PO }), 'tcBcaG', { floorH: 3.8, bayW: 2.0, envBoost: 2.15, nightLit: 1.25 });
-  const matInd1Glass  = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x866d42, roughness: 0.06, metalness: 0.28, ...w1PO }), 'tcIn1G', { floorH: 4.0, bayW: 2.1, envBoost: 2.08, nightLit: 1.22, warmTint: true });
+  const matInd1Glass  = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x866d42, roughness: 0.06, metalness: 0.28, ...w1PO }), 'tcIn1G', { floorH: 4.7, bayW: 2.1, envBoost: 1.37, nightLit: 0 });
   const matResWarmG   = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x263440, roughness: 0.07, metalness: 0.16, ...w1PO }), 'tcResG', { floorH: 3.3, bayW: 2.0, envBoost: 1.72, nightLit: 1.68, warmTint: true });
   const matChurchG    = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x3b4f78, roughness: 0.10, metalness: 0.12, ...w1PO }), 'tcChG',  { floorH: 4.5, bayW: 1.6, envBoost: 1.50, nightLit: 1.85, warmTint: true });
 
@@ -1210,136 +1213,21 @@ export function initThamrinCfdShowcase(ctx) {
   addDet('w1376348439', host => buildBcaArrival(ctx,host,bcaPalette,true));
   addDet('w1374482408', host => buildBcaArrival(ctx,host,bcaPalette,false));
 
-  /* ============================================================================
-     3) INDONESIA-1 NORTH (w851599145, 303 m) & SOUTH (w851599144, 280 m) — `own: true`, 1:1 CTBUH PHOTOS #2 & #3!
-        - Sleek champagne-gold & silver gridded twin supertalls (Mercurio Design Lab)
-        - High-ceiling colonnaded retail podium (0..24 m) + diagonal crystal corner glass pavilion
-        - ONE dramatic mid-height cantilevered double-deck Skybridge (y = 114..132 m) projecting past BOTH tower flanks!
-        - North Crown (268..303 m): Full-width crystal glass cube enclosing carved floating golden sculptural sky-atrium!
-        - South Crown (248..280 m): Dense champagne-silver 3D diagrid lattice crown wrapping all 4 upper faces!
-     ============================================================================ */
-  const indCenters = {};
-  for (const [id, H, isSouth] of [['w851599145', 303, false], ['w851599144', 280, true]]) {
-    addDet(id, ({ r, fid, ring, o, cx, cz, scaleR }) => {
-      indCenters[id] = { cx, cz, fid, ring, o };
-      const POD = 24.0;
-      const H_SHAFT = isSouth ? 248.0 : 268.0;
-      /* Colonnaded tall ground podium (0..24 m) with double-height vertical silver/champagne piers */
-      LMK.put(matAndesite,  ext([scaleR(ring, 1.008)], 0, 1.8), fid);
-      LMK.put(matInd1Glass, ext([scaleR(ring, 0.945)], 1.8, POD), fid);
-      LMK.put(w1Champ,      ext([scaleR(ring, 1.010)], POD - 1.4, POD + 0.5), fid);
-      for (const e of edges(ring, 6)) {
-        const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-        const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-        for (let s = 1.6; s <= e.l - 1.2; s += 3.2) {
-          LMK.put(matTcAlu, box(e.fr, s, -0.35 * outS, 1.8, 0.52, POD - 2.6, 1.25), fid);
-        }
-      }
-      /* Main Champagne-Gold & Silver Gridded Curtain-Wall Shaft (24 -> H_SHAFT) */
-      LMK.put(matInd1Glass, ext([scaleR(ring, 0.986)], POD, H_SHAFT), fid);
-      for (let y = POD + 4.4; y < H_SHAFT; y += 4.4) {
-        LMK.put(y % 17.6 < 4.4 ? w1Champ : matTcAlu, ext([scaleR(ring, 1.005)], y, y + 0.42), fid);
-      }
-      for (const ym of [94, 178]) LMK.put(matTcDark, ext([scaleR(ring, 1.007)], ym, ym + 2.4), fid);
-      for (const e of edges(ring, 6)) {
-        const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-        const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-        for (let s = 1.8; s <= e.l - 1.4; s += 3.8) {
-          LMK.put(w1Champ, box(e.fr, s, -0.28 * outS, POD, 0.34, H_SHAFT - POD, 0.58), fid);
-        }
-        /* Bold vertical silver corner framing piers */
-        LMK.put(matTcAlu, box(e.fr, 0.4, -0.38 * outS, POD, 1.05, H - POD, 1.05), fid);
-      }
-      /* CROWN DESIGN — 1:1 CTBUH PHOTOS #2 & #3! */
-      const cH = H - H_SHAFT;
-      if (!isSouth) {
-        /* NORTH TOWER CROWN (268 -> 303 m): Full-width crystal glass cube enclosure housing carved floating GOLDEN sculptural sky-atrium! */
-        LMK.put(matBcaGlass, ext([scaleR(ring, 0.988)], H_SHAFT, H), fid);
-        for (const e of edges(ring, 6)) {
-          const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-          const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-          for (let s = 3.0; s < e.l - 2.0; s += 5.5) LMK.put(matTcAlu, box(e.fr, s, -0.22 * outS, H_SHAFT, 0.24, cH, 0.42), fid);
-        }
-        putHollowParapet(matTcAlu, scaleR(ring, 1.002), H - 1.2, H + 0.6, fid, 0.65);
-        /* Sculpted Carved Golden Floating Atrium Portal protruding/glowing through upper glass cube! */
-        const fCr = frame(cx, cz, o.a);
-        const gw = Math.min(o.L, o.W) * 0.88;
-        LMK.put(w1Champ,    box(fCr, 0, 0, H_SHAFT + cH * 0.56, gw, cH * 0.24, gw * 0.94), fid); // golden upper overhang hood
-        LMK.put(w1Champ,    box(fCr, -gw * 0.36, 0, H_SHAFT + cH * 0.22, gw * 0.26, cH * 0.58, gw * 0.88), fid); // sculpted side cheek
-        LMK.put(w1Champ,    box(fCr,  gw * 0.36, 0, H_SHAFT + cH * 0.22, gw * 0.26, cH * 0.58, gw * 0.88), fid);
-        LMK.put(matWarmLed, box(fCr, 0, 0, H_SHAFT + cH * 0.54, gw * 0.68, 0.48, gw * 0.82), fid); // iconic glowing golden sky-atrium cavern!
-        LMK.put(matTcDark,  box(fCr, 0, 0, H_SHAFT + cH * 0.24, gw * 0.44, cH * 0.30, gw * 0.48), fid); // dramatic dark carved void center
-        LMK.put(matTcDark,  ext([scaleR(ring, 0.96)], H - 1.0, H - 0.35), fid);
-        for (const e of edges(scaleR(ring, 0.996), 4)) LMK.put(matCoolLed, box(e.fr, e.l * 0.5, 0, H + 0.48, e.l + 0.2, 0.30, 0.42), fid);
-      } else {
-        /* SOUTH TOWER CROWN (248 -> 280 m): Dense champagne-silver 3D Diagonal Diagrid Lattice Crown (1:1 CTBUH Photos #2 & #3!) */
-        LMK.put(matInd1Glass, ext([scaleR(ring, 0.960)], H_SHAFT, H - 0.8), fid);
-        for (const e of edges(ring, 6)) {
-          const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-          const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-          const nCols = Math.max(5, Math.round(e.l / 5.2)), nRows = 5;
-          const du = e.l / nCols, dy = cH / nRows;
-          for (let ci = 0; ci < nCols; ci++) {
-            for (let ri = 0; ri < nRows; ri++) {
-              const uC = (ci + 0.5) * du, yC = H_SHAFT + (ri + 0.5) * dy;
-              const dLen = Math.hypot(du, dy);
-              const dAng = Math.atan2(dy, du);
-              for (const sgn of [-1, 1]) {
-                const gD = new THREE.BoxGeometry(dLen, 0.48, 0.68);
-                gD.rotateZ(sgn * dAng);
-                gD.rotateY(e.fr.ry);
-                const [px, pz] = e.fr.P(uC, -0.34 * outS);
-                gD.translate(px, yC, pz);
-                LMK.put(w1Champ, gD, fid);
-              }
-            }
-          }
-          /* Horizontal ring bands every 2 tiers */
-          for (let ri = 0; ri <= nRows; ri += 2) {
-            LMK.put(matTcAlu, box(e.fr, e.l * 0.5, -0.38 * outS, H_SHAFT + ri * dy, e.l + 0.5, 0.52, 0.72), fid);
-          }
-        }
-        putHollowParapet(w1Champ, scaleR(ring, 1.004), H - 1.2, H + 0.6, fid, 0.68);
-        LMK.put(matTcDark, ext([scaleR(ring, 0.95)], H - 1.1, H - 0.35), fid);
-        for (const e of edges(scaleR(ring, 0.996), 4)) LMK.put(matWarmLed, box(e.fr, e.l * 0.5, 0, H + 0.48, e.l + 0.2, 0.30, 0.42), fid);
-      }
-      put3DTextOnRing(LMK, edges, mat3dGold, 'INDONESIA 1', scaleR(ring, 1.008), cx, cz, 1, 0, 14.5, 2.2, 0.42, fid, { minL: 12, maxFrac: 0.70 });
-
-      /* Connecting Podium Gallery + ONE ICONIC CANTILEVERED MID-HEIGHT SKYBRIDGE (y = 114..132 m, 1:1 CTBUH Photos #2 & #3!) */
-      if (indCenters.w851599145 && indCenters.w851599144) {
-        const iN = indCenters.w851599145, iS = indCenters.w851599144;
-        const dx = iS.cx - iN.cx, dz = iS.cz - iN.cz, dist = Math.hypot(dx, dz), ang = Math.atan2(dz, dx);
-        const fBr = frame((iN.cx + iS.cx) * 0.5, (iN.cz + iS.cz) * 0.5, ang); // u = North->South between towers, v = East/West overhang!
-        /* Sleek low glazed retail gallery + corner crystalline entrance pavilion (y = 0..19 m) */
-        LMK.put(matInd1Glass, box(fBr, 0, 0, 0.4, dist * 0.62, 16.5, 22.0), iN.fid);
-        LMK.put(matTcAlu,     box(fBr, 0, 0, 16.9, dist * 0.65, 0.85, 22.8), iN.fid);
-        LMK.put(matTcLawn,    box(fBr, 0, 0, 17.75, dist * 0.56, 0.55, 18.5), iN.fid);
-        LMK.put(matBcaGlass,  box(fBr, dist * 0.68, -22.0, 0.4, 20.0, 12.0, 18.0), iS.fid); // diagonal crystal entrance pavilion (CTBUH Photo #3!)
-        LMK.put(matTcAlu,     box(fBr, dist * 0.68, -22.0, 12.4, 20.6, 0.65, 18.6), iS.fid);
-
-        /* THE ICONIC CANTILEVERED DOUBLE-DECKER SKYBRIDGE (y = 114 -> 132 m, projecting boldly +13 m past BOTH flanks!) */
-        const sbSpan = dist * 0.78, sbCant = 54.0; // spans between towers AND projects wide left/right just like CTBUH Photos #2 & #3!
-        /* Lower & upper cantilevered fuselage decks */
-        LMK.put(matTcAlu,     box(fBr, 0, 0, 114.0, sbSpan, 1.4, sbCant), iN.fid);
-        LMK.put(matInd1Glass, box(fBr, 0, 0, 115.4, sbSpan - 1.2, 6.2, sbCant - 1.2), iN.fid);
-        LMK.put(matTcAlu,     box(fBr, 0, 0, 121.6, sbSpan + 0.8, 1.4, sbCant + 1.2), iN.fid);
-        LMK.put(matInd1Glass, box(fBr, 0, 0, 123.0, sbSpan - 1.2, 6.2, sbCant - 1.2), iN.fid);
-        LMK.put(matTcAlu,     box(fBr, 0, 0, 129.2, sbSpan + 0.6, 1.4, sbCant + 0.8), iN.fid);
-        /* Sculpted vertical white-silver center knuckle spine wrapping the cantilevered wing (CTBUH Photo #2!) */
-        LMK.put(matTcWhite,   box(fBr, 0, 0, 113.4, 7.2, 18.2, sbCant + 2.4), iN.fid);
-        /* Sleek silver-slate aerospace rooftop deck atop Skybridge + twin recessed green sky-planter strips (1:1 CTBUH Photos #2 & #3!) */
-        LMK.put(matTcDark,  box(fBr, 0, 0, 130.6, sbSpan * 0.92, 0.35, sbCant * 0.92), iN.fid);
-        for (const sv of [-sbCant * 0.30, sbCant * 0.30]) {
-          LMK.put(matTcLawn, box(fBr, 0, sv, 130.95, sbSpan * 0.72, 0.45, 3.2), iN.fid);
-        }
-        for (const sv of [-sbCant * 0.5, sbCant * 0.5]) {
-          LMK.put(matWarmLed, box(fBr, 0, sv, 114.4, sbSpan - 1.0, 0.36, 0.42), iN.fid);
-          LMK.put(matWarmLed, box(fBr, 0, sv, 122.2, sbSpan - 1.0, 0.32, 0.42), iN.fid);
-        }
-      }
-      if (fid >= 0) Object.assign(FT[fid], { top: H + 4, hTxt: `${H} m (Indonesia-1 ${isSouth ? 'South' : 'North'})`, hSrc: 'Indonesia-1 Twin Towers (Mercurio Design Lab): menara kembar kaca sampanye-perak, skybridge kantilever 2-tingkat, mahkota kaca atrium emas (North) & kisi diagrid 3D (South).', note: `Aset arsitektural penuh Indonesia-1 ${isSouth ? 'South' : 'North'} Tower (Mercurio Design Lab) + skybridge kantilever & mahkota khas.` });
-    });
-  }
+  // 3) Indonesia One: use the design heights for skyline / picking, but
+  // the October lifting stage for the low block, bridge and crown details.
+  const one = {
+    glass:matInd1Glass, champagne:w1Champ, metal:matTcAlu, graphite:matTcDark,
+    concrete:matTcRoofDeck, fascia:matTcGreyBelt, stone:matAndesite, red:matTcBrickRed,
+    orange:matTcStripeO, yellow:matTcStripeY, white:matTcWhite, blue:matAscottNavy,
+    paving:matTcGranite, asphalt:matTcAsphalt,
+  };
+  let north;
+  addDet('w851599143', host => buildOneAnnex(ctx,host,one));
+  addDet('w851599145', host => { north=host; buildOneTower(ctx,host,one); });
+  addDet('w851599144', host => {
+    buildOneTower(ctx,host,one);
+    if(north)joinIndonesiaOne(ctx,north,host,one);
+  });
 
   /* ============================================================================
      4) FIFTY SEVEN PROMENADE: SKY57 (w884084448, 201.6 m) & CITY57 (w884084449, 130 m) — `own: true`!
@@ -1366,82 +1254,18 @@ export function initThamrinCfdShowcase(ctx) {
     });
   }
 
-  /* ============================================================================
-     5) NORTH THAMRIN LANDMARKS (1:1 ALEX PHOTO #1!):
-        - Gereja Katolik Santa Theresia Menteng (w485813982, 1934 J.Th. van Oyen Art Deco cruciform church!)
-        - Kompleks Sekolah Santa Theresia (w127338668, w486500801, w486500803)
-        - Gedung Parkir Sarinah (w1514023977)
-        - Pertamina Oil Center (w120691386) & ARTOTEL Thamrin (w317753794)
-     ============================================================================ */
-  /* 5A) Gereja Katolik Santa Theresia (w485813982 — 1:1 Photo #1 Right!) */
-  addDet('w485813982', ({ r, fid, ring, o, cx, cz, scaleR }) => {
-    const fCh = frame(o.cx, o.cz, o.a);
-    const L = Math.max(28, o.L), W = Math.max(20, o.W);
-    const Hnave = 10.8;
-    /* Cruciform cream-stucco masonry nave + dark plinth + tall stained-glass arched side windows */
-    LMK.put(matAndesite, ext([scaleR(ring, 1.006)], 0, 1.0), fid);
-    LMK.put(matTcCream,  ext([scaleR(ring, 0.996)], 1.0, Hnave), fid);
-    for (const e of edges(ring, 5)) {
-      const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-      const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-      for (let s = 2.6; s < e.l - 2.2; s += 4.2) {
-        LMK.put(matChurchG, box(e.fr, s, -0.22 * outS, 2.4, 1.55, 5.8, 0.36), fid);
-      }
-    }
-    /* Steep Terracotta-Red Tiled Cruciform Gable Roofs (Main Nave + Transept Cross Arms!) */
-    addPitchedRoof(fCh, -L * 0.48, L * 0.48, -W * 0.28, W * 0.28, Hnave, 6.2, true,  matTcTerra, matTcCream, fid);
-    addPitchedRoof(fCh, -L * 0.20, L * 0.24, -W * 0.48, W * 0.48, Hnave, 5.4, false, matTcTerra, matTcCream, fid);
-    /* Iconic 1934 Square Front Art Deco Bell Tower (24 m) + Louvered Belfry + Glowing Golden Cross! */
-    const btU = -L * 0.42;
-    LMK.put(matTcWhite, box(fCh, btU, 0, 0.0, 6.8, 22.5, 6.8), fid);
-    LMK.put(matTcTerra, box(fCh, btU, 0, 22.5, 7.4, 0.95, 7.4), fid);
-    LMK.put(matChurchG, box(fCh, btU, 0, 14.5, 7.1, 4.2, 3.2), fid);
-    LMK.put(matChurchG, box(fCh, btU, 0, 14.5, 3.2, 4.2, 7.1), fid);
-    /* Golden Cross crowning bell tower summit */
-    const [bx, bz] = fCh.P(btU, 0);
-    LMK.put(mat3dGold, box(fCh, btU, 0, 23.4, 0.42, 4.8, 0.42), fid);
-    LMK.put(mat3dGold, box(fCh, btU, 0, 26.2, 0.42, 0.42, 2.6), fid);
-    /* Three grand entrance arches on front churchyard portal */
-    for (const dv of [-3.4, 0, 3.4]) {
-      LMK.put(matTcWood, box(fCh, -L * 0.50 - 0.12, dv, 0.4, 0.45, 4.6, 2.1), fid);
-    }
-    if (fid >= 0) Object.assign(FT[fid], { top: 28, hTxt: '24 m (Cagar Budaya 1934)', hSrc: 'Gereja Santa Theresia Menteng (J.Th. van Oyen, 1934): gereja salib Art Deco beratap genteng terakota & menara lonceng bersalib emas.' });
+  // 5A–C. The church, three teaching galleries, ancillary wings, courts
+  // and the car park share one site pass, never a second generic shell.
+  buildTheresia(ctx, {
+    ivory:matTcCream, white:matTcWhite, arch:matTcAlu, green:matCourtGrn,
+    glass:matChurchG, tile:matTcTerra, red:matTcBrickRed, slate:matCoolGrey,
+    steel:matTcRoofDeck, dark:matTcDark, paving:matTcGranite, sand:matTcTan,
+    grass:matTcLawn, blue:matTcCourt, teal:matCourtGrn, clay:matTcOchre,
   });
-
-  /* 5B) Kompleks Sekolah Santa Theresia (colonial terracotta-roofed courtyard wings, Photo #1 bottom-right!) */
-  for (const [id, H] of [['w127338668', 10.5], ['w486500801', 8.5], ['w486500803', 10.5]]) {
-    addDet(id, ({ r, fid, ring, scaleR }) => {
-      LMK.put(matAndesite, ext([scaleR(ring, 1.004)], 0, 0.9), fid);
-      LMK.put(matTcCream,  ext([scaleR(ring, 0.996)], 0.9, H - 2.4), fid);
-      LMK.put(matResWarmG, ext([scaleR(ring, 0.986)], 2.2, H - 3.0), fid);
-      for (let y = 1.6; y < H - 2.2; y += 3.5) LMK.put(matTcCream, ext([scaleR(ring, 1.002)], y, y + 1.25), fid);
-      /* Crisp colonial terracotta tiled eaves & pitched roof cap matching Photo #1 */
-      LMK.put(matTcTerra, ext([scaleR(ring, 1.028)], H - 2.4, H - 1.1), fid);
-      LMK.put(matTcTerra, ext([scaleR(ring, 0.90)],  H - 1.1, H + 0.4), fid);
-      LMK.put(matTcTerra, ext([scaleR(ring, 0.72)],  H + 0.4, H + 1.5), fid);
-    });
-  }
-
-  /* 5C) Gedung Parkir Sarinah (w1514023977, 16 m — open concrete louvered parking deck + rooftop cars!) */
-  addDet('w1514023977', ({ r, fid, ring, o, cx, cz, scaleR }) => {
-    const H = 15.5;
-    LMK.put(matTcDark, ext([scaleR(ring, 0.975)], 0, H - 0.6), fid);
-    for (let y = 0.0; y <= H - 1.0; y += 3.1) {
-      LMK.put(matTcWhite, ext([scaleR(ring, 1.004)], y, y + 1.15), fid);
-    }
-    LMK.put(matTcAsphalt, ext([scaleR(ring, 0.985)], H - 0.6, H), fid);
-    putHollowParapet(matTcWhite, scaleR(ring, 1.006), H - 0.6, H + 0.95, fid, 0.55);
-    /* Neat rows of parked cars on Gedung Parkir Sarinah rooftop deck! */
-    const fPk = frame(o.cx, o.cz, o.a);
-    const carP = [matTcWhite, matTcDark, matTcAlu, matTcStripeR, matTcStripeB];
-    for (let u = -o.L * 0.42; u <= o.L * 0.42; u += 4.2) {
-      for (const dv of [-5.2, 5.2]) {
-        const cm = carP[Math.abs(Math.round(u + dv)) % carP.length];
-        LMK.put(cm,        box(fPk, u, dv, H + 0.06, 1.85, 0.85, 4.2), fid);
-        LMK.put(matTcDark, box(fPk, u, dv, H + 0.90, 1.52, 0.48, 2.0), fid);
-      }
-    }
-  });
+  const sarinahDeck = { steel:matTcWhite, trim:matTcAlu, paving:matTcGranite,
+    red:matTcBrickRed, yellow:matTcStripeY, dark:matTcDark, soil:matDarkCharc, glass:w1SkyGlass };
+  addDet('w1514023977', b => buildSarinahDeck(ctx,b,sarinahDeck));
+  addDet('w1514023984', b => buildSarinahCanopy(ctx,b,sarinahDeck));
 
   /* 5D) Pertamina Oil Center · Pertamina Training & Consulting (w120691386, 32 m — FULL ARCHITECTURAL UPGRADE!) & ARTOTEL Thamrin */
   addDet('w120691386', ({ r, fid, ring, o, cx, cz, scaleR }) => {
@@ -1490,11 +1314,19 @@ export function initThamrinCfdShowcase(ctx) {
   });
   /* Artotel Thamrin (w317753794) is owned canonically by kebon-sirih-hotels.js (full Darbotz 360° mural); zero duplicate shell here! */
 
+  // Street-by-street approaches, rather than four copies of the office kit.
+  const dukuh={ivory:matTcCream,stone:matTcGranite,metal:matTcAlu,dark:matTcDark,roof:matTcRoofDeck,
+    white:matTcWhite,channel:mat3dWhite,sand:matTcTan,glass:matResWarmG,blueglass:matBcaGlass,
+    paving:matAscottStn,leaf:matLeafD,info:THAMRIN_CFD_SHOWCASE_CURATION};
+  addDet('w123620142', b=>buildAi(ctx,b,dukuh));
+  addDet('w499209228', b=>buildLiberty(ctx,b,dukuh));
+  addDet('w120827500', b=>buildSmart(ctx,b,dukuh));
+  addDet('ov_10ba8755f0', b=>buildSmartPorch(ctx,b,dukuh));
+  addDet('w303431173', b=>buildClay(ctx,b,{...dukuh,
+    purple:archSolidPBR(new THREE.MeshStandardMaterial({color:0x985876,roughness:.47,metalness:.24}),'clayScreen',{scale:.4,wetK:.15})}));
+
   /* 5E) South Thamrin Nine & Bundaran HI Surrounding Mid-Rise Buildings (ALL bespoke own:true — ZERO raw procedural boxes!) */
   for (const [id, H, stoneM, glassM, roofType] of [
-    ['w123620142', 35.0, matTcCream, matResWarmG, 'flat'],
-    ['w499209228', 28.0, matTcTan,   matResWarmG, 'flat'],
-    ['w120827500', 45.5, matTcWhite, matBcaGlass, 'flat'],
     ['w276160438', 28.0, matTcCream, matBcaGlass, 'flat'],
     ['w276160439', 14.0, matTcWhite, matBcaGlass, 'garden'],
     ['w120827473', 35.0, matTcAlu,   matBcaGlass, 'flat'],
@@ -1504,7 +1336,6 @@ export function initThamrinCfdShowcase(ctx) {
     ['w122140788', 46.0, matTcWhite, matBcaGlass, 'flat'],
     ['w120827523', 45.0, matTcCream, matBcaGlass, 'flat'],
     ['w499209227', 25.0, matTcCream, matBcaGlass, 'flat'],
-    ['w303431173', 25.0, matTcWhite, matResWarmG, 'flat'],
   ]) {
     addDet(id, ({ r, fid, ring, cx, cz, scaleR }) => {
       LMK.put(matAndesite, ext([scaleR(ring, 1.004)], 0, 1.5), fid);
@@ -1543,9 +1374,11 @@ export function initThamrinCfdShowcase(ctx) {
     if (!window.__EXTRA_SHRUBS) window.__EXTRA_SHRUBS = [];
 
     const pushTree = (x, z, sp) => {
+      if (ctx.thamrinStreetEdge?.(x,z,1.5)) return;
       ctx.state.EXTRA_TREES.push([x, z, sp, 0.96, 1.8, 2]);
     };
     const pushShrub = (x, z, sc = 1.35) => {
+      if (ctx.thamrinStreetEdge?.(x,z,sc*.8)) return;
       window.__EXTRA_SHRUBS.push([x, 0.18, z, (x + z) * 0.1, sc, sc * 0.65, sc * 0.92, 0.18, 0.54, 0.22]);
     };
     /* Fast local spatial exclusion for ENTIRE Thamrin City + Waduk Melati + Bundaran HI + Thamrin Nine super-corridor! */
@@ -1656,8 +1489,13 @@ export function initThamrinCfdShowcase(ctx) {
           const pz = z + (rn() - 0.5) * stepZ * 0.48;
           if (inHiBld(px, pz, 2.2) || nearHiRoad(px, pz, 2.4)) continue;
           const sp = rn() < palmChance ? 3 : (rn() < 0.35 ? 11 : 1);
+          const sx=px+(rn()-.5)*2.8, sz=pz+(rn()-.5)*2.8, size=1.25+rn()*.65;
+          // The works apron, MRT entrance and frontage have authored ground.
+          // Consume the same local seed first so adjacent blocks do not move.
+          if(px< -525 && pz>=752 && pz<925)continue;
+          if(ctx.thamrinStreetEdge?.(px,pz,1.5))continue;
           pushTree(px, pz, sp);
-          pushShrub(px + (rn() - 0.5) * 2.8, pz + (rn() - 0.5) * 2.8, 1.25 + rn() * 0.65);
+          pushShrub(sx,sz,size);
           if (addTurf && !inHiBld(px, pz, 4.2) && !nearHiRoad(px, pz, 4.2)) {
             LMK.put(matTcLawn, box(frame(px, pz, 0), 0, 0, 0.03, stepX * 0.85, 0.14, stepZ * 0.85), fidEnv);
           }
@@ -1665,69 +1503,12 @@ export function initThamrinCfdShowcase(ctx) {
       }
     };
 
-    /* 7A) Continuous Revitalized Thamrin Wide Granite CFD Promenades (verified clear of road asphalt curbs!) */
-    const addCfdPromenade = (xMid, zMid, wX, lZ, sideSign) => {
-      const fP = frame(xMid, zMid, 0);
-      LMK.put(matTcGranite, box(fP, 0, 0, 0.02, wX, 0.16, lZ), fidEnv);
-      LMK.put(matAndesite,  box(fP, sideSign * (wX * 0.5 - 0.22), 0, 0.04, 0.44, 0.18, lZ), fidEnv);
-      const nB = Math.max(2, Math.floor(lZ / 18.0));
-      for (let i = 0; i < nB; i++) {
-        const bz = -lZ * 0.42 + (nB === 1 ? 0 : (lZ * 0.84) * (i / (nB - 1)));
-        const bx = sideSign * (wX * 0.5 - 1.35);
-        /* Granite planter bed + lush shrubs + shade tree */
-        LMK.put(matTcCream, box(fP, bx, bz, 0.18, 1.65, 0.52, 5.2), fidEnv);
-        LMK.put(matLeafL,   box(fP, bx, bz, 0.68, 1.35, 0.62, 4.7), fidEnv);
-        const [tx, tz] = fP.P(bx, bz);
-        if (i % 2 === 0) pushTree(tx, tz, (i % 4 === 0) ? 1 : 3);
-        /* Warm wooden CFD pedestrian bench */
-        if (bz + 4.4 < lZ * 0.46) {
-          LMK.put(matTcDark, box(fP, bx, bz + 4.0, 0.18, 0.58, 0.40, 2.2), fidEnv);
-          LMK.put(matTcWood, box(fP, bx, bz + 4.0, 0.54, 0.64, 0.09, 2.3), fidEnv);
-        }
-        /* Stainless steel protective bollards + modern slim boulevard streetlamp */
-        for (const dz of [-3.2, 0.0, 3.2]) {
-          const [blX, blZ] = fP.P(sideSign * (wX * 0.5 - 0.35), bz + dz);
-          LMK.put(matTcAlu, cyl(blX, blZ, 0.18, 0.82, 0.075, 0.08, 6), fidEnv);
-        }
-        if (i % 2 === 1) {
-          const [lx, lz] = fP.P(sideSign * (wX * 0.5 - 0.65), bz + 6.5);
-          LMK.put(matTcDark,  cyl(lx, lz, 0.18, 7.2, 0.10, 0.14, 6), fidEnv);
-          LMK.put(matWarmLed, box(fP, sideSign * (wX * 0.5 - 1.15), bz + 6.5, 7.25, 1.15, 0.16, 0.32), fidEnv);
-        }
-      }
-    };
-    /* East Thamrin (South of Sarinah -> Sinarmas -> Pullman -> Wisma Nusantara -> Mandarin Oriental -> ICBC) */
-    addCfdPromenade(-462.5,  645.0,  9.5, 225.0, -1); // Sinarmas Land Plaza & Jl. Sunda -> Jl. Lombok
-    addCfdPromenade(-462.5,  975.0,  9.5, 260.0, -1); // Oil Center -> Plaza Bank Index -> Plasa Permata -> Pullman
-    addCfdPromenade(-457.0, 1525.0,  9.5, 210.0, -1); // Kedutaan Jerman -> Graha Mandiri -> ICBC North
-    /* West Thamrin (Menara Topas -> Lippo -> Indonesia-1 -> Japan Embassy -> Plaza Indonesia -> Menara BCA -> Thamrin Nine) */
-    addCfdPromenade(-521.5,  645.0,  8.5, 215.0,  1); // Menara Topas -> Lippo Thamrin
-    addCfdPromenade(-522.0,  955.0,  9.5, 240.0,  1); // Indonesia-1 -> Japan Embassy -> Plaza Indonesia North
-    addCfdPromenade(-521.5, 1560.0,  9.5, 225.0,  1); // Menara BCA -> Thamrin Plaza -> UOB Plaza
-
-    /* 7B) Crisp White CFD Zebra Crossings Spanning Jl. M.H. Thamrin at Every Protocol Junction! */
-    for (const zCross of [995, 1185, 1345, 1590, 1745]) {
-      const fZ = frame(-492.0, zCross, 0);
-      for (let sx = -20.0; sx <= 20.0; sx += 2.2) {
-        if (Math.abs(sx) < 2.2) continue; // preserve central TransJakarta median divider!
-        LMK.put(matTcWhite, box(fZ, sx, 0, 0.08, 1.05, 0.04, 5.4), fidEnv);
-      }
-    }
-
-    /* The west portals are owned by mrt-portals-plan.js (Pintu A at z1026,
-       not z1068 or the private hotel ramp at z1142). Keep the far bank here. */
-    for (const [mx, mz, dir] of [[-462.5, 1138, -1], [-462.5, 1066, -1]]) {
-      const fM = frame(mx, mz, 0);
-      LMK.put(matTcGranite, box(fM, 0, 0, 0.16, 4.6, 0.25, 11.5), fidEnv);
-      LMK.put(matBcaGlass,  box(fM, 0, 0, 0.40, 4.2, 3.25, 10.6), fidEnv);
-      LMK.put(matMrtBlue,   box(fM, 0, 0, 3.65, 4.9, 0.52, 11.8), fidEnv);
-      LMK.put(matMrtGreen,  box(fM, dir * 2.48, 0, 3.72, 0.12, 0.26, 11.2), fidEnv);
-      /* Iconic vertical MRT Jakarta blue-green wayfinding totem */
-      LMK.put(matMrtBlue,  box(fM, dir * 1.4, 6.8, 0.18, 0.65, 4.2, 0.35), fidEnv);
-      LMK.put(matMrtGreen, box(fM, dir * 1.4, 6.8, 3.45, 0.70, 0.65, 0.38), fidEnv);
-      LMK.put(matCoolLed,  box(fM, dir * 1.4, 6.8, 2.85, 0.68, 0.32, 0.38), fidEnv);
-    }
-
+    // A single curb solve in thamrin-corridor owns both promenades. The
+    // earlier six world-axis strips crossed the live carriageway on bends.
+    // Crosswalks are rendered, picked and walked from roads.js, never from
+    // fixed-length white blocks under the asphalt.
+    // Both banks, including the BRT transfer at C, belong to
+    // mrt-portals-plan.js. No freestanding blue tunnels at the bus stops.
     /* 7D) Car Free Day (CFD) Community Activity Canopies, Hydration Booths, Bike Racks & Stage Aprons! */
     for (const [tx, tz, ang, count] of [
       [-454.0, 1178.0, 0, 3],  // Bundaran HI NE CFD Hydration & Aerobic tents
@@ -1736,6 +1517,8 @@ export function initThamrinCfdShowcase(ctx) {
       const fCfd = frame(tx, tz, ang);
       for (let k = 0; k < count; k++) {
         const dz = (k - (count - 1) * 0.5) * 6.8;
+        // Radius of the full canopy, not just the table centre.
+        if (nearHiRoad(tx,tz+dz,2.58) || ctx.thamrinStreetEdge?.(tx,tz+dz,2.58)) continue;
         /* Crisp white pop-up 3.4x3.4m pyramidal event canopy tent + table + hydration dispenser */
         for (const sx of [-1.5, 1.5]) for (const sz of [-1.5, 1.5]) {
           LMK.put(matTcAlu, cyl(...fCfd.P(sx, dz + sz), 0.18, 2.35, 0.045, 0.045, 6), fidEnv);
@@ -1748,7 +1531,9 @@ export function initThamrinCfdShowcase(ctx) {
       }
       /* Stainless steel CFD bicycle parking racks beside the tents */
       for (let r = 0; r < 5; r++) {
-        LMK.put(matTcAlu, box(fCfd, 0, (count * 3.4) + 1.4 + r * 0.85, 0.18, 1.25, 0.72, 0.08), fidEnv);
+        const dz=count*3.4+1.4+r*.85;
+        if (nearHiRoad(tx,tz+dz,.75) || ctx.thamrinStreetEdge?.(tx,tz+dz,.75)) continue;
+        LMK.put(matTcAlu, box(fCfd, 0, dz, 0.18, 1.25, 0.72, 0.08), fidEnv);
       }
     }
 

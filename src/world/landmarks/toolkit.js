@@ -245,12 +245,22 @@ const _archGlassMergedBase = (() => {
   m.userData.uni = { uRkEnable: { value: 0.0 } };
   return patch(m, 'archGlassMerged', sh => {
     hoverable(sh);
-    sh.vertexShader = rep(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec4 aGlassM;\nvarying vec4 vGlassM;\nvarying vec3 vArchWN;');
+    sh.vertexShader = rep(sh.vertexShader, '#include <common>', `#include <common>
+      uniform sampler2D uBldgOccTex; uniform float uBldgOccOn;
+      attribute vec4 aGlassM; attribute float aGlassFid;
+      varying vec4 vGlassM; varying vec3 vArchWN; flat varying vec4 vBldgOcc;`);
     sh.vertexShader = rep(sh.vertexShader, '#include <beginnormal_vertex>', `#include <beginnormal_vertex>
       vec3 _agN0 = mat3(modelMatrix) * objectNormal;
       vArchWN = dot(_agN0, _agN0) > 1e-8 ? normalize(_agN0) : vec3(0.0, 1.0, 0.0);`);
-    sh.vertexShader = rep(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nvGlassM = aGlassM;');
-    sh.fragmentShader = rep(sh.fragmentShader, '#include <common>', '#include <common>\nvarying vec4 vGlassM;\nvarying vec3 vArchWN;');
+    sh.vertexShader = rep(sh.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>
+      vGlassM = aGlassM;
+      if (uBldgOccOn > 0.5 && aGlassFid >= 0.0) {
+        int _gfid = clamp(int(floor(aGlassFid + 0.5)), 0, 262143);
+        vBldgOcc = texelFetch(uBldgOccTex, ivec2(_gfid & 511, _gfid >> 9), 0);
+      } else {
+        vBldgOcc = vec4(0.55, 1.0, 0.68, 1.0);
+      }`);
+    sh.fragmentShader = rep(sh.fragmentShader, '#include <common>', '#include <common>\nvarying vec4 vGlassM;\nvarying vec3 vArchWN;\nflat varying vec4 vBldgOcc;');
     sh.fragmentShader = rep(sh.fragmentShader, '#include <color_fragment>', `#include <color_fragment>
       vec3 _aWN = normalize(vArchWN);
       float _isRoofG = smoothstep(0.65, 0.88, abs(_aWN.y));
@@ -351,7 +361,7 @@ const _archGlassMergedBase = (() => {
         float _bSeedA = hash12(floor(vWPos.xz / 34.0) * 1.37 + 9.1) * 97.0;
         float _aKind = vWPos.y < 11.5 ? 2.0 : (vGlassM.w < 0.0 ? 1.0 : (hash12(floor(vWPos.xz / 55.0) + 3.1) > 0.62 ? 1.0 : 0.0));
         float _litA = 0.0;
-        vec3 _int3D = evalInteriorV2(_aRayT, _rmUv, _rmDx, _rmDy, _cellSzA, _rmId, _bSeedA, 90.0, _aKind, uHour, uNight, 1.0 - _mullFade, _litA);
+        vec3 _int3D = evalInteriorV2Occ(_aRayT, _rmUv, _rmDx, _rmDy, _cellSzA, _rmId, _bSeedA, 90.0, _aKind, uHour, uNight, 1.0 - _mullFade, vBldgOcc, _litA);
         float _hhA = uHour < 12.0 ? uHour + 24.0 : uHour;
         float _mRowY = floor(vWPos.y / _flH);
         float _mColX = floor(_hCoord / (_bayW * 2.2));
@@ -368,7 +378,7 @@ const _archGlassMergedBase = (() => {
         float _mDuskA = max(max(uNight, _stGlassA), smoothstep(17.12, 17.90, _hhA) * (1.0 - smoothstep(29.70, 30.15, _hhA)));
         float _occMask = smoothstep(0.46, 0.64, _rmOcc) * (0.24 + 0.76 * smoothstep(0.30, 0.74, _flHA));
         vec3 _macTint = mix(vec3(0.76, 0.88, 1.0), _gTint, step(0.42, hash12(vec2(_mColX * 1.7, _mRowY * 2.3) + _bSeedA)));
-        vec3 _intMac = _macTint * (0.42 + 0.68 * _rmOcc) * _occMask * _spandrelM * _bayGapM * _mStagA * _mDuskA * 0.88;
+        vec3 _intMac = _macTint * (0.42 + 0.68 * _rmOcc) * _occMask * _spandrelM * _bayGapM * _mStagA * _mDuskA * 0.88 * (0.28 + 1.05 * vBldgOcc.r) * vBldgOcc.a;
         vec3 _intFinal = mix(_intMac, _int3D, _mullFade);
         float _ndvT = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
         float _trans = mix(0.42 + 0.58 * _ndvT, 1.0, max(max(uNight, uStormDark * 0.88), _litA));
@@ -793,6 +803,9 @@ const LMK = { bins: new Map(), lat: [],
       const gm = new Float32Array(n * 4);
       for (let i = 0; i < n; i++) { gm[i * 4] = flH; gm[i * 4 + 1] = bayW; gm[i * 4 + 2] = envB; gm[i * 4 + 3] = pkW; }
       g.setAttribute('aGlassM', new THREE.BufferAttribute(gm, 4));
+      const gf = new Float32Array(n);
+      gf.fill(typeof g.userData?.fid === 'number' && g.userData.fid >= 0 ? g.userData.fid : -1);
+      g.setAttribute('aGlassFid', new THREE.BufferAttribute(gf, 1));
     };
     const _stampUniEmiAttrs = (g, mat, isChan3d) => {
       const n = _stampVertexColor(g, mat);

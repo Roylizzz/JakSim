@@ -1,4 +1,6 @@
 // Shared game-world pose and layer-aware obstruction for both moving and parked wrecks.
+import { riftAt } from './quake-rift.js';
+
 const CELL = 16;
 const near = (a, b) => Math.abs(a - b) < 1e-6;
 const lengths = { moto: [1.05, 1.05], bajaj: [1.45, 1.45], bus: [4.95, 14.65],
@@ -125,8 +127,23 @@ export function createVehicleWrecks(ctx, sim, records) {
     return false;
   }
 
+  function terrainFloorAt(x, z) {
+    const ground = ctx.getGroundY ? ctx.getGroundY(x, z) : 0;
+    if (sim.quake?.blocked?.(x, z, 0)) {
+      const segs = sim.quake.rifts?.();
+      let drop = 3.5;
+      if (segs?.length) {
+        const since = sim.quake.main?.q ? (sim.time - sim.quake.main.q.time) : Infinity;
+        const r = riftAt(segs, x, z, since, true);
+        if (r && segs[r.seg]?.depth > 0) drop = Math.min(8, segs[r.seg].depth * 0.85);
+      }
+      return ground - drop;
+    }
+    return ground;
+  }
+
   function groundAt(w, x, z) {
-    const ground = ctx.getGroundY(x, z);
+    const floor = terrainFloorAt(x, z);
     const e = w.road;
     if (e) {
       const dx = x - w.x, dz = z - w.z;
@@ -138,9 +155,9 @@ export function createVehicleWrecks(ctx, sim, records) {
         const y = e.yat(nextS);
         if (y <= w.base + .35 && !sim.mobility?.supportLost?.(e, nextS, x, y, z, 0)) return y;
       }
-      return ground;
+      return floor;
     }
-    return sim.terrain?.blocked(x, z, 0) ? ground : w.base;
+    return (sim.terrain?.blocked?.(x, z, 0) || sim.quake?.blocked?.(x, z, 0)) ? floor : w.base;
   }
 
   let lastRecheck = -Infinity, lastCutScan = -Infinity;
@@ -148,12 +165,13 @@ export function createVehicleWrecks(ctx, sim, records) {
     if (sim.time - lastRecheck < .1) return;
     lastRecheck = sim.time;
     for (const w of wrecks) {
-      if (w._activeWreck || !w.road) continue;
+      if (w._activeWreck) continue;
       const floor = groundAt(w, w.x + w.ox, w.z + w.oz);
       if (Math.abs(floor - w.base) <= .025) continue;
       w.lift = Math.max(0, w.base + w.lift - floor);
       w.base = floor;
       w._activeWreck = true;
+      w.moving = true;
       thrown.push(w);
     }
   }

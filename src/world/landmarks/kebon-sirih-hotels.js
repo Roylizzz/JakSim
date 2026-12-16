@@ -1,6 +1,9 @@
+import { buildSkyloft } from './dukuh-hotels.js';
+import { buildMorrissey, buildJambuluwuk, buildAshleyWahid, buildAkmani } from './thamrin-hotel-passes.js';
+import { buildMillennium } from './fachrudin-sirih.js';
 import { buildArtotel, buildDafam, buildHongKongCafe, buildSundaBank } from './jalan-sunda.js';
 import * as THREE from 'three';
-import { mkOfficialLogoMat, mountLogoOnEdge, mountLogoOnFrame, mountLogoFlushOnRing, pickEdgeFacing } from './official-logos.js';
+import { mkOfficialLogoMat, mountLogoOnEdge, mountLogoFlushOnRing, pickEdgeFacing } from './official-logos.js';
 import { midriseKit } from './midrise-kit.js';
 import { put3DTextOnRing, mk3DChannelMat } from './text-3d.js';
 
@@ -18,15 +21,17 @@ export const KEBON_SIRIH_HOTELS_CURATION = {
   w317753794: { n: 'ARTOTEL Thamrin Jakarta', h: 32, st: 3, t: 'hotel', own: true, note: 'Jl. Sunda No. 3. Hotel karya Aboday, mural Darbotz, lobi kaca dan BART di lantai tujuh. Ornamen dan denah teras merupakan interpretasi.' },
   w122152170: { n: 'Hotel Dafam Enkadeli Thamrin', h: 24.5, st: 3, t: 'hotel', own: true, note: 'Pintu lengkung dan tiga susun balkon berkanopi merah menghadap Jalan Sunda. Tinggi mengikuti estimasi OSM.' },
   w383945591: { n: 'Hong Kong Cafe', h: 7, st: 3, t: 'restaurant', own: true, note: 'Jl. Sunda No. 5. Papan HC bundar di depan pelataran. Bentuk gerai dan atap perkiraan.' },
-  w397395408: { n: 'Bank Mandiri Jakarta Jalan Sunda', h: 7, st: 3, t: 'bank', own: true, note: 'Jl. Sunda No. 1. Jejak dan fungsi sesuai peta. Fasad serta tata parkir interpretasi.' },
-  w497105904:  { n: 'Millennium Hotel Sirih Jakarta', h: 58, st: 3, t: 'hotel', own: true, note: 'Millennium Hotel Sirih Jakarta (15 lantai, 58 m, Jl. H. Fachrudin No. 3): fasad granit krem-gading bertingkat klasik 1994, porte-cochère luas, kolam podium tropis, & logo resmi Millennium.' },
+  w397395408: { n: 'Bank Mandiri Jakarta Jalan Sunda', h: 7, st: 3, t: 'bank', own: true, note: 'Jl. Sunda No. 1. Jejak dan fungsi sesuai peta. Atap perisai gelap diperkirakan dari citra udara. Detail fasad dan parkir interpretasi.' },
+  w497105904:  { n: 'Millennium Hotel Sirih Jakarta', h: 59.45, st: 3, t: 'hotel', own: true, note: 'Jl. H. Fachrudin No. 3. Dua sayap membentuk L, dua belas lantai kamar di atas tiga lantai publik. Kolam dan taman di lantai empat. Tinggi serta tata taman perkiraan.' },
   /* Ascott Jakarta (w121706082) owned canonically by thamrin-cfd-showcase.js */
   w668630194:  { n: 'ibis Styles Jakarta Tanah Abang', h: 63, st: 3, t: 'hotel', own: true, note: 'ibis Styles Jakarta Tanah Abang (Jl. H. Fachrudin): fasad blok geometris modern beraksen warna hijau-kuning-koral terinspirasi pasar tekstil & logo resmi ibis Styles.' },
   w668630195:  { n: 'Midpoint Place Tanah Abang', h: 84, st: 3, t: 'office', own: true, note: 'Midpoint Place (Jl. H. Fachrudin No. 26): menara perkantoran & gaya hidup kaca perak-biru berdampingan dengan ibis Styles Tanah Abang.' },
   /* Aston Kartika Grogol (w156926457) dikelola tunggal di osm-buildings.js + grogol-trisakti-untar.js (nol duplikasi/overlap logo!) */
   w1533737142: { n: 'Fairfield by Marriott Jakarta Soekarno-Hatta / Slipi', h: 77, st: 3, t: 'hotel', own: true, note: 'Fairfield Inn Slipi (Jl. Letjen S. Parman): menara hotel modern kaca-pasir hangat bermahkota biru navy & logo resmi Fairfield by Marriott.' },
-  w155112976:  { n: 'Morrissey Hotel Residences Menteng', h: 28, st: 3, t: 'hotel', own: true, note: 'Morrissey Hotel Menteng (Jl. K.H. Wahid Hasyim No. 70): hotel butik loft industrial bata merah ekspos, rangka baja hitam, & balkon Juliet.' },
-  w120827522:  { n: 'All Seasons Jakarta Thamrin', h: 48, st: 3, t: 'hotel', own: true, note: 'All Seasons Thamrin (Jl. Talang Betutu, Dukuh Atas): fasad putih-modern beraksen hijau limau khas Accor, mahkota LED hijau & atap bar Skyloft.' },
+  w155112976: { n: 'Morrissey Hotel Jakarta', h: 28, st: 3, t: 'hotel', own: true, note: 'Jl. K.H. Wahid Hasyim No. 70. Fasad putih dan infinity pool terbuka di lantai 6; susunan dek disederhanakan dari foto operator.' },
+  w483407253: { n: 'Jambuluwuk Thamrin Hotel', h: 29, st: 3, t: 'hotel', own: true, note: 'Jl. Riau No. 5. Fasad putih, balkon hitam, kanopi kaca dan teras dengan paviliun dari galeri operator. Tinggi sekitar 29 m adalah estimasi.' },
+  w120691324: { n: 'Keraton at The Plaza · The Unbound Collection by Hyatt', h: 226, st: 3, t: 'hotel', own: true, note: 'Identitas Hyatt saat ini, satu menara campuran hotel dan residensial. Terpisah dari The Plaza Office dan Grand Hyatt.' },
+  w120827522:  { n: 'Mercure Jakarta Thamrin', h: 48, st: 3, t: 'hotel', own: true, note: 'Eks All Seasons, Jl. Talang Betutu No. 2. Skyloft di atap. Parkir sisi barat terpetakan; letak ramp basement belum terkonfirmasi.' },
   /* Holiday Inn Express Wahid Hasyim (w380531360) owned canonically by thamrin-corridor.js */
   w495324437:  { n: 'Hotel Ashley Wahid Hasyim', h: 32, st: 3, t: 'hotel', own: true, note: 'Hotel Ashley Wahid Hasyim: hotel butik modern arang-sampanye berkanopi hangat di koridor kuliner Sabang/Wahid Hasyim.' },
   w495324458:  { n: 'The Akmani Hotel Jakarta', h: 35, st: 3, t: 'hotel', own: true, note: 'The Akmani Hotel (Jl. K.H. Wahid Hasyim No. 91): hotel butik modern travertine-kayu jati hangat.' },
@@ -95,32 +100,47 @@ export function initKebonSirihHotels(ctx) {
   const matArtotelMural = (() => {
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
     const c = cv.getContext('2d');
-    c.fillStyle = '#f2f0ec'; c.fillRect(0, 0, 512, 512);
-    // Bold high-contrast black ink graffiti monster silhouettes & geometric street-art curves
-    c.fillStyle = '#14151a';
-    for (let i = 0; i < 18; i++) {
-      const x = ((i * 97) % 480) + 16, y = ((i * 131) % 480) + 16;
-      const r = 28 + (i % 5) * 18;
+    // An original ink-and-lilac study, not a copy of the artist's mural.
+    // Use broad folds for the district scale, fine hatching for street zoom.
+    const ink='#292835', bone='#e9e6e3';
+    c.fillStyle=bone;
+    c.fillRect(0,0,512,512);
+    for(let i=0;i<5;i++){
+      c.save();
+      c.translate(256, i*113+9);
+      c.rotate([.13,-.29,.08,.19,-.14][i]);
+      c.fillStyle=ink;
       c.beginPath();
-      c.moveTo(x - r, y);
-      c.bezierCurveTo(x - r * 0.5, y - r * 1.2, x + r * 0.8, y - r * 0.9, x + r, y + r * 0.2);
-      c.bezierCurveTo(x + r * 0.6, y + r * 1.1, x - r * 0.7, y + r * 0.8, x - r, y);
+      c.moveTo(-360,-55);
+      c.bezierCurveTo(-84,49,75,-126,360,-15);
+      c.lineTo(360,38);
+      c.bezierCurveTo(30,-32,-34,124,-360,12);
+      c.closePath();
       c.fill();
+      c.strokeStyle=ink;
+      c.lineWidth=2;
+      for(let j=0;j<44;j++){
+        const x=j*14-312;
+        c.beginPath();c.moveTo(x,6);c.quadraticCurveTo(x-14,28,x+15,44);c.stroke();
+      }
+      c.restore();
     }
-    // Signature Darbotz violet-purple & jagged white monster teeth/eyes motifs
-    c.strokeStyle = '#6c2cb8'; c.lineWidth = 10;
-    for (let k = 0; k < 12; k++) {
-      c.beginPath();
-      c.moveTo((k * 53) % 512, 0);
-      c.quadraticCurveTo(((k * 89) % 512), 256, ((k * 147) % 512), 512);
-      c.stroke();
+    for(const [x,y,r,angle] of [[78,64,71,.12],[366,133,126,-.32],[194,289,97,.51],[425,431,68,.6]]){
+      c.save();c.translate(x,y);c.rotate(angle);
+      c.fillStyle=ink;
+      c.beginPath();c.ellipse(0,0,r,r*.55,0,0,Math.PI*2);c.fill();
+      c.strokeStyle=bone;c.lineWidth=3;
+      for(let i=0;i<18;i++){
+        c.beginPath();c.moveTo(-r*.13,-1);
+        c.quadraticCurveTo(r*.1,r*.2,r*.9,0);c.stroke();
+        c.rotate(Math.PI/9);
+      }
+      c.restore();
     }
-    c.fillStyle = '#ffffff';
-    for (let k = 0; k < 14; k++) {
-      const x = ((k * 113 + 30) % 450) + 30, y = ((k * 79 + 40) % 450) + 30;
-      c.beginPath(); c.arc(x, y, 10 + (k % 3) * 4, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#14151a'; c.beginPath(); c.arc(x + 2, y, 4, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#ffffff';
+    for(const [x,y,d,angle] of [[-90,412,335,-.2],[77,367,424,.24],[50,108,185,.4],[430,190,148,-.79]]){
+      c.save();c.translate(x,y);c.rotate(angle);
+      c.fillStyle='#ae7bb1';c.beginPath();c.moveTo(0,0);c.lineTo(d,6);c.lineTo(d*.88,29);c.lineTo(22,15);c.closePath();c.fill();
+      c.restore();
     }
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -285,81 +305,11 @@ export function initKebonSirihHotels(ctx) {
   addDet('w383945591', b => buildHongKongCafe(ctx,b,sunda));
   addDet('w397395408', b => buildSundaBank(ctx,b,sunda));
 
-  /* ============================================================================
-     4) MILLENNIUM HOTEL SIRIH JAKARTA (w497105904, 58 m — FULL ARCHITECTURAL REDESIGN!)
-        - Grounded full-perimeter granite+glass podium (-0.15m embed, zero floating gap!)
-        - Stepped warm-ivory granite 1994 hotel tower + hollow crown parapet + louvered MEP penthouse & cooling yard
-        - Landscaped podium tropical pool terrace with timber deck, cabanas & palms + REAL OFFICIAL `millennium.png` LOGO!
-     ============================================================================ */
-  addDet('w497105904', ({ r, fid, ring, o, cx, cz, scaleR }) => {
-    const POD = 11.5, H = 58.0;
-    const uS = o.u1 - o.u0, vS = o.v1 - o.v0, uM = (o.u0 + o.u1) * 0.5, vM = (o.v0 + o.v1) * 0.5;
-    LMK.put(matAndesite, ext([scaleR(ring, 1.008)], -0.15, 1.8), fid);
-    LMK.put(matHotWarmG, ext([scaleR(ring, 0.980)], 1.6, POD - 0.6), fid);
-    LMK.put(matIvory,    ext([scaleR(ring, 1.002)], 1.6, 3.2), fid);
-    LMK.put(matIvory,    ext([scaleR(ring, 1.002)], 6.4, 8.0), fid);
-    LMK.put(matPureWhite,ext([scaleR(ring, 1.012)], POD - 0.8, POD + 0.55), fid);
-    LMK.put(matDarkSte,  ext([scaleR(ring, 0.985)], POD + 0.35, POD + 0.58), fid);
-    /* Grounded perimeter podium columns so the lower arcade reads structurally solid from every camera angle */
-    for (const e of edges(ring, 12)) {
-      const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-      const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-      for (let s = 2.0; s < e.l - 1.5; s += 5.4) {
-        LMK.put(matIvory, box(e.fr, s, -0.22 * outS, -0.15, 0.72, POD + 0.3, 0.72), fid);
-      }
-    }
-    /* Recessed stepped 15-story warm-ivory granite & bronze-glass hotel tower */
-    const twU = uS * 0.78, twV = vS * 0.66, twVOff = vM - vS * 0.08;
-    LMK.put(matHotWarmG, box(o, uM, twVOff, POD, twU - 0.5, H - POD - 3.0, twV - 0.5), fid);
-    for (let y = POD; y < H - 3.0; y += 3.2) {
-      LMK.put(matIvory, box(o, uM, twVOff, y, twU + 0.45, 1.05, twV + 0.45), fid);
-    }
-    for (const su of [-0.48, -0.24, 0, 0.24, 0.48]) {
-      for (const sv of [-0.5, 0.5]) LMK.put(matIvory, box(o, uM + su * twU, twVOff + sv * twV, POD, 1.15, H - POD - 0.5, 0.85), fid);
-    }
-    /* Hollow stepped crown parapet + recessed dark roof deck + louvered MEP penthouse + cooling towers (replaces blank flat slab!) */
-    LMK.put(matDarkSte, box(o, uM, twVOff, H - 3.2, twU - 0.3, 3.0, twV - 0.3), fid);
-    for (const sv of [-0.5, 0.5]) LMK.put(matIvory, box(o, uM, twVOff + sv * (twV + 0.35), H - 3.4, twU + 1.1, 4.4, 0.72), fid);
-    for (const su of [-0.5, 0.5]) LMK.put(matIvory, box(o, uM + su * (twU + 0.35), twVOff, H - 3.4, 0.72, 4.4, twV + 1.1), fid);
-    addBoxRimLed(matWarmLed, o, uM, twVOff, H + 1.05, twU + 0.7, 0.28, twV + 0.7, fid);
-    LMK.put(matIvory,    box(o, uM - twU * 0.14, twVOff, H - 0.2, twU * 0.44, 3.6, twV * 0.42), fid);
-    LMK.put(matDarkSte,  box(o, uM - twU * 0.14, twVOff, H + 0.8, twU * 0.45, 1.4, twV * 0.32), fid);
-    LMK.put(matChamp,    box(o, uM - twU * 0.14, twVOff, H + 3.4, twU * 0.48, 0.32, twV * 0.46), fid);
-    for (let ku = 0; ku < 4; ku++) {
-      const cu = uM + twU * 0.16 + ku * 3.4;
-      if (cu < uM + twU * 0.42) {
-        LMK.put(matAluSilv, box(o, cu, twVOff - 3.2, H - 0.2, 2.4, 2.0, 2.2), fid);
-        LMK.put(matDarkSte, box(o, cu, twVOff - 3.2, H + 1.8, 1.8, 0.22, 1.8), fid);
-      }
-    }
-    LMK.put(spireM, cyl(...o.P(uM - twU * 0.28, twVOff - twV * 0.14), H + 3.5, 7.5, 0.16, 0.08, 6), fid);
-    /* Landscaped podium tropical pool terrace with timber deck, framed pool, twin cabanas & lush planters */
-    LMK.put(woodLM,      box(o, uM, vM + vS * 0.34, POD + 0.5, uS * 0.56, 0.32, vS * 0.26), fid);
-    LMK.put(matPureWhite,box(o, uM, vM + vS * 0.34, POD + 0.65, uS * 0.38, 0.24, vS * 0.18), fid);
-    LMK.put(w1Pool,      box(o, uM, vM + vS * 0.34, POD + 0.78, uS * 0.34, 0.22, vS * 0.15), fid);
-    for (const sd of [-1, 1]) {
-      LMK.put(matIvory, box(o, uM + sd * uS * 0.24, vM + vS * 0.34, POD + 0.65, 3.8, 0.55, vS * 0.20), fid);
-      LMK.put(matLeafD, box(o, uM + sd * uS * 0.24, vM + vS * 0.34, POD + 1.15, 3.2, 0.65, vS * 0.17), fid);
-    }
-    /* Grand Porte-Cochère embedded -1.0m INTO podium + grounded columns + anchored MILLENNIUM logo! */
-    const eW = pickEdgeFacing(edges, ring, cx, cz, -1, 0, 14);
-    if (eW) {
-      const fW = frame(eW.mx + eW.ox * 2.8, eW.mz + eW.oz * 2.8, Math.atan2(-eW.ox, eW.oz));
-      LMK.put(matIvory,   box(fW, 0, 0, 5.2, 20.0, 0.78, 7.6), fid);
-      LMK.put(matWarmLed, box(fW, 0, 0, 4.98, 18.5, 0.16, 6.6), fid);
-      for (const du of [-7.5, 0, 7.5]) LMK.put(matIvory, cyl(...fW.P(du, 3.0), -0.2, 5.45, 0.40, 0.34, 8), fid);
-      const sMil = mkOfficialLogoMat(ctx, 'millennium', {
-        mode: 'fascia', bg: '#f6f4ee', accent: '#9e7a34',
-        wPx: 1024, hPx: 340, glowCol: 'vec3(1.12, 0.98, 0.74)', nightGain: 1.95,
-      });
-      mountLogoOnEdge(ctx, eW, cx, cz, 7.45, 13.0, 3.1, sMil, 6.45, {
-        mat: matChamp, backOff: 5.85, fid, label: 'Millennium_Canopy',
-        rooftop: { roofY: 5.95, postMat: matChamp, fid },
-      });
-      mountLogoOnFrame(ctx, o, uM - twU * 0.5 - 0.72, twVOff, H - 1.2, Math.min(18, twV * 0.68), 4.4, -Math.PI * 0.5, sMil, { mat: matIvory, depth: 0.65, fid, label: 'Millennium_Crown' });
-    }
-    if (fid >= 0) Object.assign(FT[fid], { top: H + 4, hTxt: '58 m (15 lantai)', hSrc: 'Millennium Hotel Sirih Jakarta: menara hotel granit krem bertingkat, penthouse MEP ber-parapet berongga, kolam podium, & logo resmi Millennium.' });
-  });
+  addDet('w497105904', b => buildMillennium(ctx,b,{
+    glass:matMncBlueG, sand:matChamp, ivory:matIvory, white:matPureWhite, dark:matDarkSte,
+    gold:goldM, metal:matAluSilv, roof:matMncGran, terracotta:matBrickRed, green:matLeafL,
+    leaf:matLeafD, paving:matAndesite, stone:stoneLM, timber:woodLM, pool:w1Pool,
+  }));
 
   /* ============================================================================
      5) ASCOTT JAKARTA (w121706082, 88 m), IBIS STYLES TANAH ABANG (w668630194, 63 m),
@@ -517,63 +467,28 @@ export function initKebonSirihHotels(ctx) {
   /* ============================================================================
      6) MENTENG, WAHID HASYIM & SLIPI BOUTIQUE / BUSINESS HOTEL NETWORK
      ============================================================================ */
-  /* 6A) Morrissey Hotel Menteng (w155112976, 28 m — Industrial Red-Brick Loft & Black Steel!) */
   const roofPlant = midriseKit(ctx, null).plant;
-  addDet('w155112976', b => {
-    const { fid, ring, cx, cz, scaleR } = b; roofPlant(b, 28.65);
-    const H = 28;
-    LMK.put(matDarkSte,  ext([scaleR(ring, 1.006)], 0, 4.2), fid);
-    LMK.put(matHotWarmG, ext([scaleR(ring, 0.980)], 4.2, H - 1.2), fid);
-    for (let y = 4.2; y < H - 1.4; y += 3.5) {
-      LMK.put(matBrickRed, ext([scaleR(ring, 1.002)], y, y + 1.65), fid);
-      LMK.put(matDarkSte,  ext([scaleR(ring, 1.010)], y + 1.55, y + 1.95), fid); // black industrial Juliet balcony rails
-    }
-    LMK.put(matDarkSte, ext([scaleR(ring, 1.012)], H - 1.2, H + 0.6), fid);
-    const sMor = mkOfficialLogoMat(ctx, null, {
-      mode: 'fascia', bg: '#1c1917', accent: '#b85038', wPx: 768, hPx: 200,
-      glowCol: 'vec3(1.12, 0.92, 0.72)', nightGain: 1.90,
-      extraDraw: (c, w, h) => {
-        c.fillStyle = '#f5efe6'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.font = '800 68px Georgia, serif';
-        c.fillText('MORRISSEY', w * 0.5, h * 0.48);
-      },
-    });
-    mountLogoFlushOnRing(ctx, scaleR(ring, 1.010), cx, cz, 0, 1, 5.2, 11.5, 2.6, sMor, {
-      minL: 10, backing: { mat: matDarkSte, fid }, label: 'Morrissey_Menteng',
-    });
-  });
+  const boutique = {
+    stone: matPureWhite, dark: matDarkSte, glass: matHotWarmG, paving: matAndesite,
+    roof: matMncGran, deck: woodLM, water: w1Pool, leaf: matLeafL,
+  };
+  addDet('w155112976', site => buildMorrissey(ctx, site, boutique));
+  addDet('w483407253', site => buildJambuluwuk(ctx, site, boutique));
 
-  /* 6B) All Seasons Thamrin (w120827522, 48 m — Crisp White & Vibrant Lime-Green Accor!) */
-  addDet('w120827522', ({ r, fid, ring, cx, cz, scaleR }) => {
-    const H = 48;
-    LMK.put(matDarkSte,   ext([scaleR(ring, 1.005)], 0, 5.0), fid);
-    LMK.put(matHotWarmG,  ext([scaleR(ring, 0.980)], 5.0, H - 3.2), fid);
-    for (let y = 5.0; y < H - 3.2; y += 3.3) LMK.put(matPureWhite, ext([scaleR(ring, 1.002)], y, y + 1.65), fid);
-    LMK.put(matLimeAcc,   ext([scaleR(ring, 1.014)], H - 3.2, H + 0.5), fid);
-    addRimLed(matLimeLed, scaleR(ring, 1.016), H + 0.45, 0.32, fid);
-    // Retain the Skyloft garden and east-facing channel letters on the hotel’s own crown.
-    LMK.put(matLeafL, ext([scaleR(ring, 0.84)], H + 0.5, H + 0.75), fid);
-    put3DTextOnRing(LMK, edges, matWhiteClean, 'ALL SEASONS', scaleR(ring, 1.014), cx, cz, 1, 0, H - 3.0, 1.65, 0.34, fid, { minL: 12, maxFrac: 0.72 });
-    const sAll = mkOfficialLogoMat(ctx, null, {
-      mode: 'fascia', bg: '#5a9e22', accent: '#ffffff', wPx: 768, hPx: 224,
-      glowCol: 'vec3(0.86, 1.22, 0.52)', nightGain: 2.0,
-      extraDraw: (c, w, h) => {
-        c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.font = '800 66px "Helvetica Neue", Arial, sans-serif';
-        c.fillText('all seasons', w * 0.5, h * 0.48);
-      },
-    });
-    mountLogoFlushOnRing(ctx, scaleR(ring, 1.014), cx, cz, 0, -1, H - 1.5, 13.5, 3.2, sAll, {
-      minL: 10, backing: { mat: matLimeAcc, fid }, label: 'All_Seasons_Thamrin',
-    });
-  });
+  // Mercure, formerly All Seasons. No speculative replacement crown sign.
+  addDet('w120827522', b=>buildSkyloft(ctx,b,{
+    white:matPureWhite,ivory:matIvory,glass:matHotWarmG,metal:matAluSilv,dark:matDarkSte,
+    stone:matMncGran,paving:stoneLM,sand:matChamp,deck:woodLM,leaf:matLeafD,
+  }));
 
   /* 6C) Holiday Inn Express Wahid Hasyim (w380531360) is owned canonically by thamrin-corridor.js (zero duplicate shell!) */
 
-  /* 6D) Boutique Wahid Hasyim / Menteng / Slipi Hotels: Ashley, Akmani, Paragon, Amaris Slipi (Each Distinct Palette & Sign!) */
+  const wahid = { ...boutique, metal:matAluSilv, silver:matAluSilv, light:matWarmLed, letters:matPureWhite, red:matBrickRed };
+  addDet('w495324437', site=>buildAshleyWahid(ctx,site,wahid));
+  addDet('w495324458', site=>buildAkmani(ctx,site,wahid));
+
+  /* 6D) Boutique Wahid Hasyim / Menteng / Slipi Hotels: Paragon, Amaris Slipi (Each Distinct Palette & Sign!) */
   for (const [id, H, bodyMat, trimMat, title, bgHex, accentHex] of [
-    ['w495324437', 32, matDarkSte,   matChamp,   'ASHLEY',   '#1f2228', '#d4af5a'],
-    ['w495324458', 35, matIvory,     woodLM,     'AKMANI',   '#2e231a', '#d8a65a'],
     ['w485254696', 39, matPureWhite, w1Green,    'PARAGON',  '#173c32', '#d4b464'],
     ['w500574525', 42, matPureWhite, matLimeAcc, 'Amaris',   '#2c8c3c', '#f28a1c'],
   ]) {

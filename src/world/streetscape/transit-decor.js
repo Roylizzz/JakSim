@@ -861,7 +861,7 @@ await ctx.tick0?.();
       let deckId = -1;
       if (waDecks) {
         deckId = waDecks.length;
-        waDecks.push({ kind: 'obb', cx: dcx, cz: dcz, tx: ax[0], tz: ax[1], nx: nv[0], nz: nv[1], hl: (ub - ua) * 0.5 - 2, hw: Math.max(0.55, w * 0.5 - 0.65), y: TOP });
+        waDecks.push({ kind: 'obb', deckRole: 'rail_platform', cx: dcx, cz: dcz, tx: ax[0], tz: ax[1], nx: nv[0], nz: nv[1], hl: (ub - ua) * 0.5 - 2, hw: Math.max(0.55, w * 0.5 - 0.65), y: TOP });
       }
       for (let u = ua; u <= ub; u += 16) {
         bxTA(G, 0.52, 10.2, 0.52, u, TOP + 5.1, vm, C_WHT);
@@ -1173,7 +1173,7 @@ await ctx.tick0?.();
     let sbDeckId = -1;
     if (waDecks) {
       sbDeckId = waDecks.length;
-      waDecks.push({ kind: 'obb', cx: smx, cz: smz, tx: sax[0], tz: sax[1], nx: snv[0], nz: snv[1], hl: sbL * 0.5 - 6, hw: 2.8, y: yDeck + 0.62 });
+      waDecks.push({ kind: 'obb', deckRole: 'skybridge', cx: smx, cz: smz, tx: sax[0], tz: sax[1], nx: snv[0], nz: snv[1], hl: sbL * 0.5 - 6, hw: 2.8, y: yDeck + 0.62 });
     }
   }
 

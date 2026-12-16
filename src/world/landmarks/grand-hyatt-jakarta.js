@@ -109,17 +109,23 @@ export function buildHyattTower(ctx, m, fid, left, right) {
           ang: yaw, len: 10.1, span: 11.4, rise: 3.85, curbH: 1.4, nRibs: 8 }, roofGlass, fid);
       } else {
         terrace(f, roof + 0.12, front);
-        // End wall with the narrow folded corner glazing and individual floor breaks.
-        const end = half + 3.1;
-        put(m.stone, box(f, end, 0, -0.2, 6.2, roof + 1.44, 2 * depth));
-        for (const s of [-1,1]) {
-          put(m.rooms, box(f, end + 1.06, s * depth, GUEST_BASE, 4.18, top - GUEST_BASE, 0.3));
-          put(m.rooms, box(f, end + 3.1, s * (depth - 2.04), GUEST_BASE, 0.28, top - GUEST_BASE, 4.33));
-          for (let n = 0; n <= floors; n++) {
-            const y = GUEST_BASE + n * PITCH;
-            put(m.stone, box(f, end + 1.06, s * depth, y, 4.4, 0.44, 0.46));
-            put(m.stone, box(f, end + 3.1, s * (depth - 2.04), y, 0.46, 0.44, 4.45));
-          }
+        // At the end of each wing the photo shows one narrow recessed
+        // glazed return facing Bundaran HI, not bands across the solid wall.
+        const end = half + 3.1, endFace = end + 3.1;
+        const v0 = front === 1 ? 1.0 : -4.25, v1 = v0 + 3.25;
+        put(m.stone, box(f, end - 0.19, 0, -0.2, 5.82, roof + 1.44, 2 * depth));
+        for (const [a,b] of [[-depth,v0],[v1,depth]]) {
+          put(m.stone, box(f, endFace - 0.19, (a+b)/2, -0.2, 0.38, roof + 1.44, b-a));
+        }
+        put(m.stone, box(f, endFace - 0.19, (v0+v1)/2, -0.2, 0.38, GUEST_BASE + 0.2, v1-v0));
+        put(m.stone, box(f, endFace - 0.19, (v0+v1)/2, top, 0.38, roof + 1.24 - top, v1-v0));
+        put(m.rooms, box(f, endFace - 0.27, (v0+v1)/2, GUEST_BASE, 0.16, top - GUEST_BASE, v1-v0));
+        for (const v of [v0 + 0.09, (v0+v1)/2, v1 - 0.09]) {
+          put(m.bronze, box(f, endFace - 0.13, v, GUEST_BASE, 0.13, top - GUEST_BASE, 0.10));
+        }
+        for (let n = 0; n < floors; n++) {
+          const y = GUEST_BASE + n * PITCH;
+          put(m.stone, box(f, endFace - 0.1, (v0+v1)/2, y, 0.19, 0.39, v1-v0));
         }
       }
     }

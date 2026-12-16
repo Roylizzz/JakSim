@@ -1,3 +1,7 @@
+import { northExterior } from './sapta-pesona.js';
+import { registerParcelExclusion } from '../arch/parcel-ledger.js';
+import { komdigiKarsa } from './komdigi-karsa.js';
+import { mandiriExterior } from './mni-south.js';
 import { veteranIIEnvelope, veteranIIVerge } from './veteran-ii-exteriors.js';
 import { kemendagriPublic } from './kemendagri-public.js';
 import { parkVehicle } from '../../sim/parked-cars.js';
@@ -38,16 +42,17 @@ export const MONAS_MERDEKA_CORRIDOR_CURATION = {
   w28706202:   { n: 'Kementerian Sekretariat Negara · Sekretariat Kabinet RI', h: 18.5, st: 3, t: 'government_office', own: true, note: 'Gedung Sekretariat Kabinet RI (Jl. Veteran / Merdeka Utara barat): arsitektur kenegaraan putih-krem ber-pilaster klasik, jendela menjorok, & atap limasan terakota.' },
 
   /* ---- JL. MEDAN MERDEKA BARAT: KEMENKO POLKAM, KOMDIGI, KEMENHUB, PEREKONOMIAN, RRI, PMK & SKYLINE ---- */
-  w492953272:  { n: 'Kementerian Koordinator Bidang Politik dan Keamanan RI · Pendopo Utama', h: 12.5, st: 3, t: 'government_office', own: true, note: 'Pendopo Utama Kemenko Polkam RI (Jl. Medan Merdeka Barat No. 15, Apr 2025 Street View): paviliun seremonial beratap joglo limasan arang gelap ikonik di atas selasar putih & monumen Garuda emas.' },
+  w492953272:  { n: 'Kementerian Koordinator Bidang Politik dan Keamanan RI · Pendopo Utama', h: 12.5, st: 3, t: 'government_office', own: true, note: 'Bangunan lama di Medan Merdeka Barat dengan serambi putih dan beberapa bidang atap limasan gelap.' },
   w28932386:   { n: 'Kementerian Koordinator Bidang Politik dan Keamanan RI · Gedung Kantor', h: 24.5, st: 3, t: 'government_office', own: true, note: 'Gedung Kantor Kemenko Polkam RI (7 lantai): fasad putih modernis ber-pita horizontal rapi, jendela gelap tersembunyi, & atap dak parapet rongga.' },
-  w28932388:   { n: 'Kementerian PPPA RI · Menara Utama', h: 68.0, st: 3, t: 'government_office', own: true, note: 'Gedung Kementerian Pemberdayaan Perempuan dan Perlindungan Anak RI (Jl. Medan Merdeka Barat No. 15, Apr 2025 Street View): menara putih 18 lantai dengan atrium kaca biru lengkung & mahkota busur putih KEMEN PPPA.' },
+  w28932388:   { n: 'Kementerian PPPA RI · Menara Utama', h: 68.0, st: 3, t: 'government_office', own: true, note: 'Menara kantor berwarna terang dengan bidang kaca gelap dan aksen setengah lingkaran pada fasad.' },
   w497570494:  { n: 'Paviliun Protokol Kemenko Polkam RI', h: 10.5, st: 3, t: 'government_office', own: true, note: 'Paviliun protokol selatan Kompleks Kemenko Polkam RI beratap limasan arang.' },
-  w28717125:   { n: 'Kementerian Komunikasi dan Digital RI (Kemenkomdigi · Gedung Utama)', h: 26.5, st: 3, t: 'government_office', own: true, note: 'Gedung Utama Kementerian Komunikasi dan Digital RI (Jl. Medan Merdeka Barat No. 9, Apr 2025 Street View): atap kanopi overstek putih melebar monumental ber-tulisan 3D KOMDIGI RI, 7 lantai pita putih-kaca biru langit, layar videotron biru raksasa, & kanopi membran lengkung.' },
-  w497570504:  { n: 'Kementerian Komunikasi dan Digital RI · Gedung Belakang', h: 25.0, st: 3, t: 'government_office', own: true, note: 'Gedung belakang Kompleks Kementerian Komunikasi dan Digital RI ber-pita jendela biru & dak MEP.' },
+  w28717125: { n: 'Kementerian Komunikasi dan Digital RI · Gedung Utama', h: 26.6, st: 3, t: 'government_office', own: true, note: 'Tujuh lantai, kaca biru menerus, lis putih dan nama lengkap di tepi atap. Fasad mengacu foto 2025; letak paviliun atap dan ukuran tapak diperkirakan.' },
+  w497570504: { n: 'Kementerian Komunikasi dan Digital RI · Gedung Belakang', h: 26.1, st: 3, t: 'government_office', own: true, note: 'Sayap bersudut, selasar beratap lengkung dan kisi jendela. Proporsi selasar dan lansekap hasil interpretasi foto dan citra.' },
   w496843543:  { n: 'Kementerian Komunikasi dan Digital RI · Direktorat Jenderal Komunikasi Publik dan Media', h: 10.5, st: 3, t: 'government_office', own: true, note: 'Blok 3 lantai beratap datar di halaman tengah kompleks Komdigi (satelit Airbus/Maxar 2026): dek beton abu muda, dua kubah hijau, skylight kisi, pagar atap putih; BUKAN rumah beratap genteng.' },
-  w497570502:  { n: 'Kementerian Perhubungan RI · Gedung Karsa (Soejoedi 45° Twin Diamonds)', h: 42.0, st: 3, t: 'government_office', own: true, note: 'Gedung Karsa Kementerian Perhubungan RI (karya Ir. Soejoedi Wirjoatmodjo, Jl. Medan Merdeka Barat No. 8): dua menara kembar berputar 45° bertingkat putih-arang, 4 menara pendingin bundar di atap selatan, taman atap hijau utara, kanopi lengkung kaca, & layar LED biru vertikal.' },
+  ov_c48085426c: { n:'', h:5.8, st:1, t:'service', own:true, note:'Kanopi di batas utara halaman Karsa. Jejak dari atlas; lengkungan dan tinggi perkiraan.' },
+  w497570502: { n: 'Kementerian Perhubungan RI · Gedung Karsa', h: 42, st: 3, t: 'government_office', own: true, note: 'Karya Soejoedi: selubung terlipat sembilan lantai dengan pita jendela rendah. Atap 38 m, arsitektural 42 m.' },
   w497570501:  { n: 'Kementerian Perhubungan RI · Gedung Karya (Menara Utama 25F & Helipad)', h: 95.0, st: 3, t: 'government_office', own: true, note: 'Gedung Karya Kementerian Perhubungan RI (Jl. Medan Merdeka Barat No. 8, 25 lantai / 95 m, Apr 2025 Street View & Sat 2026): menara putih-perak ber-pita horizontal menerus, arkade mekanikal 4-slot puncak, helipad atap hijau berlingkaran & huruf H putih, & tulisan 3D KEMENTERIAN PERHUBUNGAN.' },
-  w656103596:  { n: 'Kementerian Perhubungan RI · Sayap Selatan & Panel Surya', h: 21.0, st: 3, t: 'government_office', own: true, note: 'Sayap selatan Kompleks Kementerian Perhubungan RI ber-pita putih, deretan panel surya biru di atap, & 3 menara pendingin bundar (verified Airbus/Maxar Sat 2026).' },
+  w656103596: { n: 'Kementerian Perhubungan RI · Sayap Selatan', h: 22, st: 3, t: 'government_office', own: true, note: 'Sayap berlapis enam, di samping Gedung Karya. Kecocokan dengan Gedung Cipta merupakan perkiraan; bagian atap dan detail muka disederhanakan.' },
   w496843542:  { n: 'Gedung II Mahkamah Konstitusi RI (Podium Taman Atap)', h: 15.5, st: 3, t: 'government_office', own: true, note: 'Gedung II Mahkamah Konstitusi RI (selatan kubah MK, Apr 2025 Street View & Sat 2026): podium 4 lantai marmer putih ber-taman atap hijau luas, layar LED biru, kanopi kaca lengkung, & barisan bendera seremonial.' },
   w121716538:  { n: 'Gedung II Mahkamah Konstitusi RI · Menara Jl. Abdul Muis', h: 39.0, st: 3, t: 'government_office', own: true, note: 'Menara Gedung II MK (papan nama MAHKAMAH KONSTITUSI di Street View Apr 2025; OSM masih menyebut Kementerian Desa): sayap putih berundak mengapit segitiga terbalik gelap, atap oktagon marun.' },
   w122152287:  { n: 'Radio Republik Indonesia (RRI Pusat)', h: 28.0, st: 3, t: 'government_office', own: true, note: 'Kantor Pusat Radio Republik Indonesia (Jl. Medan Merdeka Barat No. 4-5, Apr 2025 Street View): 8 bay sirip vertikal putih pracetak, kolonade parapet puncak, lis biru kobalt RADIO REPUBLIK INDONESIA, monumen granit emas, 3 parabola satelit, & menara pemancar.' },
@@ -70,7 +75,7 @@ export const MONAS_MERDEKA_CORRIDOR_CURATION = {
   w496811360:  { n: 'SMK Jakarta Pusat 1 · Gedung Utama', h: 11.0, st: 3, t: 'school', own: true, note: 'Gedung utama 3 lantai SMK Jakarta Pusat 1 (Jl. Abdul Muis No. 44) menghadap lapangan upacara & tiang bendera.' },
   w496643329:  { n: 'SMK Jakarta Pusat 1 · Gedung Timur & Gerbang', h: 8.5, st: 3, t: 'school', own: true, note: 'Sayap timur & gerbang utama SMK Jakarta Pusat 1 ber-atap limasan terakota & plakat 3D SMK JAKARTA PUSAT 1.' },
   w496811357:  { n: 'Masjid Baitul Ilmi · SMK Jakarta Pusat 1', h: 8.5, st: 3, t: 'mosque', own: true, note: 'Masjid Baitul Ilmi di kompleks SMK Jakarta Pusat 1 (Jl. Abdul Muis): dinding putih lengkung & kubah hijau zamrud bermastaka emas.' },
-  w122152097:  { n: 'Gedung Bank Mandiri · Jl. Tanah Abang Timur / Merdeka Barat', h: 42.0, st: 3, t: 'office', own: true, note: 'Gedung perkantoran modern 11 lantai ber-grid batu granit terang, kaca biru tua tersembunyi, & mahkota parapet rongga.' },
+  w122152097:  { n: 'Gedung Bank Mandiri · Jl. Tanah Abang Timur', h: 42.0, st: 3, t: 'office', own: true, note: 'Bank Mandiri, 12 lantai sesuai data OSM. Fasad, pintu dan elemen atap merupakan interpretasi visual.' },
   w492953263:  { n: 'Kompleks Kementerian Pertahanan RI · Gedung Sayap Barat', h: 63.0, st: 3, t: 'government_office', own: true, note: 'Menara perkantoran 17 lantai sisi barat kompleks Kemhan RI ber-fasad putih-abu tegas & dak atap gelap ber-MEP.' },
 };
 
@@ -325,26 +330,12 @@ export function initMonasMerdekaCorridors(ctx) {
      PART 2: JL. MEDAN MERDEKA BARAT — KEMENKO POLKAM, KOMDIGI, KEMENHUB, RRI, PMK
      ============================================================================ */
 
-  /* 2A) KEMENKO POLKAM RI — DRAMATIC DARK-CHARCOAL JOGLO PAVILION (w492953272 — Apr 2025 Street View step_14_shot_4!) */
-  addDet('w492953272', ({ fid, ring, o, cx, cz, scaleR }) => {
-    const H = 8.4;
-    LMK.put(matAndesite,   ext([scaleR(ring, 1.006)], -0.18, 1.4), fid);
-    LMK.put(matDarkGlass,  ext([scaleR(ring, 0.975)], 1.4, H - 0.8), fid);
-    LMK.put(matCivicWhite, ext([scaleR(ring, 1.004)], 1.4, 3.0), fid);
-    LMK.put(matCivicWhite, ext([scaleR(ring, 1.004)], H - 1.2, H), fid);
-    for (const e of edges(ring, 6)) {
-      const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-      const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-      for (let s = 2.0; s < e.l - 1.5; s += 3.8) LMK.put(matCivicWhite, box(e.fr, s, -0.28 * outS, 1.4, 0.65, H - 2.4, 0.52), fid);
-    }
-    /* Signature steep charcoal-black Joglo pyramid ceremonial roof (step_14_shot_4.png!) */
-    LMK.put(matCivicSlate, polyLimasan(ring, H, 5.4, 0.85, 7.5, 6), fid);
-    const inJ = (insetRing && insetRing(ring, 4.5)) || scaleR(ring, 0.65);
-    LMK.put(matCivicIron,  polyLimasan(inJ, H + 4.4, 3.2, 0.25, 4.5, 4), fid);
-    /* Embedded ceremonial forecourt + 1:1 Apr 2025 Street View Kemenko Polkam RI Frontage (sv_sapta_pesona_clean.png & sv_kemenko_polkam_front.png!):
-       - Stepped Javanese pyramid-cap white concrete piers + black granite Garuda emblem walls + white sliding Garuda gates
-       - Charcoal hip-roof Guardhouse (Pos Jaga) south of gate + GIANT freestanding illuminated LED Videotron billboard!
-       - Red-terracotta Jakarta sidewalk + black-white bollards + white concrete flower pots + tricolor bins + 6 Karangan Bunga boards! */
+  // Low hip, veranda, stepped office wings, and the taller recessed bay behind.
+  const north = { white:matCivicWhite, silver:matCivicAlu, slate:matCivicSlate,
+    stone:matCivicSand, dark:matCivicIron, glass:matDarkGlass };
+  addDet('w492953272', site => {
+    northExterior(ctx,site,north);
+    const { ring, fid, cx, cz } = site;
     const eEast = pickFacingEdge(ring, cx, cz, 1, 0, 8);
     if (eEast) {
       const fE = frame(eEast.mx + eEast.ox * 24.0, eEast.mz + eEast.oz * 24.0, 0);
@@ -400,20 +391,7 @@ export function initMonasMerdekaCorridors(ctx) {
       for (const [bo, bm] of [[-0.55, matCivicRed], [0, goldM], [0.55, matCivicGrass]]) {
         LMK.put(bm, box(frame(-547.2, cz - 14.8 + bo, 0), 0, 0, 0.14, 0.42, 0.84, 0.42), -1);
       }
-      /* 7 Colorful Karangan Bunga boards lined up along BOTH sides of Kemenko Polkam fence facing Jl. Medan Merdeka Barat! */
-      const kbM = [matCivicNavy, matCivicRed, matCivicGrass, matCarBlue];
-      const kbZs = [cz - 25.5, cz - 22.0, cz - 18.5, cz - 15.0, cz + 15.0, cz + 18.5, cz + 22.0];
-      for (let ki = 0; ki < kbZs.length; ki++) {
-        const kz = kbZs[ki];
-        const fkb = frame(-550.2, kz, Math.PI * 0.5);
-        for (const du of [-0.68, 0.68]) LMK.put(matCivicIron, box(fkb, du, -0.15, -0.10, 0.07, 1.85, 0.07), fid);
-        LMK.put(kbM[ki % kbM.length], box(fkb, 0, -0.04, 0.68, 1.98, 1.24, 0.10), fid);
-        LMK.put(goldM,                box(fkb, 0, -0.02, 1.88, 2.06, 0.14, 0.14), fid);
-        LMK.put(matCivicWhite,        box(fkb, 0,  0.03, 1.48, 1.42, 0.14, 0.04), fid);
-        LMK.put(matCivicWhite,        box(fkb, 0,  0.03, 1.18, 1.18, 0.11, 0.04), fid);
-        LMK.put((ki % 2 === 0) ? matCivicRed : goldM, box(fkb, -0.82, 0.04, 1.84, 0.42, 0.34, 0.16), fid);
-        LMK.put((ki % 2 === 0) ? goldM : matCivicRed, box(fkb,  0.82, 0.04, 1.84, 0.42, 0.34, 0.16), fid);
-      }
+      // Temporary event boards do not belong on a permanent public sidewalk.
       put3DText(LMK, goldM, 'KEMENKO POLKAM RI', monX + 0.62, 1.55, monZ - 9.5, 1, 0, 0.48, 0.12, fid, 0.10, 0.06);
     }
   });
@@ -444,96 +422,19 @@ export function initMonasMerdekaCorridors(ctx) {
       }
     });
   };
-  buildModernMinistry('w28932386', 24.5, matDarkGlass, matCivicWhite, { ribbonOnly: true, spanH: 1.65, label3d: 'KEMENKO POLKAM', labelH: 1.05 });
-  /* Gedung Kementerian PPPA RI (w28932388 — 1:1 sv_sapta_pesona_clean.png!):
-     Bright white flanking punched-window wings framing a recessed central arched blue-silver glass curtain-wall bay
-     crowned by a bold curved white parabolic arch & blue KEMEN PPPA 3D signage! */
-  addDet('w28932388', ({ fid, ring, o, cx, cz, scaleR }) => {
-    const H = 68.0;
-    LMK.put(matAndesite,   ext([scaleR(ring, 1.005)], -0.18, 2.8), fid);
-    LMK.put(matBlueGlass,  ext([scaleR(ring, 0.980)], 2.8, H - 1.6), fid);
-    for (let y = 2.8; y < H - 1.6; y += 3.6) {
-      LMK.put(matCivicWhite, ext([scaleR(ring, 1.002)], y, y + 1.45), fid);
-    }
-    for (const e of edges(ring, 8)) {
-      const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-      const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-      for (let s = 2.4; s < e.l - 1.4; s += 4.2) {
-        LMK.put(matCivicWhite, box(e.fr, s, -0.24 * outS, 2.8, 0.65, H - 4.2, 0.48), fid);
-      }
-    }
-    finishFifthFacade(ring, o, H, matCivicWhite, fid, { parH: 1.35, capMat: matCivicSlate, mepH: 3.0 });
-    /* Iconic central curved-arch blue-glass curtain wall + sweeping parabolic white arch crown facing Merdeka Barat (+X) */
-    const eEast = pickFacingEdge(ring, cx, cz, 1, 0, 12);
-    if (eEast) {
-      const fA = frame(eEast.mx + eEast.ox * 0.55, eEast.mz + eEast.oz * 0.55, Math.atan2(-eEast.ox, eEast.oz));
-      const bayW = Math.min(eEast.l * 0.56, 22.0);
-      LMK.put(matBlueGlass,  box(fA, 0, 0, 16.0, bayW, H - 17.5, 0.72), fid);
-      for (let y = 19.5; y < H - 2.0; y += 3.6) LMK.put(matCivicAlu, box(fA, 0, 0.36, y, bayW + 0.2, 0.16, 0.16), fid);
-      for (const sd of [-1, 1]) LMK.put(matCivicWhite, box(fA, sd * (bayW * 0.5 + 1.1), 0.12, 16.0, 2.4, H - 13.0, 1.05), fid);
-      /* Sweeping white stepped parabolic crown arch framing 'KEMEN PPPA' (sv_sapta_pesona_clean.png!) */
-      for (let k = -4; k <= 4; k++) {
-        const uK = k * (bayW * 0.115), archY = H + 2.8 - (k * k) * 0.16;
-        LMK.put(matCivicWhite, box(fA, uK, 0.14, H - 1.6, bayW * 0.14, archY - (H - 1.6), 1.08), fid);
-      }
-      put3DText(LMK, matCivicNavy, 'KEMEN PPPA', eEast.mx + eEast.ox * 1.18, H + 0.45, eEast.mz + eEast.oz * 1.18, eEast.ox, eEast.oz, 1.15, 0.22, fid, 0.14, 0.10);
-    }
-  });
-  buildIndiesCivic('w497570494',   10.5, matCivicWhite, matCivicSlate);
+  addDet('w28932386', site => northExterior(ctx,site,north));
+  addDet('w28932388', site => northExterior(ctx,site,north));
+  addDet('w497570494', site => northExterior(ctx,site,north));
 
-  /* 2B) KEMENTERIAN KOMUNIKASI DAN DIGITAL RI — KOMDIGI (w28717125, Jl. Medan Merdeka Barat No. 9)
-         Parcel layout comes from komdigi-site-plan.js, cut against the real OSM U-drive (w1040131008) and its two stubs
-         so nothing sits on the drive. Facade grammar (white spandrels, blue glass, flared white overhang, videotron) is INFERRED. */
-  addDet('w28717125', ({ fid, ring, o, cx, cz, scaleR }) => {
+  // 2B) A common set of site materials, four distinct profiles anchored to their OSM outlines.
+  const civicBlock = komdigiKarsa(ctx, {
+    white: matCivicWhite, silver: matCivicAlu, slate: matCivicSlate, iron: matCivicIron,
+    blue: matCobaltGlass, dark: matDarkGlass, navy: matCivicNavy, stone: matAndesite,
+    deck: matRoofConcrete, grass: matCivicGrass, emblem: logoKomdigi,
+  });
+  addDet('w28717125', ({ fid, baseRing, ring }) => {
     const { offR } = ctx.LK;
-    const L0 = 4.6, FLH = 3.05, NFL = 7, TOP = 23.7, ROOF = 26.15;
-    /* 1) Shell: raised andesite podium, recessed ground-floor lobby behind a colonnade, then deep-reveal office floors */
-    LMK.put(matAndesite,  ext([scaleR(ring, 1.005)], -0.18, 0.75), fid);
-    LMK.put(matBlueGlass, ext([safeInset(ring, 1.8)], 0.75, L0), fid);
-    LMK.put(matCivicWhite, ext([ring], L0, L0 + 0.15), fid);
-    LMK.put(matBlueGlass, ext([safeInset(ring, 0.55)], L0 + 0.15, TOP), fid);
-    for (const e of edges(ring, 8)) {
-      const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-      const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-      const out = d => -d * outS;
-      /* long faces wrap the corners; short faces stop 0.15 m short so no two band tops overlap at a corner */
-      const bandL = e.l > 50 ? e.l + 1.0 : e.l - 0.3;
-      for (let k = 0; k < NFL; k++) LMK.put(matCivicWhite, box(e.fr, e.l * 0.5, out(0.18), L0 + k * FLH, bandL, 1.15, 0.62), fid);
-      for (let s = 1.55; s < e.l - 1.2; s += 3.1) {
-        LMK.put(matCivicWhite, box(e.fr, s, out(0.10), L0, 0.34, TOP - L0, 1.30), fid);
-        if (s + 1.55 < e.l - 1.2) LMK.put(matCivicAlu, box(e.fr, s + 1.55, out(-0.49), L0 + 1.15, 0.07, TOP - L0 - 1.15, 0.10), fid);
-      }
-      for (let s = 1.55; s < e.l - 1.0; s += 6.2) {
-        const [qx, qz] = e.fr.P(s, out(-0.9));
-        LMK.put(matCivicWhite, cyl(qx, qz, 0.75, L0 - 0.75, 0.38, 0.38, 12), fid);
-      }
-    }
-    /* 2) Fifth facade: crown band, flared overhang plate with soffit light + upturned lip, set-back parapet deck */
-    LMK.put(matCivicWhite, ext([offR(ring, 0.9)], TOP, 24.8), fid);
-    LMK.put(matCivicWhite, ext([offR(ring, 2.0)], 24.8, 25.6), fid);
-    LMK.put(lbGlow,        hollowParapet(ring, 24.74, 24.8, 1.85, 0.2), fid);
-    LMK.put(matCivicWhite, hollowParapet(ring, 25.6, 26.0, 2.0, 0.28), fid);
-    LMK.put(matCivicNavy,  hollowParapet(ring, 26.0, 26.08, 2.02, 0.32), fid);
-    finishFifthFacade(ring, o, ROOF, matCivicWhite, fid, { parH: 1.05, capMat: matCivicNavy, mepH: 2.6, skylight: true });
-    const deck = ROOF + 0.05;
-    /* north-facing PV rows on racks, kept clear of the central plant house and skylight */
-    for (const dz of [-31.0, -28.2, -25.4, -22.6, -19.8, 19.8, 22.6, 25.4, 28.2, 31.0]) {
-      LMK.put(matCivicNavy, new THREE.BoxGeometry(31.0, 0.05, 1.75).rotateX(-0.17).translate(cx, deck + 0.55, cz + dz), fid);
-      LMK.put(matCivicIron, box(frame(cx, cz + dz - 0.6, 0), 0, 0, deck, 31.0, 0.42, 0.08), fid);
-      LMK.put(matCivicIron, box(frame(cx, cz + dz + 0.6, 0), 0, 0, deck, 31.0, 0.62, 0.08), fid);
-    }
-    for (const dz of [-3.5, 3.5]) {
-      LMK.put(matCivicIron,  box(frame(cx - 11.75, cz + dz, 0), 0, 0, deck, 2.4, 1.2, 2.4), fid);
-      LMK.put(matCivicWhite, cyl(cx - 11.75, cz + dz, deck + 1.2, 2.2, 1.15, 1.15, 14), fid);
-    }
-    { const fl = frame(cx + 11.25, cz - 9.5, 0);
-      LMK.put(matCivicWhite, box(fl, 0, 0, deck, 3.6, 3.4, 4.4), fid);
-      LMK.put(matCivicSlate, box(fl, 0, 0, deck + 3.4, 4.0, 0.2, 4.8), fid);
-      LMK.put(matCivicIron,  box(fl, -1.82, 0, deck, 0.06, 2.2, 1.0), fid);
-      LMK.put(matCivicAlu,   cyl(cx + 11.25, cz - 9.5, deck + 3.6, 3.2, 0.03, 0.03, 6), fid);
-    }
-    const eEast = pickFacingEdge(ring, cx, cz, 1, 0, 12);
-    if (eEast) put3DText(LMK, matCivicNavy, 'KOMDIGI RI', eEast.mx + eEast.ox * 2.0, 24.88, eEast.mz + eEast.oz * 2.0, eEast.ox, eEast.oz, 0.95, 0.22, fid, 0.14, 0.10);
+    civicBlock.front({ fid, ring:baseRing || ring });
 
     /* 3) Site surfaces, every top on its own rung of the KD ladder so none shares a plane with land-use or sidewalk */
     const F = KD.KOMDIGI_FACE_X, fx = KD.faceX, xd = KD.driveCenterX, EDGE = KD.DRIVE_EDGE;
@@ -581,16 +482,7 @@ export function initMonasMerdekaCorridors(ctx) {
       kerb(KD.DRIVE_IN_STUB[0], clip(KD.DRIVE_IN_STUB[0], KD.DRIVE_IN_STUB[1], xs), [-1, 1]);
       kerb(clip(KD.DRIVE_OUT_STUB[0], KD.DRIVE_OUT_STUB[1], xs), KD.DRIVE_OUT_STUB[1], [-1, 1]);
     }
-    /* 4) Porte-cochere over the drop-off lane: slab cantilevered off the podium, two steel columns past the kerb */
-    { const C = KD.CANOPY, x0 = fx(KD.AXIS_Z) - 0.2, x1 = C.colX + 0.9;
-      const fc = frame((x0 + x1) * 0.5, (C.z0 + C.z1) * 0.5, 0);
-      LMK.put(matCivicWhite, box(fc, 0, 0, C.y, x1 - x0, 0.5, C.z1 - C.z0), fid);
-      LMK.put(matCivicNavy,  box(frame(x1 - 0.06, (C.z0 + C.z1) * 0.5, 0), 0, 0, C.y + 0.12, 0.14, 0.28, C.z1 - C.z0 + 0.1), fid);
-      LMK.put(lbGlow,        box(fc, 0.6, 0, C.y - 0.05, x1 - x0 - 2.4, 0.05, C.z1 - C.z0 - 1.6), fid);
-      for (const z of [C.z0 + 1.0, C.z1 - 1.0]) LMK.put(matCivicAlu, cyl(C.colX, z, KD.Y_LAWN, C.y - KD.Y_LAWN, 0.30, 0.26, 10), fid);
-      /* official lightbox on the canopy front edge, facing the street; placement INFERRED, logo VERIFIED (Kepmen 656/2024) */
-      mountLogoOnFrame(ctx, frame(x1 - 1.2, KD.AXIS_Z, 0), 0.2, 0, C.y + 2.4, 4.0, 3.45, Math.PI * 0.5, logoKomdigi, { mat: matCivicNavy, depth: 0.3, fid });
-    }
+    civicBlock.arrival(fid);
     /* 5) Perimeter: andesite plinth, white piers, black pickets, set back behind the lawn verge */
     const FX = KD.FENCE_X;
     const fenceRun = (z0, z1, alongX = false) => {
@@ -640,7 +532,10 @@ export function initMonasMerdekaCorridors(ctx) {
       LMK.put(matAndesite,  box(fv, 0, 0, 0.1, 1.6, 0.45, V.width + 0.6), fid);
       for (const dz of [-3.0, 3.0]) LMK.put(matCivicAlu, cyl(V.x, V.z + dz, 0.55, V.y0 - 0.55, 0.26, 0.26, 10), fid);
       LMK.put(matCivicNavy, box(fv, 0, 0, V.y0, V.depth, V.y1 - V.y0, V.width), fid);
-      LMK.put(lbGlow,       box(fv, V.depth * 0.5 + 0.02, 0, V.y0 + 0.25, 0.05, V.y1 - V.y0 - 0.5, V.width - 0.5), fid);
+      // Dark display glass within a blue surround. No permanent campaign or white floodlight.
+      LMK.put(matCivicAlu, box(fv, V.depth*.5, 0, V.y0+.17, .12, V.y1-V.y0-.34, V.width-.34), fid);
+      LMK.put(matDarkGlass, box(fv, V.depth*.5+.09, 0, V.y0+.28, .09, V.y1-V.y0-.56, V.width-.56), fid);
+      LMK.put(matCivicNavy, box(fv, V.depth*.5+.16, 0, V.y0+.28, .1, .95, V.width-.56), fid);
     }
     { const P = KD.FLAGPOLE, ff = frame(P.x, P.z, 0);
       LMK.put(matAndesite,   cyl(P.x, P.z, 0.05, 0.45, 1.7, 1.9, 8), fid);
@@ -685,44 +580,14 @@ export function initMonasMerdekaCorridors(ctx) {
     for (const [tx, tz, sp, sc] of KD.PARCEL_TREES) ctx.state.EXTRA_TREES.push([tx, tz, sp, sc, 1.1, 2]);
     const noTree = (ctx.CUSTOM_NO_TREE_RECTS ||= []);
     for (const r of KD.rectsWithHoles(KD.SITE_RECT, KD.PARCEL_TREES.map(t => [t[0], t[1]]))) noTree.push(r);
-    if (ctx.CUSTOM_STERILE_RECTS) ctx.CUSTOM_STERILE_RECTS.push(KD.SITE_RECT);
+    const [x0,x1,z0,z1] = KD.SITE_RECT;
+    registerParcelExclusion(ctx,(x0+x1)/2,(z0+z1)/2,(x1-x0)/2,(z1-z0)/2,0,'komdigi');
   });
-  /* Komdigi Rear Complex (w497570504, Pintu Belakang Kementerian Komdigi — 1:1 Apr 2025 sv_am36_komdigi_rear.png!):
-     Light grey-white precast grid with bright sky-blue reflective glass, bright white connector roof, south solar PV,
-     courtyard garden, white-pier black wrought-iron fence STRICTLY EAST of Kali Krukut (ZERO canal overlap!),
-     & iconic 3D blue-white KEMENTERIAN KOMDIGI signage over the rear canopy! */
-  addDet('w497570504', ({ fid, ring, o, cx, cz, scaleR }) => {
+  /* Komdigi Rear Complex: the north and south wings share a vaulted spine. */
+  addDet('w497570504', ({ fid, baseRing, ring, cx, cz }) => {
     const H = 25.0;
-    const gRing = (safeInset && safeInset(ring, 0.48)) || scaleR(ring, 0.976);
-    const matSkyKom = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x3b7ec2, roughness: 0.06, metalness: 0.16, ...w1PO }), 'komSkyGls', { floorH: 3.3, bayW: 2.0, envBoost: 1.95, nightLit: 1.25 });
-    LMK.put(matAndesite, ext([scaleR(ring, 1.004)], -0.18, 2.4), fid);
-    LMK.put(matSkyKom,   ext([gRing], 2.4, H - 1.2), fid);
-    for (let y = 2.4; y < H - 1.2; y += 3.25) {
-      LMK.put(matCivicWhite, ext([scaleR(ring, 1.003)], y, y + 1.38), fid);
-    }
-    for (const e of edges(ring, 8)) {
-      const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-      const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-      for (let s = 2.6; s < e.l - 2.0; s += 5.4) LMK.put(matCivicWhite, box(e.fr, s, -0.22 * outS, 2.4, 0.58, H - 3.6, 0.46), fid);
-    }
-    /* Sculpted fifth facade: light-grey waterproof deck, 3 tilted solar PV racks with service aisles, vaulted central barrel-roof skylight,
-       louvered north chiller deck & landscaped inner courtyard with stone pathways + covered employee walkway! (1:1 sat_south_komdigi_bsg.png!) */
-    LMK.put(matRoofConcrete, ext([ring], H - 0.35, H + 0.06), fid);
-    LMK.put(matCivicWhite,   hollowParapet(ring, H - 0.30, H + 1.15, 0.10, 0.95), fid);
-    LMK.put(matCivicNavy,    hollowParapet(ring, H + 1.05, H + 1.25, 0.14, 1.05), fid);
-    for (let rz = -927.5; rz <= -917.5; rz += 3.3) {
-      const fPv = frame(-672.0, rz, 0);
-      LMK.put(matCivicAlu,  box(fPv, 0, 0, H + 0.08, 34.0, 0.32, 0.16), fid);
-      LMK.put(matCivicNavy, new THREE.BoxGeometry(34.5, 0.14, 2.25).rotateX(0.24).translate(-672.0, H + 0.44, rz), fid);
-    }
-    /* Curved vaulted translucent barrel-roof skylight hall over the central N-S link */
-    LMK.put(matCivicWhite, new THREE.CylinderGeometry(5.2, 5.2, 29.0, 14, 1, false, 0, Math.PI).rotateZ(Math.PI * 0.5).rotateY(Math.PI * 0.5).scale(1, 0.52, 1).translate(-678.0, H + 0.12, -948.0), fid);
-    for (let vz = -960; vz <= -936; vz += 4.8) LMK.put(matCivicAlu, new THREE.BoxGeometry(10.6, 0.24, 0.24).translate(-678.0, H + 2.75, vz), fid);
-    /* North wing louvered HVAC screen + twin cooling drums */
-    LMK.put(matCivicSlate, new THREE.BoxGeometry(10.5, 2.0, 7.2).translate(-686.0, H + 1.05, -968.0), fid);
-    for (const dx of [-2.4, 2.4]) LMK.put(matCivicWhite, cyl(-686.0 + dx, -968.0, H + 0.10, 2.2, 1.45, 1.50, 12), fid);
-    /* Paved granite & landscaped courtyard between Komdigi Front (w28717125) and Rear (w497570504) + covered glass link canopy! */
-    LMK.put(stoneLM,       new THREE.BoxGeometry(44.0, 0.295, 58.0).translate(-624.0, -0.002, -945.0), fid);
+    civicBlock.rear({fid,ring:baseRing || ring});
+    civicBlock.court(fid);
     /* Lapangan Olahraga Komdigi (Google Maps pin, satellite Airbus/Maxar 2026): two ochre hard courts on the grey paved court, not a lawn */
     for (const c of KD.COURTS) {
       LMK.put(matCourtOchre, box(frame(c.x, c.z, 0), 0, 0, 0.02, c.lx, KD.Y_COURT - 0.02, c.lz), fid);
@@ -734,9 +599,6 @@ export function initMonasMerdekaCorridors(ctx) {
       LMK.put(matCivicWhite, box(fh, c.hoop * 0.82, 0, 2.7, 0.06, 1.05, 1.8), fid);
       LMK.put(matCivicRed,   box(fh, c.hoop * 0.58, 0, 2.62, 0.45, 0.04, 0.45), fid);
     }
-    LMK.put(matCivicWhite, new THREE.BoxGeometry(44.0, 0.26, 3.8).translate(-624.0, 3.45, -944.0), fid);
-    for (let cxL = -642; cxL <= -606; cxL += 9.0) LMK.put(matCivicAlu, cyl(cxL, -944.0, 0.14, 3.32, 0.14, 0.12, 6), fid);
-    for (const pz of [-952, -946, -934, -928]) putParkedCar(-640.0, pz, 0, (Math.abs(pz) % 4 === 0) ? matCarBlack : matCarSilver, 0.16, false);
     { const B = KD.REAR_BUS_LOT;
       LMK.put(matAsphDark, box(frame((B.x0 + B.x1) * 0.5, (B.z0 + B.z1) * 0.5, 0), 0, 0, 0.02, B.x1 - B.x0, KD.Y_COURT - 0.02, B.z1 - B.z0), fid);
       for (const [bx, bz] of B.buses) putParkedCar(bx, bz, Math.PI * 0.5, bz < -950 ? matCivicWhite : matCarBlue, KD.Y_COURT, true);
@@ -760,7 +622,7 @@ export function initMonasMerdekaCorridors(ctx) {
     const H = 10.5, L0 = 3.6;
     const gRing = (safeInset && safeInset(ring, 0.5)) || scaleR(ring, 0.96);
     LMK.put(matAndesite,  ext([scaleR(ring, 1.005)], -0.18, 0.9), fid);
-    LMK.put(matBlueGlass, ext([gRing], 0.9, H - 0.7), fid);
+    LMK.put(matBlueGlass, ext([gRing], 0.9, H - 0.31), fid);
     for (const y of [L0, L0 + 3.2]) LMK.put(matCivicWhite, ext([scaleR(ring, 1.004)], y, y + 1.05), fid);
     for (const e of edges(ring, 4)) {
       const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
@@ -784,88 +646,38 @@ export function initMonasMerdekaCorridors(ctx) {
     LMK.put(matCivicGrass, box(fp, 0, 0, H + 0.55, 3.6, 0.10, 2.0), fid);
   });
 
-  /* 2C) KEMENTERIAN PERHUBUNGAN RI — GEDUNG KARSA (IR. SOEJOEDI MASTERPIECE: TRUE TWIN 45° ROTATED STEPPED DIAMOND TOWERS,
-         4 WHITE CIRCULAR COOLING TOWERS ON SOUTH DIAMOND, GREEN TERRACE ON NORTH DIAMOND, CURVED BARREL-VAULT DRIVEWAY CANOPY &
-         COBALT-BLUE VERTICAL LED BOARD — 1:1 gmaps3d_ne_look_sw.png & sv_mmb_karsa_karya.png!) */
-  addDet('w497570502', ({ fid, ring, o, cx, cz, scaleR }) => {
-    const H = 42.0;
-    /* Ground-floor dark granite pilotis lobby plinth linking the two 45°-rotated Soejoedi diamond towers */
-    LMK.put(matAndesite,  ext([scaleR(ring, 0.96)], -0.18, 3.2), fid);
-    LMK.put(matDarkGlass, ext([scaleR(ring, 0.88)], 3.2, 22.0), fid);
-    for (let y = 3.2; y < 22.0; y += 3.85) LMK.put(matCivicWhite, ext([scaleR(ring, 0.92)], y, y + 1.95), fid);
-    /* TRUE TWIN 45°-ROTATED INTERLOCKING SOEJOEDI DIAMOND TOWERS (gmaps3d_ne_look_sw.png 1:1!):
-       - North Diamond (cx+2.5, cz-15.5, 22.5×22.5 m, H=34.5 m): stepped white trays + green roof terrace!
-       - South Diamond (cx+2.5, cz+12.5, 24.5×24.5 m, H=42.0 m): stepped white trays + 4 white circular cooling towers! */
-    const diamonds = [
-      { dx: 2.5, dz: -15.5, sz: 22.5, hD: 34.5, isSouth: false },
-      { dx: 2.5, dz:  12.5, sz: 24.5, hD: 42.0, isSouth: true  },
-    ];
-    for (const d of diamonds) {
-      const fD = frame(cx + d.dx, cz + d.dz, Math.PI * 0.25);
-      /* Deep recessed dark-glass core with Soejoedi's crisp projecting pure-white horizontal slab bands & Javanese narrow window slits */
-      LMK.put(matDarkGlass, box(fD, 0, 0, 3.2, d.sz - 1.4, d.hD - 4.4, d.sz - 1.4), fid);
-      for (let y = 3.2; y < d.hD - 1.6; y += 3.85) {
-        LMK.put(matCivicWhite, box(fD, 0, 0, y, d.sz + 0.35, 2.25, d.sz + 0.35), fid);
-        /* Recessed horizontal shadow-line reveal under each projecting white band */
-        LMK.put(matCivicSlate, box(fD, 0, 0, y - 0.14, d.sz - 0.3, 0.16, d.sz - 0.3), fid);
-      }
-      /* Bright architectural light-concrete rooftop parapet deck (NEVER black box!) */
-      LMK.put(matRoofConcrete, box(fD, 0, 0, d.hD - 1.2, d.sz - 0.8, 0.55, d.sz - 0.8), fid);
-      for (const sd of [-1, 1]) {
-        LMK.put(matCivicWhite, box(fD, 0, sd * (d.sz * 0.48), d.hD - 0.9, d.sz + 0.2, 1.45, 0.85), fid);
-        LMK.put(matCivicWhite, box(fD, sd * (d.sz * 0.48), 0, d.hD - 0.9, 0.85, 1.45, d.sz + 0.2), fid);
-      }
-      if (d.isSouth) {
-        /* 4 White Circular Cooling Towers arranged 2x2 on the South Diamond roof deck (1:1 gmaps3d_ne_look_sw.png!) */
-        for (const du of [-3.6, 3.6]) for (const dv of [-3.6, 3.6]) {
-          const [tx, tz] = fD.P(du, dv);
-          LMK.put(matCivicWhite, cyl(tx, tz, d.hD - 0.6, 3.2, 2.15, 2.25, 14), fid);
-          LMK.put(matCivicSlate, cyl(tx, tz, d.hD + 2.55, 0.32, 1.55, 1.55, 14), fid);
-        }
-      } else {
-        /* Landscaped green sky-garden terrace + stepped skylight on the North Diamond roof (gmaps3d_ne_look_sw.png!) */
-        LMK.put(matCivicGrass, box(fD, 0, 0, d.hD - 0.6, d.sz - 4.8, 0.28, d.sz - 4.8), fid);
-        LMK.put(matCivicWhite, box(fD, 0, 0, d.hD - 0.3, 5.2, 1.85, 5.2), fid);
-      }
-    }
-    const eEast = pickFacingEdge(ring, cx, cz, 1, 0, 10);
-    if (eEast) {
-      /* Lush manicured emerald lawn (w656103597) + granite driveway + CURVED BARREL-VAULT GLASS DRIVEWAY CANOPY (sv_mmb_karsa_karya.png!) */
-      LMK.put(matCivicGrass, box(frame(-558.0, cz, 0), 0, 0, -0.18, 22.0, 0.30, 52.0), fid);
-      LMK.put(stoneLM,       box(frame(-556.0, cz - 28.0, 0), 0, 0, -0.16, 26.0, 0.30, 10.5), fid);
-      /* Curved dark-tinted polycarbonate/glass barrel-vault entrance canopy spanning the north driveway (sv_mmb_karsa_karya.png left!) */
-      LMK.put(matBlueGlass,  new THREE.CylinderGeometry(5.0, 5.0, 16.5, 14, 1, false, 0, Math.PI).rotateZ(Math.PI * 0.5).scale(1, 0.34, 1).translate(-556.0, 4.1, cz - 28.0), fid);
-      for (const dx of [-7.5, -2.5, 2.5, 7.5]) {
-        LMK.put(matCivicIron, cyl(-556.0 + dx, cz - 33.0, 0.14, 4.05, 0.14, 0.12, 6), fid);
-        LMK.put(matCivicIron, cyl(-556.0 + dx, cz - 23.0, 0.14, 4.05, 0.14, 0.12, 6), fid);
-      }
-      /* Red-white road barrier blocks + Pos Jaga + BRIGHT COBALT-BLUE VERTICAL LED BOARD (sv_mmb_karsa_karya.png!) */
-      LMK.put(matCivicRed,   box(frame(-547.0, cz - 32.5, 0), 0, 0, 0.14, 0.65, 0.85, 1.85), fid);
-      LMK.put(matCivicWhite, box(frame(-550.5, cz - 21.5, 0), 0, 0, -0.14, 3.8, 2.85, 4.6), fid);
-      LMK.put(matCivicSlate, ctx.LK.hip(frame(-550.5, cz - 21.5, 0), -2.4, 2.4, -2.8, 2.8, 2.75, 4.15), fid);
+  /* 2C) Karsa follows the continuous folded wall, not two independent towers. */
+  addDet('w497570502', ({ fid, baseRing, ring }) => {
+    civicBlock.karsa({fid,ring:baseRing || ring});
+    const cz = -1017.5;
+    {
+      // Northern street canopy has its own footprint below. No duplicate hip roof.
       LMK.put(matCivicNavy,  box(frame(-549.5, cz - 14.5, 0), 0, 0, 0.14, 1.15, 6.8, 4.2), fid);
-      LMK.put(lbGlow,        box(frame(-548.88, cz - 14.5, 0), 0, 0, 1.6, 0.10, 4.2, 3.6), fid);
-      LMK.put(matCivicIron,  box(frame(-546.5, cz + 4.0, 0), 0, 0, -0.18, 1.1, 2.6, 12.5), fid);
-      put3DText(LMK, goldM, 'KEMENTERIAN PERHUBUNGAN', -545.88, 1.25, cz + 4.0, 1, 0, 0.56, 0.12, fid, 0.10, 0.08);
-      for (let fz = cz - 20; fz <= cz + 26; fz += 6.2) {
-        if (Math.abs(fz - (cz + 4.0)) < 7.0) continue;
-        LMK.put(matAndesite,  box(frame(-546.2, fz, 0), 0, 0, -0.16, 0.65, 2.65, 0.65), fid);
-        LMK.put(matCivicIron, box(frame(-546.2, fz + 3.1, 0), 0, 0, 0.55, 0.08, 1.75, 5.5), fid);
-      }
+      LMK.put(matDarkGlass, box(frame(-548.91, cz - 14.5, 0), 0, 0, 1.6, 0.10, 4.2, 3.6), fid);
+      // Keep the visitor path and the name wall in separate strips.
+      LMK.put(matCivicIron, box(frame(-546.5, -1003, 0), 0, 0, -.18, 1.1, 2.6, 12.5), fid);
+      put3DText(LMK, goldM, 'KEMENTERIAN PERHUBUNGAN', -545.95, 1.25, -1003, 1, 0, .55, .09, fid, .1, .08);
     }
   });
+  addDet('ov_c48085426c', ({fid}) => civicBlock.streetCanopy(fid));
   /* GEDUNG KARYA KEMENHUB (w497570501, 25F / 95 m — 1:1 gmaps3d_ne_look_sw.png & sv_abdulmuis_north_mk.png!):
      Continuous white horizontal aluminum ribbons, solid corner piers, top 2F 4-slot mechanical arcade,
      AND THE ICONIC GREEN ROOFTOP HELIPAD DECK WITH WHITE CIRCLE, BOLD 3D 'H' & SAFETY NETTING (ZERO generic black box!) */
   addDet('w497570501', ({ fid, ring, o, cx, cz, scaleR }) => {
     const H = 95.0;
     LMK.put(matAndesite,  ext([scaleR(ring, 1.004)], -0.18, 3.8), fid);
-    LMK.put(matDarkGlass, ext([scaleR(ring, 0.980)], 3.8, H - 4.4), fid);
+    LMK.put(matDarkGlass, ext([safeInset(ring, .52)], 3.8, H - 3.77), fid);
     for (let y = 3.8; y < H - 8.2; y += 3.55) LMK.put(matCivicWhite, ext([scaleR(ring, 1.006)], y, y + 1.98), fid);
     for (const e of edges(ring, 10)) {
       const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
       const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
       for (const sEnd of [1.8, e.l - 1.8]) LMK.put(matCivicWhite, box(e.fr, sEnd, -0.34 * outS, 3.8, 3.6, H - 3.8, 0.72), fid);
+      // Recessed centre glazing flanked by metal rails on Karya.
+      if (e.l>30) {
+        LMK.put(matDarkGlass,box(e.fr,e.l*.5,-.15*outS,4,4.75,H-7.8,.22),fid);
+        for(const side of [-1,1]) LMK.put(matCivicAlu,box(e.fr,e.l*.5+side*2.45,-.16*outS,3.78,.24,H-7.5,.38),fid);
+        for(let y=7.3;y<H-4.1;y+=3.55) LMK.put(matCivicSlate,box(e.fr,e.l*.5,-.31*outS,y,4.78,.23,.16),fid);
+      }
       for (let k = 1; k <= 4; k++) {
         LMK.put(matCivicWhite, box(e.fr, (k / 5) * e.l, -0.28 * outS, H - 8.4, 1.65, 5.4, 0.62), fid);
       }
@@ -899,25 +711,9 @@ export function initMonasMerdekaCorridors(ctx) {
         put3DText(LMK, matCivicNavy, 'KEMENTERIAN PERHUBUNGAN', eF.mx + eF.ox * 0.78, H - 2.35, eF.mz + eF.oz * 0.78, eF.ox, eF.oz, 1.35, 0.28, fid, 0.14, 0.12);
       }
     }
-    LMK.put(matCivicAlu, new THREE.BoxGeometry(5.6, 0.42, 15.0).translate(-672.5, 4.4, -1030.0), fid);
+
   });
-  /* Kemenhub South Wing (w656103596 — Verified sat_south_komdigi_bsg.png: light-grey roof + tilted blue solar PV rack array + 3 circular cooling towers!) */
-  addDet('w656103596', ({ fid, ring, o, cx, cz, scaleR }) => {
-    const H = 21.0;
-    LMK.put(matAndesite,  ext([scaleR(ring, 1.004)], -0.18, 2.4), fid);
-    LMK.put(matDarkGlass, ext([scaleR(ring, 0.980)], 2.4, H - 1.2), fid);
-    for (let y = 2.4; y < H - 1.2; y += 3.35) LMK.put(matCivicWhite, ext([scaleR(ring, 1.003)], y, y + 1.48), fid);
-    LMK.put(matRoofConcrete, ext([ring], H - 0.35, H + 0.06), fid);
-    LMK.put(matCivicWhite,   hollowParapet(ring, H - 0.30, H + 1.15, 0.10, 0.95), fid);
-    for (let rz = -1004.0; rz <= -990.0; rz += 3.5) {
-      LMK.put(matCivicNavy, new THREE.BoxGeometry(36.0, 0.14, 2.4).rotateX(0.22).translate(-644.0, H + 0.42, rz), fid);
-    }
-    for (const tz of [-1004.5, -997.5, -990.5]) {
-      LMK.put(matCivicWhite, cyl(-676.0, tz, H + 0.05, 3.2, 2.45, 2.55, 14), fid);
-      LMK.put(matCivicSlate, cyl(-676.0, tz, H + 3.22, 0.35, 1.85, 1.85, 14), fid);
-    }
-    LMK.put(stoneLM, new THREE.BoxGeometry(82.0, 0.295, 16.0).translate(-646.0, -0.002, -979.0), fid);
-  });
+  addDet('w656103596', ({fid,baseRing,ring}) => civicBlock.wing({fid,ring:baseRing || ring}));
 
   /* 2D) GEDUNG II MAHKAMAH KONSTITUSI: podium + tower (OSM still calls the tower Kementerian Desa), then RRI */
   const rriMats = {
@@ -1276,7 +1072,10 @@ export function initMonasMerdekaCorridors(ctx) {
     LMK.put(matBikeGreen,  new THREE.SphereGeometry(4.2, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.54).translate(cx, H + 1.45, cz), fid);
     LMK.put(goldM,         cyl(cx, cz, H + 5.5, 1.8, 0.09, 0.03, 6), fid);
   });
-  buildModernMinistry('w122152097', 42.0, matBlueGlass, matCivicSand,  { bay: 4.4, spanH: 1.45 });
+  addDet('w122152097', site => mandiriExterior(ctx, site, {
+    glass: matBlueGlass, stone: matCivicWhite, sand: matCivicSand, black: matCivicIron,
+    alu: matCivicAlu, deck: matRoofConcrete, grass: matCivicGrass,
+  }));
   buildModernMinistry('w492953263', 63.0, matDarkGlass, matCivicWhite, { bay: 4.6, spanH: 1.50 });
 
   /* ============================================================================
@@ -2015,30 +1814,8 @@ export function initMonasMerdekaCorridors(ctx) {
         pushOrnShrub(tx + 3.2, tz + 2.4, i * 0.6, 1.85, 0.76, 1.65, (i % 3 === 0) ? 0.66 : 0.22, (i % 3 === 0) ? 0.36 : 0.50, (i % 3 === 0) ? 0.42 : 0.18);
       }
 
-      /* 6C) Pink Oval #2: Bare Sidewalk & Verge at Sapta Pesona Parking Entrance / Kemenko Polkam South (x = -562..-545, z = -552..-492) */
-      for (let tz = -550; tz <= -494; tz += 9.0) {
-        const sp = ((Math.abs(Math.round(tz)) % 3) === 0) ? 'glodokan' : ((Math.abs(Math.round(tz)) % 3) === 1) ? 'palem' : 'ketapang_tier';
-        pushCompactTree(-551.5, tz, sp, 0.88);
-        pushCompactTree(-560.0, tz + 4.5, 'tabebuya_yel', 0.86);
-        pushOrnShrub(-548.5, tz + 3.0, 0.03, 1.45, 0.64, 2.2, 0.26, 0.54, 0.20);
-        pushOrnShrub(-556.0, tz + 1.5, 0.03, 1.55, 0.62, 1.8, 0.64, 0.38, 0.22);
-      }
-
-      /* 6D) Pink Circle #3: Bare Green Corner Island beside Masjid Rihlatul Jannah & Patung Kuda Turn Loop (x = -604..-544, z = -456..-384) */
-      const patungKudaPocketTrees = [
-        [-576, -450, 'palem', 0.96],         [-564, -448, 'tabebuya', 0.92],      [-552, -448, 'ketapang_tier', 0.94],
-        [-576, -438, 'ketapang_tier', 0.94], [-564, -436, 'glodokan', 0.94],      [-552, -436, 'palem', 0.96],
-        [-576, -424, 'tabebuya_yel', 0.92],  [-564, -424, 'ketapang_tier', 0.96], [-552, -424, 'tabebuya', 0.90],
-        [-574, -412, 'glodokan', 0.92],      [-560, -412, 'palem', 0.96],         [-548, -412, 'ketapang_tier', 0.92],
-        /* Turn-loop green triangle right south-east of Masjid Rihlatul Jannah (z = -416..-386, x = -604..-566) */
-        [-598, -412, 'ketapang_tier', 0.92], [-588, -408, 'tabebuya', 0.90],      [-578, -404, 'palem', 0.94],
-        [-596, -398, 'glodokan', 0.92],      [-584, -394, 'tabebuya_yel', 0.90],  [-570, -392, 'ketapang_tier', 0.92],
-      ];
-      for (let i = 0; i < patungKudaPocketTrees.length; i++) {
-        const [tx, tz, sp, sc] = patungKudaPocketTrees[i];
-        pushCompactTree(tx, tz, sp, sc);
-        pushOrnShrub(tx + 2.8, tz + 2.2, i * 0.7, 1.75, 0.72, 1.55, (i % 2 === 0) ? 0.74 : 0.24, (i % 2 === 0) ? 0.62 : 0.52, (i % 2 === 0) ? 0.20 : 0.18);
-      }
+      // The frontage through Budi Kemuliaan has one planting owner:
+      // sapta-pesona.js. Do not scatter a second grid onto the road cuts.
     }
   }
 }

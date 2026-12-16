@@ -15,6 +15,7 @@
   "directory": [
     {"host":"w974882100","name":"Starbucks Reserve","wing":"West Mall","floor":"Ground","source":"https://www.grand-indonesia.com/starbucks-reserve"},
     {"host":"w974882100","name":"Starbucks Coffee","wing":"East Mall","floor":"3","source":"https://www.grand-indonesia.com/starbucks-coffee"},
-    {"host":"w974882100","name":"KFC","wing":"West Mall","floor":"5","zone":"Foodprint","source":"https://www.grand-indonesia.com/kfc"}
+    {"host":"w974882100","name":"KFC","wing":"West Mall","floor":"5","zone":"Foodprint","source":"https://www.grand-indonesia.com/kfc"},
+    {"host":"w121706055","name":"Amaris Hotel Thamrin City","floor":"6","zone":"Blok HT No.1","checked":"2026-12-16","source":"https://www.mysantika.com/indonesia/jakarta/amaris-hotel-thamrin-city"}
   ]
 }

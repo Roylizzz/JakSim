@@ -41,10 +41,12 @@ function fixture(t) {
       b.setAttribute('aria-label', label);
       return b;
     });
-  const panel = $('#disaster-panel');
+  const dock = $('#dock'), panel = $('#disaster-panel'), dockMore = $('#dockMore');
   panel.children = [...choices, $('#disaster-meteor'), $('#disaster-nuclear'), $('#disaster-quake')];
-  panel.getBoundingClientRect = () => ({ left: 16, top: 400, right: 284, bottom: 584, width: 268, height: 184 });
-  $('#disaster-sizes').getBoundingClientRect = () => ({ left: 24, top: 486, right: 276, bottom: 556, width: 252, height: 70 });
+  dock.getBoundingClientRect = () => ({ left: 16, top: 380, right: 332, bottom: 580, width: 316, height: 200 });
+  dockMore.getBoundingClientRect = () => ({ left: 26, top: 432, right: 322, bottom: 570, width: 296, height: 138 });
+  panel.getBoundingClientRect = () => ({ left: 26, top: 439, right: 322, bottom: 570, width: 296, height: 131 });
+  $('#disaster-sizes').getBoundingClientRect = () => ({ left: 26, top: 496, right: 322, bottom: 556, width: 296, height: 60 });
   $('#disaster-sizes').querySelectorAll = selector => selector === '[data-size]' && choices;
   globalThis.window = new EventTarget();
   globalThis.document = { body: new Control() };
@@ -92,20 +94,24 @@ function fixture(t) {
   return { $, cam, ctx, key, choices, sim, picks, launches, sheets, sheetOpts, pulses, origins, panel, ui, open };
 }
 
-test('Disasters uses the existing dock slot, previews every profile on the picked roof, shows actual meteor diameters, and launches directly on tap', async t => {
-  const { $, cam, ctx, choices: all, picks, launches, sheets, pulses, panel, ui, open } = fixture(t);
+test('Disasters switches ONLY the dock body via clipTop liquid shader, keeping dock clock/slider/expand intact, previews profiles, and launches on tap', async t => {
+  const { $, cam, ctx, choices: all, picks, launches, sheets, sheetOpts, pulses, panel, ui, open } = fixture(t);
+  const dock = $('#dock'), dockCity = $('#dockCity');
   const root = ctx.scene.getObjectByName('disaster-target');
   assert.ok(root.userData.dyn && !root.visible);
   open();
   await Promise.resolve();
-  assert.deepEqual(sheets, [panel]);
+  assert.deepEqual(sheets, [dock], 'liquid reveal must target unified #dock, not a separate floating panel');
+  assert.ok(sheetOpts[0].clipTop >= 40, 'City -> Disaster switch must preserve #timecard & #dockTog above clipTop');
+  assert.equal(dockCity.hidden, true);
+  assert.equal(panel.hidden, false);
   const choices = all.filter(b => !b.hidden);
   assert.deepEqual(choices.map(b => b.dataset.size), Object.keys(PROFILES));
   assert.deepEqual(choices.map(b => b.label), ['Small', 'Large', 'Giant']);
   for (const b of choices) {
     const oldPulseCount = pulses.length;
     b.click();
-    assert.equal(sheets.at(-1), panel);
+    assert.equal(sheets.at(-1), dock);
     assert.equal(pulses.at(-1), b);
     assert.equal(pulses.length, oldPulseCount + 1);
     b.click();
@@ -139,7 +145,8 @@ test('Disasters uses the existing dock slot, previews every profile on the picke
   ui.render(0);
   assert.deepEqual(root.position.toArray(), [-80, 129, -175]);
   for (const id of ['#disaster-launch', '#disaster-move', '#disaster-search']) assert.equal($(id), undefined);
-  assert.ok(panel.hidden);
+  assert.ok(panel.hidden && !dockCity.hidden);
+  assert.ok(sheetOpts.at(-1).clipTop >= 40, 'Disaster -> City return must also stay body-only below #timecard');
   assert.deepEqual(launches, [['raksasa', { x: -80, y: 129, z: -175, fid: 7 }]]);
   assert.ok(!ctx.disasterTap && !root.visible);
   $('#disaster-reset').click();
@@ -191,9 +198,9 @@ test('Arrow placement supports fine adjustment; fold, hide, reset and disposal r
   const [x, y] = picks.at(-1);
   assert.ok(Math.abs(x - 388) < .001 && Math.abs(y - 301) < .001);
   key('m');
-  assert.ok(panel.hidden && !ctx.disasterTap && $('#dockMore').inert);
+  assert.ok(!panel.hidden && !ctx.disasterTap && $('#dockMore').inert, 'folding dock suspends aiming cleanly while preserving Disaster pane on expand');
   key('m');
-  open();
+  assert.ok(!panel.hidden && !!ctx.disasterTap && !$('#dockMore').inert, 'expanding dock restores Disaster pane and resumes aiming');
   choices[2].click();
   key('u');
   assert.ok(panel.hidden && !ctx.disasterTap && $('#dock').inert);
@@ -283,7 +290,7 @@ test('Persistent disaster tray switches directly between families via body-only 
   assert.ok(!$('#disaster-meteor').hidden && !$('#disaster-nuclear').hidden && !$('#disaster-quake').hidden);
   $('#disaster-nuclear').click();
   assert.deepEqual(visible(), ['localized', 'regional']);
-  assert.ok(sheetOpts.at(-1).clipTop > 50, 'category switch animates ONLY the body items below clipTop');
+  assert.ok(sheetOpts.at(-1).clipTop > 100, 'category switch animates ONLY the variant items below family tabs and #timecard');
   assert.equal(sheetOpts.at(-1).dir, 1, 'moving right sweeps left-to-right');
   $('#disaster-meteor').click();
   assert.deepEqual(visible(), Object.keys(PROFILES));

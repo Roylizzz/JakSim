@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildThamrinVerge } from './plaza-indonesia-gardens.js';
 import { createGroundGrammar } from './ground-grammar.js';
 import { put3DText } from './text-3d.js';
 
@@ -400,7 +401,7 @@ export function initPlazaIndonesiaSurroundings(ctx) {
     LMK.put(matLampGlow, box(fArch, 0, 0.0, 4.86, 0.45, 0.10, 8.0), -1);
 
     /* 3B) Sloped Dark-Andesite MRT Bundaran HI Ventilation Shafts & Hedge Berms along Thamrin West Buffer (strictly clear of driveways!) */
-    for (const [vx, vz] of [[-517.8, 977.5], [-517.8, 945.0], [-518.4, 1028.0]]) {
+    for (const [vx, vz] of [[-517.8, 977.5], [-517.8, 945.0], [-516.95, 1028.0]]) {
       if (!isSpotClear(vx, vz, 1.6, 0.5)) continue;
       const fVent = frame(vx, vz, 0);
       LMK.put(matAndesite,  box(fVent, 0, 0, 0.22, 3.2, 2.35, 8.6), -1);
@@ -416,6 +417,7 @@ export function initPlazaIndonesiaSurroundings(ctx) {
 
     /* 3C) Geometric Diamond-Patterned Granite Sidewalk Inlays + VERIFIED Apr 2025 SV (step_492_shot_2) THAMRIN GATE canopy & green bike lane */
     for (let z = 994; z <= 1146; z += 7.5) {
+      if (Math.abs(z-1020)<8 || Math.abs(z-1057.5)<4 || Math.abs(z-1122)<5) continue;
       const x = -520.8;
       if (!isSpotClear(x, z, 1.2, 0.4)) continue;
       LMK.put(matCream, box(frame(x, z, Math.PI * 0.25), 0, 0, 0.255, 2.35, 0.018, 2.35), -1);
@@ -429,12 +431,11 @@ export function initPlazaIndonesiaSurroundings(ctx) {
       LMK.put(matDarkSteel, box(fTg, 0,  0.0, 4.10, 1.15, 0.72, 13.4), -1);
       LMK.put(matLampGlow,  box(fTg, 0,  0.0, 4.02, 0.42, 0.08, 11.4), -1);
       put3DText(LMK, matCream, 'THAMRIN GATE', -522.75, 4.46, 1079.5, 1, 0, 0.42, 0.10, -1, 0.10, 0.08);
-      // Green painted Thamrin west bicycle lane strip snapped cleanly on Thamrin outer asphalt (z: 990..1110, stops BEFORE curved slip bay!)
-      LMK.put(matBikeGrn, box(frame(-513.4, 1050.0, 0), 0, 0, 0.502, 1.25, 0.016, 120.0), -1);
+      buildThamrinVerge(ctx,gg,{bike:matBikeGrn,light:matCream,tactile:matTactileYel},BID.get('w538319726') ?? -1);
     }
 
     /* 3D) Live-Synced Pedestrian Signal Gantries framing Halte Bundaran HI Astra Crosswalk (zero static decorative lights!) */
-    for (const [gx, gz, ga] of [[-515.5, 1112.0, 0], [-472.5, 1112.0, Math.PI], [-515.5, 1054.0, 0], [-472.5, 1054.0, Math.PI]]) {
+    for (const [gx, gz, ga] of [[-515.5, 1054.0, 0], [-472.5, 1054.0, Math.PI]]) {
       if (!isSpotClear(gx, gz, 0.9, 0.2)) continue;
       if (ctx.apillRegistry && ctx.apillRegistry.attachLandmarkApill(gx, gz, ga, { armLen: 3.8 })) continue;
       const fSig = frame(gx, gz, ga);

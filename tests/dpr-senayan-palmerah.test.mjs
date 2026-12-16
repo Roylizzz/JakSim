@@ -114,7 +114,7 @@ test('Stage-1 runtime execution proof: initSenayanGbkDpr, initDprSenayanPalmerah
     const orient = (rgs) => rgs.map((rg, i) => (i === 0 ? areaR(rg) < 0 : areaR(rg) > 0) ? [...rg].reverse() : rg);
     const centroid = (rg) => { let x = 0, z = 0; for (const p of rg) { x += p[0]; z += p[1]; } return [x / rg.length, z / rg.length]; };
     const inRing = (x, z, rg) => { let ins = false; for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) { const [xi, zi] = rg[i], [xj, zj] = rg[j]; if (((zi > z) !== (zj > z)) && (x < (xj - xi) * (z - zi) / ((zj - zi) || 1e-9) + xi)) ins = !ins; } return ins; };
-    const frame = (cx, cz, a) => { const c = Math.cos(a), s = Math.sin(a); return { cx, cz, a, ang: a, ry: -a, u: [c, s], v: [-s, c], P: (du, dv) => [cx + du * c - dv * s, cz + du * s + dv * c] }; };
+    const frame = (cx, cz, a) => { const c = Math.cos(a), s = Math.sin(a); return { cx, cz, a, ang: a, ry: -a, u: [c, s], v: [-s, c], P: (du, dv) => [cx + du * c - dv * s, cz + du * s + dv * c], P3: (du, dv, y) => [cx + du * c - dv * s, y, cz + du * s + dv * c] }; };
     const obbOf = (rg) => {
       let bestL = 0, ang = 0;
       for (let i = 0; i < rg.length; i++) { const [ax, az] = rg[i], [bx, bz] = rg[(i + 1) % rg.length], L = Math.hypot(bx - ax, bz - az); if (L > bestL) { bestL = L; ang = Math.atan2(bz - az, bx - ax); } }
@@ -132,6 +132,8 @@ test('Stage-1 runtime execution proof: initSenayanGbkDpr, initDprSenayanPalmerah
     const hollowParapet = (rg, y0, y1) => ext([rg], y0, y1);
     const polyLimasan = (rg, y0, rise) => ext([rg], y0, y0 + rise);
     const hip = (fr, u0, u1, v0, v1, y0, y1) => box(fr, (u0 + u1) / 2, (v0 + v1) / 2, y0, u1 - u0, y1 - y0, v1 - v0);
+    // Same contract as toolkit's gable: { roof, ends }, boxed like hip above.
+    const gable = (fr, u0, u1, hw, ye, yr, ov = 0.6) => ({ roof: box(fr, (u0 + u1) / 2, 0, ye, u1 - u0 + 2 * ov, Math.max(.05, yr - ye), 2 * (hw + ov)), ends: box(fr, (u0 + u1) / 2, 0, ye, u1 - u0, Math.max(.05, (yr - ye) / 2), 2 * hw) });
     let puts = 0, nans = 0;
     const LMK = {
       put(mat, geo) {
@@ -149,7 +151,7 @@ test('Stage-1 runtime execution proof: initSenayanGbkDpr, initDprSenayanPalmerah
       state: { EXTRA_TREES: [], JAKSEL_FOUNTAINS: [] },
       WORLD_ANCHORS: { parkedVehicles: [], seats: [], halteEvents: [] },
       scene: { add() {} },
-      LK: { frame, hollowParapet, polyLimasan, safeInset, obbOf, orient, pts2, centroid, areaR, scaleR, edges, box, cyl, ext, hip, inRing },
+      LK: { frame, hollowParapet, polyLimasan, safeInset, obbOf, orient, pts2, centroid, areaR, scaleR, edges, box, cyl, ext, hip, gable, inRing },
       frame, hollowParapet, polyLimasan, safeInset, obbOf, orient, pts2, centroid, areaR, scaleR, edges, box, cyl, ext, hip, inRing,
       addFeat: () => 1,
       addDet(id, fn) {

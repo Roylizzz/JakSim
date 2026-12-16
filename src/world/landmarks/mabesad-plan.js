@@ -9,6 +9,21 @@ export const MABESAD_CURATION = {
   w292266501: { n: 'Markas Besar TNI Angkatan Darat (Mabesad) · Sayap Depan', h: 13, st: 3, t: 'government_office', own: true, note: 'Markas Besar TNI AD (Jl. Veteran No. 5 / Jl. Medan Merdeka Utara): bangunan bergaya kolonial-klasik batu pasir hangat ber-lengkung masuk agung & atap limasan gelap.' },
   w28756545: { n: 'Markas Besar TNI Angkatan Darat (Mabesad) · Gedung Utama', h: 15.0, st: 3, t: 'government_office', own: true, note: 'Gedung Utama Markas Besar TNI AD ber-selasar kolonade krem-batu pasir & atap limasan gelap.' },
   w493611539: { n: 'Markas Besar TNI AD · Gedung Utama', h: 30, st: 3, t: 'government_office', own: true, note: 'Blok kantor panjang berpita putih di sisi lapangan Mabes TNI AD.' },
+  // Unnamed rear wings. Keep each atlas shell/picker; no unsupported business labels.
+  w493611540: { n: '', h: 7, st: 2, t: 'yes', own: true },
+  w493611542: { n: '', h: 7, st: 2, t: 'yes', own: true },
+  w493611543: { n: '', h: 3.5, st: 2, t: 'yes', own: true },
+  w493611545: { n: '', h: 3.5, st: 2, t: 'yes', own: true },
+  w493611546: { n: '', h: 7, st: 2, t: 'yes', own: true },
+  w493611547: { n: '', h: 7, st: 2, t: 'yes', own: true },
+  w493611551: { n: '', h: 7, st: 2, t: 'yes', own: true },
+  w493611552: { n: '', h: 7, st: 2, t: 'yes', own: true },
+  w493611553: { n: '', h: 3.5, st: 2, t: 'yes', own: true },
+  w493611555: { n: '', h: 7, st: 2, t: 'yes', own: true },
+  w493611556: { n: '', h: 7, st: 2, t: 'yes', own: true },
+  w493611557: { n: '', h: 7, st: 2, t: 'yes', own: true },
+  w493611558: { n: '', h: 7, st: 2, t: 'yes', own: true },
+  w493611563: { n: '', h: 7, st: 2, t: 'yes', own: true },
   w493611559: { n: '21 Factory · Pondok Wong Palembang · Jl. Veteran I', h: 9, st: 3, t: 'commercial', own: true, note: 'Deret ruko dan rumah makan Jl. Veteran I.' },
   w493611561: { n: 'Hotel Sriwijaya', h: 12, st: 3, t: 'hotel', own: true, note: 'Hotel Sriwijaya, Jl. Veteran; batas bangunan belum terverifikasi.' },
   w153748551: { n: 'Kantor Sekretariat Pengendalian Operasional Pembangunan', h: 36, st: 3, t: 'government_office', own: true, note: 'Gedung kantor pemerintah 8 lantai koridor Veteran–Bina Graha ber-pita jendela tersembunyi & parapet rongga.' },
@@ -43,7 +58,7 @@ export { band } from './veteran-i-plan.js';
 export function planMabesad(roads, blds, lots, oval) {
   const K = clearance(roads, blds, ZONE), stop = [grow(oval, 12), COURT, PARADE, NORTH_LOT], streets = planMallStreets(roads, blds, [...lots, ...stop], [ZONE]);
   const fences = Object.values(FENCE).map(l => fenceRun(l, K)), onFence = (x, z, d) => fences.some(f => f.some(p => Math.hypot(p.x - x, p.z - z) < d)), free = (x, z, d = 2.4) => !onFence(x, z, d) && !stop.some(W => inPoly(W, x, z));
-  const onVeteranWalk = veteranWalkGuard(roads);
+  const onVeteranWalk = veteranWalkGuard(roads,true);
   for (const k of Object.keys(streets)) streets[k] = streets[k].filter(([x, z]) => !onVeteranWalk(x, z) && !onFence(x, z, 3));
   const trees = [], beds = [], lamps = [];
   fences.forEach((f, k) => f.forEach((p, i) => { const s = k ? 1 : -1, nx = -Math.sin(p.a) * s, nz = Math.cos(p.a) * s, x = p.x + nx * 3.4, z = p.z + nz * 3.4; if (!p.ok || K.road(x, z) < 2.4 || K.bld(x, z) < 2.6) return; if (i % 3 === 1) { if (K.bld(x, z) > 5) trees.push([r2(x), r2(z), i % 2 ? 'tabebuya' : 'palem', 0.8]); } else beds.push([r2(x), r2(z), p.a, i]); }));

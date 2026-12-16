@@ -7,7 +7,9 @@ export function initShadowsWindAQ(ctx) {
   const {
     $, CAM, CEL, CFG, ENV, GLSL_COMMON, GPU, GRADE, LMK_DETAIL, MODS, MOUSE, OL, R, REDUCED, REV_Z, SD, SW, SX0, SX1, SZ0, SZ1, T3, T4, TGROUPS, TILTS, U, WF, animeWorld, cloudOvlPass, cloudU, composer, groundPlane, gtao, gustAt, ndc, patchRiseDepthMaterial, ptrs, ray, renderer, scene, sscsPass, sun, viewH, volPass, windAt, windBase
   } = ctx;
-const SH = { S: 0, A: null, B: null, SA: 0, SB: 0, f: 0, I0: 0, lastT: 0, lastL: new THREE.Vector3(0, -1, 0), bakedL: new THREE.Vector3(0, -1, 0), lastSunBakeMs: 0, lastSunChangeMs: 0, m: new THREE.Matrix4(), ax: new THREE.Vector3(), ay: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), o: new THREE.Vector3(), ctr: new THREE.Vector3(), pl: new THREE.Plane(new THREE.Vector3(0, 1, 0), -110), pool: Array.from({ length: 24 }, () => new THREE.Vector3()) };
+const SH = { S: 0, A: null, B: null, SA: 0, SB: 0, f: 0, I0: 0, lastT: 0, lastL: new THREE.Vector3(0, -1, 0), bakedL: new THREE.Vector3(0, -1, 0), lastSunBakeMs: 0, lastSunChangeMs: 0, m: new THREE.Matrix4(), _tmpP: new THREE.Matrix4(), _tmpInvP: new THREE.Matrix4(), ax: new THREE.Vector3(), ay: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), o: new THREE.Vector3(), ctr: new THREE.Vector3(), pl: new THREE.Plane(new THREE.Vector3(0, 1, 0), -110), pool: Array.from({ length: 24 }, () => new THREE.Vector3()) };
+const _shFrust = new THREE.Frustum(), _shVpM4 = new THREE.Matrix4();
+let _shFrustReady = false;
 /* 1:1 WebGLShadowMap shadowSide parity (FrontSide -> BackSide, BackSide -> FrontSide, DoubleSide -> DoubleSide) */
 const _SH_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
 function mkDepthTriplet(useRiseHold = false, keyTag = 'std') {
@@ -51,10 +53,19 @@ function renderCityShadow(L, shRefreshed = false) {
     return false;
   }
   const nowMs = performance.now();
-  const ang = CITYSH.last.angleTo(L), fr = ctx.state.frame - CITYSH.lastF;
   const needFirst = U.uCityOn.value < 0.5;
-  const castersChanged = (DYN.staticCast.length !== CITYSH.lastCasterN && fr >= 10)
+  /* Sync shadow registry BEFORE checking macro revision so CITYSH never lags 1 frame behind! */
+  shadowRegistry.ensureSynced();
+  const ang = CITYSH.last.angleTo(L), fr = ctx.state.frame - CITYSH.lastF;
+  /* Only macro city caster changes (buildings/subzones/disasters) invalidate 2048^2 CITYSH — NEVER 210m PlaceStreamer/StreetStreamer cell churn! */
+  const macroChanged = (CITYSH.macroRev || 0) !== (CITYSH.bakedMacroRev ?? -1);
+  const castersChanged = (macroChanged && fr >= 16)
     || (SH.damageDirty && nowMs - CITYSH.lastBakeMs >= 160);
+  /* Defer non-urgent CITYSH rebakes while camera is actively panning/zooming so 2048^2 zero-cull pass never stalls motion! */
+  if (!needFirst && !SH.damageDirty && !ctx.state.__warming && isCamMovingForShadow() && ang < 0.08) {
+    if (AQ.passGpuMs.cityShadow) AQ.passGpuMs.cityShadow = +(AQ.passGpuMs.cityShadow * 0.85).toFixed(2);
+    return false;
+  }
   /* Amortize CITYSH during continuous time-scrub, and automatically refresh when newly streamed Stage-1 casters join */
   const minAng = shRefreshed ? 0.008 : 0.012;
   const scrubbing = !needFirst && !ctx.state.__warming && (nowMs - SH.lastSunChangeMs) < 120;
@@ -68,7 +79,6 @@ function renderCityShadow(L, shRefreshed = false) {
       return false;
     }
   }
-  shadowRegistry.ensureSynced();
   if (!CITYSH.rt) { CITYSH.rt = new THREE.WebGLRenderTarget(CITYSH.size, CITYSH.size, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true }); }
   const C = CITYSH.cam, ctr = CITYSH.c.set((SX0 + SX1) / 2, 0, (SZ0 + SZ1) / 2);
   const cityDist = Math.max(6000, Math.hypot(SW, SD) * 0.85);
@@ -113,7 +123,8 @@ function renderCityShadow(L, shRefreshed = false) {
       }
       for (let i = 0; i < LMK_DETAIL.length; i++) {
         const d = LMK_DETAIL[i], m = d.m;
-        if (d.rangka || (m.customDepthMaterial && !m.customDepthMaterial.userData?._sharedRiseDepth)) { m._cityF = bakeId; continue; }
+        /* Never force non-casting signage/logo batches (castZ >= 90) into CITYSH! */
+        if (d.rangka || (d.castZ ?? 0) >= 90 || (m.customDepthMaterial && !m.customDepthMaterial.userData?._sharedRiseDepth)) { m._cityF = bakeId; continue; }
         _addCityCaster(m, true);
       }
       const farRoot = ctx.TREE_FAR_ROOT;
@@ -156,6 +167,7 @@ function renderCityShadow(L, shRefreshed = false) {
     U.uCityTexel.value = 1 / CITYSH.size; U.uCityTexW.value = texW;
     U.uCityBias.value = (texW * 0.18) / Math.max(1, C.far - C.near);
     CITYSH.last.copy(L); CITYSH.lastF = ctx.state.frame; CITYSH.lastBakeMs = nowMs; CITYSH.lastCasterN = DYN.staticCast.length;
+    CITYSH.bakedMacroRev = CITYSH.macroRev || 0; CITYSH.bakedFrame = ctx.state.frame;
     // A city bake must never expose a newer fracture than the local map
     // during the zoom crossfade, even while panning throttles local updates.
     if (SH.damageDirty && SH.localCutDirty) SH.needStatic = SH._forceImmediate = true;
@@ -235,16 +247,19 @@ function unregisterCaster(o) {
   if (o.userData._shEpoch !== _shEpoch) return;
   o.userData._shEpoch = -1;
   const list = o.userData._isDyn ? DYN.dynCast : DYN.staticCast;
-  const i = list.indexOf(o), j = DYN.cast.indexOf(o);
-  if (i >= 0) list.splice(i, 1);
-  if (j >= 0) DYN.cast.splice(j, 1);
+  const i = list.indexOf(o);
+  if (i >= 0) { const last = list.length - 1; if (i !== last) list[i] = list[last]; list.pop(); }
+  const j = DYN.cast.indexOf(o);
+  if (j >= 0) { const last = DYN.cast.length - 1; if (j !== last) DYN.cast[j] = DYN.cast[last]; DYN.cast.pop(); }
 }
 const shadowRegistry = {
   trackStatic(mesh, scope) {
     this.register(mesh);
+    CITYSH.macroRev = (CITYSH.macroRev || 0) + 1;
     scope.trackCleanup(() => {
       unregisterCaster(mesh);
       ctx.state._staticVisDirty = true;
+      CITYSH.macroRev = (CITYSH.macroRev || 0) + 1;
       SH.needStatic = SH.damageDirty = true;
     });
   },
@@ -258,12 +273,13 @@ const shadowRegistry = {
     if (DYN.scanF < 0 || ctx.state._rescanShadows) return;
     if (root !== ctx.placeStreamer?.root && root !== ctx.streetStreamer?.root) return;
     if (streamEdits && watchedRoots.includes(root)) streamEdits--;
+    let anyCast = false;
     if (mounted) {
-      cell.traverse(_registerCaster);
+      cell.traverse(o => { if (_registerCaster(o) || o.castShadow) anyCast = true; });
     } else {
-      cell.traverse(unregisterCaster);
+      cell.traverse(o => { if (o.userData?._shEpoch === _shEpoch) { anyCast = true; unregisterCaster(o); } });
     }
-    ctx.state._staticVisDirty = true;
+    if (anyCast) ctx.state._staticVisDirty = true;
   },
   appendRealBldg(mesh) {
     const rb = ctx.REAL_BLDG;
@@ -289,23 +305,28 @@ const shadowRegistry = {
       if (this.register(rb[i])) added++;
     }
     _regRealLen = rb.length;
-    if (added > 0) SH.needStatic = true;
+    if (added > 0) {
+      CITYSH.macroRev = (CITYSH.macroRev || 0) + 1;
+      SH.needStatic = true;
+    }
     return added;
   },
   markDirty() {
     ctx.state._rescanShadows = true;
     ctx.state._staticVisDirty = true;
+    CITYSH.macroRev = (CITYSH.macroRev || 0) + 1;
     DYN.scanF = -999;
   },
   ensureSynced() {
     if (!DYN.seeded) {
       DYN.seeded = true;
       for (let i = 0; i < MODS.length; i++) if (MODS[i].userData?.cast) MODS[i].userData._canCast = true;
-      for (let i = 0; i < LMK_DETAIL.length; i++) LMK_DETAIL[i].m.userData._canCast = true;
+      for (let i = 0; i < LMK_DETAIL.length; i++) if ((LMK_DETAIL[i].castZ ?? 0) < 90) LMK_DETAIL[i].m.userData._canCast = true;
     }
     if (DYN.scanF < 0 || ctx.state._rescanShadows) {
       ctx.state._rescanShadows = false;
       ctx.state._staticVisDirty = true;
+      CITYSH.macroRev = (CITYSH.macroRev || 0) + 1;
       _shEpoch++;
       DYN.cast.length = 0;
       DYN.staticCast.length = 0;
@@ -330,7 +351,14 @@ function isCamMovingForShadow() {
   return (ptrs && ptrs.size > 0) || velPan || goalPan || velZoom || velYaw;
 }
 const STATIC_VIS = DYN.vis = createCasterVisibility();
-const _castsNow = o => o.castShadow && wVis(o);
+const _castsNow = o => {
+  if (!o.castShadow || !wVis(o)) return false;
+  /* Shadow-frustum culling on STATIC_VIS: off-frustum cell evictions, MODS & TreeLOD toggles NEVER trigger pointless 3072^2 static shadow rebakes! */
+  if (_shFrustReady && o.frustumCulled && !o.isInstancedMesh && o.geometry?.boundingSphere) {
+    if (!_shFrust.intersectsObject(o)) return false;
+  }
+  return true;
+};
 function shadowFrame() {
   shadowRegistry.ensureSynced();
   let n = 0;
@@ -342,13 +370,23 @@ function shadowFrame() {
   const noCache = /noshcache/.test(location.search);
   const nowSh = performance.now();
   renderer.shadowMap.autoUpdate = false; SH.refreshed = false;
-  // Keep dirty flags pending until eligible. Avoid a full caster scan on each
-  // throttled frame, but never delay a changed fit (matrix/map are atomic).
-  if (DYN.init && !ctx.state.__warming && !noCache && !SH._forceImmediate
-      && SH.sig === SH._renderedSig && (nowSh - SH._lastShadowRenderMs) < 90
+  // Keep dirty flags pending until eligible. When shadow frustum did not change (SH.sig === _renderedSig)
+  // and camera is actively moving, defer routine LOD/streaming visibility-only static shadow rebakes (750ms)
+  // so 3072^2 shadow passes never stall smooth pan/orbit! Disaster cuts (SH.localCutDirty) & frustum exits still run immediately.
+  if (DYN.init && !ctx.state.__warming && !noCache && !SH._forceImmediate && !SH.localCutDirty
+      && SH.sig === SH._renderedSig && (nowSh - SH._lastShadowRenderMs) < 750
       && isCamMovingForShadow()) return;
   if (ctx.state._staticVisDirty || SH.needStatic || !DYN.init) {
     ctx.state._staticVisDirty = false;
+    const sc = sun.shadow.camera;
+    if (sc && sc.projectionMatrix && sc.matrixWorldInverse) {
+      sc.updateMatrixWorld();
+      _shVpM4.multiplyMatrices(sc.projectionMatrix, sc.matrixWorldInverse);
+      _shFrust.setFromProjectionMatrix(_shVpM4, sc.coordinateSystem, sc.reversedDepth);
+      _shFrustReady = true;
+    } else {
+      _shFrustReady = false;
+    }
     STATIC_VIS.capture(DYN.staticCast, _castsNow);
   }
   // Shader cuts affect depth, not registry membership or the visibility signature.
@@ -381,8 +419,14 @@ function renderDynShadow(force = false) {
     if (AQ.passGpuMs.dynShadow) AQ.passGpuMs.dynShadow = +(AQ.passGpuMs.dynShadow * 0.85).toFixed(2);
     return false;
   }
-  const dynEvery = isCamMovingForShadow() ? Math.min(CFG.dynEvery, 2) : CFG.dynEvery;
-  if (!force && !ctx.state.__warming && !SH.refreshed && (ctx.state.frame % dynEvery !== 0) && DYN.rt) {
+  /* Never pile DYN shadow onto the exact same frame as a 3072^2 sun.shadow or 2048^2 CITYSH bake! */
+  const heavyShadowFrame = Boolean(SH.refreshed || CITYSH.bakedFrame === ctx.state.frame);
+  if (!force && !ctx.state.__warming && heavyShadowFrame && DYN.rt) {
+    if (U.uDynOn.value > 0) U.uDynOn.value = dynFade;
+    return false;
+  }
+  const dynEvery = (isCamMovingForShadow() && AQ.lvl === 0 && AQ.cpuLvl === 0) ? Math.min(CFG.dynEvery, 2) : CFG.dynEvery;
+  if (!force && !ctx.state.__warming && (ctx.state.frame % dynEvery !== 0) && DYN.rt) {
     if (U.uDynOn.value > 0) U.uDynOn.value = dynFade;
     if (AQ.passGpuMs.dynShadow) AQ.passGpuMs.dynShadow = +(AQ.passGpuMs.dynShadow * 0.85).toFixed(2);
     return false;
@@ -441,7 +485,13 @@ function renderDynShadow(force = false) {
 const _shCornerX = new Float64Array(4), _shCornerY = new Float64Array(4);
 const _shPlanes = [groundPlane, SH.pl];
 const _shFallbackA = [-1, 1, 1, -1], _shFallbackB = [-1, -1, 1, 1];
-const _shQuant = v => Math.min(7200, Math.pow(2, Math.ceil(Math.log2(v * 1.04) * 4) / 4));
+/* Coarse 1/2-octave shadow scale ladder + fixed depth-span ladder prevent frustum/bias jumps during continuous pan & zoom! */
+const _shQuant = v => Math.min(7200, Math.pow(2, Math.ceil(Math.log2(v * 1.12) * 2) / 2));
+const _SH_HZ_LADDER = [420, 840, 1680, 2800, 3800];
+const _shQuantHalfZ = (need) => {
+  for (let i = 0; i < _SH_HZ_LADDER.length; i++) if (_SH_HZ_LADDER[i] >= need) return _SH_HZ_LADDER[i];
+  return 3800;
+};
 const _shFitAx = (lo, hi, m, c0, pd, S, gm, tex, same, panFast) => {
   const wA = hi - lo;
   const lead = Math.abs(pd) > tex * 0.25 ? Math.sign(pd) : 0;
@@ -449,9 +499,9 @@ const _shFitAx = (lo, hi, m, c0, pd, S, gm, tex, same, panFast) => {
     if (same && lo >= c0 - S / 2 + gm && hi <= c0 + S / 2 - gm) return c0;
     return Math.round((m + lead * Math.max(0, (S - wA) * 0.5 - gm * 2) * 0.8) / tex) * tex;
   }
-  const tol = S * (panFast ? 0.068 : 0.035);
+  const tol = S * 0.065;
   if (same && Math.abs(m - c0) <= tol) return c0;
-  return Math.round((m + lead * tol * 0.9) / tex) * tex;
+  return Math.round((m + lead * tol * 0.85) / tex) * tex;
 };
 const _PASS_GPU_KEYS = ['wlut', 'scene', 'gtao', 'sscs', 'vol', 'taa', 'cloud', 'bloom', 'cel', 'bokeh', 'grade'];
 function fitShadow(L) {
@@ -474,6 +524,14 @@ function fitShadow(L) {
   const vh = viewH(CAM.cur.zoom), ppmS = vh / vpH; SH.ppm = ppmS;
   SH.pl.constant = -Math.min(220, Math.max(12, vh * 0.38));
   { const M = Math.round(THREE.MathUtils.lerp(18, 64, THREE.MathUtils.smoothstep(vh, 40, 260))), lim = Math.max(24, Math.min(5400, vh * 2.10)), tc = SH.o.set(CAM.cur.x, 0, CAM.cur.z); ctx.state.cam.updateMatrixWorld();
+    /* Always raycast shadow frustum corners with unjittered projection matrix when TAA jitter is active -> zero subpixel frustum wobble! */
+    const _jitClean = ctx.JIT?.on && ctx.JIT?.had && ctx.JIT?.projClean ? ctx.JIT.projClean : null;
+    if (_jitClean) {
+      SH._tmpP.copy(ctx.state.cam.projectionMatrix);
+      SH._tmpInvP.copy(ctx.state.cam.projectionMatrixInverse);
+      ctx.state.cam.projectionMatrix.copy(_jitClean);
+      ctx.state.cam.projectionMatrixInverse.copy(ctx.JIT.invProjClean);
+    }
     _shCornerX[0] = -M; _shCornerY[0] = -M;
     _shCornerX[1] = vpW + M; _shCornerY[1] = -M;
     _shCornerX[2] = vpW + M; _shCornerY[2] = vpH + M;
@@ -488,6 +546,10 @@ function fitShadow(L) {
         g.x = Math.max(SX0 - 40, Math.min(SX1 + 40, g.x));
         g.z = Math.max(SZ0 - 40, Math.min(SZ1 + 40, g.z));
         pn++; } }
+    if (_jitClean) {
+      ctx.state.cam.projectionMatrix.copy(SH._tmpP);
+      ctx.state.cam.projectionMatrixInverse.copy(SH._tmpInvP);
+    }
     SH.o.set(0, 0, 0); }
   if (pn < 4) { const r = Math.min(1800, vh * 1.2); for (let fi = 0; fi < 4; fi++) P[pn++].set(Math.max(SX0, Math.min(SX1, CAM.cur.x + _shFallbackA[fi] * r)), 0, Math.max(SZ0, Math.min(SZ1, CAM.cur.z + _shFallbackB[fi] * r))); }
   /* Ekstensi up-sun proporsional terhadap vh: rapat saat close-up (texel 3-6 cm bebas anak tangga!), penuh saat menengah/overview (menara 300m tak terpotong!) */
@@ -504,14 +566,15 @@ function fitShadow(L) {
   const capFar = T4(5800, 6400, 6900, 7200);
   const SH_CAP = THREE.MathUtils.lerp(capNear, capFar, farCapK);
   const w = Math.min(SH_CAP, Math.max(x1 - x0, y1 - y0, 28) * 1.06);
-  /* 1/4-octave scale quantization + wider hysteresis cuts zoom-out shadow texel rescaling jumps cleanly! */
+  /* 1/2-octave scale quantization + generous headroom (1.24x build, 1.85x shrink) keeps orbits & pans comfortably inside baked frustum! */
   const still = Math.abs(CAM.vel.lz) < 0.04;
-  if (!(SH.S >= w)) SH.S = _shQuant(w * (still ? 1.03 : 1.08)); else if (SH.S > w * (still ? 1.32 : 1.38)) SH.S = _shQuant(w * (still ? 1.03 : 1.08));
+  if (!(SH.S >= w * 1.04)) SH.S = _shQuant(w * (still ? 1.20 : 1.24)); else if (SH.S > w * (still ? 1.82 : 1.90)) SH.S = _shQuant(w * (still ? 1.18 : 1.24));
   const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
   if (!SH.A) { SH.A = sun; SH.B = null; SH.SA = SH.S; SH.f = 0; }
   SH.I0 = sun.intensity; SH.SA = SH.S;
   const S = SH.SA, tex = S / CFG.shadow;
-  const dMin = z0 - 30, dMax = z1 + 390 * L.y + 90, lk = L.x.toFixed(3) + ',' + L.y.toFixed(3) + ',' + L.z.toFixed(3), F0 = SH.fit, gm = tex * 2;
+  const dMin = z0 - 30, dMax = z1 + 390 * L.y + 90, lk = L.x.toFixed(3) + ',' + L.y.toFixed(3) + ',' + L.z.toFixed(3), F0 = SH.fit;
+  const gm = Math.max(tex * 6, Math.min(S * 0.09, Math.max(tex * 6, (S - w) * 0.35)));
   const same = F0 && F0.S === S && F0.lk === lk;
   const pdx = SH.pm ? mx - SH.pm[0] : 0, pdy = SH.pm ? my - SH.pm[1] : 0;
   if (!SH.pm) SH.pm = [mx, my]; else { SH.pm[0] = mx; SH.pm[1] = my; }
@@ -520,22 +583,23 @@ function fitShadow(L) {
   const panFast = camMoving || Math.hypot(CAM.vel.x, CAM.vel.z) > Math.max(8, vh * 0.04) || Math.abs(CAM.vel.lz) > 0.05;
   cx = _shFitAx(x0, x1, mx, F0 ? F0.cx : 0, pdx, S, gm, tex, same, panFast);
   cy = _shFitAx(y0, y1, my, F0 ? F0.cy : 0, pdy, S, gm, tex, same, panFast);
-  /* Tight-fit frustum kedalaman sepanjang L + kuantisasi sumbu Z */
-  if (same && dMin >= F0.cz - F0.halfZ && dMax <= F0.cz + F0.halfZ) { cz = F0.cz; halfZ = F0.halfZ; }
-  else { cz = Math.round(((dMin + dMax) * 0.5) / tex) * tex; halfZ = Math.min(3800, Math.max(240, (dMax - dMin) * 0.5 + 70)); }
+  /* Quantized world-space depth-span ladder keeps depthSpan & sun.shadow.bias bit-constant across pans! */
+  const zSnap = Math.max(tex * 4, 4);
+  if (same && dMin >= F0.cz - F0.halfZ + 16 && dMax <= F0.cz + F0.halfZ - 16) { cz = F0.cz; halfZ = F0.halfZ; }
+  else { cz = Math.round(((dMin + dMax) * 0.5) / zSnap) * zSnap; halfZ = _shQuantHalfZ((dMax - dMin) * 0.5 + 96); }
   const sig = cx.toFixed(1) + ',' + cy.toFixed(1) + ',' + cz.toFixed(1) + ',' + halfZ.toFixed(0) + ',' + S.toFixed(1) + ',' + lk;
   const shChanged = sig !== SH.sig;
-  /* Bounds-safe deferral: only defer (<=90ms) while the viewport still fits inside the actually baked F0 frustum and scale hasn't jumped! */
-  const sRatio = F0 && F0.S > 0 ? Math.max(S / F0.S, F0.S / S) : 9;
+  /* Bounds-safe deferral: while viewport + Z depth stay strictly inside ALREADY-BAKED F0 (including zoom-in where S <= F0.S),
+     F0 covers 100% of on-screen pixels — keep using F0 cleanly until viewport reaches F0's boundary or camera settles! */
   const insideBaked = Boolean(
     F0 && F0.lk === lk
-    && x0 >= F0.cx - F0.S * 0.49 && x1 <= F0.cx + F0.S * 0.49
-    && y0 >= F0.cy - F0.S * 0.49 && y1 <= F0.cy + F0.S * 0.49
+    && x0 >= F0.cx - F0.S * 0.485 && x1 <= F0.cx + F0.S * 0.485
+    && y0 >= F0.cy - F0.S * 0.485 && y1 <= F0.cy + F0.S * 0.485
+    && dMin >= F0.cz - F0.halfZ && dMax <= F0.cz + F0.halfZ
   );
   const deferPanShadow = Boolean(
-    shChanged && SH.sig && !ctx.state.__warming && panFast && Math.abs(CAM.vel.lz) < 0.02
-    && insideBaked && sRatio < 1.06
-    && (nowMs - (SH._lastPanBakeMs || 0)) < 75
+    shChanged && SH.sig && !ctx.state.__warming && panFast
+    && insideBaked && S <= (F0 ? F0.S * 1.01 : 0)
   );
   if (shChanged && !deferPanShadow) {
     SH.needStatic = true;
@@ -559,6 +623,7 @@ function fitShadow(L) {
     sun.shadow.normalBias = Math.min(0.46, Math.max(0.012, tex * 0.16));
     U.uShadowBias.value = sun.shadow.bias;
     U.uShadowDepthSpan.value = depthSpan;
+    if (U.uShadowTexM) U.uShadowTexM.value = tex;
     SH.sig = sig;
     SH.bakedL.copy(L);
     SH.lastSunBakeMs = nowMs;
@@ -759,10 +824,11 @@ function spawnStreak(x, z, ux, uz, R, k) {
   if (SWEEP.cool > 0) return;
   let q = null; for (let i = 0; i < STK.length; i++) if (!STK[i].alive) { q = STK[i]; break; }
   if (!q) return; SWEEP.cool = 0.09;
-  const lat = (Math.random() * 2 - 1) * R * 0.55, hx = x - uz * lat, hz = z + ux * lat, y = 5 + Math.random() * 7;
+  const _sHash = (n) => { const s = Math.sin((x * 0.137 + z * 0.293 + (ctx.state.frame || 0) * 1.73 + n * 19.31) * 12.9898) * 43758.5453; return s - Math.floor(s); };
+  const lat = (_sHash(1) * 2 - 1) * R * 0.55, hx = x - uz * lat, hz = z + ux * lat, y = 5 + _sHash(2) * 7;
   if (solidAt(hx, hz, y)) return; /* lahir di dalam gedung: tidak */
   for (let m = 0; m < MST; m++) { q.P[m][0] = hx; q.P[m][1] = hz; }
-  q.alive = 1; q.y = y; q.ux = ux; q.uz = uz; q.v = R * (1.8 + 0.5 * k); q.age = 0; q.life = 0.9 + Math.random() * 0.6; q.acc = 0; q.f = 0; q.ph = Math.random() * 6.28; q.dying = 0; q.fade = 1;
+  q.alive = 1; q.y = y; q.ux = ux; q.uz = uz; q.v = R * (1.8 + 0.5 * k); q.age = 0; q.life = 0.9 + _sHash(3) * 0.6; q.acc = 0; q.f = 0; q.ph = _sHash(4) * 6.28; q.dying = 0; q.fade = 1;
 }
 function stepStreaks(dt, t) {
   if (!NST) return; let any = 0; const vpH = Math.max(1, innerHeight), vh = viewH(CAM.cur.zoom), ppm = vh / vpH, pos = stGeo.attributes.position.array, at = stGeo.attributes.aR.array, W0 = Math.max(0.12, 2.4 * ppm);
@@ -988,8 +1054,8 @@ function gpuTimerBegin(tag = 'post') {
   }
   if (!_gpuTimerExt || _gpuActive >= 0) return false;
   try {
-    if (_gpuRing.length < 24) {
-      for (let i = _gpuRing.length; i < 24; i++) {
+    if (_gpuRing.length < 48) {
+      for (let i = _gpuRing.length; i < 48; i++) {
         const q = _gpuGl.createQuery();
         if (!q) { gpuTimerReset(); _gpuTimerExt = null; return false; }
         _gpuRing.push({ q, pending: false, disjoint: false, tag: 'post' });
@@ -1066,7 +1132,12 @@ function applyQ(l) {
   );
   CFG.cloudMaxPerPx = l >= 3 ? 2 : AQ.base.cloudMaxPerPx;
   CFG.cirrusLayers = l >= 2 ? 1 : AQ.base.cirrusLayers;
-  if (cloudOvlPass?.setScale) cloudOvlPass.setScale(l >= 3 ? 0.90 : l >= 2 ? 0.94 : l >= 1 ? 0.98 : 1.0);
+  const targetCloudSc = l >= 3 ? 0.90 : l >= 2 ? 0.94 : l >= 1 ? 0.98 : 1.0;
+  /* Defer cloud RT resize until camera settles so AQ transitions NEVER cause mid-pan GPU FBO stalls! */
+  if (cloudOvlPass?.setScale) {
+    if (isCamMovingForShadow()) AQ.pendCloudSc = targetCloudSc;
+    else { AQ.pendCloudSc = 0; cloudOvlPass.setScale(targetCloudSc); _dprChgAt = performance.now(); }
+  }
   /* Consistent locked DPR: AQ sheds GPU cost via cloud/vol/GTAO/cadence ONLY, NEVER mutating render DPR mid-session! */
   _dScale = 1.0;
   AQ.pendD = 0;
@@ -1085,6 +1156,11 @@ function stepAQ(workMs = 0) {
   const c = CAM.cur, g = CAM.goal, mv = Math.hypot(g.x - c.x, g.z - c.z) > viewH(c.zoom) * 0.015 || Math.abs(g.zoom - c.zoom) > c.zoom * 0.01 || Math.abs(g.yaw - c.yaw) > 0.01;
   if (mv) AQ.stillAt = now;
   if (AQ.pendD && !mv && (now - (AQ.stillAt || now)) >= 1200) applyPendD();
+  if (AQ.pendCloudSc && !mv && (now - (AQ.stillAt || now)) >= 450) {
+    const sc = AQ.pendCloudSc; AQ.pendCloudSc = 0;
+    cloudOvlPass?.setScale?.(sc);
+    _dprChgAt = now;
+  }
   const rdt = now - AQ.last; AQ.last = now;
   if (document.hidden) { AQ.acc = 0; AQ.n = 0; AQ.gpuAcc = 0; AQ.gpuN = 0; AQ.cpuAcc = 0; AQ.cpuN = 0; AQ.hitch = 0; return; }
   if (workMs > 0 && Number.isFinite(workMs)) {
@@ -1096,8 +1172,8 @@ function stepAQ(workMs = 0) {
   /* Never permanently demote desktop/mobile AQ tier due to background Stage-1 hydration work! */
   if (!ctx.state.hydrationDone) { AQ.acc = 0; AQ.n = 0; AQ.hitch = 0; return; }
   const crdt = Math.min(rdt, 250);
-  /* The frame that reallocates render targets is a self-inflicted hitch; counting it re-triggers applyQ and makes resolution ping-pong. */
-  if (rdt > 120 && now - _dprChgAt > 2000) {
+  /* Never permanently demote AQ tier due to self-inflicted RT reallocs or active background subzone staging! */
+  if (rdt > 120 && now - _dprChgAt > 2000 && !ctx.worldStreamer?.isBusy?.()) {
     AQ.hitch = (AQ.hitch || 0) + 1;
     if (AQ.hitch >= 3 && now - (AQ.chg || 0) > 3000) {
       AQ.hitch = 0; AQ.chg = now;

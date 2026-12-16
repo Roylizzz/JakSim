@@ -1,0 +1,22 @@
+# GBK runner stops and stadium street frontage · 2026-12-16 WIB
+
+Public exterior reconstruction. The stadium structure, running routes, and these tenant bays are separate responsibilities. No new OSM footprints, naming of unnamed units, simulated brands or imported imagery.
+
+## Plaza Tenggara
+
+- **Verified** [On Your Right](https://onyourright.id/) describes its venue as a meeting place for runners accessed via Gate 5. Its [outdoor photo](https://img1.wsimg.com/isteam/ip/a68cc2e1-289e-41a4-ab41-8ca0eb105fdc/DSC04792.jpg) shows tables *behind* the perimeter bench, dark metal frames, square tabletops, timber chairs, a small projecting lightbox and a planted bank beyond the path. The [listing](https://eatout.id/tempat/on-your-right-scbd) at -6.21974,106.80396 projects to (-2607.58,3993.99) in the NW part of w755282387, not a new detached shop at Gate 5. Both atlases put the pin inside the pavilion, on the stadium-facing side.
+- [Eatitude](https://gbk.id/DiscoverGBK/detail/26-eatitude-gbk) still appears in the operator directory. Its [pin](https://www.google.com/maps/place/-6.219905762718933,106.8040469) falls at the SE end of the *same* footprint, but the [place listing](https://www.google.com/maps/search/?api=1&query=Eatitude+GBK&query_place_id=ChIJvRp4HcbxaS4RXtLXCTCbAsA) is marked temporarily closed. Do not present it as an active second café or add a sign based solely on the [2021 photo](https://gbk.id/upload/todo/gallery/1639622897-eatitude.jpg).
+- **Inferred** dimensions, printed type-only blade (not an exact reproduction of the cow artwork), opening spacing, furniture count, skylight and rear service layout. The shared edge of w755282387 and w755282386 is a short side notch, not the entire SE end. Trim both roofs there. Entry aprons meet w555817842 and w755282357. Maintain a cycleway clear of chairs. Locker fit-out is a representation, not a verified current operator.
+
+## Concourse at grade · r9474954
+
+- **Verified** [GBK Corner](https://gbk.id/DiscoverGBK/detail/40-gbk-corner): [operator map](https://www.google.com/maps/place/-6.218181501341386,106.80166803227917), [photo](https://gbk.id/upload/todo/gallery/1640241636-gbk%20corner%202.jpg). Two tiers of red lettering, timber carts and tables, west-northwest.
+- **Verified** [Indomaret](https://gbk.id/DiscoverGBK/detail/29-indomaret-gbk): [operator map](https://www.google.com/maps/place/-6.218922063691645,106.80176471022412), [photo](https://gbk.id/upload/todo/gallery/1639623110-indomaret.jpg). Point header, three bands, glazed frontage, sign stand and two bins, west-southwest.
+- **Verified** [Bakso Lapangan Tembak – Zona 2B](https://gbk.id/DiscoverGBK/detail/23-bakso-lapangan-tembak-senayan-sugbk): [operator map](https://www.google.com/maps/place/-6.219669448555022,106.80202691739517), [photo](https://gbk.id/upload/todo/gallery/1639622274-bakso-lapangan-tembak-su-2.jpg). Yellow header, red type, pale tables, raised troughs, southwest. The [Panahan branch](https://gbk.id/DiscoverGBK/detail/20-bakso-lapangan-tembak-panahan) is a different storefront.
+- **Inferred** the precise storefront openings: all pins are behind the external columns. Preserve angular sectors, fit each to one frame bay between adjacent columns, under the first slab. Photos are historical operator images, not confirmation of every fixture in 2026. All attachments use stadium ownership; no new glass drum, podium, roof, or obstruction in the running lane.
+
+## West and south
+
+- Retain w403720944, the existing food-court host and w754512459, the adjacent pergola. [PPKGBK Kantin Tennis Indoor](https://gbk.id/DiscoverGBK/detail/43-kantin-tennis-indoor) [photo](https://gbk.id/upload/todo/gallery/1640327969-kantin%20tendor%202.jpg) supports a blue canopy, bright low stools, outdoor tables along planted edges and low walls. **Inferred** typology only: the directory pin (-2922.48,3916.61) is north of that host and does not independently establish its identity, so no Kantin Tennis Indoor logo is mounted there. No vendor names copied from the old photo.
+- w403720951 and w403720934: preserve both hipped pavilions and the gap between them. South doors, thresholds, planting and path links are inferred from the remaining space and the w555817842 loop. Commercial occupants unknown; no branding.
+- tests/gbk-runner-parcels.test.mjs uses both atlas files, host callbacks, vertex checks and raycasts. A tree or shrub submitted to the shared renderer is not a guarantee it survives clipping/culling.

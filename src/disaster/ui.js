@@ -74,7 +74,8 @@ export function createDisasterUI(ctx, sim) {
   const { $, canvas, MOUSE } = ctx;
   const scope = ctx.resources.createScope('disaster-ui');
   const listen = scope.trackListener;
-  const dock = $('#dock'), trigger = $('#disaster-btn'), panel = $('#disaster-panel');
+  const dock = $('#dock'), dockCity = $('#dockCity'), dockMore = $('#dockMore');
+  const trigger = $('#disaster-btn'), panel = $('#disaster-panel');
   const title = $('#disaster-title'), familiesEl = $('#disaster-families');
   const sizes = $('#disaster-sizes'), choices = [...sizes.querySelectorAll('[data-size]')];
   const status = $('#disaster-status'), resetCity = $('#disaster-reset');
@@ -92,7 +93,7 @@ export function createDisasterUI(ctx, sim) {
     nuclear: { title: 'Disasters', label: 'Nuclear class', prompt: 'Choose nuclear class' },
     quake: { title: 'Disasters', label: 'Earthquake source', prompt: 'Choose earthquake source' },
   };
-  let queued = false, shot = null;
+  let queued = false, shot = null, suspendedSize = null;
   let size = null, target = null, pinned = false, dirty = false, sx = 0, sy = 0;
 
   function tick() { ctx.audio?.playUiTick?.('btn'); }
@@ -156,27 +157,48 @@ export function createDisasterUI(ctx, sim) {
       sync('City restored');
     }
   }
+  function dockBodyClipTop() {
+    if (!dock?.getBoundingClientRect || !dockMore?.getBoundingClientRect) return 44;
+    const dr = dock.getBoundingClientRect(), mr = dockMore.getBoundingClientRect();
+    return Math.max(24, mr.top - dr.top - 1);
+  }
+  function bodyClipTop() {
+    if (!dock?.getBoundingClientRect || !sizes?.getBoundingClientRect) return dockBodyClipTop();
+    const dr = dock.getBoundingClientRect(), sr = sizes.getBoundingClientRect();
+    return Math.max(dockBodyClipTop(), sr.top - dr.top - 2);
+  }
+  function suspend() {
+    if (panel.hidden) return;
+    suspendedSize = size;
+    disarm();
+    sync();
+  }
+  function resume() {
+    if (panel.hidden || !suspendedSize) return;
+    const btn = choices.find(b => !b.hidden && b.dataset.size === suspendedSize) || choices.find(b => !b.hidden);
+    suspendedSize = null;
+    if (btn) select(btn, true);
+  }
   function reset() {
     generation++;
+    suspendedSize = null;
     if (panel.hidden) return;
     ctx.revealHudSheet?.(null);
-    const outgoing = ctx.captureHudSheet?.(panel, `${family}:${size || 'none'}`);
+    const clipTop = dockBodyClipTop();
+    const outgoing = ctx.captureHudSheet?.(dock, `dis:${family}:${size || 'none'}`);
     disarm();
     panel.hidden = true;
+    if (dockCity) dockCity.hidden = false;
     dock.classList.remove('disaster-open');
     trigger.setAttribute('aria-expanded', 'false');
     if (scope.disposed) return;
     focus(trigger);
     // After the focus move: focus inside the dock would cancel the sweep.
-    ctx.revealHudSheet?.(dock, null, null, outgoing);
+    // Body-only liquid sweep (clipTop > 0) keeps #timecard & #dockTog locked!
+    ctx.revealHudSheet?.(dock, null, null, outgoing, { clipTop, dir: -1, cacheKey: 'city' });
   }
-  function bodyClipTop() {
-    if (!panel.getBoundingClientRect || !sizes.getBoundingClientRect) return 0;
-    const pr = panel.getBoundingClientRect(), sr = sizes.getBoundingClientRect();
-    return Math.max(0, sr.top - pr.top - 2);
-  }
-  // Persistent tray switch: keep outer glass frame, header, and family icon rail
-  // stationary while ONLY the variant items area transitions via WebGL liquid shader!
+  // Unified dock body switch: keep outer concave shell, #timecard (clock/slider/live)
+  // and #dockTog permanently stationary while ONLY the body below clipTop sweeps via WebGL!
   function switchFamily(nextFamily, { message, outgoing = null, animate = true, fromDock = false } = {}) {
     const prevFamily = family;
     const prevSize = size;
@@ -185,10 +207,10 @@ export function createDisasterUI(ctx, sim) {
       sync(message);
       return;
     }
-    const snapOut = outgoing ?? (animate && !panel.hidden ? ctx.captureHudSheet?.(panel, `${prevFamily}:${prevSize || 'none'}`) : null);
+    const snapOut = outgoing ?? (animate && !panel.hidden ? ctx.captureHudSheet?.(dock, `dis:${prevFamily}:${prevSize || 'none'}`) : null);
     const oldIdx = Math.max(0, familyOrder.indexOf(prevFamily));
     const newIdx = Math.max(0, familyOrder.indexOf(nextFamily));
-    const dir = newIdx < oldIdx ? -1 : 1;
+    const dir = fromDock ? 1 : (newIdx < oldIdx ? -1 : 1);
     family = nextFamily;
     if (family === 'nuclear') sim.acoustics?.prime?.();
     disarm();
@@ -206,23 +228,26 @@ export function createDisasterUI(ctx, sim) {
     const first = choices.find(b => !b.hidden);
     if (first) select(first, true);
     sync(message);
-    panel.scrollTop = 0;
+    if (dockMore) dockMore.scrollTop = 0;
     if (fromDock) focus(first || familyTabs[0]);
     if (animate) {
-      const clipTop = fromDock ? 0 : bodyClipTop();
-      ctx.revealHudSheet?.(panel, null, null, snapOut || null, {
+      const clipTop = fromDock ? dockBodyClipTop() : bodyClipTop();
+      ctx.revealHudSheet?.(dock, null, null, snapOut || null, {
         clipTop,
         dir,
-        cacheKey: `${family}:${size || 'none'}`,
+        cacheKey: `dis:${family}:${size || 'none'}`,
       });
     }
   }
   async function open() {
-    if (!panel.hidden || dock.inert || $('#dockMore').inert) return;
+    if (!panel.hidden || dock.inert || dockMore?.inert) return;
     const current = ++generation;
     tick();
+    ctx.closeScheduleCurve?.(true);
     ready = failed = false;
-    const outgoing = ctx.captureHudSheet?.(dock);
+    suspendedSize = null;
+    const outgoing = ctx.captureHudSheet?.(dock, 'city');
+    if (dockCity) dockCity.hidden = true;
     panel.hidden = false;
     dock.classList.add('disaster-open');
     trigger.setAttribute('aria-expanded', 'true');
@@ -253,7 +278,7 @@ export function createDisasterUI(ctx, sim) {
       pick(innerWidth / 2, innerHeight / 2, false);
     } else preview(target, sim.profiles[size]);
     sync();
-    if (!initial) ctx.revealHudSheet?.(panel, button, point);
+    if (!initial) ctx.revealHudSheet?.(dock, button, point, null, { clipTop: dockBodyClipTop() });
   }
   function submit() {
     if (!size || !ready || !pinned) return;
@@ -312,6 +337,8 @@ export function createDisasterUI(ctx, sim) {
   }
 
   ctx.closeDisasters = reset;
+  ctx.suspendDisasters = suspend;
+  ctx.resumeDisasters = resume;
   listen(trigger, 'click', open);
   for (let i = 0; i < familyTabs.length; i++) {
     const tab = familyTabs[i], fam = familyOrder[i];
@@ -377,6 +404,8 @@ export function createDisasterUI(ctx, sim) {
   scope.trackCleanup(() => {
     reset();
     ctx.closeDisasters = undefined;
+    ctx.suspendDisasters = undefined;
+    ctx.resumeDisasters = undefined;
   });
   return { render, reset, onCityReset, dispose: scope.dispose };
 }

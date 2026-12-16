@@ -1,3 +1,4 @@
+import { buildUna, buildPullmanCourtyard } from './thamrin-hotel-passes.js';
 import * as THREE from 'three';
 import { pickEdgeFacing } from './official-logos.js';
 import { buildHotelIndonesia } from './hotel-indonesia.js';
@@ -9,13 +10,13 @@ import { put3DText, put3DTextOnRing, put3DStandingSign, mk3DChannelMat, measure3
  * true 3D beveled extruded architectural channel lettering embedded directly into walls/canopies.
  */
 export const THAMRIN_NINE_HI_CURATION = {
-  w120691276: { n: 'Hotel Indonesia Kempinski Jakarta', h: 56, st: 3, t: 'hotel', own: true, note: 'Hotel Indonesia Kempinski Jakarta (1962, Abel Sorensen): sayap T-shape berjendela pita hijau-toska, sirip balkon sun-breaker putih 14 lantai, mahkota kanopi lengkung barrel-vault scalloped putih, & huruf timbul 3D emas KEMPINSKI.' },
+  w120691276: { n: 'Hotel Indonesia Kempinski Jakarta', h: 52, st: 3, t: 'hotel', own: true, note: 'Sayap Ramayana 14 lantai dan Ganesha 8 lantai. Akses Sky Pool dari lantai 17 Ramayana ke atap Grand Indonesia. Posisi detail dek diperkirakan dari foto.' },
   w1340527906:{ n: 'Kempinski Private Residences', h: 215, st: 3, t: 'apartments', own: true, note: 'Kempinski Private Residences (57 lantai, 215 m): menara hunian ultra-mewah sampanye-kaca hangat di kompleks Grand Indonesia / Hotel Indonesia.' },
   w374263985: { n: 'Mandarin Oriental Jakarta', h: 114, st: 3, t: 'hotel', own: true, note: 'Mandarin Oriental Jakarta (27 lantai, 114 m, Bundaran HI): menara grid beton putih-krem 11-bay jendela gelap, kipas emas 3D 11 bilah & huruf timbul MANDARIN ORIENTAL, podium kisi diamond putih 3D, 3 panel LED sudut, & taman kolam tropis Level 5.' },
   w120691360: { n: 'Wisma Nusantara', h: 117.5, st: 3, t: 'office', own: true, note: 'Wisma Nusantara (1972, 30 lantai, 117,5 m): pencakar langit rangka baja pertama Jakarta berpanel komposit putih-krem bersih, dinding geser samping putih pejal, 3 modul bertingkat, & huruf berdiri 3D WISMA NUSANTARA.' },
   w120691230: { n: 'Pullman Jakarta Indonesia Thamrin CBD', h: 45, st: 3, t: 'hotel', own: true, note: 'Pullman Jakarta Indonesia (14 lantai, 45 m, Jl. M.H. Thamrin): fasad putih-perak berpita sunshade horizontal tipis, podium kaca lebar bertiang putih, & huruf timbul 3D PULLMAN di atap & kanopi.' },
   w851599141: { n: 'Autograph Tower · Thamrin Nine', h: 383, st: 3, t: 'office', own: true, note: 'Autograph Tower Thamrin Nine (KPF, 383 m, 75 lantai, gedung tertinggi di Indonesia & Belahan Bumi Selatan): fasad kaca Low-E biru-gelap ber-sirip vertikal & horizontal, kotak kaca observatorium kantilever UP at Thamrin Nine menjorok selatan, & mahkota puncak asimetris.' },
-  w851599140: { n: 'Luminary Tower · Thamrin Nine (PARKROYAL / Pan Pacific)', h: 304, st: 3, t: 'office', own: true, note: 'Luminary Tower Thamrin Nine (KPF, 304 m): menara kaca baja biru-toska bertingkat dengan mahkota gelap & helipad atap, huruf timbul 3D PARKROYAL merah-putih di fasad timur, & terhubung langsung ke Agora Mall.' },
+  w851599140: { n: 'Luminary Tower · Pan Pacific Jakarta / PARKROYAL Serviced Suites', h: 304, st: 3, t: 'office', own: true, note: 'Menara multifungsi Thamrin Nine: perkantoran, hotel Pan Pacific Jakarta dan PARKROYAL Serviced Suites. Kolam semi-terbuka di lantai 71, terpisah dari podium Agora.' },
   w851599137: { n: 'Le Parc Terrace · Thamrin Nine', h: 32, st: 3, t: 'residential', own: true, note: 'Le Parc Terrace at Thamrin Nine (WATG): hunian mewah berlanggam klasik Paris krem batu kapur, balkon besi tempa, atap mansard gelap, & taman halaman pribadi.' },
   w851599138: { n: 'Le Parc Mansion · Thamrin Nine', h: 28, st: 3, t: 'residential', own: true, note: 'Le Parc Mansion at Thamrin Nine (WATG): klaster mansion eksklusif batu kapur krem-sampanye & taman courtyard hijau di jantung Thamrin Nine.' },
   w851599139: { n: 'Le Parc Townhomes · Thamrin Nine', h: 42, st: 3, t: 'residential', own: true, note: 'Le Parc Townhomes at Thamrin Nine (WATG): townhome vertikal klasik batu kapur krem menghadap taman courtyard Le Parc.' },
@@ -165,24 +166,16 @@ export function initThamrinNineHI(ctx) {
     LMK.put(mat3dGold, gHub, fid);
   };
 
-  /* ============================================================================
-     1) HOTEL INDONESIA KEMPINSKI (w120691276, 56 m, 1962 — 1:1 ALEX PHOTOS #5 & #7!)
-        - True 1962 Abel Sorensen T-plan two-tier heritage massing:
-          * Ramayana Wing (East–West 14F, 52.5 m, x=-659..-531, z=1332.5..1349.5): mint-turquoise ribbon glazing +
-            14 white cantilevered sun-breaker floor slabs + 10 scalloped barrel-vault concrete rooftop arches!
-          * Monumental SOLID cream-travertine East Gable Shear Wall (x=-531, facing Bundaran HI) carrying crisp
-            flush 3D champagne-gold `KEMPINSKI` lettering near top (1:1 Photo #7!)
-          * Ganesha Wing (North–South 8F, 31.5 m, x=-655..-595, z=1241..1333): authentic lower heritage wing (1:1 Photo #5!)
-          * Grand arrival porte-cochère & heritage garden apron facing Bundaran HI!
-     ============================================================================ */
+  // Hotel Indonesia: two perpendicular wings + rooftop garden on Grand Indonesia.
   addDet('w120691276', ({ fid }) => {
     /* Massing, facades and roofs follow the OSM footprint and the satellite/street evidence recorded in hotel-indonesia-plan.js. */
-    const { slabRoof } = buildHotelIndonesia(ctx, {
+    const { top } = buildHotelIndonesia(ctx, {
       glass: matKempTealG, lobbyGlass: matMoDarkG, white: matPureWhite, cream: matCreamWhite, stone: matWarmStone,
       dark: matDarkSteel, louver: matAluSilver, grating: matDarkSteel, letters: matAluSilver, deck: matTeakDeck,
-      railGlass: matSkyDeckG, leafD: matLeafD, warmLed: matWarmLed, skyGlass: matSkyDeckG,
+      teal: matMoParasol, pool: w1Pool, blue: matCobaltUob, metal:matAluSilver, leaf:matLeafD, paving:matPlazaPave,
+      railGlass: matSkyDeckG, warmLed: matWarmLed, skyGlass: matSkyDeckG,
     }, fid);
-    if (fid >= 0) Object.assign(FT[fid], { top: slabRoof + 6, hTxt: '49 m (slab 14 lt · sayap selatan 10 lt, 1962)', hSrc: 'Hotel Indonesia Kempinski: slab toska 14 lt utara-selatan sejajar Thamrin berdinding ujung batu, sayap putih selatan berjendela punched beratap vault & huruf timbul KEMPINSKI di dinding batu ujung timurnya (OSM w120691276 + satelit + foto jalan 2023).' });
+    if (fid >= 0) Object.assign(FT[fid], { top, hTxt: '52 m (Ramayana 14 lt · Ganesha 8 lt)', hSrc: 'Hotel Indonesia: Ramayana timur-barat, Ganesha utara-selatan. Foto operator, Setiap Gedung dan citra Esri; posisi balkon dan ukuran dek perkiraan.' });
   });
 
   addDet('w1340527906', ({ r, fid, ring, o, cx, cz, scaleR }) => {
@@ -716,10 +709,15 @@ export function initThamrinNineHI(ctx) {
     for (const sv of [-(pW * 0.5 + 0.25), pW * 0.5 + 0.25]) LMK.put(matPureWhite, box(fPM, 0, sv, HPM, pL + 1.2, 1.35, 0.65), fid);
     for (const su of [-(pL * 0.5 + 0.25), pL * 0.5 + 0.25]) LMK.put(matPureWhite, box(fPM, su, 0, HPM, 0.65, 1.35, pW + 1.1), fid);
     LMK.put(matSlateRoof, box(fPM, 0, 0, HPM - 0.05, pL - 0.2, 0.35, pW - 0.2), fid);
-    LMK.put(matCreamWhite,box(fPM, 0, 0, HPM + 0.28, pL * 0.42, 2.6, pW * 0.46), fid);
-    LMK.put(matDarkSteel, box(fPM, 0, 0, HPM + 2.88, pL * 0.40, 0.26, pW * 0.44), fid);
-    for (const du of [-pL * 0.32, pL * 0.32]) LMK.put(matAluSilver, box(fPM, du, 0, HPM + 0.3, 6.2, 1.65, 7.5), fid);
-    putCrownLed(matWarmLed, fPM, 0, 0, HPM + 1.35, pL + 0.8, pW + 0.6, 0.24, fid);
+    const pullmanSite = { fid, ring, cx, cz };
+    const pullmanMats = {
+      stone: matPureWhite, dark: matDarkSteel, metal: matAluSilver,
+      glass: matMoDarkG, light: matWarmLed, leaf: ctx.matLeafL, water: w1Pool,
+      paving: matAndesite, deck: matTeakDeck,
+    };
+    buildUna(ctx, pullmanSite, pullmanMats, fPM, pL, pW, HPM);
+    buildPullmanCourtyard(ctx, pullmanSite, pullmanMats);
+    putCrownLed(matWarmLed, fPM, 0, 0, HPM + 1.35, pL + 0.8, pW + 0.6, 0.16, fid);
     const eWest = pickEdgeFacing(edges, ring, cx, cz, -1, 0, 14);
     if (eWest) {
       const fCan = frame(eWest.mx + eWest.ox * 2.6, eWest.mz + eWest.oz * 2.6, Math.atan2(-eWest.ox, eWest.oz));
@@ -746,7 +744,7 @@ export function initThamrinNineHI(ctx) {
       const [rx, rz] = fPM.P(sgn * (pL * 0.5 - 0.15), 0);
       put3DStandingSign(LMK, mat3dNavy, matDarkSteel, 'PULLMAN', rx, HPM + 1.25, rz, fPM.u[0] * sgn, fPM.u[1] * sgn, 2.85, 0.58, fid, { track: 0.24 });
     }
-    if (fid >= 0) Object.assign(FT[fid], { top: HPM + 8, hTxt: '45 m (14 lantai)', hSrc: 'Pullman Jakarta Indonesia: fasad putih-perak berpita sunshade horizontal tipis, lobi kaca Thamrin, & huruf timbul 3D PULLMAN.' });
+    if (fid >= 0) Object.assign(FT[fid], { top: HPM + 8, hTxt: '±45 m · teras UNA L15', hSrc: 'Pullman Jakarta Indonesia · UNA menghadap Bundaran HI di L15; kolam Fit & Spa L2 di dek sisi utara, bukan di rooftop.' });
   });
 
   /* ============================================================================
@@ -924,7 +922,7 @@ export function initThamrinNineHI(ctx) {
       LMK.put(matDarkSteel,              box(fAg, cu, 34.5, 1.08, 1.65, 0.52, 2.2), fid);
     }
 
-    if (fid >= 0) Object.assign(FT[fid], { top: H3 + 6, hTxt: '304 m (Luminary Tower + Agora Mall)', hSrc: 'Luminary Tower & Agora Mall Thamrin Nine (KPF): menara baja-kaca bertingkat + huruf timbul 3D PARKROYAL & AGORA + taman & kolam renang atap.' });
+    if (fid >= 0) Object.assign(FT[fid], { top: H3 + 6, hTxt: '304 m (Luminary Tower + Agora Mall)', hSrc: 'Pan Pacific Jakarta dan PARKROYAL Serviced Suites berbagi kolam semi-terbuka di lantai 71, bukan di atap menara.' });
   });
 
   /* ============================================================================

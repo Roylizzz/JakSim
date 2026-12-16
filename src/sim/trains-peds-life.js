@@ -1,3 +1,4 @@
+import { crossSugbkSeam, sugbkLapSections, SUGBK_ASPHALT_Y } from '../world/landmarks/sugbk-loop.js';
 import { trackBand, trackNeighbours } from '../world/rail-pairs.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -19,13 +20,59 @@ import {
   normalizeSeatAnchor,
   bindPersistentCitizenProfile,
   planCitizenNextActivity,
-  build3DWalkConnectors,
+  buildSemanticWalkGraph,
+  isDepotStation,
 } from './citywide-world-intelligence.js';
+import { createWorldContext, bindCitySchedBridge, resetHazardSample } from './world-context.js';
+import { createTripTransactionManager } from './trip-transactions.js';
+import {
+  createCitizenLedger,
+  TIER_MACRO, TIER_MESO, TIER_MICRO,
+  HEALTH_ALIVE, HEALTH_INJURED, HEALTH_INCAPACITATED, HEALTH_CASUALTY,
+  LOC_INDOOR, LOC_WALK, LOC_TRANSIT_TJ, LOC_TRANSIT_RAIL, LOC_RIDE_HAIL, LOC_EVAC, LOC_SHELTER,
+  DEFAULT_DESKTOP_CITIZENS, DEFAULT_MOBILE_CITIZENS,
+  DEFAULT_DESKTOP_ACTIVE_SLOTS, DEFAULT_MOBILE_ACTIVE_SLOTS,
+} from './citizen-ledger.js';
+import { createPopulationField } from './population-field.js';
+import {
+  createHumanGeometry,
+  createMesoHumanGeometry,
+  createHumanMaterials,
+  createHumanPropGeometries,
+  resolveJakartaProfile,
+  packHumanSeed24,
+  packAgeBuildRain,
+  generateContinuousHumanTraits,
+  JAKARTA_PROFILES,
+  PROFILE_OFFICE,
+  PROFILE_OJOL,
+  PROFILE_PKL,
+  PROFILE_SATPAM,
+  PROFILE_WAITER,
+  PROFILE_PARKING,
+  updateHumanBlendState,
+  CLIP_IDLE, CLIP_WALK, CLIP_STAIR_UP, CLIP_STAIR_DN, CLIP_FALL_PRONE, CLIP_DUCK_COVER,
+  UPPER_NONE, UPPER_PHONE, UPPER_UMBRELLA, UPPER_HAIL_WAVE, UPPER_CHAT, UPPER_TAP_CARD,
+  UPPER_DINE, UPPER_CARRY_TRAY, UPPER_WORK_GUARD,
+} from './human-rig-bat.js';
+import { createBuildingOccupancyGpu, computeBuildingOccTexel } from './building-occupancy-gpu.js';
+import {
+  createLocalCrowdNavigator,
+  VEH_STRIDE,
+  AGENT_FLAG_ACTIVE, AGENT_FLAG_ON_CROSSWALK, AGENT_FLAG_STATIONARY, AGENT_FLAG_INCAPACITATED,
+  EDGE_FLAG_BLOCKED_DISASTER, EDGE_FLAG_BLOCKED_FIRE,
+} from './local-crowd-nav.js';
 
 export async function initTrainsPedsLife(ctx) {
   const {
     CFD_EDGES, CFG, CITY_SCHED, DRIVE_E, HALTE_OSM, HSTAND, OJOL, PL, R, RAILPL, REC, ROADS, SLAB_CLIP, STOPS, SX0, SX1, SZ0, SZ1, U, VGEO, WORLD_ANCHORS, _isThamrinSudirman, beamGeo, centroid, colorize, fillAttr, inBld, inRing, inView, loaderSet, nkey, orient, patch, pick, pts2, rainAtSafe, renderer, rep, roadNear, rr, scene, sigState, spireM, tick0, toXZ, vehMat, windAt
   } = ctx;
+  const wCtx = ctx.worldContext || (ctx.worldContext = createWorldContext({ hour: ctx.ENV?.hour ?? 9.0, dayMode: CITY_SCHED?.dayMode ?? 0 }));
+  if (CITY_SCHED) bindCitySchedBridge(CITY_SCHED, wCtx);
+  const txMgr = ctx.tripTransactions || createTripTransactionManager(ctx, {
+    existingHailPool: ctx.tripBridge?.expandHailPool?.(128) || null,
+    rideHailSlots: 128,
+  });
 const TRAINS = [];
 const RAIL_STATIONS = [];
 {
@@ -111,11 +158,11 @@ const RAIL_STATIONS = [];
     { name: 'KAI-Gambir-NB', a: [1185, 1201],  b: [310, -1985],  yg: 1, kaiMix: true,  kaiOnly: true,  nTrains: 1, avoidIds: GAMBIR_THROUGH_TRACKS },
     { name: 'KAI-Gambir-SB', a: [306, -1985],  b: [1185, 1207],  yg: 1, kaiMix: true,  kaiOnly: true,  nTrains: 1, avoidIds: GAMBIR_THROUGH_TRACKS },
     /* Koridor Permukaan Lintas Lingkar Cikarang (Duri–Tanah Abang–Karet–BNI City–Sudirman–Manggarai) + KA Bandara Soekarno-Hatta */
-    { name: 'Cikarang-A',    a: [-2831,-1984], b: [1185, 2409],  yg: 0, kaiMix: true,  kaiOnly: false, nTrains: 2 },
-    { name: 'Cikarang-B',    a: [1185, 2415],  b: [-2834,-1984], yg: 0, kaiMix: true,  kaiOnly: false, nTrains: 2 },
+    { name: 'Cikarang-A',    a: [-2831,-1984], b: [1185, 2409],  yg: 0, kaiMix: true,  kaiOnly: false, nTrains: 3 },
+    { name: 'Cikarang-B',    a: [1185, 2415],  b: [-2834,-1984], yg: 0, kaiMix: true,  kaiOnly: false, nTrains: 3 },
     /* Koridor Lintas Rangkasbitung / Green Line (Tanah Abang–Palmerah–Serpong–Rangkasbitung Banten) */
-    { name: 'Rangkas-A',     a: [-2831,-1984], b: [-4450, 4947], yg: 0, kaiMix: false, kaiOnly: false, nTrains: 2 },
-    { name: 'Rangkas-B',     a: [-4450, 4937], b: [-2834,-1984], yg: 0, kaiMix: false, kaiOnly: false, nTrains: 2 },
+    { name: 'Rangkas-A',     a: [-2831,-1984], b: [-4450, 4947], yg: 0, kaiMix: false, kaiOnly: false, nTrains: 3 },
+    { name: 'Rangkas-B',     a: [-4450, 4937], b: [-2834,-1984], yg: 0, kaiMix: false, kaiOnly: false, nTrains: 3 },
   ];
   const MAIN = [];
   for (const sp of CORR_SPECS) {
@@ -260,16 +307,16 @@ const RAIL_STATIONS = [];
   const gambirXZ = ctx.state.GAMBIR?.c || [341.9, -778.3];
   const juandaXZ = ctx.state.JUANDA?.c || [325.3, -1842.0];
   const STN = [];
-  const addStn = (name, pt, services, kind, y) => {
+  const addStn = (name, pt, services, kind, y, extra = null) => {
     if (STN.some(s => Math.hypot(s[1][0] - pt[0], s[1][1] - pt[1]) < 95 && s[2].some(sv => services.includes(sv)))) return;
     STN.push([name, pt, services]);
-    RAIL_STATIONS.push({ name: name || 'Stasiun', x: pt[0], y, z: pt[1], kind, services });
+    RAIL_STATIONS.push({ name: name || 'Stasiun', x: pt[0], y, z: pt[1], kind, services, ...(extra || {}) });
   };
   /* Stasiun resmi dengan koordinat pusat peron/kanopi 3D terverifikasi! */
   addStn('Stasiun Juanda', juandaXZ, ['krl'], 'krl', 10.2);
-  addStn('Stasiun Gambir', gambirXZ, ['kai'], 'kai', 10.2);
+  addStn('Stasiun Gambir', gambirXZ, ['kai'], 'kai', 10.2, { capacity: 520, area: 6500 });
   addStn('Stasiun Gondangdia', [570.5, 271.4], ['krl'], 'krl', 10.2);
-  addStn('Stasiun Tanah Abang Baru', [-1861.5, -30.0], ['krl'], 'krl', 1.5); /* tepat di tengah Hall Utama Baru 188 m (u=-192..-8); KA Bandara ARS melintas langsung! */
+  addStn('Stasiun Tanah Abang Baru', [-1861.5, -30.0], ['krl'], 'krl', 1.5, { portalX: -1811.5, portalZ: -25.5, capacity: 900, area: 9200 }); /* tepat di tengah Hall Utama Baru 188 m + portal Rotunda Timur */
   addStn('Stasiun Karet', [-1265.8, 1909.5], ['krl'], 'krl', 1.5);
   addStn('Stasiun BNI City (Sudirman Baru)', [-794.3, 2001.6], ['krl', 'ars'], 'ars', 1.5);
   addStn('Stasiun Sudirman', [-400.1, 2086.7], ['krl'], 'krl', 1.5);
@@ -749,6 +796,7 @@ const RAIL_STATIONS = [];
 }
 const TRAIN_MESHES = TRAINS.meshes || [];
 const railCrossings = createRailCrossingSystem(ctx);
+railCrossings.setOutageQuery?.((x, z) => wCtx.isOutageAt(x, z));
 const _tp = new THREE.Vector3(), _tq = new THREE.Quaternion(), _tqP = new THREE.Quaternion(), _tqG = new THREE.Quaternion(), _tm = new THREE.Matrix4(), _tY = new THREE.Vector3(0, 1, 0), _tZ = new THREE.Vector3(0, 0, 1), _t1 = new THREE.Vector3(1, 1, 1), _tS = new THREE.Vector3();
 const _tX = new THREE.Vector3(1, 0, 0);
 /* Lampu Sorot Rel Malam/Hujan (Dual-Beam Smooth Optical Headlights — additive layer 1, zero hard cone seam!) */
@@ -947,10 +995,18 @@ function stepTrain(dt) {
       }
     } else if (T.dwell > 0) {
       T.dwell -= dt; T.v = 0;
+      /* Authoritative Door-Interlock: hold doors open while passengers are boarding/alighting (capped safely inside txMgr!) */
+      if (T.dwell < 1.25 && ((T.passengersCrossing || 0) > 0 || txMgr.shouldHoldTrainDwell(T.id))) {
+        T.dwell = 1.25;
+      }
       /* Tahan LRT-NB DI PERON Stasiun Dukuh Atas BSI (bukan di tengah viaduk!) jika wesel gunting/badug masih dipakai LRT-SB */
       if (c.isLrtNB && c.pairCorr && T.stopInfo && /Dukuh Atas/i.test(T.stopInfo.name) && T.dwell <= 0.45) {
         const sbBusy = TRAINS.some(o => o !== T && o.c === c.pairCorr && o.idle <= 0 && o.h < (c.pairCorr.dukuhS || 305) + 125);
         if (sbBusy) T.dwell = 0.55;
+      }
+      /* Electric rail blackout hold at station: KRL/MRT/LRT cannot depart during grid power outage! */
+      if (!T.isKAI && T.dwell <= 0.5 && (hazard?.isRailBlackout?.(T) || (Number.isFinite(T._headX) && wCtx.isOutageAt(T._headX, T._headZ)))) {
+        T.dwell = 0.6;
       }
       /* Buka pintu geser mulus 0.85s setelah berhenti penuh, tahan terbuka selama penumpang turun-naik, tutup mulus 0.85s sebelum jalan! */
       const elapsed = Math.max(0, (T.dwellTotal || 14) - T.dwell);
@@ -1020,6 +1076,10 @@ function stepTrain(dt) {
         }
       }
       if (hazard) vt = hazard.shocked(T) ? 0 : Math.min(vt, Math.sqrt(1.6 * safeRun));
+      /* Grid blackout traction halt: electric KRL/MRT/LRT/ARS trains brake smoothly to a stop inside power outage zones */
+      if (!T.isKAI && (hazard?.isRailBlackout?.(T) || (Number.isFinite(T._headX) && wCtx.isOutageAt(T._headX, T._headZ)))) {
+        vt = 0;
+      }
       stepRailKinematics(T, vt, dt, T.doorOpen, T.passengersCrossing || 0);
       T.h += Math.min(T.v * dt, safeRun) * dir;
       if (T.v * dt >= safeRun) T.v = T.acc = 0;
@@ -1311,6 +1371,51 @@ const releaseSeat = p => {
   if (p.seatIdx >= 0 && p.seatIdx < SEATS.length && SEATS[p.seatIdx].occ === p.id) SEATS[p.seatIdx].occ = -1;
   p.seatIdx = -1;
 };
+const releaseInteraction = p => {
+  if (p.interSpot) {
+    if (p.interSpot.occ === p.id) p.interSpot.occ = -1;
+    if (p.interSpot.occCount > 0) p.interSpot.occCount--;
+    p.interSpot = null;
+  }
+  p.waiterTable = null;
+};
+
+/* Social-group-aware dining & terrace seat reservation (prefers tables that already have 1 diner so couples/coworkers sit together!) */
+function reserveDiningSeatWithGrouping(pedId, x, z, maxR = 36, allowElevated = true, preferVenueOsmId = '') {
+  const cx0 = Math.floor(x / SEAT_CELL), cz0 = Math.floor(z / SEAT_CELL);
+  const radC = Math.ceil(maxR / SEAT_CELL);
+  const tableOcc = new Map();
+  const cands = [];
+  for (let dx = -radC; dx <= radC; dx++) {
+    for (let dz = -radC; dz <= radC; dz++) {
+      const list = SEAT_GRID.get((cx0 + dx) + ',' + (cz0 + dz));
+      if (!list) continue;
+      for (let i = 0; i < list.length; i++) {
+        const idx = list[i], st = SEATS[idx];
+        if (!st) continue;
+        if (!DINING_SEAT_KINDS.has(st.kind) && st.kind !== 'amphi' && st.kind !== 'skydeck') continue;
+        if (st.tableId && st.occ >= 0) tableOcc.set(st.tableId, (tableOcc.get(st.tableId) || 0) + 1);
+        if (st.occ >= 0) continue;
+        if (!allowElevated && st.elevated) continue;
+        const d = Math.hypot(st.x - x, st.z - z);
+        if (d > maxR) continue;
+        if (!st.elevated && st.y < 0.75 && d > 4.5 && !segmentClearOfRoad(x, z, st.x, st.z, 0.30)) continue;
+        cands.push({ idx, st, d });
+      }
+    }
+  }
+  let bestIdx = -1, bestScore = 1e9;
+  for (let i = 0; i < cands.length; i++) {
+    const { idx, st, d } = cands[i];
+    const mateCnt = st.tableId ? (tableOcc.get(st.tableId) || 0) : 0;
+    const socialBonus = (mateCnt >= 1 && mateCnt <= 2) ? -14.0 : 0;
+    const venueBonus = (preferVenueOsmId && st.venueOsmId === preferVenueOsmId) ? -8.0 : 0;
+    const score = d + socialBonus + venueBonus;
+    if (score < bestScore) { bestScore = score; bestIdx = idx; }
+  }
+  if (bestIdx >= 0) SEATS[bestIdx].occ = pedId;
+  return bestIdx;
+}
 
 /* --- Unified Layer-Aware 3D Walk Graph: Sidewalks + Footways/Steps + 186 JPO Decks & Stairs + Kali Bridges + Underpasses + Kampung Alleys + Crosswalks --- */
 const PURE_FOOT = new Set(['footway', 'pedestrian', 'path', 'steps']);
@@ -1330,14 +1435,28 @@ const addWalkSeg = (pl, y, kind, c, name, extra = null) => {
     isCfd: _isThamrinSudirman(_pedAt[0], _pedAt[1], name),
     midX: _pedAt[0], midZ: _pedAt[1],
     p0: pl.p[0], p1: pl.p[pl.p.length - 1],
-    out: [[], []], midXws: null, midExit: [null, null],
-    xw: extra?.xw || null
+    out: [[], []], midXws: null, midJpos: null, midExit: [null, null],
+    xw: extra?.xw || null, jpoFarX: NaN, jpoFarZ: NaN,
   };
   WALK_SEGS.push(seg);
-  const wk = _walkGridKey(Math.floor(seg.midX / _WALK_CELL), Math.floor(seg.midZ / _WALK_CELL));
-  let bucket = _walkGrid.get(wk);
-  if (!bucket) { bucket = []; _walkGrid.set(wk, bucket); }
-  bucket.push(seg);
+  /* Index segment across EVERY _WALK_CELL touched by its AABB (fixes long-sidewalk midpoint misses!). */
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  const pts = pl.p;
+  for (let i = 0; i < pts.length; i++) {
+    const px = pts[i][0], pz = pts[i][1];
+    if (px < x0) x0 = px; if (px > x1) x1 = px;
+    if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
+  }
+  const gx0 = Math.floor(x0 / _WALK_CELL), gx1 = Math.floor(x1 / _WALK_CELL);
+  const gz0 = Math.floor(z0 / _WALK_CELL), gz1 = Math.floor(z1 / _WALK_CELL);
+  for (let gx = gx0; gx <= gx1; gx++) {
+    for (let gz = gz0; gz <= gz1; gz++) {
+      const wk = _walkGridKey(gx, gz);
+      let bucket = _walkGrid.get(wk);
+      if (!bucket) { bucket = []; _walkGrid.set(wk, bucket); }
+      bucket.push(seg);
+    }
+  }
   return seg;
 };
 const _segYAt = (seg, s) => {
@@ -1349,19 +1468,38 @@ const _segYAt = (seg, s) => {
   }
   return seg.y ?? 0.24;
 };
-const _findNearestWalkSeg = (x, z, fallback, maxD = 55) => {
+const _findNearestWalkSeg = (x, z, fallback, maxD = 55, opts = null) => {
+  const allowJpo = !!(opts && opts.allowJpo);
+  const allowXw = !!(opts && opts.allowXw);
+  const checkRoad = !(opts && opts.checkRoad === false);
   const gx0 = Math.floor(x / _WALK_CELL), gz0 = Math.floor(z / _WALK_CELL);
-  let bestS = fallback, bestD2 = maxD * maxD;
-  for (let dx = -1; dx <= 1; dx++) {
-    for (let dz = -1; dz <= 1; dz++) {
+  const cellR = Math.max(1, Math.ceil(maxD / _WALK_CELL));
+  let bestS = fallback, bestScore = maxD;
+  for (let dx = -cellR; dx <= cellR; dx++) {
+    for (let dz = -cellR; dz <= cellR; dz++) {
       const bucket = _walkGrid.get(_walkGridKey(gx0 + dx, gz0 + dz));
       if (!bucket) continue;
       for (let i = 0; i < bucket.length; i++) {
         const sg = bucket[i];
-        if (sg.kind === 'jpo' || sg.kind === 'jpo_stair' || sg.kind === 'xw') continue;
-        const sx = sg.midX - x, sz = sg.midZ - z;
-        const d2 = sx * sx + sz * sz;
-        if (d2 < bestD2) { bestD2 = d2; bestS = sg; }
+        if (!allowJpo && (sg.kind === 'jpo' || sg.kind === 'jpo_stair')) continue;
+        if (!allowXw && sg.kind === 'xw') continue;
+        /* Exact point-to-polyline distance (prevents snapping across wide arterials to opposite curb!) */
+        const pts = sg.pl.p;
+        let minD2 = bestScore * bestScore;
+        let nearX = sg.midX, nearZ = sg.midZ;
+        let hit = false;
+        for (let k = 0; k < pts.length - 1; k++) {
+          const a = pts[k], b = pts[k + 1], vx = b[0] - a[0], vz = b[1] - a[1];
+          const l2 = vx * vx + vz * vz || 1;
+          const u = Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / l2));
+          const px = a[0] + vx * u, pz = a[1] + vz * u;
+          const d2 = (px - x) * (px - x) + (pz - z) * (pz - z);
+          if (d2 < minD2) { minD2 = d2; nearX = px; nearZ = pz; hit = true; }
+        }
+        if (!hit) continue;
+        let score = Math.sqrt(minD2);
+        if (checkRoad && score > 3.5 && !segmentClearOfRoad(x, z, nearX, nearZ, 0.30)) score += 42.0;
+        if (score < bestScore) { bestScore = score; bestS = sg; }
       }
     }
   }
@@ -1421,21 +1559,53 @@ for (let i = 0; i < ROADS.length; i++) {
   if (!PURE_FOOT.has(r.c) || r.y || r.underpass) continue;
   rd.pl.atInto(rd.pl.L * 0.5, _pedAt);
   if (inMonasBlocked(_pedAt[0], _pedAt[1])) continue;
-  if (rd.pl.L >= 6.0 && roadNear(_pedAt[0], _pedAt[1], -1, 0.20)) continue;
+  /* Sample ENTIRE ground footway every ~2.2 m (even short ways < 6 m!) so unmarked road-crossing stubs never enable jaywalking! */
+  let crossesRoad = false;
+  const nFootS = Math.max(2, Math.ceil(rd.pl.L / 2.2));
+  for (let si = 1; si < nFootS; si++) {
+    rd.pl.atInto((si / nFootS) * rd.pl.L, _pedAt);
+    if (roadNear(_pedAt[0], _pedAt[1], -1, 0.15)) { crossesRoad = true; break; }
+  }
+  if (crossesRoad) continue;
   if (addWalkSeg(rd.pl, Math.max(0.23, rd.y0 + 0.02), 'foot', r.c, r.n || '')) WALK_GRAPH_STATS.footways++;
 }
-/* 3D JPO Staircases connecting ground sidewalks (0.24 m) seamlessly up to elevated JPO decks (5.4 m)! */
+/* 3D JPO Staircases connecting ground sidewalks (0.24 m) seamlessly up to elevated JPO decks (5.4-6.2 m),
+   preserving exact `midY` by splitting 2-flight L-stairs so climbers walk the true slope and flat upper dogleg! */
 const JPO_STAIRS = WORLD_ANCHORS?.jpoStairs || [];
+const JPO_STAIR_SEGS = [];
 for (let i = 0; i < JPO_STAIRS.length; i++) {
   const js = JPO_STAIRS[i];
   if (!js || !Number.isFinite(js.gx) || !Number.isFinite(js.tx)) continue;
-  const pts = Number.isFinite(js.midX) && Math.hypot(js.midX - js.tx, js.midZ - js.tz) > 0.8
-    ? [[js.gx, js.gz], [js.midX, js.midZ], [js.tx, js.tz]]
-    : [[js.gx, js.gz], [js.tx, js.tz]];
-  const pl = new PL(pts);
-  if (addWalkSeg(pl, (js.gy + js.ty) * 0.5, 'jpo_stair', 'steps', js.name || 'Tangga JPO', { y0: js.gy ?? 0.24, y1: js.ty ?? 5.4 })) {
-    WALK_GRAPH_STATS.jpoStairs++;
+  const gy = js.gy ?? 0.24, ty = js.ty ?? 5.4;
+  const hasMid = Number.isFinite(js.midX) && Number.isFinite(js.midZ)
+    && Math.hypot(js.midX - js.gx, js.midZ - js.gz) > 1.8
+    && Math.hypot(js.midX - js.tx, js.midZ - js.tz) > 1.2;
+  if (hasMid) {
+    const midY = Number.isFinite(js.midY) ? js.midY : ((gy + ty) * 0.5);
+    const s1 = addWalkSeg(new PL([[js.gx, js.gz], [js.midX, js.midZ]]), (gy + midY) * 0.5, 'jpo_stair', 'steps', js.name || 'Tangga JPO', { y0: gy, y1: midY });
+    const s2 = addWalkSeg(new PL([[js.midX, js.midZ], [js.tx, js.tz]]), (midY + ty) * 0.5, 'jpo_stair', 'steps', js.name || 'Bordes JPO', { y0: midY, y1: ty });
+    if (s1 && s2) {
+      s1.out[1].push({ seg: s2, enterEnd: 0 });
+      s2.out[0].push({ seg: s1, enterEnd: 1 });
+      JPO_STAIR_SEGS.push(s1);
+      WALK_GRAPH_STATS.jpoStairs++;
+    } else if (s1 || s2) {
+      JPO_STAIR_SEGS.push(s1 || s2);
+      WALK_GRAPH_STATS.jpoStairs++;
+    }
+  } else {
+    const seg = addWalkSeg(new PL([[js.gx, js.gz], [js.tx, js.tz]]), (gy + ty) * 0.5, 'jpo_stair', 'steps', js.name || 'Tangga JPO', { y0: gy, y1: ty });
+    if (seg) { JPO_STAIR_SEGS.push(seg); WALK_GRAPH_STATS.jpoStairs++; }
   }
+}
+// Two service-tagged ways form the public Ring Road. Join them to the same
+// walk graph as the spokes; only lap runners follow the dedicated successor.
+const GBK_LAP = sugbkLapSections(ROADS).map(pts =>
+  addWalkSeg(new PL(pts), SUGBK_ASPHALT_Y + .01, 'foot', 'pedestrian', 'Jalan Lingkar Stadion'));
+for (let i = 0; i < GBK_LAP.length; i++) {
+  const n = GBK_LAP.length;
+  GBK_LAP[i].lapOut = [GBK_LAP[(i+n-1) % n], GBK_LAP[(i+1) % n]];
+  WALK_GRAPH_STATS.footways++;
 }
 const NON_XW_COUNT = WALK_SEGS.length;
 for (let i = 0; i < CROSSWALKS.length; i++) {
@@ -1475,9 +1645,10 @@ await tick0();
           if (sB.id <= sA.id) continue;
           if (Math.abs(yA - yB) > 1.25) continue;
           const isStairJoin = sA.kind === 'jpo_stair' || sB.kind === 'jpo_stair' || sA.kind === 'jpo' || sB.kind === 'jpo';
-          const maxJoin = isStairJoin ? 6.5 : 4.6;
+          const isElevatedJoin = yA > 2.2 && yB > 2.2;
+          const maxJoin = isStairJoin ? 7.5 : 4.6;
           const d = Math.hypot(bx - pA[0], bz - pA[1]);
-          if (d <= maxJoin && (isStairJoin || d < 1.8 || sA.kind === 'alley' || sB.kind === 'alley' || !roadNear((pA[0] + bx) * 0.5, (pA[1] + bz) * 0.5, -1, 0.10))) {
+          if (d <= maxJoin && (isElevatedJoin || !roadNear((pA[0] + bx) * 0.5, (pA[1] + bz) * 0.5, -1, 0.10))) {
             sA.out[eA].push({ seg: sB, enterEnd: eB });
             sB.out[eB].push({ seg: sA, enterEnd: eA });
           }
@@ -1519,9 +1690,10 @@ await tick0();
         const list = epGrid.get((gx + dx) + ',' + (gz + dz));
         if (!list) continue;
         for (let j = 0; j < list.length; j++) {
-          const [sB, eB, bx, bz] = list[j];
+          const [sB, eB, bx, bz, yB] = list[j];
+          if (Math.abs(yB - 0.245) > 1.25 || sB.kind === 'jpo' || sB.kind === 'jpo_stair') continue;
           const d = Math.hypot(bx - pX[0], bz - pX[1]);
-          if (d <= 11.5) nearEps.push([d, sB, eB]);
+          if (d <= 11.5 && (d < 3.0 || !roadNear((pX[0] + bx) * 0.5, (pX[1] + bz) * 0.5, -1, 0.10))) nearEps.push([d, sB, eB]);
         }
       }
       nearEps.sort((a, b) => a[0] - b[0]);
@@ -1535,8 +1707,9 @@ await tick0();
       let bestMidD = 7.2, bestMidSeg = null, bestMidS = 0;
       for (let j = 0; j < cands.length; j++) {
         const sw = cands[j];
+        if (sw.kind === 'jpo' || sw.kind === 'jpo_stair' || Math.abs((sw.y ?? 0.24) - 0.245) > 1.25) continue;
         const [d, s] = projSeg(sw.pl, pX[0], pX[1]);
-        if (d < bestMidD && s > 3.5 && s < sw.pl.L - 3.5) { bestMidD = d; bestMidSeg = sw; bestMidS = s; }
+        if (d < bestMidD && s > 2.5 && s < sw.pl.L - 2.5) { bestMidD = d; bestMidSeg = sw; bestMidS = s; }
       }
       if (bestMidSeg) {
         if (!bestMidSeg.midXws) bestMidSeg.midXws = [];
@@ -1545,464 +1718,266 @@ await tick0();
       }
     }
   }
+
+  /* 3) Mid-block projection for ALL 186 JPO stairs onto passing ground sidewalks (`midJpos`, fixes 68.8% orphaned JPOs incl. JPO Sarinah!) */
+  WALK_GRAPH_STATS.jpoMidAttached = 0;
+  for (let i = 0; i < JPO_STAIR_SEGS.length; i++) {
+    const jSeg = JPO_STAIR_SEGS[i];
+    if (!jSeg || (jSeg.y0 ?? 0.24) > 1.8) continue;
+    const fx = jSeg.p0[0], fz = jSeg.p0[1];
+    const cx0 = Math.floor(fx / SW_CELL), cz0 = Math.floor(fz / SW_CELL);
+    let bestD = 12.5, bestSw = null, bestS = 0;
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const cands = swSegGrid.get((cx0 + dx) + ',' + (cz0 + dz));
+      if (!cands) continue;
+      for (let j = 0; j < cands.length; j++) {
+        const sw = cands[j];
+        if (sw === jSeg || sw.kind === 'jpo' || sw.kind === 'jpo_stair' || Math.abs((sw.y ?? 0.24) - 0.24) > 1.25) continue;
+        const [d, s] = projSeg(sw.pl, fx, fz);
+        if (d < bestD) {
+          sw.pl.atInto(s, _pedAt);
+          if (d <= 2.5 || !roadNear((fx + _pedAt[0]) * 0.5, (fz + _pedAt[1]) * 0.5, -1, 0.12)) {
+            bestD = d; bestSw = sw; bestS = s;
+          }
+        }
+      }
+    }
+    if (bestSw) {
+      const clampedS = Math.max(0.5, Math.min(bestSw.pl.L - 0.5, bestS));
+      if (!bestSw.midJpos) bestSw.midJpos = [];
+      bestSw.midJpos.push({ s: clampedS, jpoSeg: jSeg, enterEnd: 0 });
+      jSeg.midExit[0] = { seg: bestSw, s: clampedS };
+      WALK_GRAPH_STATS.jpoMidAttached++;
+    }
+  }
+
+  /* 4) Precompute far-side bridge landing `(jpoFarX, jpoFarZ)` for every JPO stair via bounded BFS
+        so 1-hop junction & midJpos routing immediately knows which side of the arterial a JPO reaches! */
+  for (let i = 0; i < JPO_STAIR_SEGS.length; i++) {
+    const start = JPO_STAIR_SEGS[i];
+    if (!start) continue;
+    const vis = new Set([start.id]);
+    const q = [start];
+    let farX = start.p1[0], farZ = start.p1[1], bestDist2 = 0;
+    const sx = start.p0[0], sz = start.p0[1];
+    for (let qi = 0; qi < q.length && qi < 24; qi++) {
+      const cur = q[qi];
+      for (let e = 0; e < 2; e++) {
+        const list = cur.out[e];
+        for (let k = 0; k < list.length; k++) {
+          const nb = list[k].seg;
+          if (!nb || (nb.kind !== 'jpo' && nb.kind !== 'jpo_stair')) continue;
+          if (vis.has(nb.id)) continue;
+          vis.add(nb.id);
+          q.push(nb);
+          const d0 = (nb.p0[0] - sx) ** 2 + (nb.p0[1] - sz) ** 2;
+          const d1 = (nb.p1[0] - sx) ** 2 + (nb.p1[1] - sz) ** 2;
+          if (d0 > bestDist2) { bestDist2 = d0; farX = nb.p0[0]; farZ = nb.p0[1]; }
+          if (d1 > bestDist2) { bestDist2 = d1; farX = nb.p1[0]; farZ = nb.p1[1]; }
+        }
+      }
+    }
+    start.jpoFarX = farX;
+    start.jpoFarZ = farZ;
+  }
 }
 
 /* ============================================================================
-   GEOMETRI PEJALAN KAKI BARU: SENDI SIKU + TAS RANSEL OPSIONAL + SILUET HALUS
-   aPart: 0=torso, 1=kepala+rambut/hijab, 2=panggul+sabuk, 3/4=paha L/R, 5/6=betis+sepatu L/R,
-          7/8=lengan atas L/R, 9=ransel komuter opsional, 10/11=lengan bawah+tangan L/R (tekuk siku!)
+   GPU 22-BONE DUAL-QUATERNION BAT SKELETAL RIG & ANIMATED SHADOWS (0 NEW PATCH KEYS!)
+   - Indexed 2-bone skinned human mesh (~499 tris / ~320 shared verts, 14/16 WebGL2 slots)
+   - Reuses literal key 'ped3', fixes umbrella key to 'pedUmb' (0 building damage leak),
+     and attaches animated customDepthMaterial ('pedDepth') for pose-accurate DYN shadows!
    ============================================================================ */
-const pedGeo = (() => {
-  const gs = [];
-  const part = (g, id, col, paint) => {
-    if (g.attributes.uv) g.deleteAttribute('uv');
-    const n = g.index ? g.toNonIndexed() : g;
-    if (!n.attributes.normal) n.computeVertexNormals();
-    colorize(n, () => col);
-    fillAttr(n, 'aPart', 1, [id]);
-    fillAttr(n, 'aPaint', 1, [paint]);
-    gs.push(n);
-  };
-  const SK = [0.64, 0.46, 0.34], PN = [1, 1, 1];
-  /* Lean 4-sided tapered limbs (~148 tris/ped vs 604 tris/ped -> saves 5.2M tris while keeping all 12 animated joints!) */
-  const limb = (rTop, rBot, h, x, y, z, sx = 1, sz = 1) => new THREE.CylinderGeometry(rTop, rBot, h, 4).scale(sx, 1, sz).translate(x, y, z);
-  const V2 = (a, b) => new THREE.Vector2(a, b);
-  /* Torso pahatan berpinggang-bahu */
-  part(new THREE.LatheGeometry([
-    V2(0.01, 0.91), V2(0.145, 0.94), V2(0.142, 1.13),
-    V2(0.192, 1.40), V2(0.062, 1.50)
-  ], 5).scale(0.68, 1, 1.08), 0, [1, 1, 1], 1);
-  /* Kepala oval + rambut/hijab tudung */
-  part(new THREE.SphereGeometry(0.104, 5, 4).scale(0.96, 1.12, 0.92).translate(0, 1.61, 0), 1, SK, 0);
-  part(new THREE.SphereGeometry(0.114, 5, 3, 0, Math.PI * 2, 0, 1.68).scale(1.03, 1.06, 0.96).translate(-0.012, 1.625, 0), 1, [0.08, 0.06, 0.05], 0);
-  /* Panggul */
-  part(limb(0.115, 0.11, 0.24, 0, 0.895, 0, 0.86, 1.34), 2, PN, 2);
-  /* Paha, betis & sneakers */
-  for (const [sd, th, sn] of [[1, 3, 5], [-1, 4, 6]]) {
-    part(limb(0.074, 0.064, 0.38, 0, 0.70, 0.092 * sd), th, PN, 2);
-    part(limb(0.058, 0.048, 0.40, 0, 0.27, 0.092 * sd), sn, PN, 2);
-    part(new THREE.BoxGeometry(0.22, 0.082, 0.105).translate(0.052, 0.044, 0.092 * sd), sn, [0.14, 0.14, 0.16], 0);
-  }
-  /* Lengan atas (7/8) & lengan bawah+tangan (10/11) */
-  for (const [sd, upId, loId] of [[1, 7, 10], [-1, 8, 11]]) {
-    part(limb(0.048, 0.042, 0.24, 0, 1.285, 0.238 * sd), upId, [1, 1, 1], 1);
-    part(limb(0.040, 0.034, 0.26, 0, 0.98, 0.242 * sd), loId, SK, 0);
-  }
-  /* Ransel komuter opsional (aPart = 9) */
-  part(new THREE.BoxGeometry(0.16, 0.35, 0.25).translate(-0.16, 1.20, 0), 9, [0.16, 0.19, 0.25], 0);
-  return mergeGeometries(gs);
-})();
+const pedGeo = createHumanGeometry();
+const humanMats = createHumanMaterials(patch, { uTime: U.uTime, uZoom: U.uZoom }, { clippingPlanes: SLAB_CLIP, rep });
+const { pedMat, pedDepthMat, umbMat } = humanMats;
+ctx.humanRigBat = true;
+ctx.state.humanRigBat = true;
 
-const pedMat = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, clippingPlanes: SLAB_CLIP, clipShadows: true }), 'ped3', sh => {
-  sh.vertexShader = rep(sh.vertexShader, '#include <common>', `#include <common>
-    attribute vec4 aPed; attribute vec4 aPed2; attribute float aPart; attribute float aPaint; varying float vPedY;
-    vec2 rotP(vec2 p, vec2 c, float a){ p -= c; float s = sin(a), co = cos(a); return vec2(co * p.x - s * p.y, s * p.x + co * p.y) + c; }`);
-  sh.vertexShader = rep(sh.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>
-    vPedY = position.y;
-    float _pedZoomK = smoothstep(0.88, 1.36, uZoom);
-    /* aPed  = (constSeed, speedNorm [0..1.35], sitK, actMode: 0=jalan/diam, 1=ngobrol, 2=HP/foto, 3=jogging, 4=tunggu zebra/halte, 5=lambai Gojek/Grab, 6=naik/masuk kendaraan)
-       aPed2 = (stridePhaseLocked, turnLean, rainGear, umbHoldOrPitch) — 100% stride-locked + continuous fluid posture blending! */
-    float mvRaw = max(0.0, aPed.y);
-    float sitK = clamp(aPed.z, 0.0, 1.0), actM = aPed.w;
-    /* Clean non-overlapping packing: aPed2.w > 0.5 encodes umbrella hold [1.0..2.0], otherwise signed accel/stair pitchLean [-0.25..0.25]! */
-    float hasUmbPack = step(0.5, aPed2.w);
-    float umbHold = hasUmbPack * clamp(aPed2.w - 1.0, 0.0, 1.0);
-    float pitchLean = (1.0 - hasUmbPack) * clamp(aPed2.w, -0.22, 0.22);
-    float stairClimb = max(0.0, pitchLean * 3.0);
-    float runK = clamp(max(smoothstep(2.4, 3.0, actM) * (1.0 - smoothstep(3.0, 3.6, actM)), smoothstep(0.92, 1.28, mvRaw)) * smoothstep(0.15, 0.55, mvRaw), 0.0, 1.0);
-    float idleMask = (1.0 - smoothstep(0.04, 0.30, mvRaw));
-    float isChat = smoothstep(0.4, 0.9, actM) * (1.0 - smoothstep(1.1, 1.6, actM)) * idleMask;
-    float isPhone = smoothstep(1.4, 1.9, actM) * (1.0 - smoothstep(2.1, 2.6, actM)) * idleMask;
-    float isWaitXw = smoothstep(3.4, 3.9, actM) * (1.0 - smoothstep(4.1, 4.6, actM)) * idleMask;
-    float isHail = smoothstep(4.4, 4.9, actM) * (1.0 - smoothstep(5.1, 5.6, actM)) * idleMask;
-    float isBoard = smoothstep(5.4, 5.9, actM);
-    float ph = aPed2.x;
-    float idle = idleMask * (1.0 - sitK);
-    float sd = (aPart == 3.0 || aPart == 5.0 || aPart == 7.0 || aPart == 10.0) ? 1.0 : -1.0;
-    float legPh = ph + (sd > 0.0 ? 0.0 : 3.14159);
-    float strideAmp = smoothstep(0.02, 0.85, mvRaw);
-    /* Fluid boarding & JPO stair-climb knee lift strictly during swing phase (zero robotic stomp!) */
-    float stepLift = max(isBoard, stairClimb) * max(0.0, sin(legPh)) * strideAmp;
-    float thWalk = mix(0.46, 0.74, runK) * sin(legPh) * strideAmp + stepLift * 0.30;
-    float knWalk = mix(0.76, 1.24, runK) * max(0.0, cos(legPh)) * strideAmp + stepLift * 0.38;
-    /* Smooth sit transition with anchored knee/foot contact */
-    float th = mix(thWalk, 1.42, sitK);
-    float knee = mix(knWalk, 1.38, sitK);
-    if (aPart > 8.5 && aPart < 9.5) {
-      float hasBag = step(0.62, fract(aPed.x * 0.517)) * (1.0 - step(0.25, sitK));
-      transformed *= hasBag;
-    }
-    if (aPart == 5.0 || aPart == 6.0) {
-      transformed.xy = rotP(transformed.xy, vec2(0.0, 0.48), -knee);
-      transformed.xy = rotP(transformed.xy, vec2(0.0, 0.92), th);
-      /* Authoritative foot-grounding clamp so stance sneakers never clip beneath pavement */
-      transformed.y = max(0.0, transformed.y);
-    } else if (aPart == 3.0 || aPart == 4.0) {
-      transformed.xy = rotP(transformed.xy, vec2(0.0, 0.92), th);
-    } else if (aPart == 7.0 || aPart == 8.0 || aPart == 10.0 || aPart == 11.0) {
-      float armW = -mix(0.38, 0.74, runK) * sin(legPh) * strideAmp + idle * 0.05 * sin(uTime * 1.1 + aPed.x * 3.0 + sd);
-      float armChat = (0.30 + 0.24 * sin(uTime * 3.6 + aPed.x * 2.0 + sd * 1.5)) * isChat;
-      float armPhone = (sd > 0.0 ? 0.42 : 0.24) * isPhone;
-      float armHail = (sd > 0.0 ? (2.38 + 0.24 * sin(uTime * 7.2 + aPed.x)) : 0.32) * isHail;
-      float armBoard = (0.32 * sd) * isBoard;
-      float armSit = (0.28 + 0.08 * sin(uTime * 1.6 + aPed.x + sd)) * sitK * (1.0 - max(isChat, isPhone) * 0.5);
-      /* Right arm smoothly lifts to grip umbrella handle whenever umbHold > 0! */
-      float armUmb = (sd > 0.0 ? 1.18 : 0.0) * umbHold;
-      float arm = mix(armW + armChat + armPhone + armHail + armBoard + armSit, armUmb, sd > 0.0 ? umbHold * 0.85 : 0.0);
-      if (aPart == 10.0 || aPart == 11.0) {
-        float elbW = (0.18 + 0.24 * max(0.0, -sin(legPh))) * strideAmp;
-        float elbJog = 1.28 * runK;
-        float elbChat = (0.88 + 0.36 * sin(uTime * 3.8 + aPed.x * 2.3 - sd)) * isChat;
-        float elbPhone = (sd > 0.0 ? 1.48 : 1.08) * isPhone;
-        float elbHail = (sd > 0.0 ? (0.30 + 0.16 * sin(uTime * 7.2 + aPed.x)) : 1.26) * isHail;
-        float elbSit = 0.86 * sitK;
-        float elbUmb = (sd > 0.0 ? 1.42 : 0.0) * umbHold;
-        float elbow = max(max(elbW, elbJog), max(max(elbChat, max(elbPhone, max(elbHail, elbUmb))), elbSit));
-        transformed.xy = rotP(transformed.xy, vec2(0.0, 1.15), elbow);
-      }
-      transformed.xy = rotP(transformed.xy, vec2(0.0, 1.42), arm);
-    }
-    if (aPart == 1.0) {
-      float lookIdle = (idle + sitK * 0.5) * 0.62 * sin(uTime * 0.44 + aPed.x * 5.0) * smoothstep(0.25, 0.9, sin(uTime * 0.24 + aPed.x));
-      float lookXw = max(isWaitXw, isHail) * 0.84 * sin(uTime * 1.65 + aPed.x * 3.0);
-      /* Anticipatory head-turn lead into corners driven by turnLean */
-      float lookTurn = clamp(aPed2.y * 1.8, -0.35, 0.35) * strideAmp;
-      float look = mix(lookIdle, lookXw, max(isWaitXw, isHail)) + lookTurn;
-      float nod = (isChat * 0.14 * sin(uTime * 3.2 + aPed.x) - isPhone * 0.24 + isHail * 0.10);
-      vec2 hz = transformed.xz; float s = sin(look), c = cos(look); transformed.xz = vec2(c * hz.x - s * hz.y, s * hz.x + c * hz.y);
-      transformed.xy = rotP(transformed.xy, vec2(0.0, 1.50), nod);
-    }
-    if (aPart != 3.0 && aPart != 4.0 && aPart != 5.0 && aPart != 6.0) {
-      /* Natural shoulder/torso counter-rotation against pelvis gait + stride-locked vertical hip bob + turning lean + accel anticipation! */
-      float twist = -sin(ph) * mix(0.055, 0.115, runK) * strideAmp * smoothstep(0.92, 1.44, transformed.y);
-      vec2 txz = transformed.xz; float ts = sin(twist), tc = cos(twist);
-      transformed.xz = vec2(tc * txz.x - ts * txz.y, ts * txz.x + tc * txz.y);
-      transformed.y += abs(cos(ph)) * mix(0.042, 0.088, runK) * strideAmp + idle * 0.007 * sin(uTime * 1.85 + aPed.x * 2.0);
-      transformed.z += (idle + isChat * 0.6) * 0.028 * sin(uTime * 0.65 + aPed.x * 2.0) * (transformed.y / 1.6) + aPed2.y * max(0.0, transformed.y - 0.85);
-      transformed.x += (strideAmp * mix(0.04, 0.13, runK) + pitchLean - sitK * 0.04) * (transformed.y - 0.9);
-    }
-    transformed.y = max(0.0, transformed.y - sitK * 0.38);
-    transformed *= _pedZoomK;`);
-  sh.vertexShader = rep(sh.vertexShader, '#include <color_vertex>', `vColor = vec3(1.0); vColor *= color;
-    #ifdef USE_INSTANCING_COLOR
-    float hp = fract(aPed.x * 0.159), h2 = fract(aPed.x * 0.371), h3 = fract(aPed.x * 0.713);
-    vec3 pants = hp < 0.24 ? vec3(0.08, 0.09, 0.12) : hp < 0.44 ? vec3(0.11, 0.15, 0.24) : hp < 0.60 ? vec3(0.32, 0.28, 0.22) : hp < 0.76 ? vec3(0.20, 0.28, 0.40) : hp < 0.88 ? vec3(0.22, 0.23, 0.25) : vec3(0.18, 0.15, 0.12);
-    float isSkin = step(aPaint, 0.5) * step(0.30, color.r);
-    vec3 skinTone = mix(vec3(0.84, 0.76, 0.68), vec3(1.16, 1.08, 0.98), h2);
-    float isHairCap = step(0.5, aPart) * step(aPart, 1.5) * step(1.54, position.y) * step(color.r, 0.20);
-    vec3 hijabCol = h3 < 0.16 ? vec3(0.72, 0.47, 0.51) : h3 < 0.32 ? vec3(0.85, 0.80, 0.72) : h3 < 0.48 ? vec3(0.15, 0.23, 0.36) : h3 < 0.64 ? vec3(0.42, 0.52, 0.44) : h3 < 0.80 ? vec3(0.46, 0.16, 0.21) : vec3(0.74, 0.58, 0.24);
-    float hasHijab = isHairCap * step(h2, 0.38);
-    float isShirt = step(0.5, aPaint) * step(aPaint, 1.5);
-    float batikPat = step(0.78, h3) * (0.86 + 0.28 * sin(position.y * 36.0 + position.z * 28.0 + aPed.x));
-    vec3 baseShirt = instanceColor.xyz * (isShirt * step(0.78, h3) > 0.5 ? mix(vec3(1.0), vec3(0.86, 0.68, 0.48) * batikPat, 0.55) : vec3(1.0));
-    vec3 ponchoCol = hp < 0.34 ? vec3(0.16, 0.52, 0.86) : hp < 0.68 ? vec3(0.92, 0.78, 0.18) : vec3(0.14, 0.64, 0.38);
-    vec3 shirtCol = mix(baseShirt, ponchoCol, clamp(aPed2.z, 0.0, 1.0) * 0.82);
-    vColor = aPaint > 1.5 ? vColor * pants : (hasHijab > 0.5 ? hijabCol : vColor * mix(mix(vec3(1.0), skinTone, isSkin), shirtCol, aPaint));
-    #endif`);
-  sh.fragmentShader = rep(sh.fragmentShader, '#include <common>', '#include <common>\nvarying float vPedY;');
-  sh.fragmentShader = rep(sh.fragmentShader, '#include <aomap_fragment>', `#include <aomap_fragment>
-    {
-      float _footAO = mix(0.58, 1.0, smoothstep(0.0, 0.38, vPedY));
-      reflectedLight.indirectDiffuse *= _footAO;
-      float _litP = smoothstep(0.02, 0.22, dot(reflectedLight.directDiffuse, vec3(0.2126, 0.7152, 0.0722)));
-      vec3 _Vp = normalize(vViewPosition), _Np = normalize(normal);
-      float _clothRim = pow(1.0 - clamp(dot(_Np, _Vp), 0.0, 1.0), 2.2) * smoothstep(0.75, 1.55, vPedY);
-      reflectedLight.directDiffuse += diffuseColor.rgb * uSunCol * _clothRim * _litP * 0.58 * (1.0 - uNight * 0.9) * (1.0 - uCel);
-    }`);
-});
-
-/* ---- SIMPUL KEPADATAN SE-JAKARTA (Pusat + Barat + Selatan: Monas, HI, Tanah Abang, Grogol, DPR, SPARK, GBK, Semanggi, SCBD, Senayan, CSW, M Bloc, Blok M, Melawai!) ---- */
-const JAK_HUBS = [
-  { name: 'Monas',          p: MONAS_C,                    r: 220, w: 6.8, stand: 110, plazaR: [48, 108] },
-  { name: 'Bundaran HI',    p: HI_C,                       r: 195, w: 7.4, stand: 74,  ringR: [79, 93] },
-  { name: 'Grand Indonesia',p: toXZ(106.82065, -6.19520),  r: 135, w: 5.5, stand: 38 },
-  { name: 'Plaza Indonesia',p: toXZ(106.82195, -6.19320),  r: 125, w: 5.2, stand: 34 },
-  { name: 'Sarinah',        p: toXZ(106.82365, -6.18745),  r: 130, w: 5.4, stand: 40 },
-  { name: 'MRT Dukuh Atas', p: toXZ(106.82290, -6.20070),  r: 165, w: 6.4, stand: 54 },
-  { name: 'Stasiun Gambir', p: toXZ(106.83060, -6.17665),  r: 145, w: 4.8, stand: 34 },
-  { name: 'Stasiun Tanah Abang Baru', p: toXZ(106.81116, -6.18339), r: 195, w: 8.2, stand: 70 },
-  { name: 'Tanah Abang Blok A/B/F/G', p: toXZ(106.81397, -6.18778), r: 245, w: 8.4, stand: 98 },
-  { name: 'Dinas Teknis & Kapal Api', p: toXZ(106.81180, -6.18185), r: 165, w: 5.0, stand: 30 },
-  { name: 'Jatipulo & Kota Bambu',    p: toXZ(106.80350, -6.18320), r: 260, w: 5.4, stand: 46 },
-  { name: 'Katamso & Pasar Slipi',    p: toXZ(106.79950, -6.18960), r: 225, w: 5.8, stand: 44 },
-  { name: 'RS Pelni & Bhayangkara',   p: toXZ(106.80440, -6.19420), r: 210, w: 5.4, stand: 40 },
-  { name: 'Rusun Petamburan & LAN',   p: toXZ(106.80800, -6.19920), r: 215, w: 5.2, stand: 38 },
-  { name: 'Harapan Kita & Dharmais',  p: toXZ(106.79806, -6.18597), r: 195, w: 5.8, stand: 46 },
-  { name: 'Slipi Jaya & Wisma 77',    p: toXZ(106.79770, -6.19004), r: 220, w: 6.2, stand: 52 },
-  { name: 'Polres Jakbar & UPDL PLN', p: toXZ(106.79750, -6.19480), r: 190, w: 5.2, stand: 34 },
-  { name: 'ITC Roxy Mas & Niaga',     p: toXZ(106.80303, -6.16627), r: 235, w: 8.2, stand: 82 },
-  { name: 'Roxy Square & Halte Roxy', p: toXZ(106.79933, -6.16626), r: 205, w: 6.6, stand: 52 },
-  { name: 'RS Sumber Waras',          p: toXZ(106.79792, -6.16790), r: 185, w: 5.6, stand: 40 },
-  { name: 'UNTAR & Trisakti Grogol',  p: toXZ(106.78998, -6.16892), r: 245, w: 7.4, stand: 74 },
-  { name: 'Halte Grogol Reformasi',   p: toXZ(106.78820, -6.16727), r: 180, w: 7.6, stand: 56 },
-  { name: 'Grand Tropic & Dukcapil',  p: toXZ(106.78817, -6.17146), r: 190, w: 5.2, stand: 34 },
-  { name: 'Tribeca Park & Central Park Mall', p: [-4102, -702], r: 175, w: 9.6, stand: 92 },
-  { name: 'Laguna Drop-Off & APL Tower Plaza', p: [-4006, -834], r: 135, w: 9.2, stand: 72 },
-  { name: 'Eco Skywalk & Podomoro Avenue Link', p: [-4074, -882], r: 125, w: 8.8, stand: 62 },
-  { name: 'Central Park 2 & Neo Soho Lobby', p: [-4120, -962], r: 155, w: 9.4, stand: 78 },
-  { name: 'Halte Tanjung Duren & JPO Central Park', p: [-3952, -918], r: 145, w: 8.4, stand: 64 },
-  { name: 'Hublife & Mall Taman Anggrek Connector', p: [-3935, -445], r: 155, w: 8.6, stand: 64 },
-  { name: 'Komplek RRI & Masjid An Nur', p: [-4155, -448], r: 135, w: 7.4, stand: 46 },
-  { name: 'Masjid Al Munawaroh & Jl. Tanjung Duren Timur I', p: [-4140, -275], r: 165, w: 8.0, stand: 58 },
-  { name: 'Kantor Lurah Tanjung Duren Selatan', p: [-4395, -265], r: 135, w: 6.8, stand: 42 },
-  { name: 'Garden Shopping Arcade & Royal Mediterania', p: [-4192, -756], r: 195, w: 8.2, stand: 74 },
-  { name: 'Mediterania Garden 1 & 2 Promenade', p: [-4326, -880], r: 190, w: 6.4, stand: 52 },
-  { name: 'Gondangdia',     p: toXZ(106.83260, -6.18600),  r: 120, w: 4.2, stand: 22 },
-  { name: 'Istiqlal',       p: toXZ(106.83135, -6.17020),  r: 160, w: 4.5, stand: 34 },
-  { name: 'Katedral',       p: toXZ(106.83305, -6.16920),  r: 100, w: 3.2, stand: 16 },
-  { name: 'Jl Sabang',      p: toXZ(106.82530, -6.18580),  r: 120, w: 4.6, stand: 28 },
-  { name: 'Lapangan Banteng', p: toXZ(106.83495, -6.17070), r: 150, w: 5.2, stand: 42 },
-  /* ---- JAKARTA SELATAN & BENHIL EXPANSION HUBS (DPR -> GBK -> Semanggi -> SCBD -> Senayan -> CSW -> M Bloc -> Blok M) ---- */
-  { name: 'Pasar Benhil & Bendungan Hilir', p: toXZ(106.81240, -6.20820), r: 225, w: 6.8, stand: 54 },
-  { name: 'Stasiun & Pasar Palmerah',       p: toXZ(106.79740, -6.20730), r: 190, w: 7.6, stand: 62 },
-  { name: 'Kompleks DPR/MPR RI',            p: toXZ(106.80010, -6.20960), r: 230, w: 6.4, stand: 56 },
-  { name: 'Senayan Park (SPARK) Lakeside',  p: toXZ(106.80380, -6.21210), r: 205, w: 7.0, stand: 62 },
-  { name: 'Gelora Bung Karno (SUGBK Ring)', p: toXZ(106.80250, -6.21860), r: 340, w: 8.8, stand: 118 },
-  { name: 'Istora & Hutan Kota GBK',        p: toXZ(106.80650, -6.21990), r: 250, w: 7.6, stand: 76 },
-  { name: 'Plaza Semanggi & Atma Jaya',     p: toXZ(106.81420, -6.22020), r: 230, w: 6.8, stand: 58 },
-  { name: 'MRT Istora Mandiri & Halte GBK', p: toXZ(106.80870, -6.22230), r: 185, w: 7.6, stand: 56 },
-  { name: 'SCBD Pacific Place & BEI',       p: toXZ(106.80960, -6.22480), r: 265, w: 8.6, stand: 96 },
-  { name: 'SCBD District 8 & Ashta',        p: toXZ(106.80680, -6.22920), r: 245, w: 8.0, stand: 80 },
-  { name: 'fX Sudirman & Pintu Satu GBK',   p: toXZ(106.80350, -6.22450), r: 190, w: 7.2, stand: 56 },
-  { name: 'Plaza Senayan & STC',            p: toXZ(106.79910, -6.22560), r: 210, w: 7.4, stand: 66 },
-  { name: 'Senayan City & Panin',           p: toXZ(106.79750, -6.22720), r: 200, w: 7.4, stand: 62 },
-  { name: 'Bundaran Senayan & Ratu Plaza',  p: toXZ(106.80160, -6.22750), r: 215, w: 7.8, stand: 68 },
-  { name: 'Senopati & Gunawarman',          p: toXZ(106.81120, -6.23450), r: 240, w: 6.6, stand: 52 },
-  { name: 'Masjid Agung Al-Azhar & Kejagung', p: toXZ(106.79930, -6.23510), r: 200, w: 6.6, stand: 52 },
-  { name: 'CSW Disc Hub & MRT ASEAN',       p: toXZ(106.79850, -6.23920), r: 225, w: 8.4, stand: 82 },
-  { name: 'M Bloc Space Creative Hub',      p: toXZ(106.79770, -6.24150), r: 190, w: 8.8, stand: 88 },
-  { name: 'Taman Literasi Blok M',          p: toXZ(106.79820, -6.24350), r: 185, w: 8.6, stand: 82 },
-  { name: 'MRT Blok M BCA & Blok M Square', p: toXZ(106.79970, -6.24420), r: 265, w: 9.2, stand: 108 },
-  { name: 'Little Tokyo Melawai',           p: toXZ(106.80170, -6.24440), r: 215, w: 8.0, stand: 76 },
-];
-const HALTE_HUBS = HALTE_OSM.map(h => h.c).concat(STOPS.map(s => [s.x, s.z]));
+const GBK_C = toXZ(106.80250, -6.21860);
+const IST_POS = toXZ(106.83135, -6.17020);
 const SW_ONLY = WALK_SEGS.slice(0, NON_XW_COUNT);
-const WALK_W = SW_ONLY.map(seg => {
-  let mult = seg.kind === 'foot' ? 1.55 : 1.0;
-  for (const h of JAK_HUBS) { const d = Math.hypot(seg.midX - h.p[0], seg.midZ - h.p[1]); if (d < h.r) mult = Math.max(mult, h.w); }
-  for (const hc of HALTE_HUBS) { if (Math.hypot(seg.midX - hc[0], seg.midZ - hc[1]) < 65) { mult = Math.max(mult, 3.0); break; } }
-  if (seg.midXws || seg.out[0].some(o => o.seg.kind === 'xw') || seg.out[1].some(o => o.seg.kind === 'xw')) mult *= 1.35;
-  return seg.pl.L * mult;
-});
-/* Partisi regional (Jakpus / Jakbar / Jaksel) agar pejalan kaki trotoar terjamin padat & merata ke SELURUH wilayah! */
-const SW_REG = { jakpus: [], jakbar: [], jaksel: [] };
-const SW_REG_W = { jakpus: [], jakbar: [], jaksel: [] };
-const SW_REG_TOT = { jakpus: 0, jakbar: 0, jaksel: 0 };
-for (let i = 0; i < SW_ONLY.length; i++) {
-  const seg = SW_ONLY[i], w = WALK_W[i];
-  const rg = seg.midZ > 2600 ? 'jaksel' : seg.midX < -1300 ? 'jakbar' : 'jakpus';
-  seg.reg = rg;
-  SW_REG[rg].push(seg);
-  SW_REG_W[rg].push(w);
-  SW_REG_TOT[rg] += w;
-}
-const WALKW = WALK_W.reduce((s, w) => s + w, 0);
-const pickWalkSeg = (rg = null) => {
-  if (rg && SW_REG[rg] && SW_REG[rg].length) {
-    const arr = SW_REG[rg], ws = SW_REG_W[rg];
-    let t = R() * SW_REG_TOT[rg];
-    for (let i = 0; i < arr.length; i++) { t -= ws[i]; if (t <= 0) return arr[i]; }
-    return arr[arr.length - 1];
-  }
-  let t = R() * WALKW;
-  for (let i = 0; i < SW_ONLY.length; i++) { t -= WALK_W[i]; if (t <= 0) return SW_ONLY[i]; }
-  return SW_ONLY[0];
-};
-
-const PEDS = [];
 const UMB_PAL = ['#c62828', '#1565c0', '#f9a825', '#00838f', '#6a1b9a', '#cfd8dc', '#2e7d32', '#ad1457'];
 const KOKO_PAL = ['#f5f5f2', '#ecebe4', '#e3ebe6', '#f2efe6', '#dde5e8'];
 const SPORT_PAL = ['#ff5252', '#2979ff', '#00e676', '#ffab00', '#f5f5f5', '#00bcd4', '#e040fb'];
 const COMMUTER_PAL = ['#f3f4f6', '#dbeafe', '#1e3a5f', '#374151', '#8b5e3c', '#991b1b', '#0f766e', '#d97706', '#e5e7eb', '#4338ca', '#b45309', '#be185d'];
-const BENCH_KINDS = new Set(['bench', 'monas', 'amphi', 'shelter', 'skydeck', 'ojol', 'halte', 'thamrin', 'warung', 'pkl']);
-const makeUmbCol = () => new THREE.Color(pick(UMB_PAL, UMB_PAL.map(() => 1)));
-const makePedCol = () => (R() < 0.65 ? new THREE.Color(pick(COMMUTER_PAL, COMMUTER_PAL.map(() => 1))) : new THREE.Color().setHSL(R(), rr(0.18, 0.62), rr(0.32, 0.78)));
+const BENCH_KINDS = new Set(['bench', 'monas', 'amphi', 'shelter', 'skydeck', 'ojol', 'halte', 'thamrin', 'warung', 'pkl', 'cafe_chair', 'patio_chair', 'terrace_chair', 'warteg_bench']);
+const DINING_SEAT_KINDS = new Set(['cafe_chair', 'patio_chair', 'terrace_chair', 'warteg_bench', 'warung', 'pkl']);
+const _PAL_COMMUTER_COL = COMMUTER_PAL.map(h => new THREE.Color(h));
+const _PAL_SPORT_COL = SPORT_PAL.map(h => new THREE.Color(h));
+const _PAL_KOKO_COL = KOKO_PAL.map(h => new THREE.Color(h));
+const _PAL_UMB_COL = UMB_PAL.map(h => new THREE.Color(h));
 
-/* 1) Pejalan kaki trotoar + penyeberang zebra cross + pelari (seimbang antar wilayah: 28% Jakpus, 27% Jakbar, 45% Jaksel!) */
-await tick0();
-const _pedScale = CFG.mobileUltra ? 0.18 : (CFG.mobileLite ? 0.32 : 1.0);
-const _sPed = n => Math.max(1, Math.round(n * _pedScale));
-const NP = SW_ONLY.length ? CFG.peds : 0;
-const PED_REG_QUOTA = [['jakpus', 0.28], ['jakbar', 0.27], ['jaksel', 0.45]];
-let _pedYt = performance.now();
-for (const [rg, frac] of PED_REG_QUOTA) {
-  const cnt = Math.round(NP * frac);
-  for (let i = 0; i < cnt; i++) {
-    if ((i & 255) === 0 && performance.now() - _pedYt > 10) { await tick0(); _pedYt = performance.now(); }
-    const seg = pickWalkSeg(rg);
-    if (!seg) continue;
-    const s0 = R() * seg.pl.L;
-    const d0 = R() < 0.5 ? 1 : -1;
-    seg.pl.atInto(s0, _pedAt);
-    const lat = rr(-0.32, 0.32);
-    const isJogger = R() < (rg === 'jaksel' ? 0.085 : 0.060);
-    PEDS.push({
-      id: PEDS.length, stand: 0, seg, s: s0, d: d0,
-      v: isJogger ? rr(2.15, 2.75) : rr(1.05, 1.58),
-      isJogger, lat,
-      x: _pedAt[0] + _pedAt[3] * lat, y: seg.y, z: _pedAt[1] - _pedAt[2] * lat,
-      yaw: Math.atan2(-_pedAt[3] * d0, _pedAt[2] * d0), mv: 1,
-      ph: rr(0, 62.8), st: 'walk', stT: rr(2, 18), sitK: 0, seatIdx: -1,
-      nextSeg: null, nextEnterEnd: 0, waitXwT: 0, tx: 0, tz: 0,
-      col: isJogger ? new THREE.Color(pick(SPORT_PAL, SPORT_PAL.map(() => 1))) : makePedCol(),
-      hasUmb: R() < 0.72, umbK: 0, umbCol: makeUmbCol()
-    });
-  }
-}
-
-/* 1B) EVENT KOTA HARIAN 1: PELARI RING ROAD SUGBK & HUTAN KOTA GBK (05:30-09:15 Pagi & 16:15-19:45 Sore!)
-   Berlari langsung di atas jalur pejalan kaki / Ring Road OSM GBK (100% bebas tembus kolom stadion & pepohonan!) */
-const GBK_C = toXZ(106.80250, -6.21860);
-{
-  const GBK_SW = SW_ONLY.filter(seg => Math.hypot(seg.midX - GBK_C[0], seg.midZ - GBK_C[1]) < 360);
-  if (GBK_SW.length) {
-    const _nGbk = _sPed(155);
-    for (let i = 0; i < _nGbk; i++) {
-      const seg = GBK_SW[Math.floor(R() * GBK_SW.length)];
-      const s0 = R() * seg.pl.L, d0 = R() < 0.65 ? 1 : -1, lat = rr(-0.32, 0.32);
-      seg.pl.atInto(s0, _pedAt);
-      PEDS.push({
-        id: PEDS.length, role: 'gbk_jog', stand: 0, seg, s: s0, d: d0,
-        v: rr(2.25, 3.15), isJogger: true, lat,
-        x: _pedAt[0] + _pedAt[3] * lat, y: seg.y, z: _pedAt[1] - _pedAt[2] * lat,
-        yaw: Math.atan2(-_pedAt[3] * d0, _pedAt[2] * d0), mv: 1,
-        ph: rr(0, 62.8), st: 'walk', stT: 99, sitK: 0, seatIdx: -1,
-        nextSeg: null, nextEnterEnd: 0, waitXwT: 0, tx: 0, tz: 0,
-        col: new THREE.Color(pick(SPORT_PAL, SPORT_PAL.map(() => 1))),
-        hasUmb: false, umbK: 0, umbCol: makeUmbCol()
-      });
-    }
-  }
-}
-
-/* 1B2) PENGUNJUNG AKTIF TRIBECA PARK & GARDEN SHOPPING ARCADE (berjalan santai di jalur berliku Tribeca & bulevar GSA siang-malam!) */
-{
-  const TRIB_SW = SW_ONLY.filter(seg => seg.midX > -4330 && seg.midX < -4025 && seg.midZ > -890 && seg.midZ < -605);
-  if (TRIB_SW.length) {
-    const _nTrib = _sPed(68);
-    for (let i = 0; i < _nTrib; i++) {
-      const seg = TRIB_SW[Math.floor(R() * TRIB_SW.length)];
-      const s0 = R() * seg.pl.L, d0 = R() < 0.5 ? 1 : -1, lat = rr(-0.28, 0.28);
-      seg.pl.atInto(s0, _pedAt);
-      PEDS.push({
-        id: PEDS.length, stand: 0, seg, s: s0, d: d0,
-        v: rr(0.95, 1.42), isJogger: false, lat,
-        x: _pedAt[0] + _pedAt[3] * lat, y: seg.y, z: _pedAt[1] - _pedAt[2] * lat,
-        yaw: Math.atan2(-_pedAt[3] * d0, _pedAt[2] * d0), mv: 1,
-        ph: rr(0, 62.8), st: 'walk', stT: rr(8, 22), sitK: 0, seatIdx: -1,
-        nextSeg: null, nextEnterEnd: 0, waitXwT: 0, tx: 0, tz: 0,
-        col: makePedCol(), hasUmb: R() < 0.65, umbK: 0, umbCol: makeUmbCol()
-      });
-    }
-  }
-}
-
-/* 1C) EVENT KOTA HARIAN 2: ARUS KOMUTER KANTOR JAM SIBUK & MAKAN SIANG (SCBD, Sudirman, MRT Istora/Senayan/ASEAN/Blok M, Dukuh Atas, Palmerah) */
-{
-  const RUSH_ZONES = [
-    toXZ(106.8096, -6.2248), // SCBD Pacific Place / BEI
-    toXZ(106.8068, -6.2292), // SCBD District 8 / Ashta
-    toXZ(106.8087, -6.2223), // MRT Istora Mandiri
-    toXZ(106.8016, -6.2275), // Bundaran Senayan / MRT Senayan
-    toXZ(106.7985, -6.2392), // CSW / MRT ASEAN
-    toXZ(106.7997, -6.2442), // MRT Blok M BCA
-    toXZ(106.7974, -6.2073), // Stasiun Palmerah
-    toXZ(106.8229, -6.2007), // MRT Dukuh Atas
-    toXZ(106.8230, -6.1950), // Bundaran HI / Thamrin
-    toXZ(106.8124, -6.2082), // Bendungan Hilir
-  ];
-  const RUSH_SW = SW_ONLY.filter(seg => RUSH_ZONES.some(z => Math.hypot(seg.midX - z[0], seg.midZ - z[1]) < 240));
-  const OFFICE_PAL = ['#f8fafc', '#e2e8f0', '#dbeafe', '#1e3a5f', '#1e293b', '#334155', '#0f766e', '#7c2d12', '#f1f5f9'];
-  if (RUSH_SW.length) {
-    const _nRush = _sPed(240);
-    for (let i = 0; i < _nRush; i++) {
-      const seg = RUSH_SW[Math.floor(R() * RUSH_SW.length)];
-      const s0 = R() * seg.pl.L, d0 = R() < 0.5 ? 1 : -1, lat = rr(-0.34, 0.34);
-      seg.pl.atInto(s0, _pedAt);
-      PEDS.push({
-        id: PEDS.length, role: 'rush_commuter', stand: 0, seg, s: s0, d: d0,
-        v: rr(1.38, 1.82), lat,
-        x: _pedAt[0] + _pedAt[3] * lat, y: seg.y, z: _pedAt[1] - _pedAt[2] * lat,
-        yaw: Math.atan2(-_pedAt[3] * d0, _pedAt[2] * d0), mv: 1,
-        ph: rr(0, 62.8), st: 'walk', stT: rr(12, 30), sitK: 0, seatIdx: -1,
-        nextSeg: null, nextEnterEnd: 0, waitXwT: 0, tx: 0, tz: 0,
-        col: new THREE.Color(pick(OFFICE_PAL, OFFICE_PAL.map(() => 1))),
-        hasUmb: R() < 0.80, umbK: 0, umbCol: makeUmbCol()
-      });
-    }
-  }
-}
-
-/* 2) Jumat Siang Istiqlal: 180 jamaah berbaju koko/putih berjalan di trotoar sekitar Istiqlal */
-const IST_POS = toXZ(106.83135, -6.17020);
-const IST_WALK = SW_ONLY.filter(seg => Math.hypot(seg.midX - IST_POS[0], seg.midZ - IST_POS[1]) < 480);
-if (IST_WALK.length) {
-  const _nIst = _sPed(180);
-  for (let i = 0; i < _nIst; i++) {
-    const seg = IST_WALK[Math.floor(R() * IST_WALK.length)];
-    const s0 = R() * seg.pl.L, d0 = R() < 0.5 ? 1 : -1, lat = rr(-0.30, 0.30);
-    seg.pl.atInto(s0, _pedAt);
-    PEDS.push({
-      id: PEDS.length, role: 'jumat', stand: 0, seg, s: s0, d: d0, v: rr(1.05, 1.45), lat,
-      x: _pedAt[0] + _pedAt[3] * lat, y: seg.y, z: _pedAt[1] - _pedAt[2] * lat,
-      yaw: Math.atan2(-_pedAt[3] * d0, _pedAt[2] * d0), mv: 1,
-      ph: rr(0, 62.8), st: 'walk', stT: 99, sitK: 0, seatIdx: -1,
-      nextSeg: null, nextEnterEnd: 0, waitXwT: 0, tx: 0, tz: 0,
-      col: new THREE.Color(pick(KOKO_PAL, KOKO_PAL.map(() => 1))),
-      hasUmb: R() < 0.65, umbK: 0, umbCol: makeUmbCol()
-    });
-  }
-}
-
-/* 3) Minggu Pagi CFD Thamrin-Sudirman: 220 pelari & pejalan kaki di koridor CFD tertutup kendaraan */
-if (CFD_EDGES.length) {
-  const _nCfd = _sPed(220);
-  for (let i = 0; i < _nCfd; i++) {
-    const e = CFD_EDGES[Math.floor(R() * CFD_EDGES.length)];
-    const s0 = R() * e.pl.L, d0 = R() < 0.5 ? 1 : -1;
-    const lat = rr(-0.42, 0.42) * Math.max(2.0, e.r.w);
-    e.pl.atInto(s0, _pedAt);
-    PEDS.push({
-      id: PEDS.length, role: 'cfd', stand: 0, cfdE: e, s: s0, d: d0, v: rr(1.55, 2.85), lat,
-      x: _pedAt[0] + _pedAt[3] * lat, y: e.rd.y0 + 0.02, z: _pedAt[1] - _pedAt[2] * lat,
-      yaw: Math.atan2(-_pedAt[3] * d0, _pedAt[2] * d0), mv: 1,
-      ph: rr(0, 62.8), st: 'walk', stT: 99, sitK: 0, seatIdx: -1,
-      col: new THREE.Color(pick(SPORT_PAL, SPORT_PAL.map(() => 1))),
-      hasUmb: R() < 0.40, umbK: 0, umbCol: makeUmbCol()
-    });
-  }
-}
-
-/* 4) ZERO STATIC DECORATIVE LOITERERS (`stand = 1` / `HSTAND` / `EXTRA_STAND` / `WEST_HANGOUTS` / `NIGHT_HANGOUT_ZONES` PURGED!):
-      100% of human NPCs in JakSim (including Bundaran HI Halte, malls, parks, stations, benches, and night hubs)
-      are unified destination-driven persistent agents walking along the 3D walkable graph, climbing ramps/stairs,
-      sitting on real benches, riding real TransJakarta/MRT/LRT/KRL/Gojek/Grab, and entering/exiting real portals! */
+/* ============================================================================
+   CITYWIDE SPATIAL INTELLIGENCE, SEMANTIC 3D NAV GRAPH & WORKER CROWD NAVIGATOR
+   Indexes 100% of Jakarta buildings (MODB + bespoke landmarks + late subzones),
+   parks, transit haltes, passenger rail stations (depot excluded) & PKL anchors!
+   ============================================================================ */
 const PKL_DATA = window.__PKL_SPOTS || [];
+const PASSENGER_RAIL_STATIONS = RAIL_STATIONS.filter(st => !isDepotStation(st));
+const CITY_INTEL = new CitywideAffordanceRegistry(256);
+CITY_INTEL.ingestBuildings(ctx.MODB || [], ctx.PARCEL_STORE || null);
+if (typeof CITY_INTEL.ingestBespokeBuildings === 'function') {
+  CITY_INTEL.ingestBespokeBuildings(ctx.WORLD_B_EXTRA_BLDG || [], ctx.PARCEL_STORE || null, { bespokeIds: ctx.BESPOKE_DET_IDS || null });
+}
+CITY_INTEL.ingestWorldVenues(WORLD_ANCHORS?.venues || []);
+CITY_INTEL.ingestInteractions(WORLD_ANCHORS?.interactions || []);
+CITY_INTEL.ingestParks(ctx.GREEN || []);
+CITY_INTEL.ingestTransit(HALTE_DECKS, PASSENGER_RAIL_STATIONS, STOPS || []);
+CITY_INTEL.ingestPklSpots(WORLD_ANCHORS?.pklSpots || []);
+const _semGraph = buildSemanticWalkGraph({
+  roads: ROADS,
+  sidewalks: SIDEWALKS,
+  crosswalks: CROSSWALKS,
+  jpoStairs: WORLD_ANCHORS?.jpoStairs || [],
+  halteDecks: HALTE_DECKS,
+  halteEvents: WORLD_ANCHORS?.halteEvents || null,
+  railStations: PASSENGER_RAIL_STATIONS,
+  roadNear,
+});
+ctx.CITY_INTEL = CITY_INTEL;
+ctx.CITY_INTELLIGENCE = CITY_INTEL;
+ctx.WALK_3D_NAV = _semGraph.nav;
+ctx.SEMANTIC_WALK_GRAPH = _semGraph;
+await tick0();
+
+const MAX_ACTIVE_SLOTS = CFG.mobileLite ? Math.max(DEFAULT_MOBILE_ACTIVE_SLOTS, 420) : Math.max(DEFAULT_DESKTOP_ACTIVE_SLOTS, 1400);
+const CITIZEN_CAPACITY = CFG.mobileLite ? Math.max(DEFAULT_MOBILE_CITIZENS, 12000) : Math.max(DEFAULT_DESKTOP_CITIZENS, 36000);
+const EXTRA_PED_CAP = CFG.mobileLite ? 128 : 256;
+const MAX_PEDS = Math.max(1, MAX_ACTIVE_SLOTS + EXTRA_PED_CAP);
+
+const localCrowdNav = createLocalCrowdNavigator({
+  maxAgents: CFG.mobileLite ? 256 : 768,
+  useWorker: false, // Synchronous Micro ORCA (<1.1ms) avoids idle worker RAM & per-tick setVehicles IPC copies!
+});
+localCrowdNav.loadNavGraph(_semGraph.nav.exportCompactBuffers ? _semGraph.nav.exportCompactBuffers() : _semGraph.nav);
+localCrowdNav.obstacles.sampleHazardField = (x, y, z, out) => wCtx.sampleHazard(x, y, z, out);
+localCrowdNav.syncObstacles({
+  treeData: ctx.TREEDATA || null,
+  extraTrees: ctx.state?.EXTRA_TREES || null,
+  props: SEATS,
+});
+ctx.localCrowdNav = localCrowdNav;
+
+/* ============================================================================
+   3-TIER PERSISTENT CITIZEN LEDGER (24k Desktop / 8k Mobile Across All 51.48 km²)
+   Retires central landmark hoarding (60 JAK_HUBS circles + static event pools):
+   every Jakarta region & future map expansion is populated proportionally!
+   ============================================================================ */
+await tick0();
+/* Logical population: census, trip demand and OD for the whole registry. The ledger below materializes
+   citizens from it and traffic draws spawn cells and destinations from it (one population, no side pools). */
+const populationField = createPopulationField().build(CITY_INTEL);
+ctx.populationField = populationField;
+if (typeof window !== 'undefined') window.__populationAudit = () => populationField.getAudit();
+const citizenLedger = createCitizenLedger({
+  capacity: CITIZEN_CAPACITY,
+  maxActiveSlots: MAX_ACTIVE_SLOTS,
+  registry: CITY_INTEL,
+});
+citizenLedger.seedCitywide(CITY_INTEL, wCtx);
+ctx.citizenLedger = citizenLedger;
+
+/* Live GPU per-building occupancy DataTexture (512x512 RGBA8, vertex-sampled -> 0 extra fragment samplers!) */
+const bldgOccGpu = createBuildingOccupancyGpu(ctx, CITY_INTEL);
+/* One daily rhythm: the field counts people with the same per-kind schedule the windows show. */
+populationField.scheduleFn = computeBuildingOccTexel;
+ctx.bldgOccGpu = bldgOccGpu;
+if (typeof window !== 'undefined') window.__bldgOccAudit = () => bldgOccGpu.getAudit();
+bldgOccGpu.update(wCtx, 0);
+
 const tjNpcCtrl = createTransJakartaNpcController(ctx, {
   inHalteDeck, reserveNearestSeat, releaseSeat, SEATS,
   findNearestWalkSeg: _findNearestWalkSeg,
   projectOnSeg: _projectOnSeg,
 });
-tjNpcCtrl.spawnAttendants(PEDS);
+tjNpcCtrl.spawnAttendants();
+ctx.tjNpcCtrl = tjNpcCtrl;
 
-if (CFG.mobileLite) {
-  const maxMobilePeds = CFG.mobileUltra ? 650 : 1400;
-  if (PEDS.length > maxMobilePeds) {
-    const kept = [];
-    const stride = PEDS.length / maxMobilePeds;
-    for (let i = 0; i < maxMobilePeds; i++) {
-      const p = PEDS[Math.min(PEDS.length - 1, Math.floor(i * stride))];
-      p.id = i;
-      if (p.seatIdx >= 0 && SEATS[p.seatIdx]) SEATS[p.seatIdx].occ = i;
-      kept.push(p);
-    }
-    PEDS.length = 0;
-    for (let i = 0; i < kept.length; i++) PEDS.push(kept[i]);
-  }
+/* Active promoted pedestrian pool + O(k_visible) 256m Spatial PED_TILES Grid */
+const PEDS = [];
+const ACTIVE_SLOTS = new Array(MAX_ACTIVE_SLOTS);
+for (let i = 0; i < MAX_ACTIVE_SLOTS; i++) {
+  ACTIVE_SLOTS[i] = {
+    slotIdx: i,
+    active: false,
+    id: i,
+    citizenId: -1,
+    seed: 0,
+    arch: 0,
+    archetype: 0,
+    role: 'citizen',
+    stand: 0,
+    seg: null,
+    prevSeg: null,
+    s: 0,
+    d: 1,
+    v: 1.32,
+    speed: 0,
+    isJogger: false,
+    lat: 0,
+    x: 0, y: 0.24, z: 0,
+    yaw: 0,
+    yawRate: 0,
+    prevYaw: 0,
+    mv: 0,
+    mvSmooth: 0,
+    ph: 0,
+    stridePh: 0,
+    st: 'walk',
+    stT: 12,
+    sitK: 0,
+    sitAct: 0,
+    seatIdx: -1,
+    interSpot: null,
+    waiterTable: null,
+    waiterLeg: 0,
+    styleId: 0,
+    profileKey: 'office',
+    propKind: 'none',
+    scaleX: 1.0, scaleY: 1.0, scaleZ: 1.0,
+    nextSeg: null,
+    nextEnterEnd: 0,
+    waitXwT: 0,
+    xwPause: 1.1,
+    tx: 0, tz: 0,
+    goalX: NaN, goalZ: NaN,
+    destAffId: -1,
+    destKind: null,
+    destPortal: null,
+    portal: null,
+    homeAffId: -1,
+    workAffId: -1,
+    mosqueAffId: -1,
+    parkAffId: -1,
+    transitAffId: -1,
+    insideAffId: -1,
+    tripMode: null,
+    tripLeg: 0,
+    locMode: LOC_WALK,
+    tier: TIER_MESO,
+    healthState: HEALTH_ALIVE,
+    lastDisasterId: 0,
+    disasterPose: 'none',
+    _skeletalRig: true,
+    _anim: null,
+    _visSnap: false,
+    _prevX: 0, _prevY: 0, _prevZ: 0, _prevYaw: 0, _prevScale: 1.05,
+    _tk: -1, _ti: -1, _stepF: -1,
+    onDeck: false, deckId: -1, tjRamp: null, tjRampStage: 0, tjRampS: 0,
+    tjBusId: -1, tjOriginDeck: -1, tjDestDeckId: -1, doorRef: null,
+    railStation: null, railDestSt: null, railTrainId: -1, railOriginId: null,
+    railDoorSpot: null, railTargetY: NaN, _railOnStair: false, _railStairS: 0,
+    hailReq: null,
+    hasUmb: false, hasUmbrella: false, hasPhone: true, hasPoncho: false,
+    umbK: 0, rainGear: 0, lean: 0, pitchLean: 0, slope: 0,
+    actHash: 0,
+    col: new THREE.Color(0xdbeafe),
+    umbCol: new THREE.Color(0x1565c0),
+  };
 }
+const _slotByCitizen = new Map();
 
-/* O(k_visible) 256m Spatial Pedestrian Grid (eliminates 11,200-ped full-city scan every frame!) */
-await tick0();
 const PED_TILE_SZ = 256;
 const _ptNx = Math.max(1, Math.ceil((SX1 - SX0) / PED_TILE_SZ));
 const _ptNz = Math.max(1, Math.ceil((SZ1 - SZ0) / PED_TILE_SZ));
@@ -2029,9 +2004,8 @@ const _pedEnsureTile = tk => {
   }
   return tl;
 };
-const _pedRebucket = p => {
-  const nk = _pedTileKey(p.x, p.z);
-  if (nk === p._tk) return;
+const _pedRemoveFromTile = p => {
+  if (p._tk < 0) return;
   const oldTl = PED_TILE_GRID[p._tk];
   if (oldTl) {
     const oi = p._ti, arr = oldTl.list, last = arr.length - 1;
@@ -2040,98 +2014,742 @@ const _pedRebucket = p => {
       arr.pop();
     }
   }
+  p._tk = -1;
+  p._ti = -1;
+};
+const _pedRebucket = p => {
+  const nk = _pedTileKey(p.x, p.z);
+  if (nk === p._tk) return;
+  _pedRemoveFromTile(p);
   const newTl = _pedEnsureTile(nk);
   p._tk = nk;
   p._ti = newTl.list.length;
   newTl.list.push(p);
 };
-for (let i = 0; i < PEDS.length; i++) {
-  const p = PEDS[i];
-  const tk = _pedTileKey(p.x, p.z);
-  const tl = _pedEnsureTile(tk);
-  p._tk = tk;
-  p._ti = tl.list.length;
-  p._stepF = -1;
-  p.arch = assignAgentArchetype(p.role, p.id);
-  p.actHash = Math.abs(Math.sin((p.id + 1) * 12.9898 + (p.ph || 0) * 78.233)) % 1;
-  p.stridePh = p.ph || 0;
-  p.speed = 0;
-  p.mvSmooth = 0;
-  p.lean = 0;
-  p.rainGear = 0;
-  p.hasPoncho = (!p.hasUmb && ((p.id * 2654435761) >>> 0) % 100 < 34);
-  p._visSnap = false;
-  tl.list.push(p);
-}
 let _pedStepId = 0;
 
-const NPT = PEDS.length;
-const EXTRA_PED_CAP = 512;
-const MAX_PEDS = Math.max(1, NPT + EXTRA_PED_CAP);
-const pedMesh = new THREE.InstancedMesh(pedGeo, pedMat, MAX_PEDS); pedMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-const pedAttr = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PEDS * 4), 4); pedAttr.setUsage(THREE.DynamicDrawUsage); pedMesh.geometry.setAttribute('aPed', pedAttr);
-const pedAttr2 = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PEDS * 4), 4); pedAttr2.setUsage(THREE.DynamicDrawUsage); pedMesh.geometry.setAttribute('aPed2', pedAttr2);
-PEDS.forEach((p, i) => pedMesh.setColorAt(i, p.col)); if (pedMesh.instanceColor) pedMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-pedMesh.castShadow = true; pedMesh.userData.dyn = true; pedMesh.receiveShadow = true; pedMesh.frustumCulled = false; pedMesh.layers.set(1); scene.add(pedMesh);
-
-const _humanPool = new HumanInterpPool(MAX_PEDS);
-const _pedSep = new PedSeparationGrid(Math.max(4096, MAX_PEDS), 8192, 2.5);
-const _pedSepOut = [0, 0];
-const _pedGestTmp = { hail: false, board: false, slope: 0 };
-const _wCtx = {};
-const _pedSample = { x: 0, y: 0, z: 0, yaw: 0, mv: 0, ph: 0, sit: 0, umb: 0, lean: 0, pitch: 0, scale: 1, seed: 0, actM: 0, rainGear: 0 };
-const _pedLodCounts = { near: 0, mid: 0, far: 0, indoor: 0 };
-let _pedAlphaLast = 1.0;
-
-/* ============================================================================
-   CITYWIDE SPATIAL INTELLIGENCE & ZERO-CAP SEMANTIC AFFORDANCE REGISTRY
-   Indexes ALL ~96,000+ Jakarta buildings (with JKP7 PARCEL_STORE frontages),
-   ALL 217 parks, ALL 1,067 transit stops/haltes, ALL rail stations & ALL PKL spots!
-   ============================================================================ */
-const CITY_INTEL = new CitywideAffordanceRegistry(256);
-CITY_INTEL.ingestBuildings(ctx.MODB || [], ctx.PARCEL_STORE || null);
-CITY_INTEL.ingestParks(ctx.GREEN || []);
-CITY_INTEL.ingestTransit(HALTE_DECKS, RAIL_STATIONS, STOPS || []);
-CITY_INTEL.ingestPklSpots(WORLD_ANCHORS?.pklSpots || []);
-const _walk3dConnectors = build3DWalkConnectors({
-  roads: ROADS,
-  jpoStairs: WORLD_ANCHORS?.jpoStairs || [],
-  halteDecks: HALTE_DECKS,
-  railStations: RAIL_STATIONS,
-});
-ctx.CITY_INTELLIGENCE = CITY_INTEL;
-ctx.WALK_3D_NAV = _walk3dConnectors.nav;
-
-/* Bind persistent home/work/park/mosque/transit profiles to EVERY unified citizen agent (time-sliced)! */
-let _bindYt = performance.now();
-for (let i = 0; i < PEDS.length; i++) {
-  if ((i & 255) === 0 && performance.now() - _bindYt > 10) { await tick0(); _bindYt = performance.now(); }
-  bindPersistentCitizenProfile(PEDS[i], CITY_INTEL, R);
+function _hashU32(n) {
+  let x = (n | 0) ^ 0x9e3779b9;
+  x = Math.imul(x ^ (x >>> 16), 0x85ebca6b);
+  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
+  return (x ^ (x >>> 16)) >>> 0;
 }
 
-/* Incrementally refresh seats, halte decks & PKL anchors whenever Stage-1 West/South stream in! */
+function _onCitizenPromote(cid, slotIdx, ledger) {
+  const p = ACTIVE_SLOTS[slotIdx];
+  if (!p) return;
+  ledger.readCitizenInto(cid, p);
+  p.active = true;
+  p.id = cid;
+  p.citizenId = cid;
+  p.hasUmb = !!p.hasUmbrella;
+  p._skeletalRig = true;
+  p.isJogger = p.arch === 5;
+  p.role = p.arch === 5 ? 'jogger' : 'citizen';
+
+  const h1 = _hashU32(p.seed || (cid + 1));
+  const h2 = _hashU32((p.seed || cid) ^ 0x51f15e1d);
+  p.ph = (h1 % 6283) * 0.01;
+  p.stridePh = p.ph;
+  p.actHash = (h2 & 0xffff) / 65536;
+  const prof = resolveJakartaProfile(p.seed || (cid + 1), p.arch, -1);
+  p.styleId = prof.id;
+  p.profileKey = prof.key;
+  p.propKind = prof.prop;
+  const ciInc = populationField?.cellAt ? populationField.cellAt(p.x, p.z) : -1;
+  const cellInc = (ciInc >= 0 && populationField.cellIncome) ? populationField.cellIncome[ciInc] : 0.4;
+  const gTr = generateContinuousHumanTraits(p.seed || (cid + 1), p.arch, prof.id, cellInc, wCtx.jumatK > 0.45, false);
+  p._seed24 = gTr.seed24;
+  p._traitWord = gTr.traitWord;
+  p._ageNorm = gTr.ageNorm;
+  p._buildNorm = gTr.buildNorm;
+  p.scaleX = gTr.scaleX;
+  p.scaleY = gTr.scaleY;
+  p.scaleZ = gTr.scaleZ;
+  if (wCtx.jumatK > 0.45 && (h1 & 7) < 2 && prof.id !== PROFILE_SATPAM && prof.id !== PROFILE_WAITER && prof.id !== PROFILE_OJOL) {
+    p.col.copy(_PAL_KOKO_COL[h1 % _PAL_KOKO_COL.length]);
+  } else {
+    p.col.setRGB(gTr.rgb[0], gTr.rgb[1], gTr.rgb[2]);
+  }
+  p.umbCol.copy(_PAL_UMB_COL[h2 % _PAL_UMB_COL.length]);
+
+  p.goalX = p.destX;
+  p.goalZ = p.destZ;
+  p.v = (p.isJogger ? 2.20 : 1.18) * prof.speedMul * gTr.speedMul;
+  p.lat = (((h2 >>> 8) & 255) / 255 - 0.5) * 0.60;
+  p.seatIdx = -1;
+  p.interSpot = null;
+  p.waiterTable = null;
+  p.waiterLeg = 0;
+  p.hailReq = null;
+  p.portal = null;
+  p.tjRamp = null;
+  p.railStation = null;
+  p.onDeck = false;
+  p.deckId = -1;
+  p.sitK = 0;
+  p.umbK = 0;
+  p.rainGear = 0;
+  p.mv = 0;
+  p.mvSmooth = 0;
+  p._visSnap = false;
+  p._anim = null;
+
+  /* Ground citizen cleanly onto nearest walkable segment at their exact live Macro position */
+  const nearSw = _findNearestWalkSeg(p.x, p.z, SW_ONLY[h1 % Math.max(1, SW_ONLY.length)] || null, 110);
+  if (nearSw) {
+    const pr = _projectOnSeg(nearSw, p.x, p.z);
+    p.seg = nearSw;
+    p.s = pr.s;
+    p.d = (h1 & 1) ? 1 : -1;
+    if (p.healthState !== HEALTH_CASUALTY && p.healthState !== HEALTH_INCAPACITATED) {
+      p.x = pr.x;
+      p.z = pr.z;
+    }
+    p.y = pr.y;
+  } else {
+    p.seg = SW_ONLY[0] || null;
+    p.s = 0;
+    p.y = 0.24;
+  }
+
+  /* Restore persistent disaster casualty / injury / evacuation state without resetting identity! */
+  if (p.healthState === HEALTH_CASUALTY) {
+    p.disasterPose = 'casualty';
+    p.st = 'casualty';
+    p.stT = 9999;
+  } else if (p.healthState === HEALTH_INCAPACITATED) {
+    p.disasterPose = 'fall_prone';
+    p.st = 'casualty';
+    p.stT = 9999;
+  } else if (p.locMode === LOC_EVAC) {
+    p.disasterPose = 'startled';
+    p.st = 'walk';
+    p.stT = 18;
+  } else {
+    p.disasterPose = 'none';
+    p.st = 'walk';
+    p.stT = 6 + (h2 % 16);
+    p.tripMode = p.locMode === LOC_TRANSIT_TJ ? 'transit_tj'
+      : (p.locMode === LOC_TRANSIT_RAIL ? 'transit_rail' : null);
+  }
+  p.prevYaw = p.yaw;
+
+  _slotByCitizen.set(cid, p);
+  p._pedsIdx = PEDS.length;
+  PEDS.push(p);
+  _pedRebucket(p);
+}
+
+function _onCitizenDemote(cid, slotIdx, ledger) {
+  const p = ACTIVE_SLOTS[slotIdx];
+  if (!p || !p.active) return;
+  if (p.seatIdx >= 0) releaseSeat(p);
+  if (p.interSpot) releaseInteraction(p);
+  /* Strict 1:1 passenger conservation across camera pans: cleanly detach any live transit/ride-hail ownership */
+  if (p.hailReq && p.hailReq.pedId === p.id) {
+    const bridge = ctx.tripBridge;
+    if (bridge && p.hailReq.vehUid >= 0) bridge.clearVehicleRouteOverride(p.hailReq.vehUid);
+    const veh = bridge?.getVehicleByUid?.(p.hailReq.vehUid) || null;
+    if (p.st === 'in_vehicle') txMgr.completeRideHailAlight(p.hailReq, veh);
+    else txMgr.cancelRideHail(p.hailReq, veh);
+    p.hailReq = null;
+  }
+  if (p.doorRef) {
+    const q = tjNpcCtrl.doorQueues?.get(p.doorRef);
+    if (q) {
+      const qi = q.indexOf(p.id);
+      if (qi >= 0) q.splice(qi, 1);
+    }
+    p.doorRef = null;
+  }
+  if (p.tjBusId >= 0 || p.railTrainId >= 0 || p.st === 'riding_tj' || p.st === 'board_bus' || p.st === 'alight_bus'
+      || p.st === 'riding_rail' || p.st === 'rail_board' || p.st === 'rail_alight') {
+    /* Convert departing Micro riders into lightweight macro rider counts on their bus/train (ZERO empty arrivals!) */
+    if (p.st === 'riding_tj' && p.tjBusId >= 0) {
+      const bv = ctx.tripBridge?.getBusByUid?.(p.tjBusId) || null;
+      if (bv) bv._macroRiders = Math.min(48, (bv._macroRiders || 0) + 1);
+    } else if (p.st === 'riding_rail' && p.railTrainId >= 0) {
+      const tr = ctx.TRAINS?.[p.railTrainId] || null;
+      if (tr) tr._macroRiders = Math.min(180, (tr._macroRiders || 0) + 1);
+    }
+    txMgr.releaseCitizen(p.id);
+    p.tjBusId = -1;
+    p.railTrainId = -1;
+  }
+  p.onDeck = false;
+  p.deckId = -1;
+  p.railStation = null;
+
+  if (p.st === 'inside_portal' && p.insideAffId >= 0) {
+    p.locMode = LOC_INDOOR;
+  } else if (p.st === 'riding_tj') {
+    p.locMode = LOC_TRANSIT_TJ;
+  } else if (p.st === 'riding_rail') {
+    p.locMode = LOC_TRANSIT_RAIL;
+  } else if (p.st === 'in_vehicle') {
+    p.locMode = LOC_RIDE_HAIL;
+  }
+  if (p.healthState === 'CASUALTY' || p._casualty) p.healthState = HEALTH_CASUALTY;
+  else if (p.healthState === 'INCAPACITATED') p.healthState = HEALTH_INCAPACITATED;
+  else if (p.healthState === 'INJURED' || p._injured) p.healthState = HEALTH_INJURED;
+  else if (typeof p.healthState !== 'number') p.healthState = HEALTH_ALIVE;
+
+  p.destX = Number.isFinite(p.goalX) ? p.goalX : p.x;
+  p.destZ = Number.isFinite(p.goalZ) ? p.goalZ : p.z;
+  ledger.writeCitizenFrom(cid, p);
+
+  _pedRemoveFromTile(p);
+  _slotByCitizen.delete(cid);
+  const pIdx = (p._pedsIdx >= 0 && PEDS[p._pedsIdx] === p) ? p._pedsIdx : PEDS.indexOf(p);
+  if (pIdx >= 0) {
+    const last = PEDS.length - 1;
+    if (pIdx !== last) {
+      const moved = PEDS[last];
+      PEDS[pIdx] = moved;
+      if (moved) moved._pedsIdx = pIdx;
+    }
+    PEDS.pop();
+  }
+  p._pedsIdx = -1;
+  p.active = false;
+  p.citizenId = -1;
+  p._visSnap = false;
+}
+
+/* Instanced 22-bone BAT skeletal human mesh + pose-accurate customDepthMaterial shadows! */
+const pedGeoLo = createMesoHumanGeometry();
+const pedMesoGeo = pedGeoLo.clone();
+const pedMesh = new THREE.InstancedMesh(pedGeo, pedMat, MAX_PEDS);
+pedMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+const pedAnim0Attr = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PEDS * 4), 4);
+const pedAnim1Attr = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PEDS * 4), 4);
+const pedMetaAttr = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PEDS * 4), 4);
+pedAnim0Attr.setUsage(THREE.DynamicDrawUsage);
+pedAnim1Attr.setUsage(THREE.DynamicDrawUsage);
+pedMetaAttr.setUsage(THREE.DynamicDrawUsage);
+pedMesh.geometry.setAttribute('aAnim0', pedAnim0Attr);
+pedMesh.geometry.setAttribute('aAnim1', pedAnim1Attr);
+pedMesh.geometry.setAttribute('aMeta', pedMetaAttr);
+pedGeoLo.setAttribute('aAnim0', pedAnim0Attr);
+pedGeoLo.setAttribute('aAnim1', pedAnim1Attr);
+pedGeoLo.setAttribute('aMeta', pedMetaAttr);
+pedMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PEDS * 3), 3);
+pedMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+pedMesh.customDepthMaterial = pedDepthMat;
+pedMesh.castShadow = true;
+pedMesh.userData.dyn = true;
+pedMesh.userData.geoLo = pedGeoLo; // Shares live Micro aAnim0/aAnim1/aMeta -> 6.2x faster DYN shadows!
+pedMesh.receiveShadow = true;
+pedMesh.frustumCulled = false;
+pedMesh.layers.set(1);
+scene.add(pedMesh);
+
+/* ============================================================================
+   TIER-2 MESO CITYWIDE FLOW-CROWD ENGINE (Pure SoA TypedArrays, ZERO JS Objects!)
+   - Reuses EXACT same `pedMat` ('ped3' -> 0 new patch() keys, 0 new samplers, +1 draw call!)
+   - 80-tri 1-bone skinned geometry (`4 texelFetch/vert`) with GPU-driven stride phase (`mesoAutoPhase` bit 22)
+   - Populates EVERY sidewalk, zebra crossing (signal-obeying!), JPO bridge/stair, plaza & transit corridor
+     citywide proportional to `populationField` walk + transit demand (`8,400` desktop / `2,000` mobile!).
+   ============================================================================ */
+const MESO_CROWD_CAP = CFG.mobileLite ? 2000 : 8400;
+const pedMesoAnim0Attr = new THREE.InstancedBufferAttribute(new Float32Array(MESO_CROWD_CAP * 4), 4);
+const pedMesoAnim1Attr = new THREE.InstancedBufferAttribute(new Float32Array(MESO_CROWD_CAP * 4), 4);
+const pedMesoMetaAttr  = new THREE.InstancedBufferAttribute(new Float32Array(MESO_CROWD_CAP * 4), 4);
+pedMesoAnim0Attr.setUsage(THREE.DynamicDrawUsage);
+pedMesoAnim1Attr.setUsage(THREE.DynamicDrawUsage);
+pedMesoMetaAttr.setUsage(THREE.DynamicDrawUsage);
+pedMesoGeo.setAttribute('aAnim0', pedMesoAnim0Attr);
+pedMesoGeo.setAttribute('aAnim1', pedMesoAnim1Attr);
+pedMesoGeo.setAttribute('aMeta', pedMesoMetaAttr);
+const pedMesoMesh = new THREE.InstancedMesh(pedMesoGeo, pedMat, MESO_CROWD_CAP);
+pedMesoMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+pedMesoMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MESO_CROWD_CAP * 3), 3);
+pedMesoMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+pedMesoMesh.castShadow = false;
+pedMesoMesh.receiveShadow = true;
+pedMesoMesh.frustumCulled = false;
+pedMesoMesh.layers.set(1);
+pedMesoMesh.count = 0;
+scene.add(pedMesoMesh);
+
+const _mesoSegIdx   = new Int32Array(MESO_CROWD_CAP).fill(-1);
+const _mesoS        = new Float32Array(MESO_CROWD_CAP);
+const _mesoDir      = new Int8Array(MESO_CROWD_CAP);
+const _mesoLat      = new Float32Array(MESO_CROWD_CAP);
+const _mesoSpd      = new Float32Array(MESO_CROWD_CAP);
+const _mesoX        = new Float32Array(MESO_CROWD_CAP);
+const _mesoY        = new Float32Array(MESO_CROWD_CAP);
+const _mesoZ        = new Float32Array(MESO_CROWD_CAP);
+const _mesoYaw      = new Float32Array(MESO_CROWD_CAP);
+const _mesoSx       = new Float32Array(MESO_CROWD_CAP);
+const _mesoSy       = new Float32Array(MESO_CROWD_CAP);
+const _mesoSz       = new Float32Array(MESO_CROWD_CAP);
+const _mesoSeed24   = new Uint32Array(MESO_CROWD_CAP);
+const _mesoAgeBuild = new Float32Array(MESO_CROWD_CAP);
+const _mesoTrait    = new Uint32Array(MESO_CROWD_CAP);
+const _mesoColR     = new Float32Array(MESO_CROWD_CAP);
+const _mesoColG     = new Float32Array(MESO_CROWD_CAP);
+const _mesoColB     = new Float32Array(MESO_CROWD_CAP);
+const _mesoState    = new Uint8Array(MESO_CROWD_CAP); // 0=off, 1=walk, 2=wait_xw, 3=cross_xw, 4=jpo
+const _mesoWaitT    = new Float32Array(MESO_CROWD_CAP);
+const _mesoNextSeg  = new Int32Array(MESO_CROWD_CAP).fill(-1);
+const _mesoNextEnd  = new Int8Array(MESO_CROWD_CAP);
+const _mesoPh0      = new Float32Array(MESO_CROWD_CAP);
+let _mesoActiveCount = 0;
+let _mesoJpoCount = 0;
+let _mesoXwCount = 0;
+let _mesoSpawnCursor = 0;
+let _mesoDirtyColor = true;
+const _mesoCandSw = [];
+const _mesoCandJpo = [];
+let _mesoCandCamX = 1e9, _mesoCandCamZ = 1e9, _mesoCandR = 0;
+
+function _refreshMesoCandidates(camX, camZ, maxR) {
+  if (Math.hypot(camX - _mesoCandCamX, camZ - _mesoCandCamZ) < 110 && Math.abs(maxR - _mesoCandR) < 120 && _mesoCandSw.length > 0) return;
+  _mesoCandCamX = camX; _mesoCandCamZ = camZ; _mesoCandR = maxR;
+  _mesoCandSw.length = 0;
+  _mesoCandJpo.length = 0;
+  const gx0 = Math.floor((camX - maxR) / _WALK_CELL), gx1 = Math.floor((camX + maxR) / _WALK_CELL);
+  const gz0 = Math.floor((camZ - maxR) / _WALK_CELL), gz1 = Math.floor((camZ + maxR) / _WALK_CELL);
+  const seen = new Set();
+  const maxR2 = maxR * maxR;
+  for (let gx = gx0; gx <= gx1; gx++) {
+    for (let gz = gz0; gz <= gz1; gz++) {
+      const bucket = _walkGrid.get(_walkGridKey(gx, gz));
+      if (!bucket) continue;
+      for (let i = 0; i < bucket.length; i++) {
+        const sg = bucket[i];
+        if (!sg || sg.kind === 'xw' || seen.has(sg.id)) continue;
+        seen.add(sg.id);
+        const dx = sg.midX - camX, dz = sg.midZ - camZ;
+        if (dx * dx + dz * dz > maxR2) continue;
+        if (sg.kind === 'jpo' || sg.kind === 'jpo_stair') _mesoCandJpo.push(sg);
+        else _mesoCandSw.push(sg);
+      }
+    }
+  }
+}
+
+function _spawnMesoSlot(slot, seg, sPos, dir, latOff, seedSeed, isFriday) {
+  const s24 = packHumanSeed24(seedSeed);
+  const arch = (s24 % 9);
+  const prof = resolveJakartaProfile(seedSeed, arch, -1);
+  const ci = populationField?.cellAt ? populationField.cellAt(seg.midX, seg.midZ) : -1;
+  const cellInc = (ci >= 0 && populationField.cellIncome) ? populationField.cellIncome[ci] : 0.4;
+  const tr = generateContinuousHumanTraits(seedSeed, arch, prof.id, cellInc, isFriday, true);
+  seg.pl.atInto(sPos, _pedAt);
+  const tx = _pedAt[2] * dir, tz = _pedAt[3] * dir;
+  _mesoSegIdx[slot] = seg.id;
+  _mesoS[slot] = sPos;
+  _mesoDir[slot] = dir;
+  _mesoLat[slot] = latOff;
+  _mesoSpd[slot] = (1.14 + ((s24 >>> 4) & 255) / 255 * 0.44) * tr.speedMul;
+  _mesoX[slot] = _pedAt[0] + _pedAt[3] * latOff;
+  _mesoZ[slot] = _pedAt[1] - _pedAt[2] * latOff;
+  _mesoY[slot] = _segYAt(seg, sPos);
+  _mesoYaw[slot] = Math.atan2(-tz, tx);
+  _mesoSx[slot] = tr.scaleX;
+  _mesoSy[slot] = tr.scaleY;
+  _mesoSz[slot] = tr.scaleZ;
+  _mesoSeed24[slot] = tr.seed24;
+  _mesoAgeBuild[slot] = packAgeBuildRain(tr.ageNorm, tr.buildNorm, 0);
+  _mesoTrait[slot] = tr.traitWord;
+  _mesoColR[slot] = tr.rgb[0];
+  _mesoColG[slot] = tr.rgb[1];
+  _mesoColB[slot] = tr.rgb[2];
+  _mesoState[slot] = (seg.kind === 'jpo' || seg.kind === 'jpo_stair') ? 4 : 1;
+  _mesoWaitT[slot] = 0;
+  _mesoNextSeg[slot] = -1;
+  _mesoNextEnd[slot] = 0;
+  _mesoPh0[slot] = (s24 & 1023) / 1024;
+  _mesoDirtyColor = true;
+}
+
+function stepMesoCrowd(dt, camX, camZ, hazard, cfdOn, hasAnyRain) {
+  if (!WALK_SEGS.length || !pedMesh.visible) {
+    pedMesoMesh.count = 0;
+    pedMesoMesh.visible = false;
+    _mesoActiveCount = 0;
+    return;
+  }
+  const zoom = ctx.CAM?.cur?.zoom || 1.5;
+  const viewH = ctx.viewH ? ctx.viewH(zoom) : 700;
+  const maxR = clamp(viewH * 0.68, 420, 1250);
+  const maxR2 = maxR * maxR;
+  _refreshMesoCandidates(camX, camZ, maxR);
+  if (!_mesoCandSw.length && !_mesoCandJpo.length) {
+    pedMesoMesh.count = 0; pedMesoMesh.visible = false; return;
+  }
+
+  /* Scale target visible Meso crowd directly by PopulationField local density, time-of-day, rain & disaster! */
+  const localDens = populationField?.getCellPedDensity ? populationField.getCellPedDensity(camX, camZ) : 0.7;
+  const h = wCtx.hour ?? 12;
+  const diurnalK = h >= 6.0 && h <= 9.5 ? 1.0
+    : (h >= 11.2 && h <= 14.0 ? 0.96
+    : (h >= 16.0 && h <= 20.5 ? 1.0
+    : (h >= 20.5 && h <= 23.0 ? 0.68
+    : (h >= 5.0 && h < 6.0 ? 0.55 : 0.22))));
+  const rainMul = hasAnyRain ? (1 - Math.min(0.45, (wCtx.rainIntensity || 0) * 0.55)) : 1.0;
+  const disMul = Math.max(0, 1 - (wCtx.disasterSeverity || 0) * 1.4);
+  const wantTotal = Math.min(
+    MESO_CROWD_CAP,
+    Math.max(CFG.mobileLite ? 260 : 900, Math.round(MESO_CROWD_CAP * clamp(localDens * 0.62, 0.25, 1.0) * diurnalK * rainMul * disMul)),
+  );
+  const isFri = (wCtx.jumatK || 0) > 0.45;
+  const rainGearOn = hasAnyRain && (wCtx.rainIntensity || 0) > 0.25 ? 0.75 : 0.0;
+
+  /* 1) Recycle/seed inactive or out-of-range Meso slots up to `wantTotal` (bounded budget/tick = zero frame spike!) */
+  let spawned = 0;
+  const spawnBudget = _mesoActiveCount < wantTotal * 0.5 ? 480 : 160;
+  const nSw = _mesoCandSw.length, nJpo = _mesoCandJpo.length;
+  for (let pass = 0; pass < MESO_CROWD_CAP && spawned < spawnBudget; pass++) {
+    const i = (_mesoSpawnCursor++) % MESO_CROWD_CAP;
+    if (i >= wantTotal) { _mesoState[i] = 0; continue; }
+    let needSpawn = _mesoState[i] === 0;
+    if (!needSpawn) {
+      const dx = _mesoX[i] - camX, dz = _mesoZ[i] - camZ;
+      if (dx * dx + dz * dz > maxR2 * 1.25) needSpawn = true;
+    }
+    if (!needSpawn) continue;
+    const hSeed = _hashU32((i + 1) * 2654435761 ^ ((_pedStepId & 1023) * 1597334677));
+    /* Guarantee lively commuter streams across ALL visible JPO bridges & stairs (~10% when JPOs exist in view!) */
+    const pickJpo = nJpo > 0 && ((i % 10 === 0) || !nSw);
+    let seg = null;
+    if (pickJpo) {
+      seg = _mesoCandJpo[hSeed % nJpo];
+    } else if (nSw > 0) {
+      /* Weighted density draw: prefer higher-demand cells & longer sidewalks */
+      const c1 = _mesoCandSw[hSeed % nSw];
+      const c2 = _mesoCandSw[((hSeed >>> 8) ^ i) % nSw];
+      const w1 = Math.min(80, c1.pl.L) * (populationField?.getCellPedDensity?.(c1.midX, c1.midZ) || 0.5);
+      const w2 = Math.min(80, c2.pl.L) * (populationField?.getCellPedDensity?.(c2.midX, c2.midZ) || 0.5);
+      seg = w2 > w1 ? c2 : c1;
+    }
+    if (!seg || (hazard?.queryDestroyedZone?.(seg.midX, seg.midZ))) continue;
+    const sPos = ((hSeed >>> 16) & 1023) / 1024 * Math.max(0.4, seg.pl.L - 0.4) + 0.2;
+    const dir = (hSeed & 1) ? 1 : -1;
+    const lat = dir * (0.22 + ((hSeed >>> 10) & 63) / 63 * 0.42);
+    _spawnMesoSlot(i, seg, sPos, dir, lat, hSeed, isFri);
+    spawned++;
+    /* Social walking pair (22% form couples / coworkers walking side-by-side on ground sidewalks!) */
+    if (!pickJpo && (hSeed & 7) < 2 && i + 1 < wantTotal && _mesoState[i + 1] === 0 && spawned < spawnBudget) {
+      const partnerLat = clamp(lat + (lat > 0 ? -0.52 : 0.52), -0.68, 0.68);
+      _spawnMesoSlot(i + 1, seg, Math.max(0.2, sPos - 0.18 * dir), dir, partnerLat, hSeed ^ 0x45d9f3b, isFri);
+      _mesoSpd[i + 1] = _mesoSpd[i]; // match pace cleanly!
+      spawned++;
+    }
+  }
+
+  /* 2) Pure cache-linear TypedArray step + inline Y-rotation matrix writes (ZERO Quaternion/Matrix4 allocs!) */
+  const ma = pedMesoMesh.instanceMatrix.array;
+  const mc = pedMesoMesh.instanceColor.array;
+  const a0 = pedMesoAnim0Attr.array;
+  const a1 = pedMesoAnim1Attr.array;
+  const aM = pedMesoMetaAttr.array;
+  let vis = 0, jpoVis = 0, xwVis = 0;
+
+  for (let i = 0; i < wantTotal; i++) {
+    let st = _mesoState[i];
+    if (st === 0) continue;
+    let seg = WALK_SEGS[_mesoSegIdx[i]];
+    if (!seg) { _mesoState[i] = 0; continue; }
+
+    let s = _mesoS[i], dir = _mesoDir[i], spd = _mesoSpd[i];
+    let mv = 1;
+
+    if (st === 2) {
+      /* Waiting cleanly at curb for zebra crossing traffic light / gap! */
+      mv = 0;
+      _mesoWaitT[i] += dt;
+      const nSeg = WALK_SEGS[_mesoNextSeg[i]];
+      const xw = nSeg?.xw;
+      if (xw) xw._waitCount = (xw._waitCount || 0) + 1;
+      const sigOk = !xw || !xw.sig || cfdOn > 0.5 || _mesoWaitT[i] > 18.0
+        || (ctx.junctionController ? ctx.junctionController.getPedestrianSignal(xw.sig.junctionId ?? -1, xw.sig.grp ?? 0) === 'G' : true);
+      if (nSeg && sigOk && _mesoWaitT[i] > 0.45) {
+        seg = nSeg;
+        _mesoSegIdx[i] = seg.id;
+        dir = _mesoNextEnd[i] === 0 ? 1 : -1;
+        s = _mesoNextEnd[i] === 0 ? 0.12 : Math.max(0.12, seg.pl.L - 0.12);
+        _mesoDir[i] = dir;
+        _mesoState[i] = st = 3;
+        _mesoWaitT[i] = 0;
+        mv = 1;
+      } else if (!nSeg || _mesoWaitT[i] > 26.0) {
+        _mesoState[i] = st = 1;
+        _mesoDir[i] = dir = -dir;
+        mv = 1;
+      }
+    }
+
+    if (mv) {
+      const sPrev = s;
+      const sMul = st === 3 ? 1.32 : 1.0;
+      s += spd * sMul * dir * dt;
+
+      /* Mid-block JPO climbing for Meso walkers (keeps JPO Sarinah & citywide bridges visibly busy!) */
+      if (st === 1 && seg.midJpos) {
+        for (let ji = 0; ji < seg.midJpos.length; ji++) {
+          const mj = seg.midJpos[ji];
+          if ((dir > 0 && sPrev < mj.s && s >= mj.s) || (dir < 0 && sPrev > mj.s && s <= mj.s)) {
+            if (((_mesoSeed24[i] + ji + _pedStepId) & 3) === 0 && !hazard?.queryDestroyedZone?.(mj.jpoSeg.midX, mj.jpoSeg.midZ)) {
+              seg = mj.jpoSeg;
+              _mesoSegIdx[i] = seg.id;
+              s = mj.enterEnd === 0 ? 0.15 : Math.max(0.15, seg.pl.L - 0.15);
+              dir = mj.enterEnd === 0 ? 1 : -1;
+              _mesoDir[i] = dir;
+              _mesoState[i] = st = 4;
+              break;
+            }
+          }
+        }
+      }
+
+      /* Mid-block zebra crossing entry (strictly via wait_xw -> traffic light check!) */
+      if (st === 1 && seg.midXws) {
+        for (let mi = 0; mi < seg.midXws.length; mi++) {
+          const mx = seg.midXws[mi];
+          if ((dir > 0 && sPrev < mx.s && s >= mx.s) || (dir < 0 && sPrev > mx.s && s <= mx.s)) {
+            if (((_mesoSeed24[i] + mi + _pedStepId) & 3) === 1) {
+              s = mx.s;
+              _mesoNextSeg[i] = mx.xwSeg.id;
+              _mesoNextEnd[i] = mx.enterEnd;
+              _mesoState[i] = st = 2;
+              _mesoWaitT[i] = 0;
+              mv = 0;
+              break;
+            }
+          }
+        }
+      }
+
+      if (mv && (s > seg.pl.L || s < 0)) {
+        const endIdx = s > seg.pl.L ? 1 : 0;
+        const opts = seg.out[endIdx];
+        if (st === 3) {
+          _mesoState[i] = st = 1;
+          if (opts.length) {
+            const ch = opts[(_mesoSeed24[i] + _pedStepId) % opts.length];
+            seg = ch.seg; _mesoSegIdx[i] = seg.id;
+            s = ch.enterEnd === 0 ? 0.12 : Math.max(0.12, seg.pl.L - 0.12);
+            dir = ch.enterEnd === 0 ? 1 : -1; _mesoDir[i] = dir;
+          } else if (seg.midExit[endIdx]) {
+            const me = seg.midExit[endIdx];
+            seg = me.seg; _mesoSegIdx[i] = seg.id; s = me.s;
+            dir = (_mesoSeed24[i] & 1) ? 1 : -1; _mesoDir[i] = dir;
+          } else {
+            dir = -dir; _mesoDir[i] = dir; s = clamp(s, 0.1, seg.pl.L - 0.1);
+          }
+        } else if (opts.length) {
+          const ch = opts[(_mesoSeed24[i] + _pedStepId) % opts.length];
+          if (ch.seg.kind === 'xw') {
+            s = endIdx === 1 ? seg.pl.L : 0;
+            _mesoNextSeg[i] = ch.seg.id; _mesoNextEnd[i] = ch.enterEnd;
+            _mesoState[i] = st = 2; _mesoWaitT[i] = 0; mv = 0;
+          } else {
+            seg = ch.seg; _mesoSegIdx[i] = seg.id;
+            s = ch.enterEnd === 0 ? 0.12 : Math.max(0.12, seg.pl.L - 0.12);
+            dir = ch.enterEnd === 0 ? 1 : -1; _mesoDir[i] = dir;
+            _mesoState[i] = st = (seg.kind === 'jpo' || seg.kind === 'jpo_stair') ? 4 : 1;
+          }
+        } else if (seg.midExit[endIdx]) {
+          const me = seg.midExit[endIdx];
+          seg = me.seg; _mesoSegIdx[i] = seg.id; s = me.s;
+          dir = (_mesoSeed24[i] & 1) ? 1 : -1; _mesoDir[i] = dir;
+          _mesoState[i] = st = 1;
+        } else {
+          dir = -dir; _mesoDir[i] = dir; s = clamp(s, 0.1, seg.pl.L - 0.1);
+        }
+      }
+      _mesoS[i] = clamp(s, 0, seg.pl.L);
+    }
+
+    if (st === 3 && seg.xw) seg.xw.activePeds++;
+    seg.pl.atInto(_mesoS[i], _pedAt);
+    const lat = _mesoLat[i];
+    const px = _pedAt[0] + _pedAt[3] * lat;
+    const pz = _pedAt[1] - _pedAt[2] * lat;
+    const py = _segYAt(seg, _mesoS[i]);
+    if (hazard?.queryDestroyedZone?.(px, pz)) { _mesoState[i] = 0; continue; }
+    _mesoX[i] = px; _mesoY[i] = py; _mesoZ[i] = pz;
+    const tx = _pedAt[2] * dir, tz = _pedAt[3] * dir;
+    const yaw = Math.atan2(-tz, tx);
+    _mesoYaw[i] = yaw;
+
+    if (!inView(px, pz, 40)) continue;
+    const k = vis++;
+    if (st === 4) jpoVis++;
+    else if (st === 2 || st === 3) xwVis++;
+
+    /* Direct inline column-major Y-rotation + anisotropic scale matrix write (ZERO Matrix4/Quaternion calls!) */
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const sxS = _mesoSx[i] * 1.05, syS = _mesoSy[i] * 1.05, szS = _mesoSz[i] * 1.05;
+    const mO = k * 16;
+    ma[mO]      = cy * sxS;  ma[mO + 1]  = 0;   ma[mO + 2]  = -sy * sxS; ma[mO + 3]  = 0;
+    ma[mO + 4]  = 0;         ma[mO + 5]  = syS; ma[mO + 6]  = 0;         ma[mO + 7]  = 0;
+    ma[mO + 8]  = sy * szS;  ma[mO + 9]  = 0;   ma[mO + 10] = cy * szS;  ma[mO + 11] = 0;
+    ma[mO + 12] = px;        ma[mO + 13] = py;  ma[mO + 14] = pz;        ma[mO + 15] = 1;
+
+    const cO = k * 3;
+    mc[cO] = _mesoColR[i]; mc[cO + 1] = _mesoColG[i]; mc[cO + 2] = _mesoColB[i];
+
+    const aO = k * 4;
+    let clipId = mv ? CLIP_WALK : CLIP_IDLE;
+    if (mv && seg.kind === 'jpo_stair' && seg.y0 !== seg.y1) {
+      const climbing = (seg.y1 > seg.y0) ? (dir > 0) : (dir < 0);
+      clipId = climbing ? CLIP_STAIR_UP : CLIP_STAIR_DN;
+    }
+    a0[aO] = clipId; a0[aO + 1] = _mesoPh0[i]; a0[aO + 2] = clipId; a0[aO + 3] = 0;
+    a1[aO] = 0; a1[aO + 1] = 0; a1[aO + 2] = 0; a1[aO + 3] = 0;
+    aM[aO] = _mesoSeed24[i];
+    aM[aO + 1] = _mesoAgeBuild[i] + rainGearOn * 0.99;
+    aM[aO + 2] = _mesoTrait[i];
+    aM[aO + 3] = mv ? (spd * (st === 3 ? 1.32 : 1.0) / 1.44) : 0.01;
+  }
+
+  _mesoActiveCount = vis;
+  _mesoJpoCount = jpoVis;
+  _mesoXwCount = xwVis;
+  pedMesoMesh.count = vis;
+  pedMesoMesh.visible = pedMesh.visible && vis > 0;
+  if (vis > 0) {
+    _uploadRange(pedMesoMesh.instanceMatrix, vis);
+    _uploadRange(pedMesoAnim0Attr, vis);
+    _uploadRange(pedMesoAnim1Attr, vis);
+    _uploadRange(pedMesoMetaAttr, vis);
+    _uploadRange(pedMesoMesh.instanceColor, vis);
+  }
+}
+
+/* Shared instanced held props reusing umbMat ('pedUmb' -> 0 new patch() keys, DAMAGE_ROLE.none!) */
+const _propGeos = createHumanPropGeometries();
+const _PROP_CAP = Math.max(64, Math.min(512, MAX_PEDS));
+const _mkPropMesh = (geo) => {
+  const m = new THREE.InstancedMesh(geo, umbMat, _PROP_CAP);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(_PROP_CAP * 3), 3);
+  m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.layers.set(1); m.count = 0; m.visible = false;
+  scene.add(m);
+  return m;
+};
+const pedBagMesh = _mkPropMesh(_propGeos.bagGeo);
+const pedTrayMesh = _mkPropMesh(_propGeos.trayGeo);
+const pedGearMesh = _mkPropMesh(_propGeos.gearGeo);
+const _propCol = new THREE.Color();
+const _propS = new THREE.Vector3();
+
+ctx.resources?.createScope?.('human-rig')?.trackCleanup?.(() => {
+  humanMats.dispose();
+  pedGeo.dispose();
+  pedGeoLo.dispose();
+  pedMesoGeo.dispose();
+  _propGeos.bagGeo.dispose();
+  _propGeos.trayGeo.dispose();
+  _propGeos.gearGeo.dispose();
+  bldgOccGpu.dispose();
+  localCrowdNav.dispose();
+});
+
+const _humanPool = new HumanInterpPool(MAX_PEDS);
+const _poolAnim0 = new Float32Array(MAX_PEDS * 4);
+const _poolAnim1 = new Float32Array(MAX_PEDS * 4);
+const _poolMeta = new Float32Array(MAX_PEDS * 4);
+const _poolPhPrev = new Float32Array(MAX_PEDS);
+const _poolPhCurr = new Float32Array(MAX_PEDS);
+const _poolScaleX = new Float32Array(MAX_PEDS).fill(1);
+const _poolScaleY = new Float32Array(MAX_PEDS).fill(1);
+const _poolScaleZ = new Float32Array(MAX_PEDS).fill(1);
+const _poolPropType = new Uint8Array(MAX_PEDS);
+const _poolPropR = new Float32Array(MAX_PEDS);
+const _poolPropG = new Float32Array(MAX_PEDS);
+const _poolPropB = new Float32Array(MAX_PEDS);
+const _pedSep = new PedSeparationGrid(Math.max(2048, MAX_PEDS), 4096, 2.5);
+const _pedSepOut = [0, 0];
+const _pedSample = { x: 0, y: 0, z: 0, yaw: 0, mv: 0, ph: 0, sit: 0, umb: 0, lean: 0, pitch: 0, scale: 1, seed: 0, actM: 0, rainGear: 0 };
+const _pedLodCounts = { near: 0, mid: 0, far: 0, indoor: 0 };
+const _hazSample = resetHazardSample({});
+const _vehPoseTmp = { x: 0, y: 0, z: 0, yaw: 0, v: 0, edge: null, edgeId: -1, lane: 0, s: 0, wrecked: false, doorOpen: false, dwell: 0 };
+const _animOpts = { speed: 0, ds: 0, yawRate: 0, slope: 0, sitK: 0, umbHold: 0, rainGear: 0, actM: 0, disasterPose: 'none', isJogger: false, isSprinting: false, tapCard: false };
+const _syncOpts = { microRadius: 220, mesoRadius: 520, maxActive: MAX_ACTIVE_SLOTS, allowDoorwayWake: true, onPromote: _onCitizenPromote, onDemote: _onCitizenDemote };
+let _pedAlphaLast = 1.0;
+
+/* Pre-allocated zero-GC buffers for LocalCrowdNavigator (ORCA Micro avoidance + building/vehicle sync) */
+const _MAX_ORCA = CFG.mobileLite ? 256 : 768;
+const _orcaSlots = new Array(_MAX_ORCA);
+const _orcaSoa = {
+  count: 0,
+  posX: new Float32Array(_MAX_ORCA),
+  posY: new Float32Array(_MAX_ORCA),
+  posZ: new Float32Array(_MAX_ORCA),
+  velX: new Float32Array(_MAX_ORCA),
+  velZ: new Float32Array(_MAX_ORCA),
+  prefVx: new Float32Array(_MAX_ORCA),
+  prefVz: new Float32Array(_MAX_ORCA),
+  radius: new Float32Array(_MAX_ORCA),
+  maxSpeed: new Float32Array(_MAX_ORCA),
+  flags: new Uint16Array(_MAX_ORCA),
+};
+const _bldgAabbBuf = new Float32Array(256 * 4);
+const _bldgNewBuf = new Float32Array(256 * 4);
+const _syncedBldgKeys = new Set();
+const _vehNavBuf = new Float32Array(256 * VEH_STRIDE);
+let _lastNavBldgX = 1e9, _lastNavBldgZ = 1e9;
+let _lastDisasterSyncSig = '';
+let _hadActiveDisaster = false;
+let _lastScrubBurst = 0;
+
+/* Incrementally refresh seats, halte decks, semantic graph, obstacles & CitizenPopulationLedger on late West/South streaming! */
 let _indexedHalteCount = HALTE_DECKS.length;
 let _indexedPklCount = (WORLD_ANCHORS?.pklSpots || []).length;
-ctx.refreshCityIntelligence = () => {
+let _indexedTreeCount = ctx.state?.EXTRA_TREES?.length || 0;
+ctx.refreshCityIntelligence = (regionBbox = null) => {
   indexNewSeats();
-  if (HALTE_DECKS.length > _indexedHalteCount) {
-    CITY_INTEL.ingestTransit(HALTE_DECKS.slice(_indexedHalteCount), [], []);
-    _indexedHalteCount = HALTE_DECKS.length;
-  }
+  const newHaltes = HALTE_DECKS.length > _indexedHalteCount ? HALTE_DECKS.slice(_indexedHalteCount) : [];
+  _indexedHalteCount = HALTE_DECKS.length;
   const pkls = WORLD_ANCHORS?.pklSpots || [];
-  if (pkls.length > _indexedPklCount) {
-    CITY_INTEL.ingestPklSpots(pkls.slice(_indexedPklCount));
-    _indexedPklCount = pkls.length;
+  const newPkls = pkls.length > _indexedPklCount ? pkls.slice(_indexedPklCount) : [];
+  _indexedPklCount = pkls.length;
+  let newAffIds = [];
+  if (typeof CITY_INTEL.ingestRegion === 'function' && (regionBbox || newHaltes.length || newPkls.length)) {
+    const res = CITY_INTEL.ingestRegion({
+      bbox: regionBbox,
+      buildings: ctx.WORLD_B_EXTRA_BLDG || [],
+      bespokeIds: ctx.BESPOKE_DET_IDS || null,
+      halteDecks: newHaltes,
+      pklSpots: newPkls,
+      parcelStore: ctx.PARCEL_STORE || null,
+    });
+    if (res?.newAffordanceIds) newAffIds = res.newAffordanceIds;
+  } else {
+    if (newHaltes.length) CITY_INTEL.ingestTransit(newHaltes, [], []);
+    if (newPkls.length) CITY_INTEL.ingestPklSpots(newPkls);
   }
+  tjNpcCtrl.refreshHalteRegistry(false);
+  if (newHaltes.length && typeof _semGraph.updateGraph === 'function') {
+    _semGraph.updateGraph({ halteDecks: newHaltes });
+    localCrowdNav.loadNavGraph(_semGraph.nav.exportCompactBuffers ? _semGraph.nav.exportCompactBuffers() : _semGraph.nav);
+  }
+  const extraTrees = ctx.state?.EXTRA_TREES || null;
+  if (extraTrees && extraTrees.length > _indexedTreeCount) {
+    localCrowdNav.syncObstacles({ extraTrees: extraTrees.slice(_indexedTreeCount) });
+    _indexedTreeCount = extraTrees.length;
+  }
+  if (newAffIds.length) populationField.onRegionLoaded();
+  if (regionBbox && typeof citizenLedger.onRegionLoaded === 'function') {
+    citizenLedger.onRegionLoaded(regionBbox, newAffIds);
+  }
+  PORTAL_STATS.totalPortals = CITY_INTEL.items.length;
 };
 
-/* Zero-GC shared channel with prev->curr render interpolation so station commuters & SPBU staff
-   render smoothly at 60/120Hz inside the EXACT SAME single detailed 12-joint pedMesh! */
+/* Zero-GC shared channel with prev->curr render interpolation so SPBU staff render cleanly on the single 22-bone pedMesh! */
 const _extraPedGroups = new Map();
 const _extraPedCol = new THREE.Color();
 const _extraUmbCol = new THREE.Color();
+const _extraAnimTmp = { id: 0, seed: 0, _anim: null };
 const extraPeds = {
-  begin(tag, cap = 256) {
+  begin(tag, cap = 192) {
     let g = _extraPedGroups.get(tag);
     if (!g) {
       g = {
@@ -2179,7 +2797,7 @@ const extraPeds = {
   },
 };
 
-/* Payung pejalan kaki saat hujan lokal */
+/* Payung pejalan kaki saat hujan lokal (uses fixed 'pedUmb' material from human-rig-bat.js!) */
 const umbGeo = (() => {
   const g1 = new THREE.ConeGeometry(0.58, 0.22, 8, 1, true).translate(0, 0.11, 0).toNonIndexed();
   colorize(g1, () => [1, 1, 1]);
@@ -2187,28 +2805,33 @@ const umbGeo = (() => {
   colorize(g2, () => [0.22, 0.22, 0.24]);
   return mergeGeometries([g1, g2]);
 })();
-const umbMat = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.06, side: THREE.DoubleSide, clippingPlanes: SLAB_CLIP, clipShadows: true }), 'umb', sh => {
-  sh.vertexShader = rep(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\ntransformed *= smoothstep(0.88, 1.36, uZoom);');
-});
-const umbMesh = new THREE.InstancedMesh(umbGeo, umbMat, Math.max(1, NPT));
+const umbMesh = new THREE.InstancedMesh(umbGeo, umbMat, Math.max(1, MAX_PEDS));
 umbMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-umbMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, NPT) * 3), 3); umbMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+umbMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, MAX_PEDS) * 3), 3);
+umbMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
 umbMesh.frustumCulled = false; umbMesh.castShadow = false; umbMesh.receiveShadow = true; umbMesh.layers.set(1); umbMesh.count = 0; scene.add(umbMesh);
 
 const _pedM = new THREE.Matrix4(), _pedQ = new THREE.Quaternion(), _pedY = new THREE.Vector3(0, 1, 0), _pedS = new THREE.Vector3(1.05, 1.05, 1.05), _pedP = new THREE.Vector3(), _umbS = new THREE.Vector3();
-/* Real physical shelter lookup across ALL Jakarta malls, stations, haltes, rukos, minimarkets & cafes! */
-const _nearShelter = (x, z) => !!CITY_INTEL.findNearestShelter(x, z, 22);
+
+/* Real physical covered canopy/overhang shelter check (2.5..8.0 m radius — ZERO 22 m open-rain freeze!) */
+const _isUnderCoveredShelter = (x, z) => (
+  typeof CITY_INTEL.isPointUnderShelter === 'function'
+    ? !!CITY_INTEL.isPointUnderShelter(x, z)
+    : !!CITY_INTEL.findNearestShelter(x, z, 6.5)
+);
 
 /* ============================================================================
-   CITYWIDE DOORWAY PORTAL ADAPTER (Zero 240-Portal Cap -> Backed by CITY_INTEL!)
+   CITYWIDE DOORWAY PORTAL ADAPTER (Backed 1:1 by CITY_INTEL + CitizenLedger!)
    ============================================================================ */
 const PORTAL_STATS = { totalPortals: CITY_INTEL.items.length, entered: 0, exited: 0, stationEntries: 0, stationExits: 0, mallEntries: 0, currentlyInside: 0 };
 ctx.state.PORTAL_STATS = PORTAL_STATS;
 if (ctx.WORLD_ANCHORS) ctx.WORLD_ANCHORS.buildingPortals = CITY_INTEL.items;
 
-const findNearPortal = (x, z, maxR = 28) => {
-  const aff = CITY_INTEL.findNearest(x, z, maxR, null, _wCtx.hour ?? 10, _wCtx);
-  if (!aff) return null;
+const findNearPortal = (x, z, maxR = 28, allowAcrossRoad = false) => {
+  const aff = CITY_INTEL.findNearest(x, z, maxR, null, wCtx.hour ?? 10, wCtx);
+  if (!aff || aff.destroyed || aff.burning || aff.contaminated) return null;
+  /* Never walk straight across a live road to enter a building on the opposite curb — route via crosswalk/JPO first! */
+  if (!allowAcrossRoad && Math.hypot(aff.x - x, aff.z - z) > 5.0 && !segmentClearOfRoad(x, z, aff.x, aff.z, 0.30)) return null;
   return {
     id: aff.id,
     x: aff.x,
@@ -2222,111 +2845,272 @@ const findNearPortal = (x, z, maxR = 28) => {
   };
 };
 
-/* Spatial index of non-toll ground road edges for O(1) Gojek/Grab curbside hailing */
+/* Spatial index of non-toll ground road edges for O(1) Gojek/GoCar pickup & dropoff curb resolution */
 const HAIL_EDGE_GRID = new Map(), HAIL_EDGE_CELL = 120;
 for (let i = 0; i < DRIVE_E.length; i++) {
   const e = DRIVE_E[i];
-  if (e.isToll || e.bus || e.rd?.yfn || e.pl.L < 22) continue;
+  if (e.isToll || e.bus || e.rd?.yfn || e.pl.L < 16) continue;
   const gx = Math.floor(e.midX / HAIL_EDGE_CELL), gz = Math.floor(e.midZ / HAIL_EDGE_CELL);
   const k = ((gx + 1024) << 12) | (gz + 1024);
   let b = HAIL_EDGE_GRID.get(k); if (!b) { b = []; HAIL_EDGE_GRID.set(k, b); }
   b.push(e);
 }
 const _hailProj = [0, 0, 0, 0];
-const findCurbEdgeForHail = (x, z) => {
+const findCurbEdgeForHail = (x, z, maxR = 24) => {
   const gx = Math.floor(x / HAIL_EDGE_CELL), gz = Math.floor(z / HAIL_EDGE_CELL);
-  let bestE = null, bestS = 0, bestD = 16;
+  let bestE = null, bestS = 0, bestX = x, bestZ = z, bestD = maxR;
   for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
     const b = HAIL_EDGE_GRID.get(((gx + dx + 1024) << 12) | (gz + dz + 1024));
     if (!b) continue;
     for (let i = 0; i < b.length; i++) {
       const e = b[i];
-      if (!e.lanes || !e.lanes[0] || e.pl.L < 24) continue;
-      if (Math.hypot(e.midX - x, e.midZ - z) > e.pl.L * 0.55 + 22) continue;
+      if (!e.lanes || !e.lanes[0] || e.pl.L < 16 || e._cut) continue;
+      if (Math.hypot(e.midX - x, e.midZ - z) > e.pl.L * 0.55 + maxR + 6) continue;
       const nSamp = Math.min(8, Math.max(3, Math.ceil(e.pl.L / 22)));
       for (let k = 1; k < nSamp; k++) {
         const s = (k / nSamp) * e.pl.L;
-        if (s < 10 || s > e.pl.L - 8) continue;
+        if (s < 5 || s > e.pl.L - 5) continue;
         e.lanes[0].atInto(s, _hailProj);
         const d = Math.hypot(_hailProj[0] - x, _hailProj[1] - z);
-        if (d < bestD && d > 1.2) { bestD = d; bestE = e; bestS = s; }
+        if (d < bestD && d > 1.0) {
+          /* Same-curb check: forbid hailing across opposite carriageways! */
+          const qx = x + (_hailProj[0] - x) * 0.65, qz = z + (_hailProj[1] - z) * 0.65;
+          if (d > 7.5 && !segmentClearOfRoad(x, z, qx, qz, 0.25)) continue;
+          bestD = d; bestE = e; bestS = s; bestX = _hailProj[0]; bestZ = _hailProj[1];
+        }
       }
     }
   }
-  return bestE ? { edge: bestE, edgeS: bestS } : null;
+  return bestE ? { edge: bestE, edgeS: bestS, x: bestX, z: bestZ } : null;
 };
-const tryClaimHailSlot = (p) => {
-  const pool = ctx.state.HAIL_REQS;
-  if (!pool) return null;
-  const match = findCurbEdgeForHail(p.x, p.z);
-  if (!match) return null;
-  for (let i = 0; i < pool.length; i++) {
-    const req = pool[i];
-    if (req.active) continue;
-    req.active = true;
-    req.state = 'waiting';
-    req.pedId = p.id;
-    req.wantKind = R() < 0.62 ? 'moto' : 'car';
-    req.x = p.x; req.y = p.y; req.z = p.z;
-    req.edge = match.edge; req.edgeS = match.edgeS;
-    req.vehUid = -1; req.timer = 0;
-    req.rideDur = rr(8.5, 16.5);
-    if (ctx.state.HAIL_STATS) ctx.state.HAIL_STATS.requests++;
-    return req;
+
+const _dispatchDriverForHail = (req, pedX, pedZ) => {
+  const bridge = ctx.tripBridge;
+  if (!bridge || !req || !req.active || req.state !== 'waiting') return false;
+  let pickVeh = null;
+  /* 1) Prefer an approaching eligible Gojek/GoCar already upstream on the pickup edge (zero U-turn latency!) */
+  if (req.edge && req.edge.veh) {
+    let bestDs = 160;
+    for (let li = 0; li < req.edge.veh.length; li++) {
+      const lane = req.edge.veh[li];
+      for (let vi = 0; vi < lane.length; vi++) {
+        const v = lane[vi];
+        if (!v || v._wreck || v.spbu || v.hailReq || v._incident || v._emergency || v._routeOverride) continue;
+        const okKind = req.wantKind === 'moto'
+          ? (v.sub === 'motoOjol')
+          : (v.type === 'taxi' || (v.type === 'car' && (v.sub === 'car' || v.sub === 'hatch' || v.sub === 'sedan')));
+        if (!okKind) continue;
+        const ds = req.edgeS - (v.s || 0);
+        if (ds >= 2.0 && ds < bestDs) { bestDs = ds; pickVeh = v; }
+      }
+    }
   }
-  return null;
+  /* 2) Otherwise query nearest citywide available driver via traffic.js tripBridge */
+  if (!pickVeh) {
+    const drv = bridge.findNearestAvailableDriver(pedX, pedZ, req.wantKind, 420);
+    if (drv && drv.veh) pickVeh = drv.veh;
+  }
+  if (!pickVeh) return false;
+  /* Register strict claim + road-graph pickup route in txMgr FIRST so hailByVeh & stats.claimed stay authoritative */
+  const claimed = txMgr.claimRideHail(req, pickVeh);
+  if (!claimed) return false;
+  const wpIds = req.pickupRoute && req.pickupRoute.length > 1 ? req.pickupRoute.map(ed => ed.i) : null;
+  bridge.setVehicleRouteOverride(pickVeh.uid, {
+    destX: req.x,
+    destZ: req.z,
+    targetEdgeId: req.edge ? req.edge.i : -1,
+    targetS: req.edgeS,
+    mode: 'pickup',
+    waypoints: wpIds,
+  });
+  return true;
 };
+
+const tryBookRealRideHail = (p) => {
+  const pickup = findCurbEdgeForHail(p.x, p.z, 22);
+  if (!pickup) return null;
+  const destAff = p.destPortal && Number.isFinite(p.destPortal.x) ? p.destPortal
+    : CITY_INTEL.pickDestination(p.x, p.z, ['office', 'mall', 'ruko', 'home', 'station', 'park'], 140, 2200, wCtx.hour, wCtx, R());
+  if (!destAff || destAff.destroyed) return null;
+  const drop = findCurbEdgeForHail(destAff.x, destAff.z, 48);
+  if (!drop || drop.edge === pickup.edge) return null;
+  const wantKind = R() < 0.65 ? 'moto' : 'car';
+  const req = txMgr.requestRideHail({
+    pedId: p.id,
+    citizenId: p.citizenId,
+    wantKind,
+    x: p.x, y: p.y, z: p.z,
+    pickupEdge: pickup.edge,
+    pickupS: pickup.edgeS,
+    destAffId: destAff.id ?? -1,
+    destX: destAff.x, destY: destAff.y ?? 0.24, destZ: destAff.z,
+    dropEdge: drop.edge,
+    dropS: drop.edgeS,
+    dropX: drop.x, dropY: drop.edge.yat ? drop.edge.yat(drop.edgeS) : 0.24, dropZ: drop.z,
+  });
+  if (!req) return null;
+  p.destPortal = destAff;
+  p.destAffId = destAff.id ?? -1;
+  p.goalX = destAff.x;
+  p.goalZ = destAff.z;
+  p._hailRetryT = 1.2;
+  _dispatchDriverForHail(req, p.x, p.z);
+  return req;
+};
+
+/* Wire authoritative disaster & wreck callbacks lazily (disasters load via sim.prepare() AFTER boot!) */
+function _handleVehicleWreckEgress(veh) {
+  if (!veh) return;
+  const pose = ctx.tripBridge?.getVehiclePose?.(veh.uid, _vehPoseTmp) || { x: veh.x || 0, y: veh.y || 0.24, z: veh.z || 0 };
+  if (veh.type === 'bus') {
+    const ejected = txMgr.triggerBusEmergencyEgress(veh.uid, pose);
+    for (let i = 0; i < ejected.length; i++) {
+      const slot = _slotByCitizen.get(ejected[i].pedId);
+      if (slot && slot.st === 'riding_tj') {
+        slot.x = ejected[i].x; slot.y = ejected[i].y; slot.z = ejected[i].z;
+        slot.st = 'walk'; slot.stT = 12; slot.disasterPose = 'startled'; slot.onDeck = false; slot.deckId = -1; slot.tjBusId = -1; slot._visSnap = false;
+      }
+    }
+  } else if (veh.hailReq) {
+    txMgr.triggerVehicleEmergencyEgress(veh.uid, pose, false);
+  }
+}
+
+if (ctx.tripBridge?.onVehicleWrecked) {
+  ctx.tripBridge.onVehicleWrecked((veh) => _handleVehicleWreckEgress(veh));
+}
+
+let _boundDisasterMob = null;
+function _ensureDisasterHooksBound() {
+  const mob = ctx.disaster?.mobility || ctx.disasterMobility;
+  if (!mob || mob === _boundDisasterMob || typeof mob.on !== 'function') return;
+  _boundDisasterMob = mob;
+  mob.on('onBuildingDamaged', (info) => {
+    if (!info) return;
+    const causeX = info.causePos?.x ?? info.doorway?.x ?? 0;
+    const causeZ = info.causePos?.z ?? info.doorway?.z ?? 0;
+    const displaced = info.evacuated || null;
+    citizenLedger.onBuildingDamaged(info.osmId, info.state, causeX, causeZ, info.eventId || 1, displaced);
+    const affId = CITY_INTEL.byOsmId?.get(info.osmId);
+    /* Logical occupants lost per damage state: model assumption (collapse 10%, heavy 1.5%), not survey data. */
+    if (affId !== undefined) populationField.onAffordanceDamaged(affId, info.state, wCtx, info.state >= 3 ? 0.1 : info.state === 2 ? 0.015 : 0);
+    bldgOccGpu.markDirty();
+    if (info.state >= 3 && info.doorway) {
+      _semGraph.invalidateZone?.(info.doorway.x, info.doorway.z, 10, 1);
+      localCrowdNav.blockDisasterRadius(info.doorway.x, info.doorway.z, 10, EDGE_FLAG_BLOCKED_DISASTER);
+    }
+  });
+  mob.on('onCasualty', (payload) => {
+    const p = payload?.agent || payload;
+    const ev = payload?.source;
+    if (!p) return;
+    p.healthState = HEALTH_CASUALTY;
+    p.disasterPose = 'casualty';
+    p.st = 'casualty';
+    if (p.citizenId >= 0) {
+      citizenLedger.setCitizenHealth(p.citizenId, HEALTH_CASUALTY, ev?.id || ev?.seed || 1);
+    }
+  });
+  mob.on('onVehicleWrecked', (payload) => {
+    _handleVehicleWreckEgress(payload?.vehicle || payload);
+  });
+}
+_ensureDisasterHooksBound();
+
+function _lerpPhase01(a, b, alpha) {
+  let d = b - a;
+  if (d < -0.5) d += 1;
+  else if (d > 0.5) d -= 1;
+  const v = a + d * alpha;
+  return v >= 1 ? v - 1 : v < 0 ? v + 1 : v;
+}
 
 function interpolatePeds(alpha = 1.0) {
   const n = _humanPool.count;
   _pedAlphaLast = alpha;
   if (!n || !pedMesh.visible) {
     pedMesh.count = 0;
+    pedMesoMesh.count = 0;
+    pedMesoMesh.visible = false;
     umbMesh.count = 0;
     umbMesh.visible = false;
+    pedBagMesh.count = 0; pedBagMesh.visible = false;
+    pedTrayMesh.count = 0; pedTrayMesh.visible = false;
+    pedGearMesh.count = 0; pedGearMesh.visible = false;
     return 0;
   }
   const M = _pedM, Q = _pedQ, Y = _pedY, S = _pedS, P = _pedP, US = _umbS;
   const s = _pedSample;
-  const a1 = pedAttr.array, a2 = pedAttr2.array;
-  let vis = 0, nUmb = 0;
+  const a0 = pedAnim0Attr.array, a1 = pedAnim1Attr.array, aM = pedMetaAttr.array;
+  let vis = 0, nUmb = 0, nBag = 0, nTray = 0, nGear = 0;
   for (let i = 0; i < n && vis < MAX_PEDS; i++) {
     _humanPool.sampleInto(i, alpha, s);
     if (s.scale <= 0.03) continue;
     const k = vis++;
+    const sx = _poolScaleX[i] || 1, sy = _poolScaleY[i] || 1, sz = _poolScaleZ[i] || 1;
     Q.setFromAxisAngle(Y, s.yaw);
     P.set(s.x, s.y, s.z);
-    S.setScalar(s.scale);
+    S.set(s.scale * sx, s.scale * sy, s.scale * sz);
     M.compose(P, Q, S);
     pedMesh.setMatrixAt(k, M);
     _extraPedCol.setRGB(_humanPool.colR[i], _humanPool.colG[i], _humanPool.colB[i]);
     pedMesh.setColorAt(k, _extraPedCol);
-    const o = k * 4;
-    a1[o] = s.seed;
-    a1[o + 1] = s.mv;
-    a1[o + 2] = s.sit;
-    a1[o + 3] = s.actM;
-    a2[o] = s.ph;
-    a2[o + 1] = s.lean;
-    a2[o + 2] = s.rainGear;
-    /* Clean non-overlapping packing: umbrella [1.0..2.0], otherwise signed accel/stair pitchLean [-0.22..0.22]! */
-    a2[o + 3] = s.umb > 0.04 ? (1.0 + clamp(s.umb, 0, 1)) : clamp(s.pitch || 0, -0.22, 0.22);
-    if (s.umb > 0.04 && nUmb < NPT) {
-      const bob = s.mv > 0.05 ? Math.abs(Math.cos(s.ph)) * 0.044 * Math.min(1, s.mv) : 0;
-      const uScale = s.scale / 1.05;
-      P.set(s.x, s.y + (1.84 - s.sit * 0.38 + bob) * uScale, s.z);
+    const srcO = i * 4, dstO = k * 4;
+    a0[dstO]     = _poolAnim0[srcO];
+    a0[dstO + 1] = _lerpPhase01(_poolPhPrev[i], _poolPhCurr[i], alpha);
+    a0[dstO + 2] = _poolAnim0[srcO + 2];
+    a0[dstO + 3] = _poolAnim0[srcO + 3];
+    a1[dstO]     = _poolAnim1[srcO];
+    a1[dstO + 1] = _poolAnim1[srcO + 1];
+    a1[dstO + 2] = _poolAnim1[srcO + 2];
+    a1[dstO + 3] = _poolAnim1[srcO + 3];
+    aM[dstO]     = _poolMeta[srcO];
+    aM[dstO + 1] = _poolMeta[srcO + 1];
+    aM[dstO + 2] = _poolMeta[srcO + 2];
+    aM[dstO + 3] = _poolMeta[srcO + 3];
+    const uScale = (s.scale * sy) / 1.05;
+    if (s.umb > 0.04 && nUmb < MAX_PEDS) {
+      const bob = s.mv > 0.05 ? Math.abs(Math.cos(a0[dstO + 1] * Math.PI * 2)) * 0.042 * Math.min(1, s.mv) : 0;
+      P.set(s.x, s.y + (1.82 - s.sit * 0.36 + bob) * uScale, s.z);
       US.setScalar(s.umb * uScale);
       M.compose(P, Q, US);
       umbMesh.setMatrixAt(nUmb, M);
       _extraUmbCol.setRGB(_humanPool.umbR[i], _humanPool.umbG[i], _humanPool.umbB[i]);
       umbMesh.setColorAt(nUmb++, _extraUmbCol);
     }
+    const pType = _poolPropType[i];
+    if (pType > 0 && s.umb < 0.25 && a0[dstO] < 9.5) {
+      const cY = Math.cos(s.yaw), sY = -Math.sin(s.yaw);
+      const rX = -sY, rZ = cY;
+      const sway = s.mv > 0.05 ? Math.sin(a0[dstO + 1] * Math.PI * 2) * 0.08 * Math.min(1, s.mv) : 0;
+      _propCol.setRGB(_poolPropR[i], _poolPropG[i], _poolPropB[i]);
+      _propS.setScalar(uScale);
+      if (pType === 2 && nTray < _PROP_CAP) {
+        const fwd = s.sit > 0.5 ? 0.42 : 0.36;
+        const hY = s.sit > 0.5 ? 0.36 : 1.06;
+        P.set(s.x + cY * fwd * uScale, s.y + hY * uScale, s.z + sY * fwd * uScale);
+        M.compose(P, Q, _propS);
+        pedTrayMesh.setMatrixAt(nTray, M);
+        pedTrayMesh.setColorAt(nTray++, _propCol);
+      } else if (pType === 1 && s.sit < 0.3 && nBag < _PROP_CAP) {
+        P.set(s.x + (cY * (0.04 + sway) + rX * 0.25) * uScale, s.y + 0.84 * uScale, s.z + (sY * (0.04 + sway) + rZ * 0.25) * uScale);
+        M.compose(P, Q, _propS);
+        pedBagMesh.setMatrixAt(nBag, M);
+        pedBagMesh.setColorAt(nBag++, _propCol);
+      } else if (pType === 3 && s.sit < 0.3 && nGear < _PROP_CAP) {
+        P.set(s.x + (cY * 0.22 + rX * 0.14) * uScale, s.y + 0.96 * uScale, s.z + (sY * 0.22 + rZ * 0.14) * uScale);
+        M.compose(P, Q, _propS);
+        pedGearMesh.setMatrixAt(nGear, M);
+        pedGearMesh.setColorAt(nGear++, _propCol);
+      }
+    }
   }
   pedMesh.count = vis;
   if (vis > 0) {
     _uploadRange(pedMesh.instanceMatrix, vis);
-    _uploadRange(pedAttr, vis);
-    _uploadRange(pedAttr2, vis);
+    _uploadRange(pedAnim0Attr, vis);
+    _uploadRange(pedAnim1Attr, vis);
+    _uploadRange(pedMetaAttr, vis);
     if (pedMesh.instanceColor) _uploadRange(pedMesh.instanceColor, vis);
   }
   umbMesh.visible = nUmb > 0;
@@ -2335,64 +3119,128 @@ function interpolatePeds(alpha = 1.0) {
     _uploadRange(umbMesh.instanceMatrix, nUmb);
     if (umbMesh.instanceColor) _uploadRange(umbMesh.instanceColor, nUmb);
   }
+  const syncProp = (mesh, cnt) => {
+    mesh.visible = cnt > 0;
+    mesh.count = cnt;
+    if (cnt > 0) {
+      _uploadRange(mesh.instanceMatrix, cnt);
+      if (mesh.instanceColor) _uploadRange(mesh.instanceColor, cnt);
+    }
+  };
+  syncProp(pedBagMesh, nBag);
+  syncProp(pedTrayMesh, nTray);
+  syncProp(pedGearMesh, nGear);
   pedMesh.castShadow = U.uPpm.value > 0.95;
   return vis;
 }
 
-function _pushPedSnapshot(p, targetMv, actM, scaleVal, dt, isJog) {
+function _pushPedSnapshot(p, targetMv, actM, scaleVal, dt, isJog, isSprint = false, tapCard = false) {
   const prevX = p._visSnap ? p._prevX : p.x;
   const prevY = p._visSnap ? p._prevY : p.y;
   const prevZ = p._visSnap ? p._prevZ : p.z;
   const prevYaw = p._visSnap ? p._prevYaw : p.yaw;
-  const prevMv = p._visSnap ? p._prevMv : p.mvSmooth;
-  const prevPh = p._visSnap ? p._prevPh : p.stridePh;
-  const prevSit = p._visSnap ? p._prevSit : (p.sitK || 0);
-  const prevUmb = p._visSnap ? p._prevUmb : (p.umbK || 0);
-  const prevLean = p._visSnap ? p._prevLean : (p.lean || 0);
-  const prevPitch = p._visSnap ? (p._prevPitch || 0) : (p.pitchLean || 0);
+  const prevSit = p._visSnap ? (p._prevSit || 0) : (p.sitK || 0);
+  const prevUmb = p._visSnap ? (p._prevUmb || 0) : (p.umbK || 0);
   const prevScale = p._visSnap ? p._prevScale : scaleVal;
 
   const rawDs = Math.hypot(p.x - prevX, p.z - prevZ);
-  /* Guard against teleport streaks when an agent emerges from a vehicle/portal or crosses map */
   const snapped = !p._visSnap || rawDs > 4.5;
   const ds = snapped ? 0 : rawDs;
-  const slopeGrade = (!snapped && ds > 0.02) ? (p.y - prevY) / ds : 0;
-  if (dt > 0) {
-    _pedGestTmp.slope = slopeGrade;
-    stepHumanKinematics(p, ds, targetMv * (p.v || 1.2), p.yaw, dt, isJog, _pedGestTmp);
-  }
+  const slopeGrade = (!snapped && ds > 0.02) ? (p.y - prevY) / ds : (p.slope || 0);
+  const safeDt = dt > 1e-4 ? dt : 0.05;
+  let dyaw = p.yaw - prevYaw;
+  if (dyaw > Math.PI) dyaw -= Math.PI * 2;
+  else if (dyaw < -Math.PI) dyaw += Math.PI * 2;
+  const yawRate = snapped ? 0 : clamp(dyaw / safeDt, -5.5, 5.5);
+  const speed = snapped ? (targetMv * (p.v || 1.25)) : (ds / safeDt);
+  p.speed = speed;
+  p.yawRate = yawRate;
+  p.mvSmooth = targetMv;
+
+  const prevPh = p._anim ? p._anim.phA : 0;
+  _animOpts.speed = speed;
+  _animOpts.ds = ds;
+  _animOpts.yawRate = yawRate;
+  _animOpts.slope = slopeGrade;
+  _animOpts.sitK = p.sitK || 0;
+  _animOpts.umbHold = p.umbK || 0;
+  _animOpts.rainGear = p.rainGear || 0;
+  _animOpts.actM = actM;
+  _animOpts.disasterPose = p.disasterPose || 'none';
+  _animOpts.isJogger = !!isJog;
+  _animOpts.isSprinting = !!isSprint || speed >= 2.8;
+  _animOpts.tapCard = !!tapCard;
+  _animOpts.styleId = p.styleId || 0;
+  _animOpts.scaleX = p.scaleX || 1.0;
+  const anim = updateHumanBlendState(p, safeDt, _animOpts);
+
+  const slotIdx = _humanPool.count;
+  if (slotIdx >= MAX_PEDS) return;
   const px = snapped ? p.x : prevX;
   const py = snapped ? p.y : prevY;
   const pz = snapped ? p.z : prevZ;
   const pyaw = snapped ? p.yaw : prevYaw;
-  const pph = snapped ? p.stridePh : prevPh;
-  const pmv = snapped ? p.mvSmooth : prevMv;
   const psit = snapped ? (p.sitK || 0) : prevSit;
   const pumb = snapped ? (p.umbK || 0) : prevUmb;
-  const plean = snapped ? (p.lean || 0) : prevLean;
-  const ppitch = snapped ? (p.pitchLean || 0) : prevPitch;
   const psc = snapped ? scaleVal : prevScale;
 
   const uc = p.umbCol;
   _humanPool.push(
-    px, py, pz, pyaw, pmv, pph, psit, pumb, plean, psc,
-    p.x, p.y, p.z, p.yaw, p.mvSmooth, p.stridePh, p.sitK || 0, p.umbK || 0, p.lean || 0, scaleVal,
-    p.ph || 0, actM, p.rainGear || 0,
+    px, py, pz, pyaw, targetMv, prevPh, psit, pumb, anim.lean, psc,
+    p.x, p.y, p.z, p.yaw, targetMv, anim.phA, p.sitK || 0, p.umbK || 0, anim.lean, scaleVal,
+    anim.seed, actM, anim.rainGear,
     p.col ? p.col.r : 0.7, p.col ? p.col.g : 0.7, p.col ? p.col.b : 0.7,
     uc ? uc.r : 0.2, uc ? uc.g : 0.4, uc ? uc.b : 0.7,
-    ppitch, p.pitchLean || 0
+    anim.pitch, anim.pitch
   );
+  const o = slotIdx * 4;
+  _poolAnim0[o]     = anim.clipA;
+  _poolAnim0[o + 1] = anim.phA;
+  _poolAnim0[o + 2] = anim.clipB;
+  _poolAnim0[o + 3] = anim.blend;
+  _poolAnim1[o]     = anim.upperClip;
+  _poolAnim1[o + 1] = anim.upperW;
+  _poolAnim1[o + 2] = anim.lean;
+  _poolAnim1[o + 3] = anim.pitch;
+  _poolMeta[o]      = Number.isFinite(p._seed24) ? p._seed24 : packHumanSeed24(anim.seed);
+  _poolMeta[o + 1]  = packAgeBuildRain(p._ageNorm ?? 0.45, p._buildNorm ?? 0.5, anim.rainGear);
+  _poolMeta[o + 2]  = Number.isFinite(p._traitWord) ? p._traitWord : (anim.styleId || 0);
+  _poolMeta[o + 3]  = anim.freqJitter;
+  _poolPhPrev[slotIdx] = snapped ? anim.phA : prevPh;
+  _poolPhCurr[slotIdx] = anim.phA;
+  _poolScaleX[slotIdx] = p.scaleX || 1.0;
+  _poolScaleY[slotIdx] = p.scaleY || 1.0;
+  _poolScaleZ[slotIdx] = p.scaleZ || 1.0;
+  /* Contextual held prop encoding (zero allocations!) */
+  let pt = 0, pr = 0.2, pg = 0.2, pb = 0.24;
+  if (p.disasterPose === 'none' && p.healthState === HEALTH_ALIVE) {
+    if (p.st === 'waiter_serve' || (p.st === 'sit_bench' && p.seatIdx >= 0 && SEATS[p.seatIdx]?.dining)) {
+      pt = 2; pr = 1.0; pg = 1.0; pb = 1.0;
+    } else if (p.propKind === 'gofood_bag' || p.styleId === PROFILE_OJOL) {
+      pt = 1; pr = 0.04; pg = 0.68; pb = 0.16;
+    } else if (p.propKind === 'briefcase') {
+      pt = 1; pr = 0.14; pg = 0.15; pb = 0.18;
+    } else if (p.propKind === 'parcel') {
+      pt = 1; pr = 0.72; pg = 0.50; pb = 0.28;
+    } else if (p.propKind === 'shopping') {
+      pt = 1; pr = 0.86; pg = 0.26; pb = 0.24;
+    } else if (p.propKind === 'guitar' || p.propKind === 'broom' || p.propKind === 'suitcase') {
+      pt = 3; pr = 0.90; pg = 0.76; pb = 0.52;
+    }
+  }
+  _poolPropType[slotIdx] = pt;
+  _poolPropR[slotIdx] = pr; _poolPropG[slotIdx] = pg; _poolPropB[slotIdx] = pb;
 
   p._prevX = p.x; p._prevY = p.y; p._prevZ = p.z; p._prevYaw = p.yaw;
-  p._prevMv = p.mvSmooth; p._prevPh = p.stridePh; p._prevSit = p.sitK || 0;
-  p._prevUmb = p.umbK || 0; p._prevLean = p.lean || 0; p._prevPitch = p.pitchLean || 0; p._prevScale = scaleVal;
+  p._prevSit = p.sitK || 0; p._prevUmb = p.umbK || 0; p._prevScale = scaleVal;
   p._visSnap = true;
 }
 
 const _streetStates = new Set(['walk', 'pause', 'cross_xw', 'wait_xw', 'to_seat', 'from_seat', 'sit_bench',
   'hail_book', 'hail_wave', 'hail_board', 'to_portal', 'from_portal']);
-// Normal and emergency movement share the authoritative traffic controller.
-function pedestrianCrossingAllowed(xwSeg, waited, unsignalizedPause = 1.1) {
+
+// Normal and emergency movement share the authoritative traffic controller + unsignalized TTC gap acceptance!
+function pedestrianCrossingAllowed(xwSeg, waited, unsignalizedPause = 1.1, ped = null) {
   const xw = xwSeg?.xw;
   if (!xw) return true;
   if (xw.junctionId !== undefined && ctx.junctionController) {
@@ -2403,7 +3251,19 @@ function pedestrianCrossingAllowed(xwSeg, waited, unsignalizedPause = 1.1) {
     return false;
   }
   if (xw.sig) return sigState(xw.sig, xw.vehGrp || 0) === 'r';
-  return waited >= unsignalizedPause;
+  if (waited < unsignalizedPause) return false;
+  /* Unsignalized crosswalk safe gap acceptance: verify oncoming vehicle TTC > crossingTime + 1.5s margin! */
+  if (xwSeg?.p0 && xwSeg?.p1 && localCrowdNav) {
+    const gapRes = localCrowdNav.evaluateCrosswalkGap({
+      startX: xwSeg.p0[0], startZ: xwSeg.p0[1],
+      endX: xwSeg.p1[0], endZ: xwSeg.p1[1],
+      pedY: ped?.y ?? 0.24,
+      walkSpeed: Math.max(1.25, (ped?.v || 1.3) * 1.25),
+      safetyMarginSec: 1.5,
+    });
+    return !!gapRes.safe;
+  }
+  return true;
 }
 
 function stepEvacuee(hazard, p, dt, visible, nearby) {
@@ -2413,664 +3273,1389 @@ function stepEvacuee(hazard, p, dt, visible, nearby) {
   if (!hazard.pedestrians?.step(p, dt, threat, _segYAt, pedestrianCrossingAllowed)) return false;
   if (p.seatIdx >= 0) releaseSeat(p);
   if (p.hailReq?.pedId === p.id) {
-    p.hailReq.active = false;
-    p.hailReq.state = 'free';
+    txMgr.cancelRideHail(p.hailReq);
     p.hailReq = null;
   }
-  if (p.st !== 'cross_xw') { p.st = 'walk'; p.stT = 10; }
+  if (p.disasterPose === 'casualty') {
+    p.healthState = HEALTH_CASUALTY;
+    p.st = 'casualty';
+    if (p.citizenId >= 0) citizenLedger.setCitizenHealth(p.citizenId, HEALTH_CASUALTY, p._lastKnockEventId || 1);
+  } else if (p.st !== 'cross_xw') {
+    p.st = 'walk'; p.stT = 10;
+    p.locMode = LOC_EVAC;
+  }
   if (p.mv) p.yaw = stepDampedYaw(p.yaw, Math.atan2(z - p.z, p.x - x), dt, 9, 7);
   p.sitK = Math.max(0, (p.sitK || 0) - dt * 5);
   _pedRebucket(p);
-  if (visible && inView(p.x, p.z, 36)) _pushPedSnapshot(p, p.mv * 1.8, p.mv ? 3 : 4, 1.05, dt, !!p.mv);
+  if (visible && inView(p.x, p.z, 36)) _pushPedSnapshot(p, p.mv * 1.8, p.mv ? 3 : 4, 1.05, dt, !!p.mv, p.mv > 0.8);
   else p._visSnap = false;
   return true;
 }
 
+function _packNearbyVehiclesForNav(camX, camZ) {
+  const tiles = ctx.EDGE_TILES;
+  if (!tiles || !tiles.length) { localCrowdNav.setVehicles(_vehNavBuf, 0); return; }
+  let cnt = 0;
+  for (let ti = 0; ti < tiles.length && cnt < 256; ti++) {
+    const tl = tiles[ti];
+    if (!tl.occ || !tl.occ.length) continue;
+    const dx = tl.cx - camX, dz = tl.cz - camZ;
+    const lim = (tl.radius || 180) + 230;
+    if (dx * dx + dz * dz > lim * lim) continue;
+    for (let oi = 0; oi < tl.occ.length && cnt < 256; oi++) {
+      const e = tl.occ[oi];
+      if (!e.veh) continue;
+      for (let li = 0; li < e.veh.length && cnt < 256; li++) {
+        const lane = e.veh[li];
+        for (let vi = 0; vi < lane.length && cnt < 256; vi++) {
+          const v = lane[vi];
+          if (!v || v._wreck || !e.lanes || !e.lanes[li]) continue;
+          const sCl = clamp(v.s || 0, 0, e.pl.L);
+          e.lanes[li].atInto(sCl, _pedAt);
+          const lat = (v.lat || 0) + (v.laneSlide || 0);
+          const vx = _pedAt[0] + _pedAt[3] * lat;
+          const vz = _pedAt[1] - _pedAt[2] * lat;
+          const d2 = (vx - camX) * (vx - camX) + (vz - camZ) * (vz - camZ);
+          if (d2 > 240 * 240) continue;
+          const o = cnt * VEH_STRIDE;
+          const spd = v.v || 0;
+          _vehNavBuf[o]     = v.uid || cnt;
+          _vehNavBuf[o + 1] = vx;
+          _vehNavBuf[o + 2] = e.yat ? e.yat(sCl) : 0.24;
+          _vehNavBuf[o + 3] = vz;
+          _vehNavBuf[o + 4] = _pedAt[2] * spd;
+          _vehNavBuf[o + 5] = _pedAt[3] * spd;
+          _vehNavBuf[o + 6] = _pedAt[2];
+          _vehNavBuf[o + 7] = _pedAt[3];
+          _vehNavBuf[o + 8] = v.type === 'bus' ? 6.0 : v.type === 'moto' ? 1.15 : 2.5;
+          _vehNavBuf[o + 9] = v.type === 'moto' ? 0.55 : 1.15;
+          cnt++;
+        }
+      }
+    }
+  }
+  localCrowdNav.setVehicles(_vehNavBuf, cnt);
+}
+
+function _syncDisasterStateToCrowd(simT) {
+  const led = ctx.disaster?.ledger;
+  const rifts = ctx.disaster?.quake?.rifts?.() || null;
+  const craters = led?.craters || null;
+  const fires = led?.fires || null;
+  const impacts = led?.impacts || null;
+  const hasAny = !!((impacts && impacts.length) || (craters && craters.length) || (fires && fires.length) || (rifts && rifts.length) || wCtx.disasterSeverity > 0.01);
+
+  if (!hasAny) {
+    if (_hadActiveDisaster) {
+      _hadActiveDisaster = false;
+      _lastDisasterSyncSig = '';
+      citizenLedger.resetDisasters(simT);
+      CITY_INTEL.resetDestruction?.();
+      populationField.resetDisasters();
+      bldgOccGpu.markDirty();
+      _semGraph.resetBlocks?.();
+      localCrowdNav.clearDisasterState();
+      for (let i = 0; i < PEDS.length; i++) {
+        const p = PEDS[i];
+        p.healthState = HEALTH_ALIVE;
+        p.disasterPose = 'none';
+        if (p.st === 'casualty') { p.st = 'walk'; p.stT = 12; }
+      }
+    }
+    return;
+  }
+
+  _hadActiveDisaster = true;
+  const sig = `${impacts?.length || 0}:${craters?.length || 0}:${fires?.length || 0}:${rifts?.length || 0}:${ctx.disaster?.worldDamage?.surfaceRevision || 0}`;
+  if (sig !== _lastDisasterSyncSig) {
+    _lastDisasterSyncSig = sig;
+    bldgOccGpu.markDirty();
+    localCrowdNav.setDisasterHazards({
+      craters: craters || [],
+      fires: fires || [],
+      rifts: rifts || [],
+    });
+    if (impacts && impacts.length) {
+      for (let i = 0; i < impacts.length; i++) {
+        const imp = impacts[i];
+        const outerR = imp.outer || imp.reach || (imp.crater ? imp.crater * 3 : 180);
+        citizenLedger.applyHazardSweep(imp.x, imp.z, outerR, wCtx, imp.id || (i + 1), simT);
+        _semGraph.invalidateZone?.(imp.x, imp.z, Math.max(imp.crater || 12, 12), 1);
+      }
+    }
+    if (rifts && rifts.length) {
+      for (let i = 0; i < rifts.length; i++) {
+        const rf = rifts[i];
+        const mx = (rf.ax + rf.bx) * 0.5, mz = (rf.az + rf.bz) * 0.5;
+        const len = Math.hypot(rf.bx - rf.ax, rf.bz - rf.az) * 0.5 + (rf.hw || 6) + 24;
+        citizenLedger.applyHazardSweep(mx, mz, len, wCtx, `quake:${i + 1}`, simT);
+      }
+    }
+  }
+}
+
+/* Initial active window promotion around opening camera so Frame 1 has live citizens immediately */
+citizenLedger.syncActiveWindow(ctx.CAM?.cur?.x ?? 0, ctx.CAM?.cur?.z ?? 0, 0, _syncOpts);
+
+let _lastAnchorsVer = WORLD_ANCHORS?._anchorsVersion || 0;
+let _venueRealizeAcc = 0.8;
+const _nearInterTmp = [];
+
+/**
+ * Activity-Based Urban Venue & Parcel Realizer (Zero Parallel Decorative Spawners!):
+ * Pulls ONLY persistent `CitizenPopulationLedger` citizens (walking nearby or stepping out of open
+ * nearby building doorways via `exitBuilding` + `promoteCitizen`, strictly conserving 24k citizen count)
+ * to populate dining patios/balconies (`JAYA_COURT`, McD L2 balcony, Cakrawala, Sarinah, streamed
+ * `cafePatioCluster`/`bistro`/`wartegBenchTable`), waiters cycling counter <-> occupied tables, satpam
+ * at guard posts, PKL vendors at carts, and GoFood ojol couriers at pickup bays across ALL Jakarta regions!
+ */
+function _realizeNearbyVenueLife(camX, camZ, simT) {
+  if (wCtx.disasterSeverity > 0.12) return;
+  const rain = wCtx.rainIntensity || 0;
+  const mealDemand = Math.max(
+    wCtx.lunchK * 0.96,
+    wCtx.iftarK * 1.0,
+    wCtx.satNightK * 0.92,
+    wCtx.retailK * 0.76,
+    wCtx.nightLeisure * 0.72,
+    wCtx.sahurK * 0.65,
+    (wCtx.hour >= 7 && wCtx.hour <= 22.5) ? 0.44 : 0.18,
+  );
+  const outdoorFactor = clamp(mealDemand * (rain > 0.22 ? 0.15 : 1.0), 0.05, 0.72);
+
+  const acquirePersistentCitizenNear = (tx, tz, preferStaff = false) => {
+    let bestP = null, bestD = 22;
+    for (let i = 0; i < PEDS.length; i++) {
+      const p = PEDS[i];
+      if (!p || !p.active || p.st !== 'walk' || p.healthState !== HEALTH_ALIVE) continue;
+      if (p.seatIdx >= 0 || p.interSpot || p.hailReq || p.isJogger) continue;
+      const d = Math.hypot(p.x - tx, p.z - tz);
+      if (d >= bestD) continue;
+      if (d > 4.5 && !segmentClearOfRoad(p.x, p.z, tx, tz, 0.30)) continue;
+      const effD = d - (preferStaff && (p.arch === 8 || p.arch === 7) ? 8 : 0);
+      if (effD < bestD) { bestD = effD; bestP = p; }
+    }
+    if (bestP) return bestP;
+    if (PEDS.length >= MAX_ACTIVE_SLOTS - 12) return null;
+    const gx0 = Math.floor((tx - 240) / 256), gx1 = Math.floor((tx + 240) / 256);
+    const gz0 = Math.floor((tz - 240) / 256), gz1 = Math.floor((tz + 240) / 256);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        let cid = citizenLedger._cellHeads?.get(((gx + 2048) << 12) | ((gz + 2048) & 0xfff));
+        while (cid !== undefined && cid >= 0) {
+          const nxt = citizenLedger._cellNext[cid];
+          if (citizenLedger.activeSlot[cid] < 0 && citizenLedger.healthState[cid] === HEALTH_ALIVE) {
+            if (citizenLedger.locMode[cid] === LOC_INDOOR) citizenLedger.exitBuilding(cid);
+            citizenLedger.posX[cid] = tx;
+            citizenLedger.posZ[cid] = tz;
+            citizenLedger.originX[cid] = tx;
+            citizenLedger.originZ[cid] = tz;
+            const slot = citizenLedger.promoteCitizen(cid, TIER_MICRO, simT, _onCitizenPromote);
+            if (slot >= 0) return ACTIVE_SLOTS[slot];
+            return null;
+          }
+          cid = nxt;
+        }
+      }
+    }
+    return null;
+  };
+
+  /* 1) Populate visible dining & terrace seats around camera (145 m bubble) with social table pairing! */
+  const cx0 = Math.floor(camX / SEAT_CELL), cz0 = Math.floor(camZ / SEAT_CELL);
+  const radC = Math.ceil(145 / SEAT_CELL);
+  let totalDining = 0, occDining = 0;
+  const freeSeats = [];
+  for (let dx = -radC; dx <= radC; dx++) {
+    for (let dz = -radC; dz <= radC; dz++) {
+      const list = SEAT_GRID.get((cx0 + dx) + ',' + (cz0 + dz));
+      if (!list) continue;
+      for (let i = 0; i < list.length; i++) {
+        const idx = list[i], st = SEATS[idx];
+        if (!st) continue;
+        if (!DINING_SEAT_KINDS.has(st.kind) && st.kind !== 'amphi' && st.kind !== 'skydeck') continue;
+        if (Math.hypot(st.x - camX, st.z - camZ) > 145) continue;
+        if (st.venueOsmId) {
+          const vId = CITY_INTEL.byOsmId.get(st.venueOsmId);
+          const vAff = vId !== undefined ? CITY_INTEL.items[vId] : null;
+          if (vAff && (vAff.destroyed || vAff.burning)) continue;
+          if (vAff && vAff.openH >= 0 && vAff.closeH > 0 && !(vAff.openH === 0 && vAff.closeH >= 24)) {
+            if (wCtx.hour < vAff.openH || wCtx.hour > vAff.closeH) continue;
+          }
+        }
+        if (rain > 0.24 && !st.elevated) continue;
+        totalDining++;
+        if (st.occ >= 0) occDining++;
+        else freeSeats.push(idx);
+      }
+    }
+  }
+  const wantOcc = Math.min(totalDining, Math.ceil(totalDining * outdoorFactor));
+  let addedDiners = 0;
+  for (let k = 0; k < freeSeats.length && (occDining + addedDiners) < wantOcc && addedDiners < 10; k++) {
+    const seedIdx = freeSeats[(k * 7 + Math.floor(simT)) % freeSeats.length];
+    const st = SEATS[seedIdx];
+    if (!st || st.occ >= 0) continue;
+    const pickedIdx = reserveDiningSeatWithGrouping(-2, st.x, st.z, 18, true, st.venueOsmId || '');
+    const targetIdx = pickedIdx >= 0 ? pickedIdx : seedIdx;
+    const seat = SEATS[targetIdx];
+    if (!seat) continue;
+    seat.occ = -1;
+    const vId = seat.venueOsmId ? CITY_INTEL.byOsmId.get(seat.venueOsmId) : undefined;
+    const vAff = vId !== undefined ? CITY_INTEL.items[vId] : null;
+    const entryX = vAff ? vAff.x : seat.x;
+    const entryZ = vAff ? vAff.z : seat.z;
+    const p = acquirePersistentCitizenNear(entryX, entryZ, false);
+    if (!p) break;
+    seat.occ = p.id;
+    p.seatIdx = targetIdx;
+    if (seat.elevated) {
+      p.x = seat.x; p.y = seat.y; p.z = seat.z; p.yaw = seat.yaw;
+      p.st = 'sit_bench'; p.stT = rr(28, 65); p.sitK = 1; p.sitAct = seat.dining ? (R() < 0.72 ? 8 : 1) : 1;
+      p._visSnap = false;
+    } else {
+      p.st = 'to_seat'; p.stT = 26;
+      if (Math.hypot(p.x - seat.x, p.z - seat.z) > 28 && vAff) {
+        p.x = vAff.x; p.y = vAff.y; p.z = vAff.z; p._visSnap = false;
+      }
+    }
+    addedDiners++;
+  }
+
+  /* 2) Populate interactive parcel anchors within 130 m: Waiters, Satpam, PKL Vendors, GoFood Ojol, ATM! */
+  CITY_INTEL.queryInteractionsNear(camX, camZ, 130, null, _nearInterTmp);
+  let staffed = 0;
+  for (let i = 0; i < _nearInterTmp.length && staffed < 6; i++) {
+    const spot = _nearInterTmp[i];
+    if (!spot || spot.occ >= 0) continue;
+    if (spot.kind === 'pkl_cart' && wCtx.nightPKL < 0.25 && wCtx.middayCommercial < 0.25 && wCtx.ngabuburitK < 0.2) continue;
+    if (spot.kind === 'venue_counter' && occDining + addedDiners < 1) continue;
+    const p = acquirePersistentCitizenNear(spot.x, spot.z, true);
+    if (!p) break;
+    spot.occ = p.id;
+    spot.occCount++;
+    p.interSpot = spot;
+    if (spot.kind === 'venue_counter') {
+      const wp = JAKARTA_PROFILES[PROFILE_WAITER];
+      p.styleId = wp.id; p.profileKey = wp.key; p.propKind = 'tray';
+      p.col.set(wp.colors[p.id % wp.colors.length]);
+      p.x = spot.x; p.y = spot.y; p.z = spot.z; p.yaw = spot.yaw;
+      p.st = 'waiter_serve'; p.waiterLeg = 0; p.stT = rr(4, 9); p._visSnap = false;
+    } else if (spot.kind === 'guard_post' || spot.kind === 'parking_gate') {
+      const gp = JAKARTA_PROFILES[spot.kind === 'guard_post' ? PROFILE_SATPAM : PROFILE_PARKING];
+      p.styleId = gp.id; p.profileKey = gp.key; p.propKind = 'none';
+      p.col.set(gp.colors[p.id % gp.colors.length]);
+      p.x = spot.x; p.y = spot.y; p.z = spot.z; p.yaw = spot.yaw;
+      p.st = 'interact_post'; p.stT = rr(38, 85); p._visSnap = false;
+    } else if (spot.kind === 'pkl_cart') {
+      const pp = JAKARTA_PROFILES[PROFILE_PKL];
+      p.styleId = pp.id; p.profileKey = pp.key; p.propKind = 'tray';
+      p.col.set(pp.colors[p.id % pp.colors.length]);
+      p.x = spot.x; p.y = spot.y; p.z = spot.z; p.yaw = spot.yaw;
+      p.st = 'interact_post'; p.stT = rr(45, 95); p._visSnap = false;
+    } else if (spot.kind === 'ojol_pickup') {
+      const op = JAKARTA_PROFILES[PROFILE_OJOL];
+      p.styleId = op.id; p.profileKey = op.key; p.propKind = 'gofood_bag';
+      p.col.set(op.colors[p.id % op.colors.length]);
+      p.st = 'interact_atm'; p.stT = rr(10, 22);
+    } else if (spot.kind === 'atm') {
+      p.st = 'interact_atm'; p.stT = rr(7, 14);
+    }
+    staffed++;
+  }
+  /* Expose lightweight persistent citizen realization helper for both venues & transit hubs! */
+  _realizeNearbyVenueLife._promoteAt = (tx, tz) => {
+    if (PEDS.length >= MAX_ACTIVE_SLOTS - 8) return null;
+    const gx0 = Math.floor((tx - 320) / 256), gx1 = Math.floor((tx + 320) / 256);
+    const gz0 = Math.floor((tz - 320) / 256), gz1 = Math.floor((tz + 320) / 256);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        let cid = citizenLedger._cellHeads?.get(((gx + 2048) << 12) | ((gz + 2048) & 0xfff));
+        while (cid !== undefined && cid >= 0) {
+          const nxt = citizenLedger._cellNext[cid];
+          if (citizenLedger.activeSlot[cid] < 0 && citizenLedger.healthState[cid] === HEALTH_ALIVE) {
+            if (citizenLedger.locMode[cid] === LOC_INDOOR) citizenLedger.exitBuilding(cid);
+            citizenLedger.posX[cid] = tx;
+            citizenLedger.posZ[cid] = tz;
+            citizenLedger.originX[cid] = tx;
+            citizenLedger.originZ[cid] = tz;
+            const slot = citizenLedger.promoteCitizen(cid, TIER_MICRO, simT, _onCitizenPromote);
+            if (slot >= 0) return ACTIVE_SLOTS[slot];
+            return null;
+          }
+          cid = nxt;
+        }
+      }
+    }
+    return null;
+  };
+}
+
+const _transitSurgeScratch = { board: 0, alight: 0, feeder: 0 };
+/**
+ * Realize live TransJakarta Halte queues, KRL/MRT/LRT platform surges (e.g. Stasiun Tanah Abang AM/PM rush!),
+ * and incoming bus/train alighting commuter waves from `populationField` using persistent `citizenLedger` citizens
+ * (ZERO decorative clones; respects disasters, power blackouts & camera distance!).
+ */
+function _realizeNearbyTransitHubLife(camX, camZ, simT) {
+  if (wCtx.disasterSeverity > 0.14) return;
+  const promoteAt = _realizeNearbyVenueLife._promoteAt;
+  if (!promoteAt) return;
+  const h = wCtx.hour ?? 12;
+  const isRushAM = h >= 6.0 && h <= 9.8;
+  const isRushPM = h >= 16.0 && h <= 20.5;
+  const isDay = h >= 5.5 && h <= 22.5;
+  const rushMul = (isRushAM || isRushPM) ? 1.55 : (isDay ? 0.85 : 0.22);
+
+  /* 1) TransJakarta Halte PSD Queues & Dwelling Bus Alighting Waves (<= 290 m from camera) */
+  if (tjNpcCtrl.deckCentroid && tjNpcCtrl.doorsByDeck) {
+    let addedTj = 0;
+    for (const [deckId, cen] of tjNpcCtrl.deckCentroid.entries()) {
+      if (addedTj >= 14) break;
+      const dCam = Math.hypot(cen.x - camX, cen.z - camZ);
+      if (dCam > 290) continue;
+      if (wCtx.isOutageAt(cen.x, cen.z)) continue;
+      const doors = tjNpcCtrl.doorsByDeck.get(deckId);
+      if (!doors || !doors.length) continue;
+
+      populationField.getCellTransitSurge(cen.x, cen.z, _transitSurgeScratch);
+      const surgeK = clamp((_transitSurgeScratch.board + _transitSurgeScratch.alight) / 480, 0.25, 2.2);
+      const wantQ = Math.max(2, Math.min(CFG.mobileLite ? 6 : 16, Math.round(3.5 * rushMul * surgeK)));
+
+      let curQ = 0;
+      for (let di = 0; di < doors.length; di++) {
+        curQ += (tjNpcCtrl.doorQueues?.get(doors[di])?.length || 0);
+      }
+      const needQ = Math.min(4, wantQ - curQ);
+      for (let k = 0; k < needQ && addedTj < 14; k++) {
+        const dr = doors[(curQ + k) % doors.length];
+        const p = promoteAt(dr.x, dr.z);
+        if (!p) break;
+        if (tjNpcCtrl.placeQueuedCommuterOnDeck(p, deckId, dr)) addedTj++;
+      }
+
+      /* Discharge arriving bus riders from dwelling buses (consumes _macroRiders or live cellTransitAlight!) */
+      const activeList = tjNpcCtrl.activeDoorByDeck?.get(deckId);
+      if (activeList && activeList.length) {
+        for (let ai = 0; ai < activeList.length && addedTj < 14; ai++) {
+          const entry = activeList[ai];
+          const bv = entry.bus?.veh;
+          const stopKey = `${deckId}:${Math.floor(simT / 15)}`;
+          if (bv && bv._lastAlightStopKey === stopKey) continue;
+          if (bv) bv._lastAlightStopKey = stopKey;
+          const macroR = bv ? (bv._macroRiders || 0) : 0;
+          const alightWant = Math.min(CFG.mobileLite ? 2 : 5, Math.max(macroR > 0 ? Math.min(5, macroR) : Math.round(1.6 * rushMul * Math.min(1.6, surgeK)), 1));
+          if (bv && macroR > 0) bv._macroRiders = Math.max(0, macroR - alightWant);
+          for (let k = 0; k < alightWant && addedTj < 14; k++) {
+            const p = promoteAt(entry.door.x, entry.door.z);
+            if (!p) break;
+            if (tjNpcCtrl.placeAlightingCommuterFromBus(p, entry)) addedTj++;
+          }
+        }
+      }
+    }
+  }
+
+  /* 2) KRL / MRT / LRT / KAI Stations & Terminal Hubs (Stasiun Tanah Abang, Sudirman, Gambir, Blok M, Dukuh Atas, etc.) */
+  const rCtrl = ctx.railStationCtrl;
+  if (rCtrl && rCtrl.stations) {
+    let addedRail = 0;
+    for (let si = 0; si < rCtrl.stations.length && addedRail < 22; si++) {
+      const st = rCtrl.stations[si];
+      if (!st || st.underground) continue;
+      const sx = st.platX ?? st.x, sz = st.platZ ?? st.z;
+      if (Math.hypot(sx - camX, sz - camZ) > 360) continue;
+      if (wCtx.isOutageAt(sx, sz)) continue;
+
+      populationField.getCellTransitSurge(sx, sz, _transitSurgeScratch);
+      const surgeK = clamp((_transitSurgeScratch.board + _transitSurgeScratch.alight) / 520, 0.45, 3.6);
+      const wantWait = Math.max(6, Math.min(CFG.mobileLite ? 14 : 62, Math.round(13.5 * rushMul * surgeK)));
+      let curWait = 0;
+      for (let pi = 0; pi < PEDS.length; pi++) {
+        const pp = PEDS[pi];
+        if (pp && pp.active && pp.st === 'rail_wait' && pp.railStation?.id === st.id) curWait++;
+      }
+      const needWait = Math.min(12, wantWait - curWait);
+      for (let k = 0; k < needWait && addedRail < 28; k++) {
+        const p = promoteAt(sx, sz);
+        if (!p) break;
+        if (rCtrl.placeWaitingCommuterOnStation(p, st, curWait + k)) addedRail++;
+      }
+
+      /* Discharge arriving train commuter waves when KRL/MRT/LRT doors open at platform! */
+      const openList = rCtrl.openByStation?.get(st.id);
+      if (openList && openList.length) {
+        for (let oi = 0; oi < openList.length && addedRail < 22; oi++) {
+          const open = openList[oi];
+          const tr = open.train;
+          const stopKey = `${st.id}:${Math.floor(simT / 18)}`;
+          if (tr && tr._lastAlightStopKey === stopKey) continue;
+          if (tr) tr._lastAlightStopKey = stopKey;
+          const macroR = tr ? (tr._macroRiders || 0) : 0;
+          const alightWant = Math.min(CFG.mobileLite ? 4 : 12, Math.max(macroR > 0 ? Math.min(12, macroR) : Math.round(3.5 * rushMul * Math.min(2.2, surgeK)), 2));
+          if (tr && macroR > 0) tr._macroRiders = Math.max(0, macroR - alightWant);
+          for (let k = 0; k < alightWant && addedRail < 22; k++) {
+            const p = promoteAt(sx, sz);
+            if (!p) break;
+            if (rCtrl.placeAlightingCommuterFromTrain(p, open, k)) addedRail++;
+          }
+        }
+      }
+    }
+  }
+}
+
 function stepPeds(dt) {
+  _ensureDisasterHooksBound();
+  const curAnchVer = WORLD_ANCHORS?._anchorsVersion || 0;
+  if (curAnchVer !== _lastAnchorsVer) {
+    _lastAnchorsVer = curAnchVer;
+    indexNewSeats();
+    CITY_INTEL.ingestWorldVenues(WORLD_ANCHORS?.venues || []);
+    CITY_INTEL.ingestInteractions(WORLD_ANCHORS?.interactions || []);
+    bldgOccGpu.rebuildMapping();
+  }
   const hazard = ctx.disasterMobility;
   const damage = ctx.disaster?.ledger;
   const persistentPedHazard = !!(hazard && (damage?.craters?.length || damage?.debris?.length ||
     ctx.disaster?.worldDamage?.surfaceRevision || ctx.disaster?.quake?.rifts?.().length));
   const { CAM, ENV } = ctx;
-  /* Unified high-quality 12-joint human NPCs via 4-layer ECS + 60/120Hz Render Interpolation (zero roleScale shrinking!) */
   const writeReal = true;
-  const hNow = ENV.hour;
+  const simT = ctx.state?.simT || 0;
+  const hNow = ENV ? ENV.hour : wCtx.hour;
   const _dmRaw = CITY_SCHED.dayMode;
   const dayMode = (_dmRaw === 2 || _dmRaw === 'cfd' || CITY_SCHED.cfd > 0.5)
     ? 'cfd'
     : (_dmRaw === 1 || _dmRaw === 'friday' || _dmRaw === 'jumat' || CITY_SCHED.jumat > 0.5)
       ? 'friday'
       : 'work';
-  evaluateWorldContext(hNow, dayMode, ENV.anyRain || 0, CITY_SCHED.jamK || 0, _wCtx);
-  const cfdOn = CITY_SCHED.cfd;
-  const jumatOut = ENV.hour > 12.85;
-  const hasAnyRain = (ENV.anyRain || 0) > 0.02;
+  /* Keep standalone/test callers synced when frame-loop hasn't ticked WorldContext */
+  if (wCtx.frame === 0 && ENV) {
+    wCtx.update({ dt, hour: hNow, dayMode, rainIntensity: ENV.anyRain || 0, jamK: CITY_SCHED.jamK || 0.35 });
+  }
+  const cfdOn = wCtx.cfdK ?? CITY_SCHED.cfd;
+  const hasAnyRain = (wCtx.rainIntensity || ENV?.anyRain || 0) > 0.02;
   const camX = CAM && CAM.cur ? CAM.cur.x : 0;
   const camZ = CAM && CAM.cur ? CAM.cur.z : 0;
 
-  /* Reset counter activePeds setiap frame -> INVARIAN ANTI-LEAK (tidak mungkin ada mobil macet selamanya!) */
-  for (let i = 0; i < CROSSWALKS.length; i++) CROSSWALKS[i].activePeds = 0;
-  tjNpcCtrl.beginFrame();
+  /* Scrub reconvergence on time slider jump */
+  const curScrub = CITY_SCHED.scrubBurst || 0;
+  if (curScrub > _lastScrubBurst + 0.5) {
+    citizenLedger.onTimeScrub(simT, wCtx);
+  }
+  _lastScrubBurst = curScrub;
+
+  /* Per-tick reset of BOTH activePeds AND _waitCount -> fixes permanent adaptive green death! */
+  for (let i = 0; i < CROSSWALKS.length; i++) {
+    CROSSWALKS[i].activePeds = 0;
+    CROSSWALKS[i]._waitCount = 0;
+  }
+  tjNpcCtrl.beginFrame(dt);
   _humanPool.reset();
   _pedSep.clear();
   _pedLodCounts.near = 0; _pedLodCounts.mid = 0; _pedLodCounts.far = 0; _pedLodCounts.indoor = 0;
 
-  const stepId = ++_pedStepId;
-  const offSlice = stepId & 15;
-  const offDt = Math.min(0.45, dt * 16);
-
-  const assignAgentDestination = (p) => {
-    const plan = planCitizenNextActivity(p, CITY_INTEL, _wCtx, R());
-    if (plan && plan.target) {
-      p.currentActivity = plan.activity;
-      p.destKind = plan.target.kind;
-      p.destPortal = plan.target;
-      p.goalX = plan.target.x;
-      p.goalZ = plan.target.z;
-      return;
+  /* Sync compact nearby buildings (<= 260m, deduplicated), live vehicles & disaster hazards into LocalCrowdNavigator */
+  if (ctx.obstacleIndex && Math.hypot(camX - _lastNavBldgX, camZ - _lastNavBldgZ) > 80) {
+    const bCnt = ctx.obstacleIndex.queryBuildings(camX, camZ, 260, _bldgAabbBuf, 256);
+    if (_syncedBldgKeys.size > 4096) {
+      _syncedBldgKeys.clear();
+      for (let bi = 0; bi < bCnt; bi++) {
+        const o = bi * 4;
+        _syncedBldgKeys.add(`${Math.round(_bldgAabbBuf[o])},${Math.round(_bldgAabbBuf[o + 1])},${Math.round(_bldgAabbBuf[o + 2])},${Math.round(_bldgAabbBuf[o + 3])}`);
+      }
+      localCrowdNav.syncObstacles({
+        aabbBuf: _bldgAabbBuf, aabbCount: bCnt,
+        treeData: ctx.TREEDATA || null, extraTrees: ctx.state?.EXTRA_TREES || null, props: SEATS,
+        replace: true,
+      });
+    } else {
+      let newCnt = 0;
+      for (let bi = 0; bi < bCnt; bi++) {
+        const o = bi * 4;
+        const k = `${Math.round(_bldgAabbBuf[o])},${Math.round(_bldgAabbBuf[o + 1])},${Math.round(_bldgAabbBuf[o + 2])},${Math.round(_bldgAabbBuf[o + 3])}`;
+        if (_syncedBldgKeys.has(k)) continue;
+        _syncedBldgKeys.add(k);
+        const no = newCnt * 4;
+        _bldgNewBuf[no] = _bldgAabbBuf[o]; _bldgNewBuf[no + 1] = _bldgAabbBuf[o + 1];
+        _bldgNewBuf[no + 2] = _bldgAabbBuf[o + 2]; _bldgNewBuf[no + 3] = _bldgAabbBuf[o + 3];
+        newCnt++;
+      }
+      if (newCnt > 0) localCrowdNav.syncObstacles({ aabbBuf: _bldgNewBuf, aabbCount: newCnt, replace: false });
     }
-    const goal = selectAgentRoutineGoal(p.arch, _wCtx, R(), 320);
+    _lastNavBldgX = camX;
+    _lastNavBldgZ = camZ;
+  }
+  _packNearbyVehiclesForNav(camX, camZ);
+  _syncDisasterStateToCrowd(simT);
+
+  /* Advance 36k/12k Macro citizens analytically (<0.01 ms/frame) & promote/demote active Meso/Micro window! */
+  populationField.flushDamage();
+  populationField.update(wCtx);
+  citizenLedger.stepMacro(simT, dt, wCtx);
+  _syncOpts.allowDoorwayWake = (wCtx.lateNight || 0) < 0.45 && (wCtx.disasterSeverity || 0) < 0.12;
+  citizenLedger.syncActiveWindow(camX, camZ, simT, _syncOpts);
+  stepMesoCrowd(dt, camX, camZ, hazard, cfdOn, hasAnyRain);
+  _venueRealizeAcc += dt;
+  if (_venueRealizeAcc >= 1.0) {
+    _venueRealizeAcc = 0;
+    _realizeNearbyVenueLife(camX, camZ, simT);
+    _realizeNearbyTransitHubLife(camX, camZ, simT);
+  }
+  bldgOccGpu.update(wCtx, dt);
+
+  const stepId = ++_pedStepId;
+  const assignAgentDestination = (p) => {
+    const plan = planCitizenNextActivity(p, CITY_INTEL, wCtx, R());
+    if (plan && plan.target && !plan.target.destroyed && !plan.target.burning && !plan.target.contaminated) {
+      if (!hazard?.pedestrians?.isGoalSafe || hazard.pedestrians.isGoalSafe(plan.target.x, plan.target.z)) {
+        p.currentActivity = plan.activity;
+        p.destKind = plan.target.kind;
+        p.destAffId = plan.target.id ?? -1;
+        p.destPortal = plan.target;
+        p.goalX = plan.target.x;
+        p.goalZ = plan.target.z;
+        p.tripMode = (plan.activity === 'transit_commute' || plan.target.kind === 'station' || plan.target.kind === 'halte')
+          ? (plan.target.kind === 'station' ? 'transit_rail' : 'transit_tj')
+          : null;
+        return;
+      }
+    }
+    const goal = selectAgentRoutineGoal(p.arch, wCtx, R(), 360);
     p.destKind = goal.targetKind;
     p.tripMode = goal.mode;
-    const aff = CITY_INTEL.pickDestination(p.x, p.z, [goal.targetKind, 'mall', 'office', 'ruko', 'park'], 35, 950, _wCtx.hour, _wCtx, R());
-    if (aff) {
+    const aff = CITY_INTEL.pickDestination(p.x, p.z, [goal.targetKind, 'mall', 'office', 'ruko', 'park'], 35, 1100, wCtx.hour, wCtx, R());
+    if (aff && !aff.destroyed && !aff.burning && (!hazard?.pedestrians?.isGoalSafe || hazard.pedestrians.isGoalSafe(aff.x, aff.z))) {
+      p.destAffId = aff.id ?? -1;
       p.destPortal = aff;
       p.goalX = aff.x;
       p.goalZ = aff.z;
     }
   };
 
-  for (let ti = 0; ti < PED_TILES.length; ti++) {
+  /* 1) Run Micro 2.5D ORCA crowd avoidance over active outdoor Micro walkers (< 220m) */
+  let orcaN = 0;
+  for (let ti = 0; ti < PED_TILES.length && orcaN < _MAX_ORCA; ti++) {
     const tl = PED_TILES[ti];
     if (!tl.list.length) continue;
     const dxT = tl.cx - camX, dzT = tl.cz - camZ;
-    if (dxT * dxT + dzT * dzT > 340 * 340) continue;
-    if (!inView(tl.cx, tl.cz, tl.half + 50)) continue;
+    if (dxT * dxT + dzT * dzT > 360 * 360) continue;
     const list = tl.list;
-    for (let i = 0; i < list.length; i++) {
+    for (let i = 0; i < list.length && orcaN < _MAX_ORCA; i++) {
       const p = list[i];
-      if (p.st !== 'inside_portal' && p.st !== 'in_vehicle' && p.st !== 'riding_tj' && p.st !== 'riding_rail') {
-        const dx = p.x - camX, dz = p.z - camZ;
-        if (dx * dx + dz * dz < 180 * 180) _pedSep.insert(p.id, p.x, p.z, p.y);
+      if (!p.active || p.st === 'inside_portal' || p.st === 'in_vehicle' || p.st === 'riding_tj' || p.st === 'riding_rail') continue;
+      const dx = p.x - camX, dz = p.z - camZ;
+      if (dx * dx + dz * dz > 220 * 220) continue;
+      _pedSep.insert(p.id, p.x, p.z, p.y);
+      if (p.seg && (p.st === 'walk' || p.st === 'cross_xw' || p.st === 'casualty')) {
+        _orcaSlots[orcaN] = p;
+        _orcaSoa.posX[orcaN] = p.x;
+        _orcaSoa.posY[orcaN] = p.y;
+        _orcaSoa.posZ[orcaN] = p.z;
+        const cY = Math.cos(p.yaw), sY = -Math.sin(p.yaw);
+        const curSpd = p.st === 'casualty' ? 0 : (p.mv ? (p.v || 1.3) : 0);
+        _orcaSoa.velX[orcaN] = cY * curSpd;
+        _orcaSoa.velZ[orcaN] = sY * curSpd;
+        _orcaSoa.prefVx[orcaN] = cY * curSpd;
+        _orcaSoa.prefVz[orcaN] = sY * curSpd;
+        _orcaSoa.radius[orcaN] = 0.34;
+        _orcaSoa.maxSpeed[orcaN] = Math.max(1.85, (p.v || 1.35) * 1.45);
+        let fl = AGENT_FLAG_ACTIVE;
+        if (p.st === 'cross_xw') fl |= AGENT_FLAG_ON_CROSSWALK;
+        if (p.st === 'casualty') fl |= AGENT_FLAG_INCAPACITATED | AGENT_FLAG_STATIONARY;
+        _orcaSoa.flags[orcaN] = fl;
+        p._orcaIdx = orcaN;
+        orcaN++;
+      } else {
+        p._orcaIdx = -1;
       }
     }
   }
+  _orcaSoa.count = orcaN;
+  const orcaOut = orcaN > 0 && dt > 0 ? localCrowdNav.stepCrowd(_orcaSoa, dt, false) : null;
 
+  /* 2) Step active promoted citizens spatially via PED_TILES (zero full-PEDS scan!) */
   for (let ti = 0; ti < PED_TILES.length; ti++) {
     const tl = PED_TILES[ti];
     const list = tl.list;
     if (!list.length) continue;
-    const tlVis = inView(tl.cx, tl.cz, tl.half + 95);
-    const localHazard = !!hazard?.near(tl.cx, tl.cz, tl.half);
+    const localHazard = !!(hazard?.near?.(tl.cx, tl.cz, tl.half) || wCtx.disasterSeverity > 0.05);
     const damagedTile = persistentPedHazard &&
-      hazard.pedestrians?.nearDamage(tl.cx, tl.cz, tl.half * Math.SQRT2 + 4);
-    if (!tlVis) {
-      if ((tl.idx & 15) !== offSlice) continue;
-      for (let i = list.length - 1; i >= 0; i--) {
-        const p = list[i];
-        if (p._stepF === stepId) continue;
-        p._stepF = stepId;
-        if (p.stand) continue;
-        if ((localHazard || damagedTile || hazard?.pedestrians?.active(p)) &&
-            (!p.cfdE || cfdOn >= 0.04) && stepEvacuee(hazard, p, offDt, false, localHazard)) continue;
-        if (p.role === 'cfd' && p.cfdE) {
-          if (cfdOn < 0.04) { p.mv = 0; continue; }
-          p.s += p.v * 1.15 * p.d * offDt;
-          if (p.s > p.cfdE.pl.L || p.s < 0) {
-            const outs = _getCfdOuts(p.cfdE);
-            if (outs.length && p.d > 0) { p.cfdE = outs[Math.floor(R() * outs.length)]; p.s = 0; }
-            else { p.d *= -1; p.s = Math.max(0, Math.min(p.cfdE.pl.L, p.s)); }
-          }
-          p.cfdE.pl.atInto(p.s, _pedAt);
-          p.x = _pedAt[0] + _pedAt[3] * p.lat; p.z = _pedAt[1] - _pedAt[2] * p.lat; p.y = p.cfdE.rd.y0 + 0.02;
-          _pedRebucket(p);
-          continue;
-        }
-        if (!p.seg) continue;
-        if (p.st && p.st !== 'walk' && p.st !== 'cross_xw') {
-          /* Release offscreen hail/portal locks cleanly on timeout so zero HAIL_REQS slots ever leak when panning away! */
-          if (p.st === 'hail_book' || p.st === 'hail_wave' || p.st === 'hail_board' || p.st === 'in_vehicle') {
-            p.stT -= offDt;
-            if (p.stT <= 0 || !p.hailReq || !p.hailReq.active || p.hailReq.state === 'alighted' || p.hailReq.state === 'done') {
-              if (p.hailReq && p.hailReq.pedId === p.id) { p.hailReq.active = false; p.hailReq.state = 'free'; }
-              p.hailReq = null; p.st = 'walk'; p.stT = rr(12, 28);
-            }
-          } else if (p.st === 'inside_portal' || p.st === 'to_portal' || p.st === 'from_portal') {
-            p.stT -= offDt;
-            if (p.stT <= 0) {
-              if (p.st === 'inside_portal') PORTAL_STATS.currentlyInside = Math.max(0, PORTAL_STATS.currentlyInside - 1);
-              p.portal = null; p.st = 'walk'; p.stT = rr(12, 28);
-            }
-          }
-          continue;
-        }
-        p.s += (p.v || 1.1) * p.d * offDt;
-        const crossed = p.s > p.seg.pl.L || p.s < 0;
-        if (crossed) {
-          const endIdx = p.s > p.seg.pl.L ? 1 : 0;
-          const opts = p.seg.out[endIdx];
-          if (opts.length) {
-            const ch = opts[Math.floor(R() * opts.length)];
-            p.seg = ch.seg; p.s = ch.enterEnd === 0 ? 0.1 : Math.max(0, ch.seg.pl.L - 0.1); p.d = ch.enterEnd === 0 ? 1 : -1;
-          } else { p.d *= -1; p.s = Math.max(0, Math.min(p.seg.pl.L, p.s)); }
-        }
-        if (hazard || crossed) {
-          p.seg.pl.atInto(p.s, _pedAt);
-          p.x = _pedAt[0] + _pedAt[3] * p.lat; p.z = _pedAt[1] - _pedAt[2] * p.lat; p.y = _segYAt(p.seg, p.s);
-          _pedRebucket(p);
-        }
-      }
-      continue;
-    }
+      hazard.pedestrians?.nearDamage?.(tl.cx, tl.cz, tl.half * Math.SQRT2 + 4);
 
     for (let i = list.length - 1; i >= 0; i--) {
       const p = list[i];
-      if (p._stepF === stepId) continue;
+      if (!p || !p.active || p._stepF === stepId) continue;
       p._stepF = stepId;
       let mv = 0, actM = 0;
-      if ((localHazard || damagedTile || hazard?.pedestrians?.active(p)) &&
-          (!p.cfdE || cfdOn >= 0.04) && stepEvacuee(hazard, p, dt, true, localHazard)) continue;
 
-      /* Persistent Schedule-Driven Indoor/Outdoor State (ZERO dwarf roleScale shrinking!):
-         When an agent's schedule moves indoors, they either walk into a nearby portal or wait indoors cleanly. */
-      const schedIndoor = isAgentScheduledIndoors(p.arch, p.role, _wCtx, p.actHash);
-      const inTransitLeg = p.st === 'to_portal' || p.st === 'cross_xw' || p.st === 'hail_board' || p.st === 'in_vehicle'
-        || p.st === 'tj_ramp_in' || p.st === 'tj_ramp_out' || p.st === 'board_bus' || p.st === 'riding_tj' || p.st === 'alight_bus'
-        || p.st === 'rail_stair_in' || p.st === 'rail_stair_out' || p.st === 'rail_board' || p.st === 'riding_rail' || p.st === 'rail_alight';
-      if (schedIndoor && !inTransitLeg) {
-        if (p.st === 'walk' && p.seg && !CITY_SCHED.scrubBurst) {
-          const nearPt = findNearPortal(p.x, p.z, 32);
-          if (nearPt) { p.portal = nearPt; p.st = 'to_portal'; p.stT = 20.0; }
-          else {
-            if (p.homeAffId >= 0) CITY_INTEL.enterBuilding(p.id, p.homeAffId);
-            p.mv = 0; p._visSnap = false; _pedLodCounts.indoor++; continue;
-          }
+      /* Persistent Casualty Lock: stays visibly fallen (fall_prone) across all camera pans until sim.reset()! */
+      if (p.healthState === HEALTH_CASUALTY || p.healthState === 'CASUALTY' || p._casualty || p.st === 'casualty') {
+        p.healthState = HEALTH_CASUALTY;
+        p.disasterPose = 'casualty';
+        p.st = 'casualty';
+        p.mv = 0;
+        p.sitK = 0;
+        p.umbK = 0;
+        if (writeReal && inView(p.x, p.z, 36)) {
+          _pushPedSnapshot(p, 0, 0, 1.05, dt, false, false, false);
         } else {
-          if (p.seatIdx >= 0) releaseSeat(p);
-          if (p.hailReq) {
-            if (p.hailReq.pedId === p.id) { p.hailReq.active = false; p.hailReq.state = 'free'; }
-            p.hailReq = null;
-          }
-          if (p.st === 'inside_portal') {
-            CITY_INTEL.exitBuilding(p.id);
-            PORTAL_STATS.currentlyInside = CITY_INTEL.agentInside.size;
-            p.portal = null;
-          }
-          if (p.homeAffId >= 0) CITY_INTEL.enterBuilding(p.id, p.homeAffId);
-          p.st = 'walk';
-          p.mv = 0; p._visSnap = false; _pedLodCounts.indoor++; continue;
+          p._visSnap = false;
         }
-      } else if (CITY_INTEL.agentInside.has(p.id) && p.st !== 'inside_portal') {
-        CITY_INTEL.exitBuilding(p.id);
+        continue;
       }
+
+      /* Universal disaster-agnostic hazard check (Meteor, Quake, Nuclear, Flood, or any future registered field!) */
+      if (localHazard || damagedTile || hazard?.pedestrians?.active?.(p)) {
+        wCtx.sampleHazard(p.x, p.y, p.z, _hazSample);
+        if (_hazSample.overpressure >= 0.42 || _hazSample.thermalFlux >= 0.85 || _hazSample.waterDepth >= 1.75 || _hazSample.collapseRisk >= 0.85) {
+          if (p.seatIdx >= 0) releaseSeat(p);
+          if (p.interSpot) releaseInteraction(p);
+          p.healthState = HEALTH_CASUALTY;
+          p.disasterPose = 'casualty';
+          p.st = 'casualty';
+          if (p.citizenId >= 0) citizenLedger.setCitizenHealth(p.citizenId, HEALTH_CASUALTY, _hazSample.eventId || 1);
+          if (writeReal && inView(p.x, p.z, 36)) _pushPedSnapshot(p, 0, 0, 1.05, dt, false);
+          continue;
+        }
+        if (_hazSample.severity > 0.15 && p.st !== 'riding_tj' && p.st !== 'riding_rail' && p.st !== 'in_vehicle') {
+          if (p.seatIdx >= 0) { releaseSeat(p); p.st = 'walk'; }
+          if (p.interSpot) { releaseInteraction(p); p.st = 'walk'; }
+          p.disasterPose = _hazSample.overpressure >= 0.22 || _hazSample.mmi >= 7.2 ? 'duck_cover' : 'startled';
+        }
+        if (hazard && (!p.cfdE || cfdOn >= 0.04) && stepEvacuee(hazard, p, dt, true, localHazard)) continue;
+      } else if (p.disasterPose !== 'none') {
+        p.disasterPose = 'none';
+      }
+
+      /* Real Doorway Indoor Scheduling (ZERO mid-sidewalk vanishing & ZERO daytime double-indoor vacuum!):
+         CitizenPopulationLedger already regulates daytime indoor/outdoor ratios; only pull sidewalk walkers
+         indoors during deep late night (lateNight > 0.55) so daytime sidewalks stay genuinely alive! */
+      const schedIndoor = (wCtx.lateNight || 0) > 0.55 && isAgentScheduledIndoors(p.arch, p.role, wCtx, p.actHash);
+      const inTransitLeg = p.st === 'to_portal' || p.st === 'inside_portal' || p.st === 'from_portal' || p.st === 'cross_xw'
+        || p.st === 'hail_board' || p.st === 'in_vehicle'
+        || p.st === 'tj_ramp_in' || p.st === 'tj_ramp_out' || p.st === 'board_bus' || p.st === 'riding_tj' || p.st === 'alight_bus'
+        || p.st === 'rail_stair_in' || p.st === 'rail_tap_in' || p.st === 'rail_stair_out' || p.st === 'rail_tap_out' || p.st === 'rail_board' || p.st === 'riding_rail' || p.st === 'rail_alight';
+      if (schedIndoor && !inTransitLeg && p.st === 'walk' && p.seg) {
+        const nearPt = findNearPortal(p.x, p.z, 48);
+        if (nearPt) {
+          p.portal = nearPt;
+          p.st = 'to_portal';
+          p.stT = 28.0;
+        } else if (p.homeAffId >= 0) {
+          const homeAff = CITY_INTEL.items[p.homeAffId];
+          if (homeAff && !homeAff.destroyed) {
+            p.goalX = homeAff.x; p.goalZ = homeAff.z; p.destPortal = homeAff; p.destAffId = homeAff.id;
+          }
+        }
+      }
+
       const dxCam = p.x - camX, dzCam = p.z - camZ;
       const pedLod = classifySimLod(dxCam * dxCam + dzCam * dzCam, true);
       if (pedLod === LOD_NEAR) _pedLodCounts.near++;
       else if (pedLod === LOD_MID) _pedLodCounts.mid++;
       else _pedLodCounts.far++;
 
-    /* ======================== UNIFIED MULTIMODAL TRANSIT LEGS (TJ BRT + KRL/MRT/LRT/KAI) ======================== */
-    {
-      const tjRes = tjNpcCtrl.stepHalteNpc(p, dt);
-      if (tjRes && tjRes.handled) {
-        p.sitK = Math.max(0, (p.sitK || 0) - dt * 4.0);
-        p.mv = tjRes.mv;
-        p.rainGear = 0;
-        _pedRebucket(p);
-        if (writeReal && tjRes.visible && inView(p.x, p.z, 36)) {
-          _pushPedSnapshot(p, tjRes.mv, tjRes.actM, 1.05, dt, false);
-        } else {
-          p._visSnap = false;
-        }
-        continue;
-      }
-      const railCtrl = ctx.railStationCtrl;
-      if (railCtrl) {
-        const rRes = railCtrl.stepRailPed(p, dt, R, rr, _findNearestWalkSeg, _projectOnSeg);
-        if (rRes && rRes.handled) {
+      /* ======================== UNIFIED MULTIMODAL TRANSIT LEGS (TJ BRT + KRL/MRT/LRT/KAI) ======================== */
+      {
+        const tjRes = tjNpcCtrl.stepHalteNpc(p, dt);
+        if (tjRes && tjRes.handled) {
           p.sitK = Math.max(0, (p.sitK || 0) - dt * 4.0);
-          p.mv = rRes.mv;
+          p.mv = tjRes.mv;
+          p.slope = tjRes.slope || 0;
           p.rainGear = 0;
+          p.locMode = p.st === 'riding_tj' ? LOC_TRANSIT_TJ : LOC_WALK;
           _pedRebucket(p);
-          if (writeReal && rRes.visible && inView(p.x, p.z, 36)) {
-            _pushPedSnapshot(p, rRes.mv, rRes.actM, 1.05, dt, false);
+          if (p.citizenId >= 0) {
+            citizenLedger.posX[p.citizenId] = p.x;
+            citizenLedger.posY[p.citizenId] = p.y;
+            citizenLedger.posZ[p.citizenId] = p.z;
+            citizenLedger.yaw[p.citizenId] = p.yaw;
+          }
+          if (writeReal && tjRes.visible && inView(p.x, p.z, 36)) {
+            const tapCard = p.st === 'tap_gate' || p.st === 'tap_exit_gate';
+            _pushPedSnapshot(p, tjRes.mv, tjRes.actM, 1.05, dt, false, false, tapCard);
           } else {
             p._visSnap = false;
           }
           continue;
         }
-      }
-    }
-
-    /* ======================== MODE B: CFD MINGGU PAGI (JOGGING THAMRIN-SUDIRMAN) ======================== */
-    if (p.role === 'cfd' && p.cfdE) {
-      p.s += p.v * 1.15 * p.d * dt; mv = 1;
-      if (p.s > p.cfdE.pl.L || p.s < 0) {
-        const outs = _getCfdOuts(p.cfdE);
-        if (outs.length && p.d > 0) { p.cfdE = outs[Math.floor(R() * outs.length)]; p.s = 0; }
-        else { p.d *= -1; p.s = Math.max(0, Math.min(p.cfdE.pl.L, p.s)); }
-      }
-      p.cfdE.pl.atInto(p.s, _pedAt);
-      const px = _pedAt[0] + _pedAt[3] * p.lat, pz = _pedAt[1] - _pedAt[2] * p.lat, py = p.cfdE.rd.y0 + 0.02;
-      const ya = Math.atan2(-_pedAt[3] * p.d, _pedAt[2] * p.d);
-      p.yaw = stepDampedYaw(p.yaw, ya, dt, 6.8, 5.2);
-      p.x = px; p.y = py; p.z = pz; p.mv = 1; p.rainGear = 0;
-      _pedRebucket(p);
-      if (!writeReal || !inView(px, pz, 36)) { p._visSnap = false; continue; }
-      _pushPedSnapshot(p, 1.25, 3, 1.05, dt, true);
-      continue;
-    }
-
-    /* ======================== MODE C: PEJALAN KAKI TROTOAR + ZEBRA CROSS + SINGGAH BANGKU ======================== */
-    if (!p.seg) continue;
-    if (!inView(p.x, p.z, 95) && p.st !== 'in_vehicle' && p.st !== 'inside_portal') {
-      if ((stepId & 3) === 0 && (!p.st || p.st === 'walk' || p.st === 'cross_xw')) {
-        p.s += (p.v || 1.1) * p.d * dt * 4;
-        const crossed = p.s > p.seg.pl.L || p.s < 0;
-        if (crossed) {
-          const endIdx = p.s > p.seg.pl.L ? 1 : 0;
-          const opts = p.seg.out[endIdx];
-          if (opts.length) {
-            const ch = opts[Math.floor(R() * opts.length)];
-            p.seg = ch.seg; p.s = ch.enterEnd === 0 ? 0.1 : Math.max(0, ch.seg.pl.L - 0.1); p.d = ch.enterEnd === 0 ? 1 : -1;
-          } else { p.d *= -1; p.s = Math.max(0, Math.min(p.seg.pl.L, p.s)); }
-        }
-        if (hazard || crossed) {
-          p.seg.pl.atInto(p.s, _pedAt);
-          p.x = _pedAt[0] + _pedAt[3] * p.lat; p.z = _pedAt[1] - _pedAt[2] * p.lat; p.y = _segYAt(p.seg, p.s);
-          _pedRebucket(p);
+        const railCtrl = ctx.railStationCtrl;
+        if (railCtrl) {
+          const rRes = railCtrl.stepRailPed(p, dt, R, rr, _findNearestWalkSeg, _projectOnSeg);
+          if (rRes && rRes.handled) {
+            p.sitK = Math.max(0, (p.sitK || 0) - dt * 4.0);
+            p.mv = rRes.mv;
+            p.slope = rRes.slope || 0;
+            p.rainGear = 0;
+            p.locMode = p.st === 'riding_rail' ? LOC_TRANSIT_RAIL : LOC_WALK;
+            _pedRebucket(p);
+            if (p.citizenId >= 0) {
+              citizenLedger.posX[p.citizenId] = p.x;
+              citizenLedger.posY[p.citizenId] = p.y;
+              citizenLedger.posZ[p.citizenId] = p.z;
+              citizenLedger.yaw[p.citizenId] = p.yaw;
+            }
+            if (writeReal && rRes.visible && inView(p.x, p.z, 36)) {
+              const tapCard = p.st === 'rail_tap_in' || p.st === 'rail_tap_out';
+              _pushPedSnapshot(p, rRes.mv, rRes.actM, 1.05, dt, false, false, tapCard);
+            } else {
+              p._visSnap = false;
+            }
+            continue;
+          }
         }
       }
-      continue;
-    }
-    const locR = hasAnyRain ? rainAtSafe(p.x, p.z) : 0;
 
-    if (p.st === 'to_seat') {
-      if (p.seatIdx < 0 || locR > 0.22) { releaseSeat(p); p.st = 'from_seat'; }
-      else {
-        const st = SEATS[p.seatIdx];
-        const dx = st.x - p.x, dz = st.z - p.z, dist = Math.hypot(dx, dz);
-        if (dist < 0.25) {
-          p.x = st.x; p.z = st.z; p.y = st.y; p.st = 'sit_bench'; p.stT = rr(10, 22);
-          p.sitAct = R() < 0.55 ? 2 : 0;
+      if (!p.seg) continue;
+      const locR = hasAnyRain ? rainAtSafe(p.x, p.z) : 0;
+
+      if (p.st === 'to_seat') {
+        const st = p.seatIdx >= 0 ? SEATS[p.seatIdx] : null;
+        if (!st || (locR > 0.24 && !st.elevated)) { releaseSeat(p); p.st = 'from_seat'; }
+        else {
+          const dx = st.x - p.x, dz = st.z - p.z, dist = Math.hypot(dx, dz);
+          if (dist < 0.28 || st.elevated) {
+            p.x = st.x; p.z = st.z; p.y = st.y; p.st = 'sit_bench';
+            p.stT = st.dining ? rr(26, 62) : rr(12, 26);
+            p.sitAct = st.dining ? (R() < 0.68 ? 8 : 1) : (R() < 0.55 ? 2 : 0);
+          } else {
+            const spd = p.v;
+            p.x += (dx / dist) * Math.min(dist, spd * dt);
+            p.z += (dz / dist) * Math.min(dist, spd * dt);
+            p.y += (st.y - p.y) * Math.min(1, dt * 6.0);
+            mv = 1;
+            p.yaw = stepDampedYaw(p.yaw, Math.atan2(-dz, dx), dt, 7.0, 5.4);
+          }
+        }
+      } else if (p.st === 'from_seat') {
+        const sw = _findNearestWalkSeg(p.x, p.z, p.seg, 55) || p.seg;
+        if (sw) p.seg = sw;
+        const pr = _projectOnSeg(p.seg, p.x, p.z);
+        const dx = pr.x - p.x, dz = pr.z - p.z, dist = Math.hypot(dx, dz);
+        if (dist < 0.45 || dist > 48.0 || p.y > 1.5) {
+          p.x = pr.x; p.z = pr.z; p.s = pr.s; p.y = pr.y; p.st = 'walk'; p.stT = rr(16, 38);
         } else {
           const spd = p.v;
           p.x += (dx / dist) * Math.min(dist, spd * dt);
           p.z += (dz / dist) * Math.min(dist, spd * dt);
-          mv = 1;
+          p.y += (pr.y - p.y) * Math.min(1, dt * 6.0); mv = 1;
           p.yaw = stepDampedYaw(p.yaw, Math.atan2(-dz, dx), dt, 7.0, 5.4);
         }
-      }
-    } else if (p.st === 'from_seat') {
-      p.seg.pl.atInto(p.s, _pedAt);
-      const rx = _pedAt[0] + _pedAt[3] * p.lat, rz = _pedAt[1] - _pedAt[2] * p.lat;
-      const dx = rx - p.x, dz = rz - p.z, dist = Math.hypot(dx, dz);
-      if (dist < 0.30 || dist > 10.0) {
-        p.x = rx; p.z = rz; p.y = p.seg.y; p.st = 'walk'; p.stT = rr(16, 38);
-      } else {
-        const spd = p.v;
-        p.x += (dx / dist) * Math.min(dist, spd * dt);
-        p.z += (dz / dist) * Math.min(dist, spd * dt);
-        p.y = p.seg.y; mv = 1;
-        p.yaw = stepDampedYaw(p.yaw, Math.atan2(-dz, dx), dt, 7.0, 5.4);
-      }
-    } else if (p.st === 'sit_bench') {
-      p.stT -= dt;
-      if (p.seatIdx < 0 || p.stT <= 0 || locR > 0.24) {
-        releaseSeat(p);
-        p.st = 'from_seat';
-      } else {
-        const st = SEATS[p.seatIdx];
-        p.x = st.x; p.z = st.z; p.y = st.y;
-        p.yaw = stepDampedYaw(p.yaw, st.yaw, dt, 5.5, 4.5);
-      }
-    } else if (p.st === 'hail_book') {
-      /* 1) Cek HP memesan GoRide / GoCar di tepi trotoar */
-      const req = p.hailReq;
-      p.stT -= dt;
-      if (!req || !req.active) { p.hailReq = null; p.st = 'walk'; p.stT = rr(16, 36); }
-      else {
-        req.edge.lanes[0].atInto(req.edgeS, _pedAt);
-        p.yaw = stepDampedYaw(p.yaw, Math.atan2(-(_pedAt[1] - p.z), _pedAt[0] - p.x), dt, 6.5, 5.0);
-        mv = 0; actM = 2;
-        if (req.state === 'stopped') { p.st = 'hail_board'; p.stT = 9.0; }
-        else if (p.stT <= 0) { p.st = 'hail_wave'; p.stT = 18.0; }
-      }
-    } else if (p.st === 'hail_wave') {
-      /* 2) Melambaikan tangan (actM=5) memanggil ojol / GoCar yang melambat ke tepi trotoar! */
-      const req = p.hailReq;
-      p.stT -= dt;
-      if (!req || !req.active || req.state === 'done' || p.stT <= 0) {
-        if (req && req.pedId === p.id) { req.active = false; req.state = 'free'; }
-        p.hailReq = null; p.st = 'walk'; p.stT = rr(16, 34);
-      } else {
-        req.edge.lanes[0].atInto(req.edgeS, _pedAt);
-        p.yaw = stepDampedYaw(p.yaw, Math.atan2(-(_pedAt[1] - p.z), _pedAt[0] - p.x), dt, 6.5, 5.0);
-        mv = 0; actM = 5;
-        if (req.state === 'stopped') { req.state = 'boarding'; p.st = 'hail_board'; p.stT = 9.0; }
-      }
-    } else if (p.st === 'hail_board') {
-      /* 3) Berjalan cepat (actM=6) menuju pintu GoCar / jok belakang motor Gojek yang berhenti! */
-      const req = p.hailReq;
-      p.stT -= dt;
-      if (!req || !req.active || (req.state !== 'stopped' && req.state !== 'boarding') || p.stT <= 0) {
-        if (req && req.pedId === p.id) { req.active = false; req.state = 'free'; }
-        p.hailReq = null; p.st = 'walk'; p.stT = rr(14, 30);
-      } else {
-        const dx = req.vehX - p.x, dz = req.vehZ - p.z, dist = Math.hypot(dx, dz);
-        if (dist < 1.35) {
-          req.state = 'riding'; req.timer = 0;
-          if (ctx.state.HAIL_STATS) {
-            if (req.wantKind === 'moto') ctx.state.HAIL_STATS.motoBoards++;
-            else ctx.state.HAIL_STATS.carBoards++;
-          }
-          p.st = 'in_vehicle'; p.stT = req.rideDur + 16.0;
-          p.mv = 0;
-          continue;
-        } else {
-          const spd = Math.max(1.45, (p.v || 1.2) * 1.28);
-          p.x += (dx / dist) * Math.min(dist, spd * dt);
-          p.z += (dz / dist) * Math.min(dist, spd * dt);
-          /* Smoothly interpolate elevation from curb to road height (zero vertical snap!) */
-          p.y += (req.vehY - p.y) * Math.min(1, dt * 6.0);
-          mv = 1; actM = 6;
-          p.yaw = stepDampedYaw(p.yaw, Math.atan2(-dz, dx), dt, 8.0, 5.6);
-        }
-      }
-    } else if (p.st === 'in_vehicle') {
-      /* 4) Di dalam GoCar / membonceng motor Gojek (motoPillion) menuju tujuan lalu turun ke trotoar! */
-      const req = p.hailReq;
-      p.stT -= dt;
-      if (!req || !req.active || req.state === 'alighted' || req.state === 'done' || p.stT <= 0) {
-        if (req && req.state === 'alighted' && Number.isFinite(req.dropX) && Number.isFinite(req.dropZ)) {
-          p.x = req.dropX; p.z = req.dropZ; p.y = req.dropY || p.seg.y;
-          if (ctx.state.HAIL_STATS) ctx.state.HAIL_STATS.dropoffs++;
-          /* Project exact drop-off point onto nearest sidewalk segment (eliminates 55m midpoint teleport!) */
-          const bestS = _findNearestWalkSeg(p.x, p.z, p.seg, 55);
-          const pr = _projectOnSeg(bestS, p.x, p.z);
-          p.seg = bestS; p.s = pr.s; p.x = pr.x; p.z = pr.z; p.y = bestS.y;
-          assignAgentDestination(p);
-        }
-        if (req && req.pedId === p.id) { req.active = false; req.state = 'free'; }
-        p.hailReq = null; p.st = 'walk'; p.stT = rr(18, 38);
-        p._visSnap = false;
-        _pedRebucket(p);
-      } else {
-        p.x = req.vehX; p.z = req.vehZ; p.y = req.vehY;
-        _pedRebucket(p);
-      }
-      p.mv = 0;
-      continue;
-    } else if (p.st === 'to_portal') {
-      /* Walk cleanly to real doorway threshold at full scale 1.05 (ZERO scale shrinking!) */
-      const pt = p.portal;
-      p.stT -= dt;
-      if (!pt || p.stT <= 0) {
-        const sw = _findNearestWalkSeg(p.x, p.z, p.seg, 55);
-        if (sw) { const pr = _projectOnSeg(sw, p.x, p.z); p.seg = sw; p.s = pr.s; p.x = pr.x; p.z = pr.z; p.y = pr.y; }
-        p.portal = null; p.st = 'walk'; p.stT = rr(14, 30);
-      } else {
-        const dx = pt.x - p.x, dz = pt.z - p.z, dist = Math.hypot(dx, dz);
-        if (dist < 0.85) {
-          p.st = 'inside_portal'; p.stT = rr(9.0, 24.0);
-          if (pt.id >= 0) CITY_INTEL.enterBuilding(p.id, pt.id);
-          PORTAL_STATS.entered++;
-          PORTAL_STATS.currentlyInside = CITY_INTEL.agentInside.size;
-          if (pt.kind === 'station' || pt.kind === 'halte') PORTAL_STATS.stationEntries++;
-          else if (pt.kind === 'mall') PORTAL_STATS.mallEntries++;
-          p.mv = 0;
-          continue;
-        } else {
-          const spd = (p.v || 1.2) * (locR > 0.22 ? 1.32 : 1.04);
-          p.x += (dx / dist) * Math.min(dist, spd * dt);
-          p.z += (dz / dist) * Math.min(dist, spd * dt);
-          p.y += (pt.y - p.y) * Math.min(1, dt * 6.0);
-          mv = 1;
-          p.yaw = stepDampedYaw(p.yaw, Math.atan2(-dz, dx), dt, 7.2, 5.4);
-        }
-      }
-    } else if (p.st === 'inside_portal') {
-      p.stT -= dt;
-      if (p.stT <= 0) {
-        const pt = p.portal;
-        CITY_INTEL.exitBuilding(p.id);
-        PORTAL_STATS.exited++;
-        PORTAL_STATS.currentlyInside = CITY_INTEL.agentInside.size;
-        if (pt && (pt.kind === 'station' || pt.kind === 'halte')) PORTAL_STATS.stationExits++;
-        p.st = 'from_portal'; p.stT = 12.0; p._visSnap = false;
-        assignAgentDestination(p);
-      }
-      p.mv = 0;
-      continue;
-    } else if (p.st === 'from_portal') {
-      const pt = p.portal;
-      p.stT -= dt;
-      if (!pt || p.stT <= 0) {
-        const sw = _findNearestWalkSeg(p.x, p.z, p.seg, 55);
-        if (sw) { const pr = _projectOnSeg(sw, p.x, p.z); p.seg = sw; p.s = pr.s; p.x = pr.x; p.z = pr.z; p.y = pr.y; }
-        p.portal = null; p.st = 'walk'; p.stT = rr(18, 38);
-      } else {
-        const dx = pt.outX - p.x, dz = pt.outZ - p.z, dist = Math.hypot(dx, dz);
-        if (dist < 0.75) {
-          const sw = _findNearestWalkSeg(pt.outX, pt.outZ, p.seg, 45);
-          const pr = _projectOnSeg(sw || p.seg, pt.outX, pt.outZ);
-          p.seg = sw || p.seg;
-          p.x = pr.x; p.z = pr.z; p.s = pr.s; p.y = pr.y; p.portal = null; p.st = 'walk'; p.stT = rr(18, 38);
-        } else {
-          const spd = p.v || 1.2;
-          p.x += (dx / dist) * Math.min(dist, spd * dt);
-          p.z += (dz / dist) * Math.min(dist, spd * dt);
-          p.y += (pt.y - p.y) * Math.min(1, dt * 6.0);
-          mv = 1;
-          p.yaw = stepDampedYaw(p.yaw, Math.atan2(-dz, dx), dt, 7.2, 5.4);
-        }
-      }
-    } else if (p.st === 'wait_xw') {
-      /* Strict authoritative signalized crosswalk compliance + pedestrian priority demand reporting! */
-      const xwSeg = p.nextSeg, xw = xwSeg?.xw;
-      p.waitXwT = (p.waitXwT || 0) + dt;
-      const canCross = pedestrianCrossingAllowed(xwSeg, p.waitXwT, p.xwPause || 1.1);
-      if (canCross && xwSeg) {
-        p.seg = xwSeg;
-        p.s = p.nextEnterEnd === 0 ? 0.05 : Math.max(0, xwSeg.pl.L - 0.05);
-        p.d = p.nextEnterEnd === 0 ? 1 : -1;
-        /* Preserve continuous curb lateral position (clamped gently within zebra width, ZERO teleport snap!) */
-        p.lat = clamp(p.lat || 0, -0.65, 0.65);
-        p.st = 'cross_xw';
-        p.nextSeg = null;
-        p.waitXwT = 0;
-        if (xw) xw.activePeds++;
-        p.seg.pl.atInto(p.s, _pedAt);
-        p.x = _pedAt[0] + _pedAt[3] * p.lat; p.z = _pedAt[1] - _pedAt[2] * p.lat; p.y = p.seg.y;
-        mv = 1;
-      } else if (xwSeg) {
-        xwSeg.pl.atInto(p.nextEnterEnd === 0 ? 0 : xwSeg.pl.L, _pedAt);
-        const dirSign = p.nextEnterEnd === 0 ? 1 : -1;
-        p.yaw = stepDampedYaw(p.yaw, Math.atan2(-_pedAt[3] * dirSign, _pedAt[2] * dirSign), dt, 6.5, 5.0);
-        actM = 4;
-      }
-    } else {
-      const isCrossing = p.st === 'cross_xw';
-      if (isCrossing && p.seg.xw) p.seg.xw.activePeds++;
-      const sheltering = !isCrossing && !p.hasUmb && locR > 0.22 && _nearShelter(p.x, p.z);
-      if (sheltering) {
-        mv = 0; actM = 2;
-      } else if (p.st === 'pause') {
+      } else if (p.st === 'sit_bench') {
         p.stT -= dt;
-        mv = 0; actM = p.ph % 2 > 1 ? 2 : 1;
-        if (p.stT <= 0) { p.st = 'walk'; p.stT = rr(14, 34); }
-      } else {
-        if (!Number.isFinite(p.goalX) || Math.hypot(p.goalX - p.x, p.goalZ - p.z) < 28) {
+        const st = p.seatIdx >= 0 ? SEATS[p.seatIdx] : null;
+        if (!st || p.stT <= 0 || (locR > 0.24 && !st.elevated)) {
+          const exitVenue = st?.venueOsmId ? CITY_INTEL.items[CITY_INTEL.byOsmId.get(st.venueOsmId)] : null;
+          releaseSeat(p);
+          if (exitVenue && st?.elevated) {
+            p.x = exitVenue.x; p.y = exitVenue.y; p.z = exitVenue.z; p._visSnap = false;
+          }
+          p.st = 'from_seat';
+        } else {
+          p.x = st.x; p.z = st.z; p.y = st.y;
+          p.yaw = stepDampedYaw(p.yaw, st.yaw, dt, 5.5, 4.5);
+        }
+      } else if (p.st === 'waiter_serve') {
+        const spot = p.interSpot;
+        p.stT -= dt;
+        if (!spot || locR > 0.30) {
+          releaseInteraction(p); p.st = 'from_seat';
+        } else if (p.waiterLeg === 0) {
+          const dx = spot.x - p.x, dz = spot.z - p.z, d = Math.hypot(dx, dz);
+          if (d > 0.35) {
+            p.x += (dx / d) * Math.min(d, p.v * dt); p.z += (dz / d) * Math.min(d, p.v * dt);
+            mv = 1; actM = 9; p.yaw = stepDampedYaw(p.yaw, Math.atan2(-dz, dx), dt, 7.0, 5.2);
+          } else {
+            mv = 0; actM = 9; p.yaw = stepDampedYaw(p.yaw, spot.yaw, dt, 5.0, 4.0);
+            if (p.stT <= 0) {
+              let bestTbl = null, bestD = 32;
+              const cx0 = Math.floor(spot.x / SEAT_CELL), cz0 = Math.floor(spot.z / SEAT_CELL);
+              for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+                const list = SEAT_GRID.get((cx0 + ox) + ',' + (cz0 + oz));
+                if (!list) continue;
+                for (let si = 0; si < list.length; si++) {
+                  const st = SEATS[list[si]];
+                  if (!st || st.occ < 0 || !st.dining || st.elevated) continue;
+                  const dtb = Math.hypot(st.tableX - spot.x, st.tableZ - spot.z);
+                  if (dtb < bestD && R() < 0.65) { bestD = dtb; bestTbl = st; }
+                }
+              }
+              if (bestTbl) { p.waiterTable = bestTbl; p.waiterLeg = 1; p.stT = 18; }
+              else { p.stT = rr(4, 8); }
+            }
+          }
+        } else if (p.waiterLeg === 1) {
+          const tbl = p.waiterTable;
+          if (!tbl || p.stT <= 0) { p.waiterLeg = 0; p.stT = 4; }
+          else {
+            const tx = tbl.tableX + 0.85, tz = tbl.tableZ + 0.35;
+            const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
+            if (d < 0.45) {
+              p.waiterLeg = 2; p.stT = rr(3.0, 5.5); mv = 0; actM = 9;
+            } else {
+              p.x += (dx / d) * Math.min(d, p.v * dt); p.z += (dz / d) * Math.min(d, p.v * dt);
+              mv = 1; actM = 9; p.yaw = stepDampedYaw(p.yaw, Math.atan2(-dz, dx), dt, 7.0, 5.2);
+            }
+          }
+        } else {
+          const tbl = p.waiterTable;
+          mv = 0; actM = 1;
+          if (tbl) p.yaw = stepDampedYaw(p.yaw, Math.atan2(-(tbl.tableZ - p.z), tbl.tableX - p.x), dt, 6.0, 4.5);
+          if (p.stT <= 0) { p.waiterTable = null; p.waiterLeg = 0; p.stT = rr(4, 8); }
+        }
+      } else if (p.st === 'interact_post') {
+        const spot = p.interSpot;
+        p.stT -= dt;
+        if (!spot || p.stT <= 0) {
+          releaseInteraction(p); p.st = 'from_seat';
+        } else {
+          const dx = spot.x - p.x, dz = spot.z - p.z, d = Math.hypot(dx, dz);
+          if (d > 0.35) {
+            p.x += (dx / d) * Math.min(d, p.v * dt); p.z += (dz / d) * Math.min(d, p.v * dt);
+            mv = 1; p.yaw = stepDampedYaw(p.yaw, Math.atan2(-dz, dx), dt, 6.5, 5.0);
+          } else {
+            mv = 0; actM = 10;
+            p.yaw = stepDampedYaw(p.yaw, spot.yaw + Math.sin(simT * 0.45 + p.ph) * 0.35, dt, 4.0, 3.5);
+          }
+        }
+      } else if (p.st === 'interact_atm') {
+        const spot = p.interSpot;
+        p.stT -= dt;
+        if (!spot || p.stT <= 0) {
+          releaseInteraction(p); p.st = 'from_seat';
+        } else {
+          const dx = spot.x - p.x, dz = spot.z - p.z, d = Math.hypot(dx, dz);
+          if (d > 0.40) {
+            p.x += (dx / d) * Math.min(d, p.v * dt); p.z += (dz / d) * Math.min(d, p.v * dt);
+            mv = 1; actM = p.styleId === PROFILE_OJOL ? 9 : 0;
+            p.yaw = stepDampedYaw(p.yaw, Math.atan2(-dz, dx), dt, 7.0, 5.2);
+          } else {
+            mv = 0; actM = spot.kind === 'atm' ? 7 : (p.styleId === PROFILE_OJOL ? 9 : 2);
+            p.yaw = stepDampedYaw(p.yaw, spot.yaw, dt, 5.5, 4.5);
+          }
+        }
+      } else if (p.st === 'hail_book') {
+        /* 1) Taps phone to book GoRide/GoCar -> nearest driver routes to real pickup curb! */
+        const req = p.hailReq;
+        p.stT -= dt;
+        if (!req || !req.active) { p.hailReq = null; p.st = 'walk'; p.stT = rr(16, 36); }
+        else {
+          if (req.state === 'waiting') {
+            p._hailRetryT = (p._hailRetryT || 0) - dt;
+            if (p._hailRetryT <= 0) {
+              p._hailRetryT = 1.2;
+              _dispatchDriverForHail(req, p.x, p.z);
+            }
+          }
+          req.edge.lanes[0].atInto(req.edgeS, _pedAt);
+          p.yaw = stepDampedYaw(p.yaw, Math.atan2(-(_pedAt[1] - p.z), _pedAt[0] - p.x), dt, 6.5, 5.0);
+          mv = 0; actM = 2;
+          if (req.state === 'stopped') { p.st = 'hail_board'; p.stT = 10.0; }
+          else if (p.stT <= 0) { p.st = 'hail_wave'; p.stT = 26.0; }
+        }
+      } else if (p.st === 'hail_wave') {
+        /* 2) Waves to approaching Gojek/GoCar pulling into pickup curb (retries driver claim if waiting/despawned) */
+        const req = p.hailReq;
+        p.stT -= dt;
+        if (!req || !req.active || req.state === 'done' || p.stT <= 0) {
+          if (req) {
+            if (req.vehUid >= 0) ctx.tripBridge?.clearVehicleRouteOverride?.(req.vehUid);
+            txMgr.cancelRideHail(req, ctx.tripBridge?.getVehicleByUid?.(req.vehUid) || null);
+          }
+          p.hailReq = null; p.st = 'walk'; p.stT = rr(16, 34);
+        } else {
+          if (req.state === 'claimed' && req.vehUid >= 0 && ctx.tripBridge) {
+            const drvVeh = ctx.tripBridge.getVehicleByUid(req.vehUid);
+            if (!drvVeh || drvVeh._wreck) {
+              if (txMgr.hailByVeh.get(req.vehUid) === req) txMgr.hailByVeh.delete(req.vehUid);
+              req.vehUid = -1;
+              req.state = 'waiting';
+              req.pickupRoute = null;
+              p._hailRetryT = 0;
+            }
+          }
+          if (req.state === 'waiting') {
+            p._hailRetryT = (p._hailRetryT || 0) - dt;
+            if (p._hailRetryT <= 0) {
+              p._hailRetryT = 1.25;
+              _dispatchDriverForHail(req, p.x, p.z);
+            }
+          }
+          req.edge.lanes[0].atInto(req.edgeS, _pedAt);
+          p.yaw = stepDampedYaw(p.yaw, Math.atan2(-(_pedAt[1] - p.z), _pedAt[0] - p.x), dt, 6.5, 5.0);
+          mv = 0; actM = 5;
+          if (req.state === 'stopped') { req.state = 'boarding'; p.st = 'hail_board'; p.stT = 10.0; }
+        }
+      } else if (p.st === 'hail_board') {
+        /* 3) Walks to stopped vehicle & boards with strict ownership + real OD route override to destAffId! */
+        const req = p.hailReq;
+        p.stT -= dt;
+        if (!req || !req.active || (req.state !== 'stopped' && req.state !== 'boarding') || p.stT <= 0) {
+          if (req) {
+            if (req.vehUid >= 0) ctx.tripBridge?.clearVehicleRouteOverride?.(req.vehUid);
+            txMgr.cancelRideHail(req, ctx.tripBridge?.getVehicleByUid?.(req.vehUid) || null);
+          }
+          p.hailReq = null; p.st = 'walk'; p.stT = rr(14, 30);
+        } else {
+          const dx = req.vehX - p.x, dz = req.vehZ - p.z, dist = Math.hypot(dx, dz);
+          if (dist < 1.35) {
+            const bridge = ctx.tripBridge;
+            const veh = bridge?.getVehicleByUid?.(req.vehUid) || null;
+            txMgr.boardRideHail(req, veh);
+            if (bridge && req.vehUid >= 0 && Number.isFinite(req.destX) && Number.isFinite(req.destZ)) {
+              bridge.setVehicleRouteOverride(req.vehUid, {
+                destX: req.destX,
+                destZ: req.destZ,
+                targetEdgeId: req.dropEdge?.i ?? -1,
+                targetS: req.dropS ?? 0,
+                mode: 'dropoff',
+                waypoints: req.odRoute ? req.odRoute.map(ed => ed.i) : null,
+              });
+            }
+            p.locMode = LOC_RIDE_HAIL;
+            p.st = 'in_vehicle';
+            p.stT = 0; // tracks ride duration (ZERO random rideDur timer!)
+            p.mv = 0;
+            continue;
+          } else {
+            const spd = Math.max(1.45, (p.v || 1.2) * 1.28);
+            p.x += (dx / dist) * Math.min(dist, spd * dt);
+            p.z += (dz / dist) * Math.min(dist, spd * dt);
+            p.y += (req.vehY - p.y) * Math.min(1, dt * 6.0);
+            mv = 1; actM = 6;
+            p.yaw = stepDampedYaw(p.yaw, Math.atan2(-dz, dx), dt, 8.0, 5.6);
+          }
+        }
+      } else if (p.st === 'in_vehicle') {
+        /* 4) Riding inside GoCar / Gojek pillion to ACTUAL citizen destAffId curb (ZERO timer dumps!) */
+        const req = p.hailReq;
+        p.stT = (p.stT || 0) + dt;
+        const bridge = ctx.tripBridge;
+        if (req && req.active && req.vehUid >= 0 && bridge) {
+          const pose = bridge.getVehiclePose(req.vehUid, _vehPoseTmp);
+          if (pose) {
+            if (pose.wrecked) {
+              txMgr.triggerVehicleEmergencyEgress(req.vehUid, pose, false);
+            } else if (req.state === 'riding' || req.state === 'dropping') {
+              const veh = bridge.getVehicleByUid(req.vehUid);
+              txMgr.stepRideHailVehicle(req, veh, pose.edge, pose.s, pose.x, pose.y, pose.z, pose.yaw, dt);
+            }
+          } else if (req.state === 'riding') {
+            /* Driver despawned off-slab: alight cleanly at last live pose */
+            req.dropX = req.vehX; req.dropY = req.vehY; req.dropZ = req.vehZ;
+            req.state = 'alighted';
+          }
+        }
+        if (!req || !req.active || req.state === 'alighted' || req.state === 'done') {
+          const emerg = !!req?.emergencyEgress;
+          if (req && req.state === 'alighted' && Number.isFinite(req.dropX) && Number.isFinite(req.dropZ)) {
+            p.x = req.dropX; p.z = req.dropZ; p.y = req.dropY || p.seg.y;
+            const bestS = _findNearestWalkSeg(p.x, p.z, p.seg, 75);
+            if (bestS) {
+              const pr = _projectOnSeg(bestS, p.x, p.z);
+              p.seg = bestS; p.s = pr.s; p.x = pr.x; p.z = pr.z; p.y = pr.y;
+            }
+          }
+          if (req) {
+            if (bridge && req.vehUid >= 0) bridge.clearVehicleRouteOverride(req.vehUid);
+            txMgr.completeRideHailAlight(req);
+          }
+          p.hailReq = null;
+          p.locMode = emerg ? LOC_EVAC : LOC_WALK;
+          /* Walk physically into the real destination doorway if arrived safely! */
+          if (!emerg && p.destPortal && !p.destPortal.destroyed && Math.hypot(p.destPortal.x - p.x, p.destPortal.z - p.z) < 55) {
+            p.portal = {
+              id: p.destPortal.id, x: p.destPortal.x, y: p.destPortal.y ?? 0.24, z: p.destPortal.z,
+              outX: p.destPortal.x + (p.destPortal.outX || 0) * 1.4,
+              outZ: p.destPortal.z + (p.destPortal.outZ || 1) * 1.4,
+              kind: p.destPortal.kind, name: p.destPortal.name,
+            };
+            p.st = 'to_portal'; p.stT = 24.0;
+          } else {
+            if (emerg) p.disasterPose = 'startled';
+            else assignAgentDestination(p);
+            p.st = 'walk'; p.stT = rr(18, 38);
+          }
+          p._visSnap = false;
+          _pedRebucket(p);
+        } else {
+          p.x = req.vehX; p.z = req.vehZ; p.y = req.vehY;
+          _pedRebucket(p);
+          if (p.citizenId >= 0) {
+            citizenLedger.posX[p.citizenId] = p.x;
+            citizenLedger.posY[p.citizenId] = p.y;
+            citizenLedger.posZ[p.citizenId] = p.z;
+          }
+        }
+        p.mv = 0;
+        continue;
+      } else if (p.st === 'to_portal') {
+        /* Walk physically to real building doorway at full 1.05 scale -> enter indoor ledger cleanly! */
+        const pt = p.portal;
+        const ptAff = pt && pt.id >= 0 ? CITY_INTEL.items[pt.id] : null;
+        p.stT -= dt;
+        if (!pt || p.stT <= 0 || ptAff?.destroyed || ptAff?.burning || ptAff?.contaminated) {
+          const sw = _findNearestWalkSeg(p.x, p.z, p.seg, 55);
+          if (sw) { const pr = _projectOnSeg(sw, p.x, p.z); p.seg = sw; p.s = pr.s; p.x = pr.x; p.z = pr.z; p.y = pr.y; }
+          p.portal = null; p.st = 'walk'; p.stT = rr(14, 30);
+        } else {
+          const dx = pt.x - p.x, dz = pt.z - p.z, dist = Math.hypot(dx, dz);
+          if (dist < 0.85) {
+            const isDiningVenue = pt.kind === 'cafe' || pt.kind === 'ruko' || pt.kind === 'mall' || pt.kind === 'minimarket';
+            if (isDiningVenue && locR < 0.20 && R() < 0.62) {
+              const sIdx = reserveDiningSeatWithGrouping(p.id, pt.x, pt.z, 34, true, ptAff?.osmId || '');
+              if (sIdx >= 0) {
+                p.portal = null;
+                p.seatIdx = sIdx;
+                p.st = 'to_seat';
+                p.stT = 26.0;
+                mv = 1;
+                continue;
+              }
+            }
+            p.st = 'inside_portal'; p.stT = rr(12.0, 28.0);
+            p.locMode = LOC_INDOOR;
+            p.insideAffId = pt.id ?? -1;
+            if (pt.id >= 0) {
+              if (p.citizenId >= 0) citizenLedger.enterBuilding(p.citizenId, pt.id, simT);
+              else CITY_INTEL.enterBuilding(p.id, pt.id);
+            }
+            PORTAL_STATS.entered++;
+            PORTAL_STATS.currentlyInside = CITY_INTEL.agentInside.size;
+            if (pt.kind === 'station' || pt.kind === 'halte') PORTAL_STATS.stationEntries++;
+            else if (pt.kind === 'mall') PORTAL_STATS.mallEntries++;
+            _pedLodCounts.indoor++;
+            p.mv = 0;
+            continue;
+          } else {
+            const spd = (p.v || 1.2) * (locR > 0.22 ? 1.38 : 1.04);
+            p.x += (dx / dist) * Math.min(dist, spd * dt);
+            p.z += (dz / dist) * Math.min(dist, spd * dt);
+            p.y += (pt.y - p.y) * Math.min(1, dt * 6.0);
+            mv = 1;
+            p.yaw = stepDampedYaw(p.yaw, Math.atan2(-dz, dx), dt, 7.2, 5.4);
+          }
+        }
+      } else if (p.st === 'inside_portal') {
+        p.stT -= dt;
+        _pedLodCounts.indoor++;
+        if (p.stT <= 0) {
+          const pt = p.portal;
+          if (p.citizenId >= 0) citizenLedger.exitBuilding(p.citizenId);
+          else CITY_INTEL.exitBuilding(p.id);
+          p.insideAffId = -1;
+          p.locMode = LOC_WALK;
+          PORTAL_STATS.exited++;
+          PORTAL_STATS.currentlyInside = CITY_INTEL.agentInside.size;
+          if (pt && (pt.kind === 'station' || pt.kind === 'halte')) PORTAL_STATS.stationExits++;
+          p.st = 'from_portal'; p.stT = 12.0; p._visSnap = false;
           assignAgentDestination(p);
         }
-        const sPrev = p.s;
-        const spdMul = isCrossing ? 1.38 : (locR > 0.22 ? (p.hasUmb ? 1.18 : 1.48) : 1.0);
-        p.s += p.v * spdMul * p.d * dt;
-        mv = 1;
-
-        /* Cek zebra cross tengah ruas (mid-block crossing seperti depan Halte TJ Thamrin / Monas!) */
-        if (!isCrossing && p.seg.midXws) {
-          for (let mi = 0; mi < p.seg.midXws.length; mi++) {
-            const mx = p.seg.midXws[mi];
-            const crossed = (p.d > 0 && sPrev < mx.s && p.s >= mx.s) || (p.d < 0 && sPrev > mx.s && p.s <= mx.s);
-            if (crossed && R() < 0.30) {
-              p.s = mx.s;
-              p.nextSeg = mx.xwSeg; p.nextEnterEnd = mx.enterEnd;
-              p.st = 'wait_xw'; p.waitXwT = 0; p.xwPause = rr(0.6, 1.5);
-              mv = 0; actM = 4;
-              break;
-            }
+        p.mv = 0;
+        continue;
+      } else if (p.st === 'from_portal') {
+        const pt = p.portal;
+        p.stT -= dt;
+        if (!pt || p.stT <= 0) {
+          const sw = _findNearestWalkSeg(p.x, p.z, p.seg, 55);
+          if (sw) { const pr = _projectOnSeg(sw, p.x, p.z); p.seg = sw; p.s = pr.s; p.x = pr.x; p.z = pr.z; p.y = pr.y; }
+          p.portal = null; p.st = 'walk'; p.stT = rr(18, 38);
+        } else {
+          const dx = pt.outX - p.x, dz = pt.outZ - p.z, dist = Math.hypot(dx, dz);
+          if (dist < 0.75) {
+            const sw = _findNearestWalkSeg(pt.outX, pt.outZ, p.seg, 45);
+            const pr = _projectOnSeg(sw || p.seg, pt.outX, pt.outZ);
+            p.seg = sw || p.seg;
+            p.x = pr.x; p.z = pr.z; p.s = pr.s; p.y = pr.y; p.portal = null; p.st = 'walk'; p.stT = rr(18, 38);
+          } else {
+            const spd = p.v || 1.2;
+            p.x += (dx / dist) * Math.min(dist, spd * dt);
+            p.z += (dz / dist) * Math.min(dist, spd * dt);
+            p.y += (pt.y - p.y) * Math.min(1, dt * 6.0);
+            mv = 1;
+            p.yaw = stepDampedYaw(p.yaw, Math.atan2(-dz, dx), dt, 7.2, 5.4);
           }
         }
-
-        /* LAYER 1 UTILITY AI + MULTIMODAL TRANSIT DISPATCH (TJ BRT Ramp, KRL/MRT/LRT Stairs, Ride-Hailing, Mall/Park/Bench!) */
-        if (mv && !isCrossing && !p.isJogger && p.role !== 'jumat') {
+      } else if (p.st === 'wait_xw') {
+        /* Authoritative signalized APILL + unsignalized TTC safe gap acceptance! */
+        const xwSeg = p.nextSeg, xw = xwSeg?.xw;
+        p.waitXwT = (p.waitXwT || 0) + dt;
+        const canCross = pedestrianCrossingAllowed(xwSeg, p.waitXwT, p.xwPause || 1.1, p);
+        if (canCross && xwSeg) {
+          p.seg = xwSeg;
+          p.s = p.nextEnterEnd === 0 ? 0.05 : Math.max(0, xwSeg.pl.L - 0.05);
+          p.d = p.nextEnterEnd === 0 ? 1 : -1;
+          p.lat = clamp(p.lat || 0, -0.65, 0.65);
+          p.st = 'cross_xw';
+          p.nextSeg = null;
+          p.waitXwT = 0;
+          if (xw) xw.activePeds++;
+          p.seg.pl.atInto(p.s, _pedAt);
+          p.x = _pedAt[0] + _pedAt[3] * p.lat; p.z = _pedAt[1] - _pedAt[2] * p.lat; p.y = p.seg.y;
+          mv = 1;
+        } else if (xwSeg) {
+          xwSeg.pl.atInto(p.nextEnterEnd === 0 ? 0 : xwSeg.pl.L, _pedAt);
+          const dirSign = p.nextEnterEnd === 0 ? 1 : -1;
+          p.yaw = stepDampedYaw(p.yaw, Math.atan2(-_pedAt[3] * dirSign, _pedAt[2] * dirSign), dt, 6.5, 5.0);
+          actM = 4;
+        }
+      } else {
+        const isCrossing = p.st === 'cross_xw';
+        if (isCrossing && p.seg.xw) p.seg.xw.activePeds++;
+        /* REAL physical covered shelter check: ONLY shelter when actually under a canopy (2.5..8m);
+           if caught in open rain without an umbrella, sprint toward the nearest real canopy! */
+        const underCanopy = !isCrossing && !p.hasUmb && locR > 0.22 && _isUnderCoveredShelter(p.x, p.z);
+        if (underCanopy) {
+          mv = 0; actM = 2; p.locMode = LOC_SHELTER;
+        } else if (p.st === 'pause') {
           p.stT -= dt;
-          if (p.stT <= 0) {
-            const nearPt = findNearPortal(p.x, p.z, 36);
-            const action = chooseContextualPedAction({
-              archetype: p.arch,
-              wCtx: _wCtx,
-              localRain: locR,
-              hasUmb: !!p.hasUmb,
-              nearShelter: _nearShelter(p.x, p.z),
-              nearPortalKind: nearPt ? nearPt.kind : null,
-              hasSeat: locR < 0.18,
-              canHail: true,
-              roll01: R(),
-            });
-            let pickedAct = false;
-            /* Priority multimodal entry: if near a TransJakarta ramp or Rail station and utility picks portal/transit, climb physically into the station! */
-            if (action === 'portal' || p.tripMode === 'transit_tj' || p.tripMode === 'transit_rail') {
-              const railSt = ctx.railStationCtrl ? ctx.railStationCtrl.findNearRailStation(p.x, p.z, 44) : null;
-              if (railSt && (p.tripMode === 'transit_rail' || (nearPt && nearPt.kind === 'station'))) {
-                p.railStation = railSt;
-                p.st = 'rail_stair_in';
-                p.stT = 20.0;
-                mv = 1; pickedAct = true;
-              } else if (tjNpcCtrl.tryEnterHalteFromSidewalk(p, 32)) {
-                mv = 1; pickedAct = true;
-              } else if (nearPt) {
-                p.portal = nearPt; p.st = 'to_portal'; p.stT = 18.0; mv = 1; pickedAct = true;
-              }
+          mv = 0; actM = p.ph % 2 > 1 ? 2 : 1;
+          if (p.stT <= 0) { p.st = 'walk'; p.stT = rr(14, 34); }
+        } else {
+          const goalDist = Number.isFinite(p.goalX) ? Math.hypot(p.goalX - p.x, p.goalZ - p.z) : 0;
+          const isTransitGoal = p.destKind === 'halte' || p.destKind === 'station' || p.tripMode === 'transit_tj' || p.tripMode === 'transit_rail';
+          if (!isCrossing && !p.hasUmb && locR > 0.22) {
+            const sh = CITY_INTEL.findNearestShelter(p.x, p.z, 95);
+            if (sh && !sh.destroyed) { p.goalX = sh.x; p.goalZ = sh.z; }
+          } else if (isTransitGoal && goalDist < 36) {
+            /* Direct transit portal handoff — NEVER wipe transit destination at 28 m before entering halte/station! */
+            if (p.tripMode === 'transit_rail' || p.destKind === 'station') {
+              const railSt = ctx.railStationCtrl ? ctx.railStationCtrl.findNearRailStation(p.x, p.z, 46) : null;
+              if (railSt) { p.railStation = railSt; p.st = 'rail_stair_in'; p.stT = 22.0; }
+              else if (goalDist < 8) assignAgentDestination(p);
+            } else if (tjNpcCtrl.tryEnterHalteFromSidewalk(p, 32)) {
+              /* entered halte ramp cleanly */
+            } else if (goalDist < 8) {
+              assignAgentDestination(p);
             }
-            if (!pickedAct && action === 'hail') {
-              const req = tryClaimHailSlot(p);
-              if (req) { p.hailReq = req; p.st = 'hail_book'; p.stT = rr(1.2, 2.4); mv = 0; actM = 2; pickedAct = true; }
-            } else if (!pickedAct && action === 'seat') {
-              const sIdx = reserveNearestSeat(p.id, p.x, p.z, 6.2, BENCH_KINDS, false);
-              if (sIdx >= 0) { p.seatIdx = sIdx; p.st = 'to_seat'; mv = 1; pickedAct = true; }
-            } else if (!pickedAct && action === 'pause') {
-              p.st = 'pause'; p.stT = rr(2.5, 6.0); mv = 0; pickedAct = true;
-            }
-            if (!pickedAct) p.stT = rr(10, 24);
+          } else if (!Number.isFinite(p.goalX) || goalDist < 28) {
+            assignAgentDestination(p);
           }
-        }
+          const sPrev = p.s;
+          const spdMul = isCrossing ? 1.38 : (locR > 0.22 ? (p.hasUmb ? 1.12 : 1.52) : 1.0);
+          p.s += p.v * spdMul * p.d * dt;
+          mv = 1;
 
-        /* Destination-Driven Graph Routing at Segment Junctions (replaces random Markov walking!) */
-        if (mv && (p.s > p.seg.pl.L || p.s < 0)) {
-          const endIdx = p.s > p.seg.pl.L ? 1 : 0;
-          const opts = p.seg.out[endIdx];
-          if (isCrossing) {
-            p.st = 'walk';
-            p.lat = clamp(p.lat || 0, -0.32, 0.32);
-            if (opts.length) {
-              let bestCh = opts[0], bestSc = -1e9;
-              for (let j = 0; j < opts.length; j++) {
-                const sg = opts[j].seg;
-                const sc = Number.isFinite(p.goalX) ? -Math.hypot(sg.midX - p.goalX, sg.midZ - p.goalZ) : R();
-                if (sc > bestSc) { bestSc = sc; bestCh = opts[j]; }
+          /* Goal-directed Mid-block JPO Stair Climbing (`midJpos` — routes commuters UP and OVER JPO Sarinah, Karet, Polda, Gambir, etc.!) */
+          if (!isCrossing && p.seg.midJpos && p.seg.kind !== 'jpo' && p.seg.kind !== 'jpo_stair') {
+            for (let ji = 0; ji < p.seg.midJpos.length; ji++) {
+              const mj = p.seg.midJpos[ji];
+              const crossed = (p.d > 0 && sPrev < mj.s && p.s >= mj.s) || (p.d < 0 && sPrev > mj.s && p.s <= mj.s);
+              if (!crossed) continue;
+              const jSeg = mj.jpoSeg;
+              const jFarX = Number.isFinite(jSeg.jpoFarX) ? jSeg.jpoFarX : jSeg.p1[0];
+              const jFarZ = Number.isFinite(jSeg.jpoFarZ) ? jSeg.jpoFarZ : jSeg.p1[1];
+              const dCur = Number.isFinite(p.goalX) ? Math.hypot(p.x - p.goalX, p.z - p.goalZ) : 999;
+              const dFar = Number.isFinite(p.goalX) ? Math.hypot(jFarX - p.goalX, jFarZ - p.goalZ) : 999;
+              const wantJpo = (dFar + 4.0 < dCur) ? (R() < 0.85) : (R() < 0.34);
+              if (wantJpo && !hazard?.queryDestroyedZone?.(jSeg.midX, jSeg.midZ)) {
+                p.prevSeg = p.seg;
+                p.seg = jSeg;
+                p.s = mj.enterEnd === 0 ? 0.15 : Math.max(0, jSeg.pl.L - 0.15);
+                p.d = mj.enterEnd === 0 ? 1 : -1;
+                p.lat = clamp(p.lat || 0, -0.28, 0.28);
+                break;
               }
-              p.prevSeg = p.seg;
-              p.seg = bestCh.seg; p.s = bestCh.enterEnd === 0 ? 0.1 : Math.max(0, bestCh.seg.pl.L - 0.1); p.d = bestCh.enterEnd === 0 ? 1 : -1;
+            }
+          }
+
+          /* Goal-directed Mid-block Zebra Crossing entry (obeys traffic lights & safe TTC gap!) */
+          if (!isCrossing && p.seg.midXws) {
+            for (let mi = 0; mi < p.seg.midXws.length; mi++) {
+              const mx = p.seg.midXws[mi];
+              const crossed = (p.d > 0 && sPrev < mx.s && p.s >= mx.s) || (p.d < 0 && sPrev > mx.s && p.s <= mx.s);
+              if (!crossed) continue;
+              const xwS = mx.xwSeg;
+              const farPt = mx.enterEnd === 0 ? xwS.p1 : xwS.p0;
+              const nearPt = mx.enterEnd === 0 ? xwS.p0 : xwS.p1;
+              let wantXw = R() < 0.16;
+              if (Number.isFinite(p.goalX)) {
+                const vx = farPt[0] - nearPt[0], vz = farPt[1] - nearPt[1], vl = Math.hypot(vx, vz) || 1;
+                const gx = p.goalX - p.x, gz = p.goalZ - p.z, gl = Math.hypot(gx, gz) || 1;
+                const align = (vx * gx + vz * gz) / (vl * gl);
+                if (align > 0.22) wantXw = R() < 0.88;
+              }
+              if (wantXw) {
+                p.s = mx.s;
+                p.nextSeg = xwS; p.nextEnterEnd = mx.enterEnd;
+                p.st = 'wait_xw'; p.waitXwT = 0; p.xwPause = rr(0.4, 1.1);
+                mv = 0; actM = 4;
+                break;
+              }
+            }
+          }
+
+          /* Utility AI + Multimodal Transit Dispatch (TJ BRT, KRL/MRT/LRT, Gojek/GoCar, Portals, Benches) */
+          if (mv && !isCrossing && !p.isJogger) {
+            p.stT -= dt;
+            if (p.stT <= 0) {
+              const nearPt = findNearPortal(p.x, p.z, 36);
+              const action = chooseContextualPedAction({
+                archetype: p.arch,
+                wCtx,
+                localRain: locR,
+                hasUmb: !!p.hasUmb,
+                nearShelter: _isUnderCoveredShelter(p.x, p.z),
+                nearPortalKind: nearPt ? nearPt.kind : null,
+                hasSeat: locR < 0.18,
+                canHail: true,
+                roll01: R(),
+              });
+              let pickedAct = false;
+              if (action === 'portal' || p.tripMode === 'transit_tj' || p.tripMode === 'transit_rail') {
+                const railSt = ctx.railStationCtrl ? ctx.railStationCtrl.findNearRailStation(p.x, p.z, 46) : null;
+                if (railSt && (p.tripMode === 'transit_rail' || (nearPt && nearPt.kind === 'station'))) {
+                  p.railStation = railSt;
+                  p.st = 'rail_stair_in';
+                  p.stT = 22.0;
+                  mv = 1; pickedAct = true;
+                } else if (tjNpcCtrl.tryEnterHalteFromSidewalk(p, 32)) {
+                  mv = 1; pickedAct = true;
+                } else if (nearPt) {
+                  p.portal = nearPt; p.st = 'to_portal'; p.stT = 20.0; mv = 1; pickedAct = true;
+                }
+              }
+              if (!pickedAct && action === 'hail') {
+                const req = tryBookRealRideHail(p);
+                if (req) { p.hailReq = req; p.st = 'hail_book'; p.stT = rr(1.2, 2.2); mv = 0; actM = 2; pickedAct = true; }
+              } else if (!pickedAct && action === 'seat') {
+                let sIdx = reserveDiningSeatWithGrouping(p.id, p.x, p.z, 26, false);
+                if (sIdx < 0) sIdx = reserveNearestSeat(p.id, p.x, p.z, 12.0, BENCH_KINDS, false);
+                if (sIdx >= 0) { p.seatIdx = sIdx; p.st = 'to_seat'; mv = 1; pickedAct = true; }
+              } else if (!pickedAct && action === 'pause') {
+                p.st = 'pause'; p.stT = rr(2.5, 6.0); mv = 0; pickedAct = true;
+              }
+              if (!pickedAct) p.stT = rr(10, 24);
+            }
+          }
+
+          /* Destination-Driven Graph Routing at Segment Junctions (respecting destroyed zones!) */
+          if (mv && (p.s > p.seg.pl.L || p.s < 0) && !crossSugbkSeam(p)) {
+            const endIdx = p.s > p.seg.pl.L ? 1 : 0;
+            const opts = p.seg.out[endIdx];
+            if (isCrossing) {
+              p.st = 'walk';
+              p.lat = clamp(p.lat || 0, -0.32, 0.32);
+              if (opts.length) {
+                let bestCh = opts[0], bestSc = -1e9;
+                for (let j = 0; j < opts.length; j++) {
+                  const sg = opts[j].seg;
+                  const unsafePen = hazard?.queryDestroyedZone?.(sg.midX, sg.midZ) ? 5000 : 0;
+                  const sc = (Number.isFinite(p.goalX) ? -Math.hypot(sg.midX - p.goalX, sg.midZ - p.goalZ) : R()) - unsafePen;
+                  if (sc > bestSc) { bestSc = sc; bestCh = opts[j]; }
+                }
+                p.prevSeg = p.seg;
+                p.seg = bestCh.seg; p.s = bestCh.enterEnd === 0 ? 0.1 : Math.max(0, bestCh.seg.pl.L - 0.1); p.d = bestCh.enterEnd === 0 ? 1 : -1;
+              } else if (p.seg.midExit[endIdx]) {
+                const me = p.seg.midExit[endIdx];
+                p.prevSeg = p.seg;
+                p.seg = me.seg; p.s = me.s; p.d = R() < 0.5 ? 1 : -1;
+              } else {
+                p.d *= -1; p.s = Math.max(0, Math.min(p.seg.pl.L, p.s));
+              }
+            } else if (opts.length) {
+              let chosen = opts[0];
+              if (opts.length > 1 && Number.isFinite(p.goalX)) {
+                let bestScore = -1e9;
+                for (let j = 0; j < opts.length; j++) {
+                  const o = opts[j].seg;
+                  /* Score JPO stairs by their FAR landing across the arterial (kills 1-hop greedy rejection!) */
+                  const tx = (o.kind === 'jpo_stair' && Number.isFinite(o.jpoFarX)) ? o.jpoFarX
+                    : (o.kind === 'xw' ? (opts[j].enterEnd === 0 ? o.p1[0] : o.p0[0]) : o.midX);
+                  const tz = (o.kind === 'jpo_stair' && Number.isFinite(o.jpoFarZ)) ? o.jpoFarZ
+                    : (o.kind === 'xw' ? (opts[j].enterEnd === 0 ? o.p1[1] : o.p0[1]) : o.midZ);
+                  const dGoal = Math.hypot(tx - p.goalX, tz - p.goalZ);
+                  const backtrackPen = o === p.prevSeg ? 95 : 0;
+                  const unsafePen = hazard?.queryDestroyedZone?.(o.midX, o.midZ) ? 5000 : 0;
+                  const jpoBonus = (o.kind === 'jpo_stair' || o.kind === 'jpo') ? 18 : 0;
+                  const sc = -dGoal + jpoBonus - backtrackPen - unsafePen + (R() - 0.5) * 24;
+                  if (sc > bestScore) { bestScore = sc; chosen = opts[j]; }
+                }
+              }
+              if (chosen.seg.kind === 'xw') {
+                p.s = endIdx === 1 ? p.seg.pl.L : 0;
+                p.nextSeg = chosen.seg; p.nextEnterEnd = chosen.enterEnd;
+                p.st = 'wait_xw'; p.waitXwT = 0; p.xwPause = rr(0.4, 1.1);
+                mv = 0; actM = 4;
+              } else {
+                p.prevSeg = p.seg;
+                p.seg = chosen.seg;
+                p.s = chosen.enterEnd === 0 ? 0.05 : Math.max(0, chosen.seg.pl.L - 0.05);
+                p.d = chosen.enterEnd === 0 ? 1 : -1;
+                p.lat = clamp(p.lat || 0, -0.32, 0.32);
+              }
             } else if (p.seg.midExit[endIdx]) {
+              /* Clean exit from mid-block JPO stair foot back onto the passing ground sidewalk! */
               const me = p.seg.midExit[endIdx];
               p.prevSeg = p.seg;
-              p.seg = me.seg; p.s = me.s; p.d = R() < 0.5 ? 1 : -1;
+              p.seg = me.seg; p.s = me.s;
+              if (Number.isFinite(p.goalX)) {
+                me.seg.pl.atInto(me.s, _pedAt);
+                p.d = ((p.goalX - _pedAt[0]) * _pedAt[2] + (p.goalZ - _pedAt[1]) * _pedAt[3]) >= 0 ? 1 : -1;
+              } else {
+                p.d = R() < 0.5 ? 1 : -1;
+              }
             } else {
               p.d *= -1; p.s = Math.max(0, Math.min(p.seg.pl.L, p.s));
             }
-          } else if (opts.length) {
-            let chosen = opts[0];
-            if (p.role === 'jumat' && opts.length > 1) {
-              let bestScore = -1e9;
-              for (let j = 0; j < opts.length; j++) {
-                const o = opts[j].seg;
-                const dIst = Math.hypot(o.midX - IST_POS[0], o.midZ - IST_POS[1]);
-                const sc = (jumatOut ? dIst : -dIst) + (o === p.prevSeg ? -60 : 0);
-                if (sc > bestScore) { bestScore = sc; chosen = opts[j]; }
-              }
-            } else if (p.role === 'gbk_jog' && opts.length > 1) {
-              const nearOpts = opts.filter(o => o.seg.kind !== 'xw' && Math.hypot(o.seg.midX - GBK_C[0], o.seg.midZ - GBK_C[1]) < 390);
-              const pool = nearOpts.length ? nearOpts : opts;
-              chosen = pool.find(o => o.seg !== p.prevSeg) || pool[Math.floor(R() * pool.length)];
-            } else if (opts.length > 1 && Number.isFinite(p.goalX)) {
-              /* Heuristic destination-seeking step with anti-backtrack penalty */
-              let bestScore = -1e9;
-              for (let j = 0; j < opts.length; j++) {
-                const o = opts[j].seg;
-                const dGoal = Math.hypot(o.midX - p.goalX, o.midZ - p.goalZ);
-                const backtrackPen = o === p.prevSeg ? 95 : 0;
-                const sc = -dGoal - backtrackPen + (R() - 0.5) * 28;
-                if (sc > bestScore) { bestScore = sc; chosen = opts[j]; }
-              }
+          }
+        }
+
+        if (p.st !== 'to_seat' && p.st !== 'from_seat' && p.st !== 'sit_bench' && p.st !== 'waiter_serve' && p.st !== 'interact_post' && p.st !== 'interact_atm' && p.st !== 'hail_book' && p.st !== 'hail_wave' && p.st !== 'hail_board' && p.st !== 'to_portal' && p.st !== 'from_portal') {
+          p.seg.pl.atInto(p.s, _pedAt);
+          /* Apply Micro 2.5D ORCA avoidance (walls, trees, props, live vehicles, craters, fires) onto corridor frame! */
+          if (mv && pedLod === LOD_NEAR && !isCrossing && dt > 0) {
+            const oi = p._orcaIdx;
+            if (orcaOut && oi >= 0 && oi < orcaOut.count) {
+              const ovx = orcaOut.outVx[oi], ovz = orcaOut.outVz[oi];
+              const latVel = ovx * _pedAt[3] - ovz * _pedAt[2];
+              const lane = p.seg.lapOut && p.isJogger ? 2.0 : 0.56;
+              p.lat = clamp(p.lat + latVel * 0.65 * dt, -lane, lane);
+            } else if (_pedSep.computePush(p.id, p.x, p.z, _pedSepOut, 0.74, p.y) > 0) {
+              const latPush = _pedSepOut[0] * _pedAt[3] - _pedSepOut[1] * _pedAt[2];
+              const lane = p.seg.lapOut && p.isJogger ? 2.0 : 0.46;
+              p.lat = clamp(p.lat + latPush * 0.55 * dt, -lane, lane);
             }
-            if (chosen.seg.kind === 'xw') {
-              p.s = endIdx === 1 ? p.seg.pl.L : 0;
-              p.nextSeg = chosen.seg; p.nextEnterEnd = chosen.enterEnd;
-              p.st = 'wait_xw'; p.waitXwT = 0; p.xwPause = rr(0.6, 1.5);
-              mv = 0; actM = 4;
-            } else {
-              p.prevSeg = p.seg;
-              p.seg = chosen.seg;
-              p.s = chosen.enterEnd === 0 ? 0.05 : Math.max(0, chosen.seg.pl.L - 0.05);
-              p.d = chosen.enterEnd === 0 ? 1 : -1;
-              p.lat = clamp(p.lat || 0, -0.32, 0.32);
-            }
-          } else {
-            p.d *= -1; p.s = Math.max(0, Math.min(p.seg.pl.L, p.s));
+          }
+          p.x = _pedAt[0] + _pedAt[3] * p.lat;
+          p.z = _pedAt[1] - _pedAt[2] * p.lat;
+          p.y = _segYAt(p.seg, p.s);
+          if (mv) {
+            const ya = Math.atan2(-_pedAt[3] * p.d, _pedAt[2] * p.d);
+            p.yaw = stepDampedYaw(p.yaw, ya, dt, 7.2, 5.5);
           }
         }
       }
 
-      if (p.st !== 'to_seat' && p.st !== 'sit_bench' && p.st !== 'hail_book' && p.st !== 'hail_wave' && p.st !== 'hail_board' && p.st !== 'to_portal' && p.st !== 'from_portal') {
-        p.seg.pl.atInto(p.s, _pedAt);
-        /* Tier-0 layer-aware personal-space avoidance */
-        if (mv && pedLod === LOD_NEAR && !isCrossing && dt > 0) {
-          if (_pedSep.computePush(p.id, p.x, p.z, _pedSepOut, 0.74, p.y) > 0) {
-            const latPush = _pedSepOut[0] * _pedAt[3] - _pedSepOut[1] * _pedAt[2];
-            p.lat = Math.max(-0.46, Math.min(0.46, p.lat + latPush * 0.55 * dt));
-          }
-        }
-        p.x = _pedAt[0] + _pedAt[3] * p.lat;
-        p.z = _pedAt[1] - _pedAt[2] * p.lat;
-        p.y = _segYAt(p.seg, p.s);
-        if (mv) {
-          const ya = Math.atan2(-_pedAt[3] * p.d, _pedAt[2] * p.d);
-          p.yaw = stepDampedYaw(p.yaw, ya, dt, 7.2, 5.5);
-        }
+      const wantSitW = (p.st === 'sit_bench' && p.seatIdx >= 0 && !mv && locR < 0.24) ? 1 : 0;
+      p.sitK = (p.sitK || 0) + (wantSitW - (p.sitK || 0)) * Math.min(1, dt * 3.0);
+      p.mv = mv;
+      if (mv) _pedRebucket(p);
+      if (p.citizenId >= 0) {
+        citizenLedger.posX[p.citizenId] = p.x;
+        citizenLedger.posY[p.citizenId] = p.y;
+        citizenLedger.posZ[p.citizenId] = p.z;
+        citizenLedger.yaw[p.citizenId] = p.yaw;
       }
-    }
+      if (!writeReal || !inView(p.x, p.z, 36)) { p._visSnap = false; continue; }
 
-    const wantSitW = (p.st === 'sit_bench' && p.seatIdx >= 0 && !mv && locR < 0.24) ? 1 : 0;
-    p.sitK = (p.sitK || 0) + (wantSitW - (p.sitK || 0)) * Math.min(1, dt * 3.0);
-    p.mv = mv;
-    if (mv) _pedRebucket(p);
-    if (!writeReal || !inView(p.x, p.z, 36)) { p._visSnap = false; continue; }
-
-    /* Zero scale shrinking: full 1.05 human scale at all times! */
-    const isRainRun = mv > 0 && !p.hasUmb && locR > 0.22 && p.st !== 'cross_xw';
-    const isJogNow = (p.isJogger && p.st !== 'cross_xw') || isRainRun;
-    const finalAct = mv ? (actM === 6 ? 6 : (isJogNow ? 3 : 0)) : (p.st === 'sit_bench' ? (p.sitAct || 0) : actM);
-    const wantUmb = (p.hasUmb && locR > 0.20) ? 1 : 0;
-    p.umbK = (p.umbK || 0) + (wantUmb - (p.umbK || 0)) * Math.min(1, dt * 3.5);
-    const wantPoncho = (!p.hasUmb && p.hasPoncho && locR > 0.22) ? 1 : 0;
-    p.rainGear = (p.rainGear || 0) + (wantPoncho - (p.rainGear || 0)) * Math.min(1, dt * 2.5);
-    _pushPedSnapshot(p, mv * (isRainRun ? 1.32 : isJogNow ? 1.25 : 1.0), finalAct, 1.05, dt, isJogNow);
+      const isRainRun = mv > 0 && !p.hasUmb && locR > 0.22 && p.st !== 'cross_xw';
+      const isJogNow = (p.isJogger && p.st !== 'cross_xw') || isRainRun;
+      const finalAct = mv
+        ? ((actM === 6 || actM === 9) ? actM : (isJogNow ? 3 : 0))
+        : (p.st === 'sit_bench' ? (p.sitAct || 0) : actM);
+      const underRoofCanopy = locR > 0.20 && _isUnderCoveredShelter(p.x, p.z);
+      const wantUmb = (p.hasUmb && locR > 0.20 && !underRoofCanopy) ? 1 : 0;
+      p.umbK = (p.umbK || 0) + (wantUmb - (p.umbK || 0)) * Math.min(1, dt * 3.5);
+      const wantPoncho = (!p.hasUmb && p.hasPoncho && locR > 0.22) ? 1 : 0;
+      p.rainGear = (p.rainGear || 0) + (wantPoncho - (p.rainGear || 0)) * Math.min(1, dt * 2.5);
+      _pushPedSnapshot(p, mv * (isRainRun ? 1.38 : isJogNow ? 1.25 : 1.0), finalAct, 1.05, dt, isJogNow, isRainRun, false);
     }
   }
+
+  /* 3) Pack frustum-visible SPBU attendants (with full disaster hazard coupling!) into the single 22-bone pedMesh! */
   if (writeReal) {
-    /* Pack frustum-visible station commuters & SPBU attendants into the EXACT SAME 60/120Hz HumanInterpPool! */
     for (const g of _extraPedGroups.values()) {
       const d = g.data, pv = g.prev, scArr = g.scale, st = g.stride, pst = g.prevStride;
       for (let i = 0; i < g.count && _humanPool.count < MAX_PEDS; i++) {
@@ -3078,12 +4663,32 @@ function stepPeds(dt) {
         const ex = d[o], ey = d[o + 1], ez = d[o + 2];
         if (!inView(ex, ez, 36)) continue;
         const sc = 1.05 * scArr[i];
+        wCtx.sampleHazard(ex, ey, ez, _hazSample);
+        let clipA = CLIP_IDLE, phA = (d[o + 7] % 1 + 1) % 1;
+        let upperC = d[o + 6] === 1 ? UPPER_CHAT : d[o + 6] === 2 ? UPPER_PHONE : UPPER_NONE;
+        let upperW = upperC > 0 ? 1.0 : 0.0;
+        if (_hazSample.overpressure >= 0.42 || _hazSample.thermalFlux >= 0.85 || _hazSample.waterDepth >= 1.75) {
+          clipA = CLIP_FALL_PRONE; phA = 1.0; upperC = UPPER_NONE; upperW = 0;
+        } else if (_hazSample.severity > 0.15) {
+          clipA = CLIP_DUCK_COVER; phA = 0.5; upperC = UPPER_NONE; upperW = 0;
+        }
+        const slotIdx = _humanPool.count;
         _humanPool.push(
           pv[o], pv[o + 1], pv[o + 2], pv[o + 3], pv[o + 4], pst[i], pv[o + 5], 0, 0, sc,
           ex, ey, ez, d[o + 3], d[o + 4], st[i], d[o + 5], 0, 0, sc,
           d[o + 7], d[o + 6], 0,
           d[o + 8], d[o + 9], d[o + 10], 0, 0, 0
         );
+        const ao = slotIdx * 4;
+        _poolAnim0[ao] = clipA; _poolAnim0[ao + 1] = phA; _poolAnim0[ao + 2] = clipA; _poolAnim0[ao + 3] = 0;
+        _poolAnim1[ao] = upperC; _poolAnim1[ao + 1] = upperW; _poolAnim1[ao + 2] = 0; _poolAnim1[ao + 3] = 0;
+        _poolMeta[ao] = d[o + 7]; _poolMeta[ao + 1] = 0; _poolMeta[ao + 2] = 0; _poolMeta[ao + 3] = 1.0;
+        _poolPhPrev[slotIdx] = phA;
+        _poolPhCurr[slotIdx] = phA;
+        _poolScaleX[slotIdx] = 1.0;
+        _poolScaleY[slotIdx] = 1.0;
+        _poolScaleZ[slotIdx] = 1.0;
+        _poolPropType[slotIdx] = 0;
       }
     }
     if (dt === 0) interpolatePeds(1.0);
@@ -3235,14 +4840,23 @@ function stepLivingCity(dt) {
   pklGlowU.uPklK.value = CITY_SCHED.nightPKL * (0.25 + 0.75 * U.uNight.value);
   pklGlowMesh.visible = writeReal && pklGlowU.uPklK.value > 0.02 && ALL_PKL_DATA.length > 0;
   /* 2. Ojol ngetem di pintu stasiun & MRT: kini di-render oleh unified VMESH.motoOjol di traffic.js (0 draw call ganda!) */
-  /* 3. Minggu Pagi CFD: 150 pesepeda gowes memenuhi Thamrin-Sudirman! */
-  const cfdK = CITY_SCHED.cfd;
+  /* 3. Minggu Pagi CFD: 150 pesepeda gowes memenuhi Thamrin-Sudirman (coupled to disaster hazard field!) */
+  const cfdK = wCtx.cfdK ?? CITY_SCHED.cfd;
   let nbk = 0;
   if (writeReal && cfdK > 0.04 && CFD_BIKES.length) {
     for (let i = 0; i < CFD_BIKES.length; i++) {
       const b = CFD_BIKES[i];
-      if (!b.e._cut) b.s += b.v * dt;
-      if (!b.e._cut && b.s >= b.e.pl.L) {
+      b.e.pl.atInto(b.s, _pedAt);
+      const bx0 = _pedAt[0] + _pedAt[3] * b.lat, bz0 = _pedAt[1] - _pedAt[2] * b.lat;
+      const by0 = b.e.yat(b.s);
+      wCtx.sampleHazard(bx0, by0, bz0, _hazSample);
+      if (_hazSample.blocked || _hazSample.overpressure >= 0.22 || _hazSample.thermalFlux >= 0.45 || _hazSample.waterDepth >= 0.6) {
+        b._down = true;
+      } else if (wCtx.disasterSeverity < 0.01 && b._down) {
+        b._down = false;
+      }
+      if (!b.e._cut && !b._down) b.s += b.v * dt;
+      if (!b.e._cut && !b._down && b.s >= b.e.pl.L) {
         let nexts = b.e._cfdOut;
         if (!nexts) nexts = b.e._cfdOut = b.e.out.filter(o => o.cfdClosed);
         if (nexts.length) {
@@ -3255,7 +4869,10 @@ function stepLivingCity(dt) {
       const x = _pedAt[0], z = _pedAt[1], tx = _pedAt[2], tz = _pedAt[3];
       const px = x + tz * b.lat, pz = z - tx * b.lat;
       if (!inView(px, pz, 45)) continue;
-      Q.setFromAxisAngle(Y, Math.atan2(-tz, tx)); P.set(px, b.e.yat(b.s), pz); S.setScalar(1.0); M.compose(P, Q, S);
+      Q.setFromAxisAngle(Y, Math.atan2(-tz, tx));
+      P.set(px, b.e.yat(b.s) - (b._down ? 0.25 : 0), pz);
+      S.setScalar(1.0);
+      M.compose(P, Q, S);
       cfdBikeMesh.setMatrixAt(nbk, M); cfdBikeMesh.setColorAt(nbk++, b.col);
     }
   }
@@ -3323,35 +4940,66 @@ function stepBirds(dt, t) { const { M, Q, Qr, F, A, C, S, t: tmp, Z, sc, pv } = 
   birdMesh.instanceMatrix.needsUpdate = true;
 }
 
+  const _AUDIT_REGION_BOXES = {
+    central_monas_hi: { minX: -1300, maxX: 900, minZ: -2100, maxZ: 2100 },
+    west_tomang_kemanggisan: { minX: -4600, maxX: -1300, minZ: -2100, maxZ: 2600 },
+    south_kuningan_setiabudi: { minX: -400, maxX: 1600, minZ: 2100, maxZ: 5600 },
+    south_tebet_mampang: { minX: 100, maxX: 2800, minZ: 3400, maxZ: 7200 },
+    south_senayan_blokm: { minX: -4000, maxX: -400, minZ: 2600, maxZ: 7200 },
+    east_menteng_senen: { minX: 400, maxX: 2400, minZ: -1500, maxZ: 2100 },
+  };
+
   window.__npcAudit = () => {
+    const ledgerAudit = citizenLedger.getAuditStats(_AUDIT_REGION_BOXES);
+    const txAudit = txMgr.getConservationAudit();
     const byReg = { jakpus: 0, jakbar: 0, jaksel: 0 };
     const byRole = {};
     const byState = {};
+    const byProfile = {};
+    let seatedDiners = 0, elevatedTerraceDiners = 0, activeWaiters = 0, activeSatpam = 0, activeOjolPickups = 0, activePklVendors = 0;
+    for (let cid = 0; cid < citizenLedger.count; cid++) {
+      const px = citizenLedger.posX[cid], pz = citizenLedger.posZ[cid];
+      const rg = pz > 2600 ? 'jaksel' : px < -1300 ? 'jakbar' : 'jakpus';
+      byReg[rg]++;
+    }
     for (let i = 0; i < PEDS.length; i++) {
       const p = PEDS[i];
-      const rg = p.z > 2600 ? 'jaksel' : p.x < -1300 ? 'jakbar' : 'jakpus';
-      byReg[rg]++;
-      const rk = p.role || (p.stand ? 'stand' : 'walk');
+      const rk = p.role || 'citizen';
       byRole[rk] = (byRole[rk] || 0) + 1;
       const sk = p.st || 'walk';
       byState[sk] = (byState[sk] || 0) + 1;
-    }
-    const hs = ctx.state.HAIL_STATS || null;
-    if (hs && ctx.state.HAIL_REQS) {
-      let w = 0, rd = 0;
-      for (let i = 0; i < ctx.state.HAIL_REQS.length; i++) {
-        const r = ctx.state.HAIL_REQS[i];
-        if (!r.active) continue;
-        if (r.state === 'waiting' || r.state === 'claimed' || r.state === 'stopped' || r.state === 'boarding') w++;
-        else if (r.state === 'riding' || r.state === 'dropping') rd++;
+      const pk = p.profileKey || 'office';
+      byProfile[pk] = (byProfile[pk] || 0) + 1;
+      if (p.st === 'sit_bench' && p.seatIdx >= 0) {
+        const st = SEATS[p.seatIdx];
+        if (st?.dining || st?.kind === 'amphi' || st?.kind === 'skydeck') seatedDiners++;
+        if (st?.elevated) elevatedTerraceDiners++;
       }
-      hs.activeWaiting = w; hs.activeRiding = rd;
+      if (p.st === 'waiter_serve') activeWaiters++;
+      if (p.st === 'interact_post' && p.styleId === PROFILE_SATPAM) activeSatpam++;
+      if (p.st === 'interact_post' && p.styleId === PROFILE_PKL) activePklVendors++;
+      if (p.st === 'interact_atm' && p.styleId === PROFILE_OJOL) activeOjolPickups++;
     }
+    const hs = ctx.state.HAIL_STATS || txMgr.stats;
     return {
-      totalPeds: PEDS.length,
+      totalPeds: citizenLedger.count,
+      totalCitizens: citizenLedger.count,
+      activePeds: PEDS.length,
+      macroCount: ledgerAudit.macroCount,
+      mesoCount: ledgerAudit.mesoCount,
+      microCount: ledgerAudit.microCount,
+      activeSlotsUsed: ledgerAudit.activeSlotsUsed,
+      maxActiveSlots: ledgerAudit.maxActiveSlots,
       staticDecorativePeds: 0,
       pedMeshCount: pedMesh.count,
+      mesoCrowdCount: pedMesoMesh.count,
+      totalVisiblePeds: pedMesh.count + pedMesoMesh.count,
+      jpoWalkers: _mesoJpoCount + PEDS.reduce((acc, p) => acc + ((p.active && (p.seg?.kind === 'jpo' || p.seg?.kind === 'jpo_stair')) ? 1 : 0), 0),
+      crosswalkWalkers: _mesoXwCount + PEDS.reduce((acc, p) => acc + ((p.active && (p.st === 'wait_xw' || p.st === 'cross_xw')) ? 1 : 0), 0),
+      halteQueues: PEDS.reduce((acc, p) => acc + ((p.active && (p.st === 'queue_door' || p.st === 'board_bus' || p.st === 'alight_bus' || p.st === 'tj_ramp_in' || p.st === 'tj_ramp_out')) ? 1 : 0), 0),
+      railQueues: PEDS.reduce((acc, p) => acc + ((p.active && (p.st === 'rail_wait' || p.st === 'rail_board' || p.st === 'rail_alight' || p.st === 'rail_stair_in' || p.st === 'rail_stair_out')) ? 1 : 0), 0),
       unifiedKernel: true,
+      humanRigBat: true,
       strideLocked: true,
       roleScaleShrinking: false,
       interpPoolCount: _humanPool.count,
@@ -3359,7 +5007,35 @@ function stepBirds(dt, t) { const { M, Q, Qr, F, A, C, S, t: tmp, Z, sc, pv } = 
       lodCounts: { ..._pedLodCounts },
       duplicateHumanMeshes: 0,
       parkedVehiclesUnified: ctx.WORLD_ANCHORS?.parkedVehicles?.length || 0,
-      byReg, byRole, byState,
+      byReg,
+      regionalDistribution: ledgerAudit.byRegion,
+      byArchetype: ledgerAudit.byArchetype,
+      byProfile,
+      byRole,
+      byState,
+      urbanLife: {
+        profileCount: JAKARTA_PROFILES.length,
+        seatedDiners,
+        elevatedTerraceDiners,
+        activeWaiters,
+        activeSatpam,
+        activeOjolPickups,
+        activePklVendors,
+        venuesIndexed: CITY_INTEL.stats.venuesIndexed,
+        interactionsIndexed: CITY_INTEL.stats.interactionsIndexed,
+        propsRendered: { bags: pedBagMesh.count, trays: pedTrayMesh.count, gear: pedGearMesh.count },
+        bldgOccGpu: bldgOccGpu.getAudit(),
+      },
+      indoorCount: ledgerAudit.indoorCount,
+      outdoorWalkCount: ledgerAudit.outdoorWalkCount,
+      casualties: ledgerAudit.casualtyCount,
+      injured: ledgerAudit.injuredCount,
+      incapacitated: ledgerAudit.incapacitatedCount,
+      completedMultimodalTrips: txAudit.completedTrips,
+      passengerConservation: txAudit,
+      activeTrafficIncidents: ctx.trafficEvents?.getAuditSnapshot?.() || null,
+      worldContext: wCtx.snapshot(),
+      crowdNavStats: localCrowdNav.getStats(),
       ojolStands: OJOL_STANDS.length,
       hailStats: hs,
       portalStats: PORTAL_STATS,
@@ -3367,8 +5043,8 @@ function stepBirds(dt, t) { const { M, Q, Qr, F, A, C, S, t: tmp, Z, sc, pv } = 
       walkGraphStats: {
         totalWalkSegs: WALK_SEGS.length,
         ...WALK_GRAPH_STATS,
-        nav3dNodes: _walk3dConnectors.nav.nodes.length,
-        nav3dStats: _walk3dConnectors.stats,
+        nav3dNodes: _semGraph.nav.nodes.length,
+        nav3dStats: _semGraph.stats,
       },
       seatsNormalized: SEATS.length,
       tjStats: ctx.state.TJ_EVENT_STATS || null,

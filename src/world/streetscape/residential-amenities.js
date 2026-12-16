@@ -147,6 +147,8 @@ export function solveResidentialAmenities(areas, roadIntel, checks = {}, opts = 
     /* Lapangan Banteng courts are drawn by banteng-precinct.js */
     if (/^w1178759(818|82[1-8])$/.test(areaId)) continue;
 
+    // Tennis, not a basketball court: net and fencing in fachrudin-sirih.js.
+    if (areaId === 'w506860884') continue;
     // Daksa V: the old courts are part of the shaded Balitung courtyard.
     if (areaId === 'w538876317' || areaId === 'w711024343') continue;
     if (t === 'pi' && A <= 3200) {

@@ -1,5 +1,6 @@
 import { tubeBetween } from '../arch/tectonic-kernel.js';
 import { buildSarinahAnjungan, sarinahSignature, SARINAH_ANJUNGAN } from './sarinah-anjungan.js';
+import { registerWorldSeat, registerWorldVenue } from '../../sim/citywide-world-intelligence.js';
 
 // Public-photo alignment, not a floor survey. See docs/research/sarinah-anjungan-thamrin.md.
 // Horizontal coordinates follow the mapped podium, tower, recess and projecting
@@ -145,7 +146,19 @@ function skydeck(ctx, ring, m, k) {
   for(const x of [-419.77,-413,-406.21,-399.47,-392.68]) {
     slab(m.stone,x,423.29,y,4.7,.88,.38);
     slab(m.wood,x,423.29,y+.38,4.77,.95,.10);
+    for (const dx of [-1.2, 1.2]) {
+      registerWorldSeat(ctx, {
+        x: x + dx, y: y + 0.48, z: 423.29,
+        yaw: -Math.PI * 0.5, kind: 'skydeck', venueOsmId: 'w97550317', elevated: true,
+      });
+    }
   }
+  registerWorldVenue(ctx, {
+    osmId: 'w97550317:podium', parentOsmId: 'w97550317',
+    x: -451.8, y: 2.88, z: 427.5, outX: -1, outZ: 0,
+    kind: 'mall', name: 'Sarinah Thamrin Mall', capacity: 260, openH: 10, closeH: 22,
+    patioX: -460.0, patioZ: 427.5,
+  });
   for (const [x,z,w,d] of [[-443.9,411.5,11,7.8],[-443.7,478.3,11.8,13.3],[-405,413,34,7.6]]) {
     slab(m.paver,x,z,y,w,d,.13,'ground');
     slab(m.plant,x,z,y+.13,w-.77,d-.78,.12,'ground');

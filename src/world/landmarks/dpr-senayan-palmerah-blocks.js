@@ -1,9 +1,12 @@
+import { buildBni, initOppositePejompongan } from './pejompongan-junction.js';
 import * as THREE from 'three';
 import { put3DText } from './text-3d.js';
+import { buildGpPlaza } from './manggala-gp.js';
+import { pejomponganBpk } from './pejompongan-bpk.js';
 
 /**
  * Curated architectural landmarks & environmental corridors surrounding Kompleks Parlemen DPR/MPR/DPD RI:
- * - BPK RI Headquarters Complex & Jl. Gatot Subroto Pejompongan Frontage (6 buildings + black granite BPK monument wall)
+ * - BPK RI Headquarters Complex & Jl. Gatot Subroto Pejompongan Frontage (7 envelopes + planted verge)
  * - Kompas Gramedia Campus, Bentara Budaya Jakarta (Javanese Joglo), Apartemen Permata Senayan,
  *   Pasar Palmerah, & Jakarta Marriott Hotel Gelora (11 buildings + pyramidal-pier fence & terracotta walkway)
  * - DPR / Manggala Wanabakti / Stasiun Palmerah Infill (7 buildings + Plaza Ir. Soedjono Soerjo, pond & commuter bays)
@@ -15,13 +18,13 @@ import { put3DText } from './text-3d.js';
  */
 export const DPR_SENAYAN_PALMERAH_CURATION = {
   /* ---- 1) BPK RI COMPLEX & PEJOMPONGAN GATOT SUBROTO NORTH (7) ---- */
-  w626432196:  { n: 'Menara Pejompongan BNI (Grha BNI)', h: 120.0, st: 3, t: 'office', own: true, note: 'Menara Pejompongan BNI (Jl. Pejompongan Raya / Bendungan Hilir): pencakar langit kaca lengkung biru-perak 30 lantai ber-sirip vertikal aluminium, aksen teal-oranye BNI, helipad atap gelap, & huruf 3D BNI.' },
-  w500845414:  { n: 'Gedung Tower BPK RI (Badan Pemeriksa Keuangan)', h: 80.0, st: 3, t: 'government_office', own: true, note: 'Menara utama 20 lantai Badan Pemeriksa Keuangan RI (Jl. Gatot Subroto No. 31): fasad kaca biru-teal ber-grid horizontal putih tegas, sirip abu-abu, dak MEP gelap, & huruf 3D BPK RI.' },
-  w500845415:  { n: 'Gedung Wirahadi & Auditorium BPK RI', h: 48.0, st: 3, t: 'government_office', own: true, note: 'Gedung Wirahadi & Auditorium BPK RI (12 lantai): fasad pita horizontal putih dengan barisan pilaster tegak, kaca biru gelap tersembunyi, & parapet rongga.' },
-  w500845413:  { n: 'Gedung Arsip & Operasional BPK RI', h: 22.8, st: 3, t: 'government_office', own: true, note: 'Gedung sayap barat kompleks BPK RI (6 lantai) ber-grid spandrel krem-putih, kaca gelap menjorok, & dak atap gelap ber-panel surya.' },
-  w493554975:  { n: 'Gedung Menara Baru BPK RI', h: 26.6, st: 3, t: 'government_office', own: true, note: 'Gedung Menara Baru BPK RI (7 lantai) di sisi utara kompleks ber-fasad batu terang, pita jendela gelap, & mahkota parapet bersih.' },
-  w121243537:  { n: 'Masjid Baitul Hasib BPK RI', h: 11.0, st: 3, t: 'mosque', own: true, note: 'Masjid Baitul Hasib kompleks BPK RI ber-arsitektur Nusantara atap tajug limasan genteng terakota bertingkat, serambi putih berkolonade, & puncak kubah emas.' },
-  w121687725:  { n: 'BNI Cabang Senayan · Pejompongan', h: 14.0, st: 3, t: 'commercial', own: true, note: 'Gedung layanan perbankan BNI di sisi tenggara kompleks BPK RI (Jl. Gatot Subroto) ber-pita kaca biru gelap, aksen oranye-teal BNI, & kanopi masuk.' },
+  w626432196:  { n: 'Menara BNI Pejompongan', h: 120, lv: 31, st: 3, t: 'office', own: true, note: 'Menara kantor melengkung, podium parkir dengan lapangan dan ballroom. Tinggi model perkiraan.' },
+  w500845414:  { n: 'Gedung Tower BPK RI (Badan Pemeriksa Keuangan)', h: 80, lv: 19, st: 3, t: 'government_office', own: true, note: '19 lantai di atas tanah (Laporan Tahunan BPK 2013). Kaca biru dengan layar vertikal, bilah horizontal pada sisi tenggara, papan nama dua baris. Tinggi estimasi.' },
+  w500845415:  { n: 'Gedung Umar Wirahadikusumah · BPK RI', h: 44, lv: 11, st: 3, t: 'government_office', own: true, note: 'Gedung induk BPK RI. Sebelas lantai dengan sayap lebih rendah dan jendela gelap di balik kisi putih. Tinggi estimasi.' },
+  w500845413:  { n: 'Gedung Arsip · BPK RI', h: 30.4, lv: 8, st: 3, t: 'government_office', own: true, note: 'Delapan lantai (Warta BPK, Mei 2012). Dak datar terang bertingkat; tinggi dan peralihan antarsayap ditaksir dari citra.' },
+  w493554975:  { n: 'Menara Baru · BPK RI', h: 26.6, lv: 7, st: 3, t: 'government_office', own: true, note: 'Sayap bersudut dengan kisi tegak putih dan kaca gelap. Tujuh lantai dari peta, tinggi estimasi.' },
+  w121243537:  { n: 'Masjid Baitul Hasib BPK RI', h: 19.4, lv: 2, st: 3, t: 'mosque', own: true, note: 'Dua lantai dengan tajug genteng bertingkat pada ruang utama dan serambi lebih rendah. Tinggi hingga puncak atap merupakan estimasi.' },
+  w121687725:  { n: 'Gedung BNI · Gatot Subroto', h: 14, lv: 4, st: 3, t: 'commercial', own: true, note: 'Identitas bangunan dari OSM. Bentuk atap dan tinggi estimasi; status cabang belum terkonfirmasi.' },
 
   /* ---- 2) KOMPAS GRAMEDIA, BENTARA BUDAYA, PERMATA SENAYAN, PASAR PALMERAH & MARRIOTT GELORA (11) ---- */
   w487354382:  { n: 'Menara Kompas · Kompas Gramedia', h: 77.0, st: 3, t: 'office', own: true, note: 'Menara Kompas (Jl. Palmerah Selatan): menara kaca reflektif biru-perak ber-sirip vertikal ramping, mahkota miring terpahat, & huruf 3D MENARA KOMPAS.' },
@@ -101,6 +104,12 @@ export function initDprSenayanPalmerahBlocks(ctx) {
   const matTealGls = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x1a5b6a, roughness: 0.06, metalness: 0.20, ...w1PO }), 'dspTlG', { floorH: 3.8, bayW: 2.2, envBoost: 1.96, nightLit: 1.24 });
   const matSilvGls = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x4a6f8f, roughness: 0.05, metalness: 0.28, ...w1PO }), 'dspSlG', { floorH: 3.7, bayW: 2.0, envBoost: 2.05, nightLit: 1.28 });
   const matDarkGls = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x182838, roughness: 0.07, metalness: 0.18, ...w1PO }), 'dspDkG', { floorH: 3.5, bayW: 2.0, envBoost: 1.78, nightLit: 1.32 });
+
+  addDet('w493550878', data => buildGpPlaza(ctx,data,{
+    stone:matAndesite, paver:matLightGr, glass:matBlueGls, smoke:matTealGls,
+    dark:matDarkGls, blue:matSkyBlue, silver:matAlu, slate:matSlate, green:matEmerald,
+    white:matWhite, leaf:matLeafL, water:ctx.matPadel || matPond,
+  }));
 
   const pickFacingEdge = (ring, cx, cz, dirX, dirZ, minL = 7) => {
     const es = edges(ring, minL);
@@ -262,129 +271,28 @@ export function initDprSenayanPalmerahBlocks(ctx) {
   };
 
   /* ============================================================================
-     1) BPK RI HEADQUARTERS COMPLEX & PEJOMPONGAN GATOT SUBROTO NORTH (7)
+     1) BPK RI HEADQUARTERS COMPLEX & PEJOMPONGAN GATOT SUBROTO NORTH (8)
      ============================================================================ */
-  /* Menara Pejompongan BNI (w626432196, 120m): iconic sweeping curved corporate tower with teal/orange BNI crown & dark rooftop helipad */
-  addDet('w626432196', ({ fid, ring, o, cx, cz, scaleR }) => {
-    const H = 118.0;
-    LMK.put(matGranite, ext([scaleR(ring, 1.012)], -0.18, 9.5), fid);
-    LMK.put(matDarkGls, ext([scaleR(ring, 0.990)], 1.4, 8.6), fid);
-    LMK.put(matSilvGls, ext([scaleR(ring, 0.976)], 9.5, H - 1.4), fid);
-    for (let y = 9.5; y < H - 2.0; y += 3.85) {
-      LMK.put(matLightGr, ext([scaleR(ring, 1.003)], y, y + 0.95), fid);
-    }
-    for (const e of edges(ring, 6)) {
-      const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-      const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-      for (let s = 2.0; s < e.l - 1.2; s += 3.4) {
-        LMK.put(matAlu, box(e.fr, s, -0.26 * outS, 9.5, 0.34, H - 10.6, 0.58), fid);
-      }
-    }
-    LMK.put(matTeal,   ext([scaleR(ring, 1.014)], H - 4.2, H - 1.8), fid);
-    LMK.put(matBniOrg, ext([scaleR(ring, 1.016)], H - 1.8, H - 0.6), fid);
-    putMatteRoof(ring, o, H, matLightGr, fid, { parH: 1.85, mepH: 3.4, noMep: true });
-    /* Rooftop helipad ring & twin screened MEP yards on matte dark deck */
-    const um = (o.u0 + o.u1) * 0.5, vm = (o.v0 + o.v1) * 0.5;
-    LMK.put(matRoofDk, box(o, um - 24, vm, H + 0.08, 20, 3.2, 16), fid);
-    LMK.put(matRoofDk, box(o, um + 24, vm, H + 0.08, 20, 3.2, 16), fid);
-    LMK.put(matSlate,  cyl(cx, cz, H + 0.08, 0.28, 12.5, 12.5, 24), fid);
-    LMK.put(matHalteYl, new THREE.TorusGeometry(9.6, 0.32, 6, 24).rotateX(Math.PI * 0.5).translate(cx, H + 0.38, cz), fid);
-    const eSw = pickFacingEdge(ring, cx, cz, -0.45, 0.89, 18);
-    if (eSw) {
-      put3DText(LMK, matBniOrg, 'BNI PEJOMPONGAN', eSw.mx + eSw.ox * 0.72, H - 2.6, eSw.mz + eSw.oz * 0.72, eSw.ox, eSw.oz, 2.25, 0.32, fid, 0.14, 0.10);
-    }
+  const pejompongan = {
+    matWhite, matCream, matAlu, matIron, matLightGr, matSlate, matRoofDk,
+    matTeal, matBniOrg, matHalteYl, matGranite, matDarkGls, matTealGls,
+    matSilvGls, matCoolGrey: ctx.matCoolGrey || matLightGr, matAsph, matRedBrk, matSkyBlue, matBlueGls,
+  };
+  addDet('w626432196', b => buildBni(ctx, b, pejompongan));
+  initOppositePejompongan(ctx, pejompongan);
+  /* Gedung Tower BPK RI and adjacent hosts share a datum, not one footprint. */
+  const bpk = pejomponganBpk(ctx, {
+    white: matWhite, cream: matCream, silver: matLightGr, stone: matAndesite, blue: matBlueGls,
+    dark: matDarkGls, teal: matTealGls, iron: matIron, slate: matSlate, tile: tileM,
+    gold: ctx.matBrassPBR || goldM, deck: ctx.matCoolGrey || matLightGr,
   });
-  /* Gedung Tower BPK RI (w500845414, 80m — VERIFIED Satellite step_202 & Street View step_220!):
-     Stepped glass-and-aluminum tower with rooftop circular H helipad, grand Gatot Subroto portico & dual 3D gold BPK RI crowns! */
-  addDet('w500845414', ({ fid, ring, o, cx, cz, scaleR }) => {
-    const H = 80.0;
-    LMK.put(matGranite, ext([scaleR(ring, 1.012)], -0.18, 6.4), fid);
-    LMK.put(matDarkGls, ext([scaleR(ring, 0.986)], 1.2, 5.8), fid);
-    LMK.put(matTealGls, ext([scaleR(ring, 0.974)], 6.4, H - 1.4), fid);
-    for (let y = 6.4; y < H - 1.8; y += 3.8) {
-      LMK.put(matWhite, ext([scaleR(ring, 1.004)], y, y + 1.28), fid);
-    }
-    for (const e of edges(ring, 5.5)) {
-      const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-      const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-      for (let s = 1.6; s < e.l - 1.0; s += 3.2) {
-        LMK.put(matAlu, box(e.fr, s, -0.28 * outS, 6.4, 0.44, H - 7.6, 0.68), fid);
-      }
-    }
-    LMK.put(matTeal,  ext([scaleR(ring, 1.015)], H - 3.6, H - 0.8), fid);
-    LMK.put(matWhite, hollowParapet(ring, H - 0.5, H + 1.85, 0.14, 1.15), fid);
-    LMK.put(matRoofDk, ext([ring], H - 0.45, H + 0.12), fid);
-    /* Verified rooftop circular H helipad + twin screened chiller enclosures (step_202!) */
-    const um = (o.u0 + o.u1) * 0.5, vm = (o.v0 + o.v1) * 0.5;
-    LMK.put(matSlate,   cyl(cx, cz, H + 0.14, 0.32, 11.2, 11.2, 24), fid);
-    LMK.put(matHalteYl, new THREE.TorusGeometry(8.4, 0.30, 6, 24).rotateX(Math.PI * 0.5).translate(cx, H + 0.48, cz), fid);
-    LMK.put(matHalteYl, box(o, um - 2.2, vm, H + 0.46, 0.72, 0.08, 6.4), fid);
-    LMK.put(matHalteYl, box(o, um + 2.2, vm, H + 0.46, 0.72, 0.08, 6.4), fid);
-    LMK.put(matHalteYl, box(o, um, vm, H + 0.46, 4.6, 0.08, 0.72), fid);
-    /* Grand entrance portico & proud 3D gold BPK RI crown signs facing SW (DPR/Tol) and SE */
-    for (const [dx, dz] of [[-0.75, 0.66], [0.66, 0.75]]) {
-      const eF = pickFacingEdge(ring, cx, cz, dx, dz, 10);
-      if (eF) {
-        put3DText(LMK, goldM, 'BPK RI', eF.mx + eF.ox * 0.72, H - 2.15, eF.mz + eF.oz * 0.72, eF.ox, eF.oz, 2.35, 0.32, fid, 0.14, 0.10);
-        if (dx < 0) {
-          const fc = frame(eF.mx + eF.ox * 4.2, eF.mz + eF.oz * 4.2, Math.atan2(-eF.ox, eF.oz));
-          const cw = Math.min(20.0, eF.l * 0.55);
-          LMK.put(matWhite,   box(fc, 0, 0, 5.2, cw, 0.72, 7.6), fid);
-          LMK.put(matRoofDk,  box(fc, 0, 0, 5.92, cw - 0.2, 0.16, 7.4), fid);
-          LMK.put(lbGlow,     box(fc, 0, 0, 5.10, cw - 2.4, 0.08, 4.8), fid);
-          for (const du of [-cw * 0.42, -cw * 0.14, cw * 0.14, cw * 0.42]) {
-            LMK.put(matGranite, cyl(...fc.P(du, 2.8), -0.18, 5.4, 0.34, 0.30, 8), fid);
-          }
-        }
-      }
-    }
-  });
-  buildModernBlock('w500845415', 48.0, matWhite, matBlueGls, {
-    bay: 3.2, flH: 3.7, spH: 1.48, pilW: 0.62, pilD: 0.65, pilMat: matWhite,
-    accentMat: matSlate, solar: true, canopyDir: [0.65, 0.76],
-  });
-  /* Perpustakaan Riset & Gedung Arsip BPK RI (w500845413): authentic terracotta pitched roof verified in step_202! */
-  buildLimasanPavilion('w500845413', 21.5, matCream, tileM, { rise: 4.2, inStep: 6.5 });
-  buildModernBlock('w493554975', 26.6, matLightGr, matBlueGls, {
-    bay: 3.5, flH: 3.6, spH: 1.35, pilMat: matWhite, accentMat: matTeal, solar: true,
-  });
-  buildMosqueBlock('w121243537', 10.8, { tajug: true });
-  buildModernBlock('w121687725', 14.0, matWhite, matTealGls, {
-    bay: 3.8, flH: 3.5, spH: 1.25, accentMat: matBniOrg,
-    label: 'BNI', labelDir: [-0.72, 0.69], labelMat: matBniOrg, labelSize: 1.35,
-    canopyDir: [-0.72, 0.69],
-  });
-
-  /* BPK RI Street Frontage Monument Wall + White-Plinth Ornate Black Iron Fence with Gold Finials (step_220!) */
-  {
-    const fb = frame(-2698, 2558, -0.72);
-    LMK.put(matAndesite, box(fb, 0, 0, -0.18, 22.0, 0.42, 6.2), -1);
-    LMK.put(matGranite,  box(fb, 0, -0.6, 0.24, 15.8, 3.05, 0.72), -1);
-    LMK.put(matAlu,      box(fb, 0, -0.6, 3.28, 16.0, 0.14, 0.80), -1);
-    LMK.put(goldM,       cyl(...fb.P(0, -0.12), 2.15, 0.22, 0.56, 0.56, 16), -1);
-    const [nx, nz] = [Math.sin(0.72), Math.cos(0.72)];
-    const [tx, tz] = fb.P(0, 0.16);
-    put3DText(LMK, goldM, 'BPK RI', tx, 1.35, tz, nx, nz, 0.92, 0.16, -1, 0.12, 0.08);
-    for (const du of [-5.5, 0, 5.5]) {
-      LMK.put(lbGlow, box(fb, du, 0.35, 0.24, 1.8, 0.10, 0.26), -1);
-    }
-    for (const du of [-9.4, -7.8, -6.2]) {
-      const [fx, fz] = fb.P(du, -1.6);
-      LMK.put(matAlu, cyl(fx, fz, 0.22, 9.2, 0.07, 0.045, 6), -1);
-    }
-    /* Ornate BPK RI white-pier & black wrought-iron perimeter fence with gold lotus finials along Jl. Gatot Subroto (step_220!) */
-    for (let u = -72; u <= 68; u += 4.8) {
-      if (Math.abs(u) < 13.5) continue;
-      LMK.put(matWhite, box(fb, u, -0.6, -0.15, 0.56, 2.55, 0.56), -1);
-      LMK.put(matWhite, box(fb, u, -0.6,  2.40, 0.70, 0.16, 0.70), -1);
-      LMK.put(goldM,    cyl(...fb.P(u, -0.6), 2.56, 0.24, 0.10, 0.03, 6), -1);
-      if (u + 4.8 <= 68 && Math.abs(u + 2.4) >= 13.5) {
-        LMK.put(matWhite, box(fb, u + 2.4, -0.6, -0.15, 4.4, 0.85, 0.34), -1);
-        LMK.put(matIron,  box(fb, u + 2.4, -0.6,  1.55, 4.2, 1.45, 0.08), -1);
-        LMK.put(goldM,    box(fb, u + 2.4, -0.6,  2.30, 4.1, 0.08, 0.08), -1);
-      }
-    }
-  }
+  addDet('w500845414', bpk.tower);
+  addDet('w500845415', bpk.umar);
+  addDet('w500845413', bpk.arsip);
+  addDet('w493554975', bpk.menara);
+  addDet('w493554979', bpk.garage);
+  addDet('w121243537', bpk.mosque);
+  addDet('w121687725', bpk.bank);
 
   /* ============================================================================
      2) KOMPAS GRAMEDIA, BENTARA BUDAYA, PERMATA SENAYAN, PASAR PALMERAH & MARRIOTT GELORA (11)

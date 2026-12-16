@@ -768,7 +768,7 @@ export function initSenayanPrecinctDetail(ctx) {
     putParkingGate(-2986.5, 4712.0, 0.08, 7.6, fidRoad);  // Plaza Senayan East Parking South Exit
     putParkingGate(-3068.0, 4784.0, 0.00, 7.4, fidRoad);  // Plaza Senayan South Parking Portal (`w162174047`)
     putParkingGate(-3080.0, 4256.0, 1.57, 7.2, fidRoad);  // Fairmont East Parking Entry (`w1066747084`, shifted clear of road!)
-    putParkingGate(-3114.0, 4862.0, 0.28, 7.2, fidRoad);  // STC / Panin Bank Shared Lot Entry
+    // The old STC/Panin portal occupied the interior of the staff canteen.
   }
 
   /* 5D) OSM-AISLE-ALIGNED SURFACE PARKING LOTS (EAST PLAZA SENAYAN, GEDUNG SERBAGUNA, STC/PANIN)
@@ -970,6 +970,7 @@ export function initSenayanPrecinctDetail(ctx) {
     // Keep reference to legacy surface lot anchor islands for perimeter shade & vintage lamps
     for (let li = 0; li < SENAYAN_SURFACE_PARKING_LOTS.length; li++) {
       const lot = SENAYAN_SURFACE_PARKING_LOTS[li];
+      if (lot.id === 'stc_panin_lot') continue; // Panin owns the islands too.
       const fLot = frame(lot.cx, lot.cz, lot.yaw);
       for (const sd of [-1, 1]) {
         const [lx, lz] = fLot.P(sd * 9.0, 0);

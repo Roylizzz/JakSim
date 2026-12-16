@@ -216,7 +216,7 @@
         initHudFixture(ctx);
         initDockShape(ctx);
         bindHudPanels(ctx, {collapsed:innerWidth <= 640, saveFold:()=>{}, isTyping:()=>false});
-        for (const id of ['#wx','#daym']) bindSegments(ctx, id, () => {});
+        for (const id of ['#wx','#daym']) if (ctx.$(id)) bindSegments(ctx, id, () => {});
         requestAnimationFrame(() => document.body.classList.add('hud-ready'));
       <\/script></body>`);
   } else frame.src = '/';

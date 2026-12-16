@@ -102,7 +102,7 @@ export const SENAYAN_INTERNAL_CORRIDORS = Object.freeze({
 export const SENAYAN_PARKING_LOT_ZONES = Object.freeze([
   { id: 'ps_east_lot',    x0: -2989.5, x1: -2916.0, z0: 4588.0, z1: 4748.0, aisleOffset: 2.95, spacing: 3.15, occupancy: 0.72 },
   { id: 'serbaguna_lot',  x0: -2935.0, x1: -2752.0, z0: 4332.0, z1: 4505.0, aisleOffset: 2.95, spacing: 3.25, occupancy: 0.68 },
-  { id: 'stc_panin_lot',  x0: -3142.0, x1: -3016.0, z0: 4836.0, z1: 4936.0, aisleOffset: 2.95, spacing: 3.20, occupancy: 0.70 },
+  { id: 'stc_panin_lot', structuredOnly: true, x0: -3142.0, x1: -3016.0, z0: 4836.0, z1: 4936.0, aisleOffset: 2.95, spacing: 3.20, occupancy: 0.70 },
   { id: 'mulia_west_lot', x0: -3435.0, x1: -3325.0, z0: 3530.0, z1: 3628.0, aisleOffset: 2.95, spacing: 3.25, occupancy: 0.66 },
   { id: 'spark_east_lot', x0: -2468.0, x1: -2338.0, z0: 2980.0, z1: 3178.0, aisleOffset: 2.95, spacing: 3.25, occupancy: 0.62, structuredOnly: true },
 ]);

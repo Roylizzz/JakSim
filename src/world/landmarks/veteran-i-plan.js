@@ -4,34 +4,33 @@
 // surveyed lot boundary. Public pins, photos and limits: docs/research/veteran-i.md.
 export const VETERAN_SHOPS = {
   w492891278: [
-    ['ambo', 1, 'white', 8.6, 'tile'],
+    ['ambo', 1, 'white', 8.0],
   ],
   w493611559: [
-    ['pondok', 10, 'cream', 8.1, 'tile'],
-    [null, 8, 'grey', 8.5, 'flat'],
-    [null, 8, 'white', 7.3, 'tile'],
-    [null, 9, 'cream', 8.1, 'slate'],
-    [null, 7, 'grey', 7.4, 'tile'],
-    [null, 8, 'white', 8.8, 'flat'],
-    ['factory', 11.5, 'white', 8.8, 'slate'],
+    ['pondok', 10, 'cream', 7.5],
+    [null, 8, 'grey', 7.5],
+    [null, 8, 'white', 7.5],
+    [null, 9, 'cream', 7.5],
+    [null, 7, 'grey', 7.5],
+    [null, 8, 'white', 7.5],
+    ['factory', 11.5, 'white', 7.5],
   ],
   w493611541: [
-    ['babah', 15, 'turq', 9.5, 'tile'],
-    [null, 4.2, 'cream', 7.65, 'tile'],
-    ['ragusa', 9.4, 'yellow', 8.4, 'flat'],
-    ['kelinci', 7.4, 'cream', 8, 'tile'],
-    [null, 8.1, 'white', 7.8, 'slate'],
-    [null, 8.8, 'grey', 9.2, 'flat'],
+    ['babah', 15, 'white', 7.8],
+    [null, 4.2, 'white', 7.8],
+    ['ragusa', 9.4, 'salmon', 7.8],
+    ['kelinci', 7.4, 'ochre', 7.8],
+    [null, 8.1, 'ochre', 7.8],
+    [null, 8.8, 'ochre', 7.8],
   ],
-  w493611549: [['kopi', 1, 'white', 8.5, 'flat']],
+  w493611549: [['kopi', 1, 'white', 7.6]],
   w493611550: [
-    [null, 10, 'cream', 7.4, 'tile'],
-    [null, 10, 'white', 8.6, 'flat'],
-    [null, 11, 'grey', 7.2, 'slate'],
-    [null, 12, 'white', 7.8, 'tile'],
+    [null, 10, 'cream', 7.4],
+    [null, 10, 'white', 7.4],
+    [null, 11, 'grey', 7.4],
+    [null, 12, 'white', 7.4],
   ],
 };
-
 
 export function band(ring, normal, lo, hi) {
   const cut = (poly, sign, k) => {
@@ -48,6 +47,40 @@ export function band(ring, normal, lo, hi) {
     return output;
   };
   return cut(Number.isFinite(lo) ? cut(ring, 1, lo) : ring, -1, hi);
+}
+
+// The shop leases are NOT roof boundaries. A long terracotta street pitch,
+// transverse light service roofs and a turned north return are readable in
+// the aerial even when adjacent shop fascias are different colours.
+export function veteranRoofPlan(id, shell, face) {
+  const proj = (p,n) => p[0]*n[0]+p[1]*n[1];
+  const V = proj([face.cx,face.cz],face.v);
+  const runs = [];
+  function roof(poly, normal, rise, finish, role) {
+    const coords = poly.map(p=>proj(p,normal));
+    const lo = Math.min(...coords), hi = Math.max(...coords);
+    if (poly.length<3 || hi-lo<.2) return;
+    const ridge = (lo+hi)/2;
+    runs.push({poly,normal,lo,hi,ridge,rise,finish,role});
+  }
+  const deep = id==='w493611541' || id==='w493611559';
+  if (!deep) {
+    roof(shell,id==='w493611549'?face.u:face.v,id==='w492891278'?1.92:1.68,'tile','street');
+    return runs;
+  }
+  const ragusa = id==='w493611541', seam = V-(ragusa ? 10.9 : 8.75);
+  roof(band(shell,face.v,seam,V+.01),face.v,ragusa?1.92:1.66,'tile','street');
+  const back = band(shell,face.v,-Infinity,seam);
+  const coords = back.map(p=>proj(p,face.u));
+  const start = Math.min(...coords), length=Math.max(...coords)-start;
+  // Cross ridges behind the street roof, not cloned roof plant on every unit.
+  const cuts = ragusa ? [0,.13,.32,.47,.65,.81,1] : [0,.155,.32,.51,.72,.86,1];
+  for(let i=1;i<cuts.length;i++) {
+    const turn = ragusa && (i===1 || i===cuts.length-1);
+    roof(band(back,face.u,i===1 ? -Infinity : start+length*cuts[i-1], i===cuts.length-1 ? start+length+.01 : start+length*cuts[i]),
+      face.u,turn?1.39:.84,turn?'tile':i%2?'zinc':'silver',turn?'return':'shed');
+  }
+  return runs;
 }
 
 // A positive-winding outer ring's most east-facing edge maximizes dz.
@@ -77,8 +110,8 @@ export function veteranStreetFootprint(ring, roads) {
 
 // Both neighbouring decorative street passes run before/independently of
 // shop registration. Keep their generic hedge blocks off the western walk,
-// never the opposite planted bank or the gardens by the hotel.
-export function veteranWalkGuard(roads) {
+// and optionally protect the authored canal walk from the same scatter.
+export function veteranWalkGuard(roads, includeCanal=false) {
   const segments = [];
   for(const {n,l,w} of roads) {
     if(n!=='Jalan Veteran I') continue;
@@ -90,10 +123,12 @@ export function veteranWalkGuard(roads) {
     }
   }
   return (x,z)=>{
-    if(z < -1621 || z > -1418 || x<210 || x>296) return false;
+    if(z < -1641 || z > -1418 || x<210 || x>310) return false;
     return segments.some(({ax,az,tx,tz,len,half})=>{
       const along=(x-ax)*tx+(z-az)*tz, west=(x-ax)*tz-(z-az)*tx;
-      return along>=-2.4 && along<=len+2.4 && west>half-.25 && west<half+6.1;
+      if (along < -2.4 || along > len+2.4) return false;
+      if(includeCanal && z>=-1641 && z<=-1437 && -west>half-.32 && -west<half+9) return true;
+      return z>=-1621 && west>half-.25 && west<half+6.1;
     });
   };
 }

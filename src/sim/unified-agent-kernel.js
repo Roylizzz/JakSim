@@ -55,6 +55,31 @@ export const LEG_RIDE_TJ = 4;
 export const LEG_RIDE_RAIL = 5;
 export const LEG_RIDE_HAIL = 6;
 export const LEG_POI_ACTIVITY = 7;
+export const LEG_BOARD_TJ = 8;
+export const LEG_ALIGHT_TJ = 9;
+export const LEG_BOARD_RAIL = 10;
+export const LEG_ALIGHT_RAIL = 11;
+export const LEG_HAIL_PICKUP = 12;
+export const LEG_EVAC = 13;
+export const LEG_SHELTER = 14;
+export const LEG_NAMES = Object.freeze([
+  'walk', 'crosswalk', 'portal_ramp', 'wait_transit', 'ride_tj', 'ride_rail', 'ride_hail', 'poi_activity',
+  'board_tj', 'alight_tj', 'board_rail', 'alight_rail', 'hail_pickup', 'evac', 'shelter',
+]);
+
+/* Dynamic Navigation Graph Blocking Bitflags (Disasters, Roadwork, CFD) */
+export const NAV_BLOCK_NONE         = 0;
+export const NAV_BLOCK_CRATER       = 1 << 0;
+export const NAV_BLOCK_RIFT         = 1 << 1;
+export const NAV_BLOCK_FIRE         = 1 << 2;
+export const NAV_BLOCK_COLLAPSE     = 1 << 3;
+export const NAV_BLOCK_TREE         = 1 << 4;
+export const NAV_BLOCK_WRECK        = 1 << 5;
+export const NAV_BLOCK_FLOOD        = 1 << 6;
+export const NAV_BLOCK_TOXIC        = 1 << 7;
+export const NAV_BLOCK_CONSTRUCTION = 1 << 8;
+export const NAV_BLOCK_CFD          = 1 << 9;
+export const NAV_BLOCK_ALL          = 0xFFFF;
 
 /* Vehicle Wheelbase & Kinematic Constants (meters, rad, m/s^2, m/s^3) */
 export const VEH_KINEMATICS = {
@@ -457,13 +482,17 @@ export function classifySimLod(distSq, inFrustum) {
  */
 export class SpatialNavGraph {
   constructor(maxNodes = 4096) {
-    this.nodes = [];   // { id, x, y, z, layer, kind, name, edges: [{ to, cost, kind, y0, y1, x0, z0, x1, z1 }] }
+    this.nodes = [];   // { id, x, y, z, layer, kind, name, meta, edges: [{ to, cost, dist, kind, y0, y1, blockedMask, meta }] }
     this.portals = []; // Subset of nodes that act as named POI / transit portals
     this._byKind = new Map();
+    this._metaIndex = new Map(); // `${key}:${value}` -> number[] (nodeIds)
     this._cellSize = 80;
     this._grid = new Map();
-    /* Pre-allocated zero-GC A* buffers */
+    this.version = 1;
+    /* Pre-allocated zero-GC A* & dynamic blocking buffers */
     this._cap = maxNodes;
+    this.nodeBlockedMask = new Uint16Array(maxNodes);
+    this.nodeCostPenalty = new Float32Array(maxNodes);
     this._gScore = new Float32Array(maxNodes);
     this._fScore = new Float32Array(maxNodes);
     this._cameFrom = new Int32Array(maxNodes);
@@ -474,7 +503,19 @@ export class SpatialNavGraph {
   }
 
   _gridKey(gx, gz) {
-    return ((gx + 2048) << 12) | (gz + 2048);
+    return ((gx + 2048) << 12) | ((gz + 2048) & 0xfff);
+  }
+
+  _indexMeta(nodeId, meta) {
+    if (!meta || typeof meta !== 'object') return;
+    for (const key of ['jpoId', 'stationId', 'osmId', 'deckId', 'xwId']) {
+      const val = meta[key];
+      if (val === undefined || val === null || val === '') continue;
+      const mk = `${key}:${val}`;
+      let arr = this._metaIndex.get(mk);
+      if (!arr) { arr = []; this._metaIndex.set(mk, arr); }
+      arr.push(nodeId);
+    }
   }
 
   addNode(x, y, z, layer = LAYER_GROUND, kind = 'walk', name = '', meta = null) {
@@ -484,6 +525,9 @@ export class SpatialNavGraph {
     }
     const node = { id, x, y, z, layer, kind, name, meta, edges: [] };
     this.nodes.push(node);
+    this.nodeBlockedMask[id] = 0;
+    this.nodeCostPenalty[id] = 0;
+    this._indexMeta(id, meta);
     const key = this._gridKey(Math.floor(x / this._cellSize), Math.floor(z / this._cellSize));
     let b = this._grid.get(key);
     if (!b) { b = []; this._grid.set(key, b); }
@@ -494,11 +538,18 @@ export class SpatialNavGraph {
       if (!kb) { kb = []; this._byKind.set(kind, kb); }
       kb.push(node);
     }
+    this.version++;
     return id;
   }
 
   _grow(newCap) {
+    const prevMask = this.nodeBlockedMask;
+    const prevPen = this.nodeCostPenalty;
     this._cap = newCap;
+    this.nodeBlockedMask = new Uint16Array(newCap);
+    this.nodeBlockedMask.set(prevMask);
+    this.nodeCostPenalty = new Float32Array(newCap);
+    this.nodeCostPenalty.set(prevPen);
     this._gScore = new Float32Array(newCap);
     this._fScore = new Float32Array(newCap);
     this._cameFrom = new Int32Array(newCap);
@@ -507,15 +558,126 @@ export class SpatialNavGraph {
     this._heap = new Int32Array(newCap);
   }
 
-  addEdge(aId, bId, kind = 'walk', bidirectional = true, costMul = 1.0) {
+  addEdge(aId, bId, kind = 'walk', bidirectional = true, costMul = 1.0, meta = null) {
     const a = this.nodes[aId], b = this.nodes[bId];
     if (!a || !b || aId === bId) return;
+    const horizDist = Math.hypot(b.x - a.x, b.z - a.z);
     const dist = Math.hypot(b.x - a.x, b.z - a.z, (b.y - a.y) * 1.8);
     const cost = Math.max(0.5, dist * costMul);
-    a.edges.push({ to: bId, cost, dist: Math.hypot(b.x - a.x, b.z - a.z), kind, y0: a.y, y1: b.y });
+    a.edges.push({ to: bId, cost, dist: horizDist, kind, y0: a.y, y1: b.y, blockedMask: 0, meta });
     if (bidirectional) {
-      b.edges.push({ to: aId, cost, dist: Math.hypot(b.x - a.x, b.z - a.z), kind, y0: b.y, y1: a.y });
+      b.edges.push({ to: aId, cost, dist: horizDist, kind, y0: b.y, y1: a.y, blockedMask: 0, meta });
     }
+    this.version++;
+  }
+
+  isNodeBlocked(nodeId, ignoreMask = 0) {
+    if (nodeId < 0 || nodeId >= this.nodes.length) return true;
+    return (this.nodeBlockedMask[nodeId] & (~ignoreMask & NAV_BLOCK_ALL)) !== 0;
+  }
+
+  setNodeBlocked(nodeId, maskBits = NAV_BLOCK_CRATER, blocked = true, costPenalty = 0) {
+    if (nodeId < 0 || nodeId >= this.nodes.length) return false;
+    const prev = this.nodeBlockedMask[nodeId];
+    const next = blocked ? (prev | maskBits) : (prev & ~maskBits);
+    this.nodeBlockedMask[nodeId] = next;
+    if (costPenalty > 0) this.nodeCostPenalty[nodeId] = Math.max(this.nodeCostPenalty[nodeId], costPenalty);
+    else if (!blocked && next === 0) this.nodeCostPenalty[nodeId] = 0;
+    if (next !== prev) this.version++;
+    return next !== prev;
+  }
+
+  setEdgeBlocked(aId, bId, maskBits = NAV_BLOCK_CRATER, blocked = true, bidirectional = true) {
+    let changed = false;
+    const a = this.nodes[aId];
+    if (a) {
+      for (let i = 0; i < a.edges.length; i++) {
+        const e = a.edges[i];
+        if (e.to === bId) {
+          const prev = e.blockedMask || 0;
+          e.blockedMask = blocked ? (prev | maskBits) : (prev & ~maskBits);
+          if (e.blockedMask !== prev) changed = true;
+        }
+      }
+    }
+    if (bidirectional) {
+      const b = this.nodes[bId];
+      if (b) {
+        for (let i = 0; i < b.edges.length; i++) {
+          const e = b.edges[i];
+          if (e.to === aId) {
+            const prev = e.blockedMask || 0;
+            e.blockedMask = blocked ? (prev | maskBits) : (prev & ~maskBits);
+            if (e.blockedMask !== prev) changed = true;
+          }
+        }
+      }
+    }
+    if (changed) this.version++;
+    return changed;
+  }
+
+  blockRadius(x, z, radius, maskBits = NAV_BLOCK_CRATER, opts = null) {
+    const r = Math.max(0.1, radius);
+    const r2 = r * r;
+    const gx0 = Math.floor(x / this._cellSize), gz0 = Math.floor(z / this._cellSize);
+    const cr = Math.ceil(r / this._cellSize);
+    const layerFilter = opts && opts.layer !== undefined ? opts.layer : null;
+    const yMin = opts && Number.isFinite(opts.yMin) ? opts.yMin : -1e9;
+    const yMax = opts && Number.isFinite(opts.yMax) ? opts.yMax : 1e9;
+    const blocked = opts && opts.unblock ? false : true;
+    const costPenalty = opts && Number.isFinite(opts.costPenalty) ? opts.costPenalty : 0;
+    let affected = 0;
+    for (let dx = -cr; dx <= cr; dx++) {
+      for (let dz = -cr; dz <= cr; dz++) {
+        const b = this._grid.get(this._gridKey(gx0 + dx, gz0 + dz));
+        if (!b) continue;
+        for (let i = 0; i < b.length; i++) {
+          const n = b[i];
+          if (layerFilter !== null && n.layer !== layerFilter) continue;
+          if (n.y < yMin || n.y > yMax) continue;
+          const d2 = (n.x - x) * (n.x - x) + (n.z - z) * (n.z - z);
+          if (d2 > r2) continue;
+          const prev = this.nodeBlockedMask[n.id];
+          this.nodeBlockedMask[n.id] = blocked ? (prev | maskBits) : (prev & ~maskBits);
+          if (costPenalty > 0 && blocked) this.nodeCostPenalty[n.id] = Math.max(this.nodeCostPenalty[n.id], costPenalty);
+          else if (!blocked && this.nodeBlockedMask[n.id] === 0) this.nodeCostPenalty[n.id] = 0;
+          affected++;
+        }
+      }
+    }
+    if (affected > 0) this.version++;
+    return affected;
+  }
+
+  blockByMeta(key, value, maskBits = NAV_BLOCK_COLLAPSE, blocked = true) {
+    const list = this._metaIndex.get(`${key}:${value}`);
+    if (!list || !list.length) return 0;
+    for (let i = 0; i < list.length; i++) {
+      const id = list[i];
+      const prev = this.nodeBlockedMask[id];
+      this.nodeBlockedMask[id] = blocked ? (prev | maskBits) : (prev & ~maskBits);
+    }
+    this.version++;
+    return list.length;
+  }
+
+  unblockMask(maskBits = NAV_BLOCK_ALL) {
+    const clearBits = ~maskBits & NAV_BLOCK_ALL;
+    const len = this.nodes.length;
+    for (let i = 0; i < len; i++) {
+      this.nodeBlockedMask[i] &= clearBits;
+      if (this.nodeBlockedMask[i] === 0) this.nodeCostPenalty[i] = 0;
+      const edges = this.nodes[i].edges;
+      for (let j = 0; j < edges.length; j++) {
+        if (edges[j].blockedMask) edges[j].blockedMask &= clearBits;
+      }
+    }
+    this.version++;
+  }
+
+  clearBlockedMask() {
+    this.unblockMask(NAV_BLOCK_ALL);
   }
 
   /**
@@ -529,9 +691,10 @@ export class SpatialNavGraph {
     return a.y + (b.y - a.y) * t;
   }
 
-  findNearestNode(x, z, layer = null, maxR = 120, kindFilter = null) {
+  findNearestNode(x, z, layer = null, maxR = 120, kindFilter = null, skipBlocked = false, ignoreMask = 0) {
     const gx0 = Math.floor(x / this._cellSize), gz0 = Math.floor(z / this._cellSize);
     const cr = Math.ceil(maxR / this._cellSize);
+    const effMask = NAV_BLOCK_ALL & ~ignoreMask;
     let best = null, bestD2 = maxR * maxR;
     for (let dx = -cr; dx <= cr; dx++) {
       for (let dz = -cr; dz <= cr; dz++) {
@@ -541,12 +704,17 @@ export class SpatialNavGraph {
           const n = b[i];
           if (layer !== null && n.layer !== layer) continue;
           if (kindFilter && n.kind !== kindFilter) continue;
+          if (skipBlocked && (this.nodeBlockedMask[n.id] & effMask) !== 0) continue;
           const d2 = (n.x - x) * (n.x - x) + (n.z - z) * (n.z - z);
           if (d2 < bestD2) { bestD2 = d2; best = n; }
         }
       }
     }
     return best;
+  }
+
+  findNearestUnblockedNode(x, z, layer = null, maxR = 120, kindFilter = null, ignoreMask = 0) {
+    return this.findNearestNode(x, z, layer, maxR, kindFilter, true, ignoreMask);
   }
 
   pickPortalByKind(kind, originX, originZ, rand01 = 0.5, minR = 35, maxR = 650) {
@@ -556,6 +724,7 @@ export class SpatialNavGraph {
     const startIdx = Math.floor(clamp(rand01, 0, 0.999999) * list.length);
     for (let k = 0; k < list.length; k++) {
       const n = list[(startIdx + k) % list.length];
+      if (this.nodeBlockedMask[n.id] !== 0) continue;
       const d = Math.hypot(n.x - originX, n.z - originZ);
       if (d >= minR && d <= maxR) {
         best = n;
@@ -567,13 +736,26 @@ export class SpatialNavGraph {
 
   /**
    * Bounded zero-allocation A* pathfinder across layers (walk + crosswalk + ramp/stairs + portal).
-   * Returns array of node IDs `[startId, ..., goalId]` or null if unreachable within `maxExpand`.
+   * Respects live `nodeBlockedMask` and per-edge `blockedMask` bitflags while allowing an agent
+   * trapped inside a freshly blocked node to step OUT toward safety.
    */
-  findPath(startId, goalId, outPath = [], maxExpand = 180) {
+  findPath(startId, goalId, outPath = [], maxExpand = 180, opts = null) {
     outPath.length = 0;
     const start = this.nodes[startId], goal = this.nodes[goalId];
     if (!start || !goal) return outPath;
     if (startId === goalId) { outPath.push(startId); return outPath; }
+
+    const avoidMask = opts && opts.avoidMask !== undefined ? opts.avoidMask : NAV_BLOCK_ALL;
+    const ignoreMask = opts && opts.ignoreBlockMask !== undefined ? opts.ignoreBlockMask : 0;
+    const effMask = avoidMask & (~ignoreMask & NAV_BLOCK_ALL);
+    const requireComplete = !!(opts && opts.requireComplete);
+    const nodeMask = this.nodeBlockedMask;
+    const nodePen = this.nodeCostPenalty;
+
+    /* Fast-reject when goal itself is blocked and caller requires a complete unblocked path */
+    if (requireComplete && effMask !== 0 && (nodeMask[goalId] & effMask) !== 0) {
+      return outPath;
+    }
 
     const stamp = ++this._stamp;
     const gScore = this._gScore, fScore = this._fScore, cameFrom = this._cameFrom;
@@ -634,7 +816,11 @@ export class SpatialNavGraph {
         const e = edges[i];
         const nb = e.to;
         if (closed[nb] === stamp) continue;
-        const tentG = gScore[curId] + e.cost;
+        if (effMask !== 0) {
+          if (((e.blockedMask || 0) & effMask) !== 0) continue;
+          if ((nodeMask[nb] & effMask) !== 0) continue;
+        }
+        const tentG = gScore[curId] + e.cost + nodePen[nb];
         if (opened[nb] !== stamp || tentG < gScore[nb]) {
           cameFrom[nb] = curId;
           gScore[nb] = tentG;
@@ -646,6 +832,8 @@ export class SpatialNavGraph {
       }
     }
 
+    if (requireComplete && bestId !== goalId) return outPath;
+
     let c = bestId;
     while (c >= 0) {
       outPath.push(c);
@@ -654,6 +842,55 @@ export class SpatialNavGraph {
     }
     outPath.reverse();
     return outPath;
+  }
+
+  hasPath(startId, goalId, maxExpand = 512, opts = null) {
+    const tmp = [];
+    this.findPath(startId, goalId, tmp, maxExpand, { ...(opts || {}), requireComplete: true });
+    return tmp.length > 0 && tmp[tmp.length - 1] === goalId;
+  }
+
+  /**
+   * Export flat CSR TypedArrays for zero-copy Web Worker transfer (`nav-crowd.worker.js`).
+   */
+  exportCompactBuffers() {
+    const nCount = this.nodes.length;
+    let eCount = 0;
+    for (let i = 0; i < nCount; i++) eCount += this.nodes[i].edges.length;
+    const nodeX = new Float32Array(nCount);
+    const nodeY = new Float32Array(nCount);
+    const nodeZ = new Float32Array(nCount);
+    const nodeLayer = new Int8Array(nCount);
+    const nodeBlockedMask = new Uint16Array(nCount);
+    const nodeCostPenalty = new Float32Array(nCount);
+    const edgeHead = new Int32Array(nCount + 1);
+    const edgeTo = new Int32Array(eCount);
+    const edgeCost = new Float32Array(eCount);
+    const edgeBlockedMask = new Uint16Array(eCount);
+    let cursor = 0;
+    for (let i = 0; i < nCount; i++) {
+      const n = this.nodes[i];
+      nodeX[i] = n.x; nodeY[i] = n.y; nodeZ[i] = n.z;
+      nodeLayer[i] = n.layer;
+      nodeBlockedMask[i] = this.nodeBlockedMask[i];
+      nodeCostPenalty[i] = this.nodeCostPenalty[i];
+      edgeHead[i] = cursor;
+      const edges = n.edges;
+      for (let j = 0; j < edges.length; j++) {
+        edgeTo[cursor] = edges[j].to;
+        edgeCost[cursor] = edges[j].cost;
+        edgeBlockedMask[cursor] = edges[j].blockedMask || 0;
+        cursor++;
+      }
+    }
+    edgeHead[nCount] = cursor;
+    return {
+      version: this.version,
+      nodeCount: nCount,
+      edgeCount: eCount,
+      nodeX, nodeY, nodeZ, nodeLayer, nodeBlockedMask, nodeCostPenalty,
+      edgeHead, edgeTo, edgeCost, edgeBlockedMask,
+    };
   }
 }
 
@@ -743,7 +980,14 @@ export class PedSeparationGrid {
  *   3. Deterministic Priority: resolves symmetric unsignalized standoffs strictly by (priority, UID) WITHOUT
  *      ever allowing physical bounding-box overlap!
  */
-export function evaluateJunctionEntry({
+/**
+ * Zero-GC scratch variant of Junction Box Reservation & Safe Gap Acceptance Evaluator.
+ * Accepts EITHER `(out, optsObject)` OR zero-allocation positional arguments:
+ * `(out, downstreamFreeM, vehLenM, minStandGapM, conflictGapM, conflictClosingSpeed,
+ *   conflictPhysicalBlocked, myPriority, otherPriority, myUid, otherUid, minTtcSec, isHeavy)`.
+ */
+export function evaluateJunctionEntryInto(
+  out,
   downstreamFreeM,
   vehLenM,
   minStandGapM = 1.8,
@@ -756,26 +1000,72 @@ export function evaluateJunctionEntry({
   otherUid = 1,
   minTtcSec = 2.2,
   isHeavy = false,
-}) {
+) {
+  let dsFree, vLen, sGap, cGap, cSpd, cPhys, mPri, oPri, mUid, oUid, ttcMin, heavy;
+  if (typeof downstreamFreeM === 'object' && downstreamFreeM !== null) {
+    const o = downstreamFreeM;
+    dsFree = o.downstreamFreeM;
+    vLen = o.vehLenM;
+    sGap = o.minStandGapM !== undefined ? o.minStandGapM : 1.8;
+    cGap = o.conflictGapM !== undefined ? o.conflictGapM : 999;
+    cSpd = o.conflictClosingSpeed !== undefined ? o.conflictClosingSpeed : 0;
+    cPhys = !!o.conflictPhysicalBlocked;
+    mPri = o.myPriority !== undefined ? o.myPriority : 1;
+    oPri = o.otherPriority !== undefined ? o.otherPriority : 1;
+    mUid = o.myUid !== undefined ? o.myUid : 0;
+    oUid = o.otherUid !== undefined ? o.otherUid : 1;
+    ttcMin = o.minTtcSec !== undefined ? o.minTtcSec : 2.2;
+    heavy = !!o.isHeavy;
+  } else {
+    dsFree = downstreamFreeM;
+    vLen = vehLenM;
+    sGap = minStandGapM;
+    cGap = conflictGapM;
+    cSpd = conflictClosingSpeed;
+    cPhys = !!conflictPhysicalBlocked;
+    mPri = myPriority;
+    oPri = otherPriority;
+    mUid = myUid;
+    oUid = otherUid;
+    ttcMin = minTtcSec;
+    heavy = !!isHeavy;
+  }
+
   /* 1) Downstream capacity spillback guard (anti-box-blocking!) */
-  const reqExitSpace = vehLenM + minStandGapM;
-  if (downstreamFreeM < reqExitSpace) {
-    return { allowed: false, reason: 'downstream_full', safeStopDist: 0.4 };
+  const reqExitSpace = vLen + sGap;
+  if (dsFree < reqExitSpace) {
+    out.allowed = false;
+    out.reason = 'downstream_full';
+    out.safeStopDist = 0.4;
+    return out;
   }
   /* 2) Physical occupancy guard: NEVER bypass a physically occupied conflict zone regardless of wait time! */
-  if (conflictPhysicalBlocked) {
-    return { allowed: false, reason: 'physical_occupied', safeStopDist: 0.35 };
+  if (cPhys) {
+    out.allowed = false;
+    out.reason = 'physical_occupied';
+    out.safeStopDist = 0.35;
+    return out;
   }
   /* 3) Safe gap acceptance (Time-To-Collision) for approaching cross/merge traffic */
-  const reqTtc = isHeavy ? Math.max(minTtcSec, 2.8) : minTtcSec;
-  if (conflictGapM < 45 && conflictClosingSpeed > 0.3) {
-    const ttc = conflictGapM / conflictClosingSpeed;
-    const otherWins = otherPriority > myPriority || (otherPriority === myPriority && otherUid < myUid);
+  const reqTtc = heavy ? Math.max(ttcMin, 2.8) : ttcMin;
+  if (cGap < 45 && cSpd > 0.3) {
+    const ttc = cGap / cSpd;
+    const otherWins = oPri > mPri || (oPri === mPri && oUid < mUid);
     if (ttc < reqTtc && otherWins) {
-      return { allowed: false, reason: 'unsafe_gap_ttc', safeStopDist: Math.max(0.4, conflictGapM * 0.25) };
+      out.allowed = false;
+      out.reason = 'unsafe_gap_ttc';
+      out.safeStopDist = Math.max(0.4, cGap * 0.25);
+      return out;
     }
   }
-  return { allowed: true, reason: 'clear', safeStopDist: 999 };
+  out.allowed = true;
+  out.reason = 'clear';
+  out.safeStopDist = 999;
+  return out;
+}
+
+export function evaluateJunctionEntry(opts) {
+  return evaluateJunctionEntryInto({ allowed: true, reason: 'clear', safeStopDist: 999 }, opts);
 }
 
 /* ============================================================================
@@ -783,17 +1073,30 @@ export function evaluateJunctionEntry({
    ============================================================================ */
 
 /**
- * Curvature-Aware Speed Envelope from 3 consecutive path samples `(p0, p1, p2)` or tangent turn angle.
- * Enforces physical centripetal lateral acceleration limit: `v_max = sqrt(aLatMax / |kappa|)`.
+ * Zero-GC scratch variant of Curvature-Aware Speed Envelope.
+ * Populates `out.kappa` and `out.vMax` enforcing `v_max = sqrt(aLatMax / |kappa|)`.
  */
-export function computeCurvatureSpeedLimit(tx0, tz0, tx1, tz1, segDist, aLatMax = 2.6, vCap = 24.0) {
+export function computeCurvatureSpeedLimitInto(out, tx0, tz0, tx1, tz1, segDist, aLatMax = 2.6, vCap = 24.0) {
   const ds = Math.max(0.6, segDist);
   const dot = clamp(tx0 * tx1 + tz0 * tz1, -1, 1);
   const dTheta = Math.acos(dot);
   const kappa = dTheta / ds;
-  if (kappa < 1e-4) return { kappa: 0, vMax: vCap };
-  const vMax = Math.min(vCap, Math.sqrt(Math.max(0.5, aLatMax) / kappa));
-  return { kappa, vMax };
+  if (kappa < 1e-4) {
+    out.kappa = 0;
+    out.vMax = vCap;
+    return out;
+  }
+  out.kappa = kappa;
+  out.vMax = Math.min(vCap, Math.sqrt(Math.max(0.5, aLatMax) / kappa));
+  return out;
+}
+
+/**
+ * Curvature-Aware Speed Envelope from 3 consecutive path samples `(p0, p1, p2)` or tangent turn angle.
+ * Enforces physical centripetal lateral acceleration limit: `v_max = sqrt(aLatMax / |kappa|)`.
+ */
+export function computeCurvatureSpeedLimit(tx0, tz0, tx1, tz1, segDist, aLatMax = 2.6, vCap = 24.0) {
+  return computeCurvatureSpeedLimitInto({ kappa: 0, vMax: vCap }, tx0, tz0, tx1, tz1, segDist, aLatMax, vCap);
 }
 
 /**

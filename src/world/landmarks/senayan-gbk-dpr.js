@@ -1,5 +1,8 @@
+import { bankBuilding, paninLobby, senayanPorch, paninDriveThru, paninService } from './panin-senayan.js';
+import { paninForecourts } from './panin-forecourts.js';
 import { buildFxSenayanGate } from './fx-senayan-gate.js';
 import { parkVehicle } from '../../sim/parked-cars.js';
+import { buildManggalaGarage } from './manggala-gp.js';
 import { buildPatungPemuda } from './patung-pemuda.js';
 import * as THREE from 'three';
 import { mkOfficialLogoMat, mountLogoFlushOnRing, mountLogoOnFrame } from './official-logos.js';
@@ -17,7 +20,9 @@ import {
 import { put3DSogoMark, put3DMetroMark } from './plaza-senayan-mark.js';
 import { PLINTH_EMBED_Y, dominantWallAngle, tubeBetween, strutBetween } from '../arch/tectonic-kernel.js';
 import { solveStationTrackEnvelope } from '../arch/rail-station-frame.js';
-import { SUGBK_PLAN, sugbkPlazaLayout } from './sugbk-plan.js';
+import { addConcourseShops } from './sugbk-tenants.js';
+import { SUGBK_PLAN } from './sugbk-plan.js';
+import { buildSugbkPromenade } from './sugbk-promenade.js';
 import { initSenayanAsiaAfrikaCorridor } from './senayan-asia-afrika-corridor.js';
 import { initSenayanSudirmanDetail } from './senayan-sudirman-detail.js';
 import { buildTamanEnergi, TAMAN_ENERGI } from './dpr-taman-energi.js';
@@ -85,7 +90,7 @@ export const SENAYAN_GBK_DPR_CURATION = {
   w496025644:  { n: 'Gedung II Manggala Wanabakti', h: 13.5, st: 1, t: 'government', own: true, note: 'Sayap podium & pelataran arboretum kompleks Manggala Wanabakti.' },
   w496025643:  { n: 'Museum Kehutanan Ir. Djamaludin Suryohadikusumo', h: 13, st: 1, t: 'museum', own: true, note: 'Paviliun museum kehutanan berdenah kelopak bunga delapan sisi beratap terakota-kayu & lentera kaca.' },
   w1378249876: { n: 'Gedung V Manggala Wanabakti', h: 9.8, st: 1, t: 'government', own: true, note: 'Sayap penghubung Blok V antara Museum Kehutanan & Gedung II Manggala Wanabakti.' },
-  w367730782:  { n: 'Gedung Parkir & Wing Utara KLHK', h: 16.5, st: 1, t: 'parking', own: true, note: 'Gedung parkir bertingkat & utilitas sisi utara Kompleks Manggala Wanabakti.' },
+  w367730782:  { n: 'Gedung Parkir Utara · Manggala Wanabakti', h: 16.5, st: 1, t: 'parking', own: true, note: 'Gedung parkir bertingkat di tepi perairan Manggala Wanabakti, lantai teratas terbuka. Tinggi dan pembagian lantai estimasi.' },
   w367730780:  { n: 'Masjid Al-Ikhlas & Annex Manggala Wanabakti', h: 11, st: 1, t: 'mosque', own: true, note: 'Masjid & paviliun timur beratap limasan terakota di kompleks Manggala Wanabakti.' },
   r18903811:   { n: 'Masjid Baiturrahman DPR RI', h: 20, st: 1, t: 'mosque', own: true, note: 'Masjid Parlemen beratap Tajug hijau-tembaga 3 tingkat & menara azan ramping 34 m.' },
   w605539345:  { n: 'Stasiun KRL Palmerah', h: 14, st: 5, t: 'train_station', own: true, note: 'Stasiun KRL Commuter Line lintas Rangkasbitung dengan jembatan concourse baja putih modern.' },
@@ -128,7 +133,7 @@ export const SENAYAN_GBK_DPR_CURATION = {
   w1408408527: { n: 'Panin Tower (Senayan City)', h: 108, st: 2, t: 'office', own: true, note: 'Menara perkantoran eksekutif Panin 24 lantai berkaca safir-toska, sirip perak, lantai mekanikal tengah & logo Panin Bank menyala.' },
   w1335039740: { n: 'Senayan City Residence', h: 87.5, st: 2, t: 'apartments', own: true, note: 'Menara hunian mewah terintegrasi Senayan City berfasad batu krem-perunggu dengan ritme balkon kaca & penthouse setback.' },
   w119772927:  { n: 'STC Senayan (Senayan Trade Center)', h: 26.6, st: 1, t: 'mall', own: true, note: 'Pusat niaga & hobi STC Senayan di Jl. Asia Afrika berfasad pita kaca horizontal & kanopi drop-off modern.' },
-  w119772925:  { n: 'Gedung Panin Bank Senayan', h: 28, st: 2, t: 'office', own: true, note: 'Gedung perkantoran Bank Panin Senayan berfasad kaca biru-perak berbingkai pilaster batu putih.' },
+  w119772925:   { n: 'Gedung Bank Panin Senayan', h: 31.5, lv: 9, st: 2, t: 'office', own: true, note: 'Gedung sembilan lantai di sisi Ratu Plaza dengan portiko kaca lengkung menghadap Sudirman.' },
   w228066447:  { n: 'BINUS University International (JWC Campus Senayan)', h: 21.0, st: 2, t: 'university', own: true, note: 'Kampus Joseph Wibowo Center (JWC) BINUS University International di Jl. Hang Lekir I No. 6: fasad grid ACP perak-putih, kaca biru-toska, bilah aksen biru-oranye BINUS & portiko drop-off selatan.' },
   w228066448:  { n: 'Universitas Prof. Dr. Moestopo (Beragama)', h: 18.5, st: 1, t: 'university', own: true, note: 'Gedung utama kampus Universitas Prof. Dr. Moestopo (Beragama) berbentuk U dengan halaman dalam & aksen merah marun akademik di Jl. Hang Lekir I.' },
   w493603621:  { n: 'Paviliun Fakultas Universitas Prof. Dr. Moestopo', h: 9.5, st: 1, t: 'university', own: true, note: 'Paviliun akademik & ruang kemahasiswaan di halaman dalam Kampus Universitas Prof. Dr. Moestopo.' },
@@ -155,8 +160,10 @@ export const SENAYAN_GBK_DPR_CURATION = {
   w119919347:  { n: 'Hotel Mulia Senayan', h: 152, st: 2, t: 'hotel', own: true, note: 'Menara hotel 40 lantai ikonik Senayan dengan fasad putih-biru lengkung & mahkota sirip layar putih bermonogram M.' },
   w119772918:  { n: 'fX Sudirman', h: 36, st: 2, t: 'mall', own: true, note: 'Pusat gaya hidup vertikal berdrum kaca elips miring bermullion perak di gerbang selatan GBK.' },
   w119772917:  { n: 'Ratu Plaza', h: 24, st: 1, t: 'mall', own: true, note: 'Kompleks mal podium travertin bertingkat & menara perkantoran 30 lantai Ratu Plaza di koridor Bundaran Senayan.' },
-  w119772916:  { n: 'Panin Bank Center', h: 48, st: 2, t: 'commercial', own: true, note: 'Kantor pusat Bank Panin (Jl. Jend. Sudirman Kav. 1) berfasad kaca lengkung-V perak, kolonade granit & kanopi masuk menghadap Bundaran Senayan.' },
-  w659759472:  { n: 'Kanopi Lobi Timur Panin Bank Center', h: 4.5, st: 2, t: 'roof', own: true, note: 'Kanopi drop-off kaca-perak samping Panin Bank Center.' },
+  w119772916:   { n: 'Panin Bank Center · Gedung Bank Panin Pusat', h: 49, lv: 14, st: 2, t: 'commercial', own: true, note: 'Kantor pusat di Sudirman Kav. 1. Dua sayap kaca gelap dengan sirip putih dan lambang di bidang tengah; 14 lantai menurut pengelola.' },
+  w659759472:   { n: 'Fore Coffee · Panin Drive Thru & ATM', h: 4.8, st: 2, t: 'roof', own: true, note: 'Layanan di pulau parkir timur Panin. Susunan loket diperkirakan.' },
+  w659759469:  { n: 'Portiko Gedung Bank Panin Senayan', h: 9.2, st: 2, t: 'roof', own: true, note: 'Kanopi lengkung di atas akses kendaraan sisi Sudirman.' },
+  w659759487:  { n: 'Paviliun servis Panin', h: 4.94, st: 2, t: 'commercial', own: true, note: 'Bangunan kecil di tepi barat pelataran. Fungsi rinci belum diketahui.' },
   w659759479:  { n: 'Paviliun Perbankan & Lobi Panin Bank Center', h: 8, st: 2, t: 'commercial', own: true, note: 'Sayap paviliun layanan nasabah & plaza depan Panin Bank Center.' },
   w1299042491: { n: 'Terowongan & Kanopi Transisi MRT Sisingamangaraja', h: 6.4, st: 5, t: 'transportation', own: true, note: 'Portal & kanopi kaca-rusuk baja putih melengkung 326 m transisi jalur bawah tanah ke layang MRT Jakarta di median Jl. Sisingamangaraja.' },
   w227443129:  { n: 'Kementerian ATR/BPN RI (Gedung Utama)', h: 12, st: 1, t: 'government', own: true, note: 'Kantor Pusat Kementerian Agraria dan Tata Ruang / BPN (Jl. Sisingamangaraja No. 2) menghadap Bundaran Senayan berarsitektur klasik-modernis beratap limasan terakota.' },
@@ -2068,34 +2075,10 @@ export function initSenayanGbkDpr(ctx) {
     LMK.put(matCyanGlass, cyl(cx, cz, H + 3.6, 2.1, 6.2, 5.4, 16), fid);
     LMK.put(matDprShell,  cyl(cx, cz, H + 5.7, 1.35, 6.6, 1.2, 16), fid);
   });
-  /* GEDUNG PARKIR & WING UTARA KLHK (w367730782 — inset cleanly off retention pond edge, structural cream columns,
-     forestry green vertical louver fins, shadowed parking decks & rooftop solar carport canopies!) */
-  addDet('w367730782', ({ fid, ring, f, o, cx, cz }) => {
-    const H = 16.5;
-    const rClean = safeInset(ring, 1.4) || ring;
-    LMK.put(matAndesite, ext([rClean], -0.15, 0.90), fid);
-    LMK.put(matRoofDark, ext([safeInset(rClean, 1.3)], 0.90, H - 0.7), fid);
-    for (let y = 0.90; y <= H - 1.4; y += 3.25) {
-      LMK.put(matKlhkCream, ext([safeInset(rClean, 0.12)], y, y + 1.08), fid);
-      LMK.put(matDprShell,  ext([safeInset(rClean, 0.38)], y + 1.12, y + 1.42), fid);
-    }
-    for (const e of edges(rClean, 5.5)) {
-      const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-      const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-      for (let s = 1.8; s < e.l - 1.0; s += 4.4) {
-        LMK.put(matKlhkCream, box(e.fr, s, -0.34 * outS, 0.90, 0.62, H - 0.8, 0.72), fid);
-      }
-    }
-    const ry = putCleanRoof(rClean, H, matKlhkCream, matRoofDark, fid, 1.0, 1.35, 0.0);
-    const uM = (o.u0 + o.u1) * 0.5, vM = (o.v0 + o.v1) * 0.5;
-    /* Screened louvered chiller penthouse + twin solar carport banks on parking deck */
-    LMK.put(matRoofDark,  box(f, uM, vM, ry, Math.min(20, o.L * 0.28), 2.4, Math.min(11, o.W * 0.22)), fid);
-    LMK.put(matDprShell,  box(f, uM, vM, ry + 2.38, Math.min(20.6, o.L * 0.29), 0.26, Math.min(11.6, o.W * 0.23)), fid);
-    for (const sv of [-1, 1]) {
-      LMK.put(matDprSolarPv, box(f, uM, vM + sv * Math.min(16, o.W * 0.28), ry + 2.2, Math.min(34, o.L * 0.48), 0.16, 7.5), fid);
-      LMK.put(matGbkSteel,   box(f, uM, vM + sv * Math.min(16, o.W * 0.28), ry, Math.min(30, o.L * 0.42), 2.2, 0.35), fid);
-    }
-  });
+  addDet('w367730782', data => buildManggalaGarage(ctx,data,{
+    cream:matKlhkCream, slab:matDprArchGrey, terrace:matPsTerra, metal:matGbkSteel,
+    paper:matDprWhite, paver:matDprPaverG,
+  }));
   /* MASJID AL-IKHLAS & ANNEX TIMUR MANGGALA WANABAKTI (w367730780 — staggered 11 m Limasan pavilion!) */
   addDet('w367730780', ({ fid, ring }) => {
     const H = 7.8;
@@ -3110,12 +3093,16 @@ export function initSenayanGbkDpr(ctx) {
 
     /* 1) Plinth slab stops short of Jl. Lingkar Stadion (k 1.07..1.11) so the ring road is never covered */
     LMK.put(stoneLM, disc(rxO * RP.plinthK, rzO * RP.plinthK, PLINTH_EMBED_Y, Y.plinthTop), fid);
-    const plaza = sugbkPlazaLayout((ROADS || []).filter(rd => rd.pl?.p?.length > 1 && !rd.r?.y).map(rd => ({ p: rd.pl.p, w: rd.r?.w || 3 })), f.P);
-    for (const [a0, a1] of plaza.runs) {
-      const n = Math.max(3, Math.ceil((a1 - a0) / (Math.PI * 2) * 192));
-      LMK.put(matDprPaverG, bandGeo(n, false, i => { const th = a0 + (a1 - a0) * i / (n - 1), c = Math.cos(th), s = Math.sin(th);
-        return [c * rxO * RP.ringInK, s * rzO * RP.ringInK, c * rxO * RP.ringOutK, s * rzO * RP.ringOutK]; }, -0.05, RP.ringTop), fid);
-    }
+    addConcourseShops(ctx, f, fid, {
+      white: matDprWhite, steel: matGbkSteel, glass: matFairGlass, warm: matWarmAmber,
+      wood: woodLM, tan: matPsSandstone, clay: matTerra, yellow: matStcYellow,
+      red: mat3dSenRed, blue: mat3dSenBlue,
+      shrubs: typeof window !== 'undefined' ? (window.__EXTRA_SHRUBS ||= []) : null,
+    });
+    buildSugbkPromenade(ctx, f, fid, bandGeo, {
+      paver: matDprPaverG, pale: matDprWhite, asphalt: matRoofDark, basalt: matDprPave, steel: matGbkSteel,
+      black: matGbkTruss, red: matDprFlagR, lens: matWarmAmber, soil: matHedgeDark,
+    });
 
     /* 2) Field: terracotta apron incl. D-zones, 8-lane 400 m oval lines, striped turf, FIFA 105 x 68 markings */
     LMK.put(matGbkTrack, disc(rxS + 0.5, rzS + 0.5, Y.plinthTop - 0.05, Y.apronTop), fid);
@@ -3244,20 +3231,6 @@ export function initSenayanGbkDpr(ctx) {
       LMK.put(matGbkRoof, box(frR, 0, 0, yRoofTop(th) - SP.embed, len, 0.8, 0.55), fid);
       LMK.put(matGbkTruss, box(frR, 0, 0, yRoofBot(th) - 1.0, len, 1.0 + SP.embed, 0.45), fid);
     }
-
-    /* 6) Plaza ring between Jl. Lingkar Stadion and the jogging/cycle loop: lamps + gate planters, skipping every mapped spoke */
-    for (const th of plaza.lamps) {
-      const [lx, lz] = f.P(Math.cos(th) * rxO * RP.lampK, Math.sin(th) * rzO * RP.lampK);
-      LMK.put(matGbkSteel,  cyl(lx, lz, PLINTH_EMBED_Y, 6.5, 0.11, 0.07, 6), fid);
-      LMK.put(matWarmAmber, new THREE.SphereGeometry(0.28, 6, 5).translate(lx, 6.58, lz), fid);
-    }
-    plaza.gates.forEach((tg, gi) => {
-      const [px, pz] = f.P(Math.cos(tg) * rxO * RP.gateK, Math.sin(tg) * rzO * RP.gateK);
-      const frG = frame(px, pz, ang + tg);
-      LMK.put(matAndesite, box(frG, 0, 0, PLINTH_EMBED_Y, 3.2, 0.65 - PLINTH_EMBED_Y, 7.2), fid);
-      LMK.put(matHedgeGrn, box(frG, 0, 0, 0.62, 2.4, 0.5, 6.4), fid);
-      LMK.put(gi % 2 === 0 ? mat3dSenBlue : mat3dSenRed, box(frG, -1.8, 0, PLINTH_EMBED_Y - 0.05, 0.48, 3.9 - PLINTH_EMBED_Y, 2.2), fid);
-    });
 
     void logoGbk; void matRoofDark; void mat3dSenOrange; void matSencyAcp; void mat3dSenGold;
   });
@@ -6406,35 +6379,25 @@ export function initSenayanGbkDpr(ctx) {
       }
     }
   });
-  addDet('w119772925', ({ fid, cx, cz, ring }) => {
-    const H = 28.0;
-    LMK.put(matAndesite,   ext([ring], -0.15, 1.35), fid);
-    LMK.put(matDprWhite,   ext([safeInset(ring, 0.12)], 1.35, 6.8), fid);
-    LMK.put(matLuxShop,    ext([safeInset(ring, 0.52)], 1.4, 6.2), fid);
-    LMK.put(matMuliaGlass, ext([safeInset(ring, 0.58)], 6.8, H - 1.8), fid);
-    for (let y = 10.5; y <= H - 2.6; y += 3.9) LMK.put(matDprWhite, ext([safeInset(ring, 0.15)], y, y + 0.72), fid);
-    for (const e of edges(ring, 12)) {
-      const nP = Math.max(2, Math.floor(e.l / 7.2));
-      for (let k = 1; k < nP; k++) LMK.put(matDprWhite, box(e.fr, (k / nP) * e.l, -0.22, 6.8, 0.58, H - 8.4, 0.68), fid);
-    }
-    const ryPb = putCleanRoof(ring, H, matDprWhite, matSencyAcp, fid, 1.25, 1.4, 0.0);
-    /* Aligned roofscape zoning strictly inside Panin Bank Senayan footprint (verified SAFE!) */
-    roofProps.putRoofMepYard(-3019.0, 4830.0, 0.94, ryPb, 21.0, 12.5, { screenMat: matDprWhite, screenH: 2.35, fid });
-    roofProps.putRoofSolarArray(-2999.0, 4855.0, 0.94, ryPb + 0.06, 17.0, 11.0, { fid });
-    /* Sudirman-side entry canopy & raised stone drop-off step */
-    const fPbEnt = frame(-2993.5, 4856.0, 0.94);
-    LMK.put(matSencyAcp,  box(fPbEnt, 0, -3.4, 5.4, 15.0, 0.55, 6.2), fid);
-    LMK.put(matCyanGlass, box(fPbEnt, 0, -3.4, 5.95, 12.6, 0.18, 4.6), fid);
-    LMK.put(matWarmAmber, box(fPbEnt, 0, -3.4, 5.26, 13.0, 0.10, 4.8), fid);
-    for (const du of [-5.8, 5.8]) LMK.put(matDprWhite, cyl(...fPbEnt.P(du, -5.8), -0.15, 5.55, 0.24, 0.22, 8), fid);
-    // TRUE 3D `PANIN BANK` channel lettering on West & East parapet crowns (ZERO flat pasted PNG!)
-    put3DTextOnRing(LMK, edges, mat3dSenBlue, 'PANIN BANK', ring, cx, cz, -1, 0, H - 1.6, 1.85, 0.34, fid, {
-      track: 0.16, embed: 0.24, carrierMat: matDprWhite,
-    });
-    put3DTextOnRing(LMK, edges, mat3dSenBlue, 'PANIN BANK', ring, cx, cz,  1, 0, H - 1.6, 1.85, 0.34, fid, {
-      track: 0.16, embed: 0.24, carrierMat: matDprWhite,
-    });
+  // The two Panin wings and their courts share one program, distinct from
+  // Senayan City. The canopy and the two secondary buildings own their IDs.
+  const panin = {
+    label:'PANIN BANK', white:matDprWhite, acp:matSencyAcp, cyan:matCyanGlass,
+    smoke:matDprBronze, bronze:matFairGlass, shop:matLuxShop, rail:matGbkSteel,
+    ink:matDprBronzeDark, roof:matDprRoofConc, stone:matAndesite, green:matDprRib,
+    blue:mat3dSenBlue, red:mat3dSenRed, zinc:matDprZincRoof, turf:matGbkTurf,
+    paving:matDprPaverG, lawn:matDprLawn, yellow:matDprGold, tactile:matDprTactile,
+  };
+  addDet('w119772925', b=>bankBuilding(ctx,panin,b,false));
+  addDet('w659759469', b=>senayanPorch(ctx,panin,b));
+  addDet('w659759472', b=>paninDriveThru(ctx,panin,b));
+  addDet('w659759479', b=>paninLobby(ctx,panin,b));
+  addDet('w659759487', b=>paninService(ctx,panin,b));
+  addDet('w119772916', b=>{
+    bankBuilding(ctx,panin,b,true);
+    paninForecourts(ctx,panin,b.fid);
   });
+
   /* =========================================================================
      BINUS UNIVERSITY INTERNATIONAL — JWC CAMPUS SENAYAN (w228066447, Jl. Hang Lekir I No. 6)
      + KOREKSI TETANGGA: UNIVERSITAS PROF. DR. MOESTOPO (BERAGAMA) (w228066448 & w493603621)!
@@ -6790,58 +6753,6 @@ export function initSenayanGbkDpr(ctx) {
         screenMat: matPsCream, screenH: 2.4, withBulkhead: false, fid,
       });
     }
-  });
-
-  addDet('w119772916', ({ fid, cx, cz, ring }) => {
-    const H = 48.0;
-    /* Podium kolonade granit & vitrin perbankan 2 lantai + sayap kaca biru-perak lengkung-V dengan concave-safe parapet! */
-    LMK.put(matSencyAcp,   ext([safeInset(ring, 0.15)], -0.15, 8.6), fid);
-    LMK.put(matAndesite,   ext([ring], -0.05, 1.4), fid);
-    LMK.put(matLuxShop,    ext([safeInset(ring, 0.55)], 1.4, 7.6), fid);
-    LMK.put(matMuliaGlass, ext([safeInset(ring, 0.65)], 8.6, H - 2.4), fid);
-    for (let y = 12.0; y <= H - 3.0; y += 4.0) {
-      LMK.put(matSencyAcp, ext([safeInset(ring, 0.25)], y, y + 0.68), fid);
-    }
-    /* Mullion sirip perak vertikal & pilar kolonade granit lantai dasar */
-    for (const e of edges(ring, 12)) {
-      const nM = Math.max(2, Math.floor(e.l / 6.8));
-      for (let k = 1; k < nM; k++) {
-        LMK.put(matSencyAcp, box(e.fr, (k / nM) * e.l, -0.32, 8.6, 0.42, H - 10.6, 0.68), fid);
-      }
-      const nC = Math.max(2, Math.floor(e.l / 10.5));
-      for (let k = 1; k < nC; k++) {
-        LMK.put(matDprWhite, box(e.fr, (k / nC) * e.l, -0.22, 0.1, 1.05, 8.6, 0.95), fid);
-      }
-    }
-    const ryPn = putCleanRoof(ring, H, matSencyAcp, matPsRoofSand, fid, 1.45, 1.55, 0.0);
-    /* Aligned V-wing roofscape zoning (100% verified SAFE inside both Panin Bank Center wings!) */
-    roofProps.putRoofMepYard(-3117.0, 4920.0, 0.20, ryPn + 0.06, 25.0, 12.5, { screenMat: matSencyAcp, screenH: 3.1, fid });
-    roofProps.putRoofSolarArray(-3072.0, 4914.0, -0.42, ryPn + 0.08, 19.0, 10.5, { fid });
-    /* Kanopi masuk utama kaca-perak + pelataran granit bersih menghadap Bundaran Senayan (+z) */
-    const fPnEnt = frame(-3098.0, 4940.5, 0.12);
-    LMK.put(stoneLM,       box(fPnEnt, 0, 4.0, 0.08, 74.0, 0.14, 16.0), fid);
-    LMK.put(matSencyAcp,   box(fPnEnt, 0, 1.5, 6.2, 22.0, 0.85, 8.5), fid);
-    LMK.put(matCyanGlass,  box(fPnEnt, 0, 1.5, 7.05, 18.0, 0.26, 6.4), fid);
-    LMK.put(matWarmAmber,  box(fPnEnt, 0, 1.5, 6.02, 19.5, 0.16, 7.0), fid);
-    for (const du of [-9.0, 9.0]) LMK.put(matDprWhite, cyl(...fPnEnt.P(du, 4.6), 0.18, 6.0, 0.36, 0.34, 10), fid);
-    // TRUE 3D `PANIN BANK` channel lettering on South (Bundaran Senayan) & East (Sudirman) crowns (ZERO flat pasted PNG!)
-    put3DTextOnRing(LMK, edges, mat3dSenBlue, 'PANIN BANK', ring, cx, cz, 0, 1, H - 1.4, 2.35, 0.40, fid, {
-      track: 0.16, embed: 0.26, carrierMat: matDprWhite,
-    });
-    put3DTextOnRing(LMK, edges, mat3dSenBlue, 'PANIN BANK', ring, cx, cz, 1, 0.4, H - 1.4, 2.15, 0.38, fid, {
-      track: 0.16, embed: 0.26, carrierMat: matDprWhite,
-    });
-  });
-
-  /* Paviliun & Kanopi Lobi Panin Bank Center (w659759472 & w659759479 — hilangkan kotak gelap berantakan di kaki Panin!) */
-  addDet('w659759472', ({ fid, ring }) => {
-    LMK.put(matSencyAcp,  ext([ring], 4.0, 4.55), fid);
-    LMK.put(matCyanGlass, ext([safeInset(ring, 1.0)], 4.52, 4.76), fid);
-  });
-  addDet('w659759479', ({ fid, ring }) => {
-    LMK.put(matSencyAcp, ext([safeInset(ring, 0.15)], -0.15, 7.6), fid);
-    LMK.put(matLuxShop,  ext([safeInset(ring, 0.55)], 1.4, 5.8), fid);
-    putCleanRoof(ring, 7.6, matSencyAcp, matPsRoofSand, fid, 0.65, 1.0, 0.0);
   });
 
   /* SUMMITMAS II (w119744459 — Summitmas I w227442903 owned exclusively by scbd-district-env.js!
@@ -7782,7 +7693,7 @@ export function initSenayanGbkDpr(ctx) {
 
   /* Senayan · Sudirman South · Senopati Suites · Kompleks Kemendikbudristek · Summitmas Community Park */
   initSenayanSudirmanDetail(ctx, {
-    matPsCream, matDprBronze, matDprWhite, matPsRoofSand, matSencyAcp,
+    matDprZincBlue, matPsCream, matDprBronze, matDprWhite, matPsRoofSand, matSencyAcp,
     mat3dSenSilver, mat3dSenGold, mat3dSenBlue, mat3dSenRail,
   });
 }

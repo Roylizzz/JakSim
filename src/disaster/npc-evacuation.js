@@ -1,22 +1,31 @@
 // Fictional pedestrian response on the existing pedestrian/CFD graph.
 // Route decisions never move the actor across a junction or grant a traffic signal.
+import { createHazardSample } from './hazard-field.js';
+
 const PAD = 0.36, NODE_LIMIT = 14, LOOKAHEAD = 80, GOAL_CLEARANCE = 1.6;
 const clampS = (s, length) => Math.max(0, Math.min(length, s));
-export function createPedestrianEvacuation({ sim, danger, clearPath, react }) {
+export function createPedestrianEvacuation({ sim, danger, clearPath, react, queryDestroyedZone }) {
   const records = new Map();
   const counts = { reacting: 0, waiting: 0, moving: 0, trapped: 0, arrived: 0 };
   const a = [0, 0, 0, 0], b = [0, 0, 0, 0];
+  const dzScratch = { reason: null, severity: 0, x: 0, z: 0 };
+  const hzScratch = createHazardSample();
+  const destroyedAt = (x, z, pad = 0) => {
+    if (queryDestroyedZone) return queryDestroyedZone(x, z, pad, dzScratch);
+    return sim.hazardField?.queryDestroyedZone?.(x, z, pad, dzScratch) ?? null;
+  };
   function phase(r, next) {
     if (r.phase === next) return;
     if (r.phase) counts[r.phase]--;
     counts[r.phase = next]++;
   }
-  const safe = (x, z) => !sim.blocked(x, z, GOAL_CLEARANCE) && !danger(x, z);
+  const safe = (x, z) => !sim.blocked(x, z, GOAL_CLEARANCE) && !danger(x, z) && !destroyedAt(x, z, GOAL_CLEARANCE);
+  const isGoalSafe = (x, z) => !sim.blocked(x, z, 0.8) && !danger(x, z) && !destroyedAt(x, z, 0.8);
   const blockedAhead = p => {
     const seg = p.cfdE || p.seg;
     if (!seg?.pl) return false;
     seg.pl.atInto(clampS(p.s + (p.d || 1) * 2, seg.pl.L), a);
-    return !clearPath(p.x, p.z, a[0], a[1], PAD);
+    return !clearPath(p.x, p.z, a[0], a[1], PAD) || !!destroyedAt(a[0], a[1], PAD);
   };
   function nearDamage(x, z, radius) {
     if (sim.blocked(x, z, radius)) return true;
@@ -32,8 +41,10 @@ export function createPedestrianEvacuation({ sim, danger, clearPath, react }) {
     const nodes = [{ seg, start: p.s, d: p.d || 1, cost: 0, prior: null },
       { seg, start: p.s, d: -(p.d || 1), cost: 0, prior: null }];
     const seen = new Map();
-    const radial = threat && !threat.quake;
+    const radial = threat && !threat.quake && (!threat.fieldHazard || threat.hasRadial);
+    const fieldGrad = !!(threat?.fieldHazard && !threat.hasRadial && sim.hazardField);
     const base = radial ? Math.hypot(p.x - threat.x, p.z - threat.z) : 0;
+    const baseSev = fieldGrad ? sim.hazardField.sampleHazard(p.x, p.y ?? 0, p.z, hzScratch).severity : 0;
     let best = null, score = 2;
     for (let i = 0; i < nodes.length && i < NODE_LIMIT; i++) {
       const n = nodes[i], { pl } = n.seg, end = n.d > 0 ? 1 : 0;
@@ -54,7 +65,12 @@ export function createPedestrianEvacuation({ sim, danger, clearPath, react }) {
         const cost = n.cost + Math.abs(stop.s - n.start);
         const step = { seg: n.seg, from: n.start, to: stop.s, prior: n.prior };
         if (n.seg.kind !== 'xw' && cost >= 6 && safe(b[0], b[1])) return unwind(step);
-        const gain = radial ? (Math.hypot(b[0] - threat.x, b[1] - threat.z) - base) : 0;
+        let gain = 0;
+        if (radial) gain = Math.hypot(b[0] - threat.x, b[1] - threat.z) - base;
+        else if (fieldGrad) {
+          const sev = sim.hazardField.sampleHazard(b[0], p.y ?? 0, b[1], hzScratch).severity;
+          gain = (baseSev - sev) * 40;
+        }
         if (n.seg.kind !== 'xw' && gain > 3 && gain - cost * 0.08 > score) {
           score = gain - cost * 0.08;
           best = step;
@@ -97,9 +113,27 @@ export function createPedestrianEvacuation({ sim, danger, clearPath, react }) {
     let seg = p.cfdE || p.seg;
     if (!seg?.pl) return false;
     let r = records.get(p);
-    const unsafe = !!threat || blockedAhead(p);
+    if (p._casualty || p.healthState === 'CASUALTY') {
+      if (!r) {
+        r = { route: [], wait: 0, pause: 0, retry: 0, distance: 0 };
+        records.set(p, r);
+      }
+      p.mv = 0;
+      p.disasterPose = 'casualty';
+      phase(r, 'reacting');
+      return true;
+    }
+    if (Number.isFinite(p.goalX) && Number.isFinite(p.goalZ) && destroyedAt(p.goalX, p.goalZ, 0.8)) {
+      p.goalX = p.goalZ = NaN;
+      p.destPortal = null;
+    }
+    const inDestroyed = !!destroyedAt(p.x, p.z, 0.8);
+    const unsafe = !!threat || inDestroyed || blockedAhead(p);
     if (!unsafe && r?.phase === 'arrived') {
-      if (sim.time >= r.holdUntil) return false;
+      if (sim.time >= r.holdUntil) {
+        if (!p._casualty) p.disasterPose = p._injured ? 'stumble' : 'none';
+        return false;
+      }
       p.mv = 0;
       return true;
     }
@@ -114,7 +148,10 @@ export function createPedestrianEvacuation({ sim, danger, clearPath, react }) {
     const occupiedCrossing = seg.kind === 'xw';
     if (occupiedCrossing && seg.xw) seg.xw.activePeds++;
     if (r.quaking && !threat?.quake) {
-      if (p._knock && p._knock.vx === 0 && p._knock.vz === 0) p._knock = null;
+      if (p._knock && p._knock.vx === 0 && p._knock.vz === 0 && Number.isFinite(p._knock.left) && !p._casualty) {
+        p._knock = null;
+        if (!p._casualty) p.disasterPose = p._injured ? 'stumble' : 'none';
+      }
       r.quaking = false;
     }
     if (threat?.quake) r.quaking = true;
@@ -128,13 +165,18 @@ export function createPedestrianEvacuation({ sim, danger, clearPath, react }) {
       phase(r, 'reacting');
       return true;
     }
-    if ((r.pause -= dt) > 0) { phase(r, 'reacting'); return true; }
+    if ((r.pause -= dt) > 0) {
+      if (!p._knock && !p._casualty) p.disasterPose = 'startled';
+      phase(r, 'reacting');
+      return true;
+    }
     if (seg.kind !== 'xw' && r.distance >= 6 && safe(p.x, p.z) && !blockedAhead(p)) {
       phase(r, 'arrived');
       r.holdUntil = sim.time + 6;
       p.st = 'walk'; p.stT = 8;
       p.destPortal = null;
       p.goalX = p.goalZ = NaN;
+      if (!p._casualty) p.disasterPose = p._injured ? 'stumble' : 'none';
       return true;
     }
     const revision = sim.worldDamage?.surfaceRevision || 0;
@@ -190,10 +232,13 @@ export function createPedestrianEvacuation({ sim, danger, clearPath, react }) {
     if (!occupiedCrossing && next.kind === 'xw' && next.xw && p.seg === next) next.xw.activePeds++;
     r.distance += gap * part;
     p.mv = gap > 0.001 ? 1 : 0;
+    if (!p._casualty && !p._knock) {
+      p.disasterPose = (p._injured || (threat?.waterDepth >= 0.25)) ? 'stumble' : 'none';
+    }
     phase(r, 'moving');
     return true;
   }
-  return { active, nearDamage, step, status: p => records.get(p)?.phase,
+  return { active, nearDamage, isGoalSafe, step, status: p => records.get(p)?.phase,
     stats: () => ({ ...counts }),
     reset() {
       records.clear();

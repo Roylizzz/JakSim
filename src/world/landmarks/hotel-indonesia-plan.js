@@ -1,32 +1,20 @@
-/* Hotel Indonesia Kempinski (w120691276) massing, world metres. Pure data, no THREE.
-
-   Evidence, viewed 2026-12-08:
-   - OSM footprint w120691276 (the extract), drive loop w229295072 / w203858763.
-   - Google satellite at about 0.15 m/px, registered against the image centre and Bundaran HI (r4633700); the white
-     "Ramayana Terrace" block lands on the OSM bump at x -582.5..-557, z 1325.5..1332, so the registration holds.
-   - Street photos from Bundaran HI (Instagram, Shutterstock May 2023 preview).
-   VERIFIED  the 14-storey teal ribbon-glazed slab runs north-south parallel to Thamrin, about 20 m wide, with solid tan
-             stone end walls; a lower white wing with punched windows runs east to Thamrin south of it; the KEMPINSKI
-             capitals are raised on the stone east end wall of that white wing, above its roof; a segmented vaulted roof
-             over the white wing; an oval roof and a pyramid skylight on the podium west of the slab; the drop-off loop
-             runs along x = -584 in front of the lobby bump.
-   INFERRED  floor counts and heights (slab 14 storeys, wing 10), vault count (5), the stone wall rising about a storey and a
-             half above the wing; the podium roof at the East Mall's 35.2 m, because the satellite's mall tenant labels
-             (Gramedia, Fujifilm, Bartele Gallery) sit over this block.
-   PROPOSED  porte-cochere depth and column spacing, rooftop plant layout. */
-
+/* Hotel Indonesia: corrected 2026-12-16, see docs/research/thamrin-south-hotels.md.
+   Ramayana is the long E-W green ribbon, Ganesha the shorter N-S white face.
+   HI_SLAB/HI_WING denote directions as before, not heights. All in world metres.
+   Pool access floor numbers are hotel labels, not a height in storeys above
+   the mall roof. The garden sits on w120691243 west of the oval roof. */
 export const HI_FOOTPRINT_ID = 'w120691276';
 
 export const HI_SLAB = {
   x0: -618.0, x1: -598.0, z0: 1241.6, z1: 1336.0,
-  ground: 5.2, floorH: 3.35, floors: 13, parapet: 1.15, endWall: 0.9,
+  ground: 5.2, floorH: 3.45, floors: 7, parapet: .92, endWall: 1.2,
 };
 export const hiSlabRoof = () => HI_SLAB.ground + HI_SLAB.floorH * HI_SLAB.floors;
 
 export const HI_WING = {
-  x0: -618.0, x1: -531.6, z0: 1336.0, z1: 1349.0,
-  ground: 4.6, floorH: 3.3, floors: 9, vaults: 5, vaultRise: 1.7, vaultFrom: -611.0,
-  endWall: { x0: -533.4, x1: -531.6, top: 39.0 },
+  x0: -659, x1: -531.6, z0: 1336.0, z1: 1349.0,
+  ground: 5.15, floorH: 3.3, floors: 13, vaults: 6, vaultRise: 1.75, vaultFrom: -595.5,
+  endWall: { x0: -533.4, x1: -531.6, top: 52.0 },
   sign: { text: 'KEMPINSKI', charH: 1.7, depth: 0.18 },
 };
 export const hiWingRoof = () => HI_WING.ground + HI_WING.floorH * HI_WING.floors;
@@ -37,10 +25,18 @@ export const HI_PORTE = { x0: -588.3, x1: -579.0, z0: 1276.0, z1: 1296.0, y: 5.4
 
 /* Podium west of the slab: the OSM ring clipped at the slab's west face. */
 export const HI_PODIUM = {
-  ring: [[-655, 1242], [-619.5, 1235], [-618.0, 1239.8], [-618.0, 1350.6], [-659, 1352], [-659, 1327], [-654.5, 1326.5], [-655.5, 1261]],
+  ring: [[-655, 1242], [-619.5, 1235], [-618.0, 1239.8], [-618.0, 1336], [-659, 1336], [-659, 1327], [-654.5, 1326.5], [-655.5, 1261]],
   h: 35.2,
   oval: { cx: -632.5, cz: 1285.0, rx: 8.6, rz: 12.8, rise: 3.2 },
   skylight: { cx: -633.0, cz: 1326.4, w: 13.0, d: 9.4, rise: 3.0 },
+};
+
+export const HI_GARDEN = {
+  x0:-680, x1:-659.5, z0:1273, z1:1336, deck:HI_PODIUM.h+1.84,
+  // coping boundary, metres around (-668, 1310); inferred from aerial + operator photos
+  pool:[[-4.5,-7],[-4,-8.7],[-2,-10],[1.4,-10.2],[3.1,-9.4],[3.9,-8],[3.9,-4.1],
+    [5.2,-1.2],[5.2,5],[4.6,7.7],[3.6,9.1],[2.1,9.8],[-.6,9.8],[-2,9.1],[-2.9,7.6],
+    [-3.1,2.8],[-4.7,0],[-4.7,-3.8],[-4.2,-5.1]],
 };
 
 export const rectRing = ({ x0, x1, z0, z1 }) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];

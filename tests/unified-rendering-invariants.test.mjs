@@ -211,11 +211,12 @@ test('Unified Celestial, Architectural Lighting, PCSS, Volumetric Shadow Alignme
   assert.match(ren, /shBilin\(uCityShTex, clamp\(sc\.xy \+ dB/, 'cityVis must use matched 4-tap rotated bilinear tent for seamless Cascade 0<->1 blend');
 
   /* 4) Material-aware architectural highlights, directional raking light & shadow-gated daytime interiors */
-  const bm = read('src/world/buildings/building-mat.js');
+  /* Shared by the near shell and the overview proxy through building-albedo.js (material-preserving LOD). */
+  const bm = read('src/world/buildings/building-mat.js') + read('src/world/buildings/building-albedo.js');
   assert.match(bm, /isZincR > 0\.5 \? 0\.28 : isRoof > 1\.5/, 'zinc roof indirect specular must precede isRoof>1.5 (zero dead branch)');
   assert.match(bm, /isZincR > 0\.5 \? 0\.38 : isRoof > 1\.5/, 'zinc roof direct specular must precede isRoof>1.5 (zero dead branch)');
   assert.match(bm, /float _matSmooth = clamp\(1\.0 - roughnessFactor/, 'architectural sheen/rim must be material-roughness aware');
-  assert.match(bm, /float _rakingK = _sunSide \* _litB \* _wallVert/, 'sunlit vertical facades must receive shadow-gated golden-hour raking light');
+  assert.match(bm, /float _rakingK = _litB \* bldRakingK\(isRoof, winMask, _sunSide, _lowSunB\)/, 'sunlit vertical facades must receive shadow-gated golden-hour raking light');
   assert.match(bm, /float _dayShGate = mix\(0\.42, 1\.0, clamp\(_stylSh \* _sunTrans/, 'daytime interior emissive must be shadow-gated');
 
   /* 5) Surface-to-volumetric shadow alignment, bilinear cityVis, Nearest-Center JBU, zero screen-space fan/blur, zero camera-stirred density & tightened temporal clamp */

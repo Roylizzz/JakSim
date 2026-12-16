@@ -30,6 +30,7 @@ export const MRT_PORTAL_SHELL_CURATION = {
   ov_b07b6d4608: { n: 'MRT Senayan Mastercard · Lift', h: 4.2, st: 5, t: 'train_station', own: true, note: 'Struktur pintu/lift MRT Jakarta, dibangun ulang oleh kit portal MRT (mrt-portals.js) dari titik OSM.' },
   ov_2dfa84a7d2: { n: 'MRT Setiabudi Astra · Lift', h: 4.2, st: 5, t: 'train_station', own: true, note: 'Struktur pintu/lift MRT Jakarta, dibangun ulang oleh kit portal MRT (mrt-portals.js) dari titik OSM.' },
   ov_73e2a3ef62: { n: 'MRT Setiabudi Astra · Lift', h: 4.2, st: 5, t: 'train_station', own: true, note: 'Struktur pintu/lift MRT Jakarta, dibangun ulang oleh kit portal MRT (mrt-portals.js) dari titik OSM.' },
+  w492893119: { n: 'MRT Bundaran HI Bank Jakarta · Pintu B', h: 4.1, st: 5, t: 'train_station', own: true, note: 'Akses B di sisi barat Thamrin. Posisi dari n11871166079; profil penutup ditafsirkan dari citra dan jejak w492893119.' },
   ov_542eedf58f: { n: 'MRT Bundaran HI Bank Jakarta · Pintu A', h: 4.2, st: 5, t: 'train_station', own: true, note: 'Struktur pintu/lift MRT Jakarta, dibangun ulang oleh kit portal MRT (mrt-portals.js) dari titik OSM.' },
 };
 
@@ -39,7 +40,7 @@ export const MRT_PORTAL_SHELL_HOSTS = [
   ['w494142758', 'n5909160193'], ['w494142782', 'n5909160192'],
   ['w494142761', 'n10121357643'], ['w494142769', 'n10121357646'],
   ['ov_b07b6d4608', 'n10121357640'], ['ov_2dfa84a7d2', 'n10121357649'], ['ov_73e2a3ef62', 'n10121357651'],
-  ['ov_542eedf58f', 'n11871166078'],
+  ['ov_542eedf58f', 'n11871166078'], ['w492893119', 'n11871166079'],
 ];
 export const MRT_OWNED_SHELLS = new Set(MRT_PORTAL_SHELL_HOSTS.map(([id]) => id));
 
@@ -119,6 +120,9 @@ function portal(n, angle, depth, hw, inferred) {
 // short flight may be the approach step up to the head). No connector: the
 // nearest drive corridor's tangent, signed toward the station centre.
 function headings(n, roads) {
+  // B has no mapped connector but does have an east-facing, elongated
+  // station shell. A tangent to Thamrin would send the stair south instead.
+  if (n.node==='n11871166079') return [Math.PI];
   if (n.id) {
     const pts = roads?.getRoad?.(n.id)?.pts;
     if (!pts || !pts.some(p => Math.hypot(p[0] - n.x, p[1] - n.z) < 0.6)) return [];
@@ -161,7 +165,7 @@ export function mrtPortalPlan(roads, { blocked = null, stations = null } = {}) {
     if (!dirs.length) { skipped.push({ node: n.node, why: 'connector' }); continue; }
     let fit = null;
     for (const angle of dirs) {
-      for (const [depth, hw] of n.lift ? LIFT : STAIR) {
+      for (const [depth, hw] of n.node==='n11871166079' ? [[21.6,3.16], ...STAIR] : n.lift ? LIFT : STAIR) {
         const p = portal(n, angle, depth, hw, !n.id);
         if (fits(p, roads, n, blocked) && !active.some(q => overlaps(p, q))) { fit = p; break; }
       }

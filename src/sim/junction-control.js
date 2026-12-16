@@ -223,8 +223,8 @@ export function synthesizeSignalPlan(junction) {
   const arms = junction.arms;
   const nArms = arms.length;
   const clearDist = clamp(junction.boxRadius * 2.1, 12, 34);
-  const yellowSec = junction.maxSpeed >= 13 ? 3.5 : 3.0;
-  const allRedSec = clamp(clearDist / 10.5, 1.5, 2.6);
+  const yellowSec = junction.maxSpeed >= 13 ? 3.2 : 3.0;
+  const allRedSec = clamp(clearDist / 14.0, 1.5, 2.0);
 
   /* Group incoming arms into directional axes (opposite headings within 34 deg share an axis,
      provided they are not separated by conflicting turns) */
@@ -290,13 +290,13 @@ export function synthesizeSignalPlan(junction) {
     });
   } else {
     /* Multi-axis junction (2, 3, or 4 axes):
-       For each major axis with opposing arms AND right-turn movements on arterial roads,
-       split into: (a) Straight+Left protected + Right permissive (or split single-arm protected phase
-       for 3/4-arm arterial hubs to guarantee zero right-turn gridlock!) */
-    const useSplitProtected = nArms >= 3 && junction.maxPriority >= 4 && axisGroups.length >= 2 && nArms <= 4;
+       Use opposing-through axis phasing (N+S green together, then E+W green together) with permissive
+       right turns yielding to opposing straight streams via the SUMO foe matrix. This gives realistic
+       ~43-46% green duty per approach instead of 19% 4-phase starvation, while the cross-conflict guard
+       below automatically splits any truly non-parallel crossing arms. Only use single-arm split on
+       unusual >= 5-axis radial hubs where opposing axes do not exist. */
+    const useSplitProtected = axisGroups.length >= 5;
     if (useSplitProtected) {
-      /* Jakarta Dishub standard 3/4-phase clockwise split-approach plan (each arm gets protected S+L+R!)
-         Zero opposing right-turn conflict AND zero cross-axis conflict! */
       const orderedArms = arms.map((a, idx) => ({ idx, ang: a.heading })).sort((a, b) => a.ang - b.ang);
       for (let k = 0; k < orderedArms.length; k++) {
         const armIdx = orderedArms[k].idx;
@@ -312,15 +312,15 @@ export function synthesizeSignalPlan(junction) {
           permissiveRight: false,
           pedSafe: false,
           pedSafeArms: orderedArms.filter(o => o.idx !== armIdx).map(o => o.idx),
-          minGreen: isMajor ? 11 : 8,
-          baseGreen: isMajor ? 18 : 13,
-          maxGreen: isMajor ? 30 : 22,
+          minGreen: isMajor ? 6 : 5,
+          baseGreen: isMajor ? 13 : 10,
+          maxGreen: isMajor ? 22 : 16,
           yellowSec,
           allRedSec,
         });
       }
     } else {
-      /* Standard 2- or 3-axis phasing with permissive right turns (yielding to opposing 'G' via foe matrix) */
+      /* Standard 2- or 3-axis opposing-through phasing with permissive right turns (yielding via foe matrix) */
       for (let g = 0; g < Math.min(axisGroups.length, 4); g++) {
         const grp = axisGroups[g];
         const isMajor = grp.armIndices.some(i => arms[i].priority >= 4);
@@ -336,9 +336,9 @@ export function synthesizeSignalPlan(junction) {
           permissiveRight: grp.armIndices.length >= 2, // opposing arms present -> right turn is permissive 'g'
           pedSafe: false,
           pedSafeArms: otherArms,
-          minGreen: isMajor ? 12 : 9,
-          baseGreen: isMajor ? 20 : 15,
-          maxGreen: isMajor ? 34 : 25,
+          minGreen: isMajor ? 6 : 5,
+          baseGreen: isMajor ? 16 : 12,
+          maxGreen: isMajor ? 26 : 18,
           yellowSec,
           allRedSec,
         });
@@ -346,8 +346,30 @@ export function synthesizeSignalPlan(junction) {
     }
   }
 
-  /* Verify conflict safety across every phase: if two arms in the same phase have a CROSS conflict
-     between their STRAIGHT movements, split them automatically! */
+  /* Verify conflict safety across every phase using BOTH heading geometry AND the real movement conflictMatrix:
+     if two arms in the same phase have ANY CROSS conflict between movements that would BOTH get protected 'G'
+     (i.e. non-permissive straight/left movements), split them automatically so zero intergreen violations can ever occur! */
+  const _M = junction.movements ? junction.movements.length : 0;
+  const _cm = junction.conflictMatrix;
+  const armsHaveProtectedCrossConflict = (armA, armB, permissiveRight) => {
+    const a0 = arms[armA], a1 = arms[armB];
+    const dot = a0.tx * a1.tx + a0.tz * a1.tz;
+    if (Math.abs(dot) < 0.72) return true;
+    if (_M > 0 && _cm) {
+      for (let ma = 0; ma < _M; ma++) {
+        const mA = junction.movements[ma];
+        if (mA.armIdx !== armA) continue;
+        if (permissiveRight && (mA.turnKind === TURN_RIGHT || mA.turnKind === TURN_UTURN)) continue;
+        for (let mb = 0; mb < _M; mb++) {
+          const mB = junction.movements[mb];
+          if (mB.armIdx !== armB) continue;
+          if (permissiveRight && (mB.turnKind === TURN_RIGHT || mB.turnKind === TURN_UTURN)) continue;
+          if (_cm[ma * _M + mb] === CONFLICT_CROSS) return true;
+        }
+      }
+    }
+    return false;
+  };
   for (let p = 0; p < phases.length; p++) {
     const ph = phases[p];
     if (ph.protectedArms.length < 2) continue;
@@ -357,19 +379,24 @@ export function synthesizeSignalPlan(junction) {
       const candArm = ph.protectedArms[i];
       let hasCrossConflict = false;
       for (let j = 0; j < safe.length; j++) {
-        const a0 = arms[safe[j]], a1 = arms[candArm];
-        const dot = a0.tx * a1.tx + a0.tz * a1.tz;
-        if (Math.abs(dot) < 0.72) { hasCrossConflict = true; break; }
+        if (armsHaveProtectedCrossConflict(safe[j], candArm, ph.permissiveRight)) {
+          hasCrossConflict = true;
+          break;
+        }
       }
       if (hasCrossConflict) splitOut.push(candArm);
       else safe.push(candArm);
     }
     if (splitOut.length) {
       ph.protectedArms = safe;
+      const otherForSplit = [];
+      for (let i = 0; i < nArms; i++) if (!splitOut.includes(i)) otherForSplit.push(i);
       phases.push({
         ...ph,
         id: phases.length,
         protectedArms: splitOut,
+        permissiveRight: splitOut.length >= 2,
+        pedSafeArms: otherForSplit,
       });
     }
   }
@@ -521,10 +548,38 @@ export function buildJunctionTopology({
     if (Math.abs(nA.y - nB.y) > 2.4) continue; // Strict vertical layer isolation!
     if (!isRealJunctionNode(nA) || !isRealJunctionNode(nB)) continue;
     const bothSig = nodeNearSig[a] && nodeNearSig[b];
-    const maxConnLen = bothSig ? 38.0 : 22.0;
+    const maxConnLen = bothSig ? 42.0 : 24.0;
     const dist = Math.hypot(nA.x - nB.x, nA.z - nB.z);
     if (e.pl.L <= maxConnLen && dist <= maxConnLen) {
       unite(a, b);
+    }
+  }
+
+  /* Merge same-elevation divided-carriageway & parallel busway nodes clustered around the same OSM signal
+     (prevents 1-arm busway stubs from splitting away from Thamrin/Sudirman/Harmoni arterial intersections!) */
+  for (let si = 0; si < osmSignals.length; si++) {
+    const s = osmSignals[si];
+    const gx = Math.floor(s.x / NODE_CELL), gz = Math.floor(s.z / NODE_CELL);
+    const localNodes = [];
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const b = nodeGrid.get(nKey(gx + dx, gz + dz));
+        if (!b) continue;
+        for (let k = 0; k < b.length; k++) {
+          const n = b[k];
+          if (n.y > 3.2 || n.y < -1.8) continue;
+          if (!isRealJunctionNode(n)) continue;
+          const allToll = (n.inn.length + n.out.length) > 0 && n.inn.every(e => e.isToll) && n.out.every(e => e.isToll);
+          if (allToll) continue;
+          if (Math.hypot(n.x - s.x, n.z - s.z) <= 24.0) localNodes.push(n);
+        }
+      }
+    }
+    for (let i = 1; i < localNodes.length; i++) {
+      const n0 = localNodes[0], ni = localNodes[i];
+      if (Math.abs(n0.y - ni.y) <= 2.4 && Math.hypot(n0.x - ni.x, n0.z - ni.z) <= 34.0) {
+        unite(n0._idx, ni._idx);
+      }
     }
   }
 
@@ -609,6 +664,7 @@ export function buildJunctionTopology({
       outEdges,
       internalEdges,
       movements: [],
+      movMap: new Map(),
       conflictMatrix: null, // Uint8Array(M * M)
       plan: null,
       maxPriority: 0,
@@ -620,16 +676,23 @@ export function buildJunctionTopology({
       phaseElapsed: 0,
       curGreenTarget: 18,
       phaseVersion: 0,
+      blackout: false,
+      preempt: null,
       /* Live demand & telemetry */
       armQueue: null,
       armWaitSec: null,
       armPedDemand: null,
+      _armQueueF: null,
+      _armPedF: null,
+      _armQueueFresh: null,
+      _armPedFresh: null,
       dischargeCount: 0,
       /* Backward-compatible `sig` shape for legacy consumers (audio-engine.js, etc.) */
       sig: null,
     };
 
-    /* Build incoming approach arms + stop-line geometry + lane turn masks */
+    /* Build incoming approach arms + stop-line geometry + lane turn masks,
+       sorted clockwise by heading so adjacent indices are always neighboring cross-streets */
     for (let i = 0; i < inEdges.length; i++) {
       const e = inEdges[i];
       const L = e.pl.L;
@@ -686,7 +749,11 @@ export function buildJunctionTopology({
         apillBound: false,
       };
       j.arms.push(arm);
-      edgeToJunction.set(e.i, { junction: j, arm });
+    }
+    j.arms.sort((a, b) => normAngle(a.heading - Math.PI * 0.5) - normAngle(b.heading - Math.PI * 0.5) || a.edgeId - b.edgeId);
+    for (let i = 0; i < j.arms.length; i++) {
+      j.arms[i].armIdx = i;
+      edgeToJunction.set(j.arms[i].edgeId, { junction: j, arm: j.arms[i] });
     }
 
     for (let i = 0; i < clNodes.length; i++) clNodes[i]._jid = jId;
@@ -708,7 +775,7 @@ export function buildJunctionTopology({
   for (let si = 0; si < osmSignals.length; si++) {
     const s = osmSignals[si];
     const gx = Math.floor(s.x / J_CELL), gz = Math.floor(s.z / J_CELL);
-    let bestJ = null, bestD = 36;
+    let bestJ = null, bestScore = 44;
     for (let dx = -1; dx <= 1; dx++) {
       for (let dz = -1; dz <= 1; dz++) {
         const b = jGrid.get(nKey(gx + dx, gz + dz));
@@ -716,17 +783,22 @@ export function buildJunctionTopology({
         for (let k = 0; k < b.length; k++) {
           const j = b[k];
           if (j.isElevated) continue;
-          /* Prefer matching exact approach endpoint or junction center */
+          if (!j.arms.some(a => !a.isToll)) continue;
+          /* Prefer matching exact approach endpoint or junction center, strongly preferring
+             real multi-road intersections over 1-arm busway/service stubs */
           let d = Math.hypot(j.x - s.x, j.z - s.z);
           for (let a = 0; a < j.arms.length; a++) {
             const da = Math.hypot(j.arms[a].endX - s.x, j.arms[a].endZ - s.z);
             if (da < d) d = da;
           }
-          if (d < bestD) { bestD = d; bestJ = j; }
+          if (d > 38) continue;
+          const stubPenalty = j.roadCount < 2 ? 28.0 : (j.maxPriority <= 1 ? 10.0 : 0.0);
+          const score = d + stubPenalty;
+          if (score < bestScore) { bestScore = score; bestJ = j; }
         }
       }
     }
-    if (bestJ && bestJ.arms.some(a => !a.isToll)) {
+    if (bestJ) {
       /* Deduplicate multiple OSM nodes belonging to the same signalized junction (e.g. dual carriageway) */
       const isDup = bestJ.osmSigNodes.some(prev => Math.hypot(prev.x - s.x, prev.z - s.z) < 6.0);
       if (isDup) {
@@ -775,6 +847,43 @@ export function buildJunctionTopology({
   bindSignNodes(stopNodes, CTRL_STOP);
   bindSignNodes(giveWayNodes, CTRL_GIVE_WAY);
 
+  /* Promote major unsignalized multi-arterial ground intersections (>= 2 crossing trunk/primary/secondary axes
+     separated by >= 40 deg, >= 2 non-toll arterial arms, no explicit STOP/GIVE_WAY signs, not overlapping an
+     existing signalized junction within 38 m) so Jakarta's divided dual-carriageway arterial grid (Patung Kuda,
+     SCBD 4-ways, Sudirman-Karet/Benhil, Monas NW/NE) runs coordinated APILL control without promoting ramps or
+     arterial-vs-residential side streets. */
+  const _sigPts = [];
+  for (let i = 0; i < junctions.length; i++) {
+    if (junctions[i].control === CTRL_SIGNALIZED) _sigPts.push([junctions[i].x, junctions[i].z]);
+  }
+  let promotedArterialSignals = 0;
+  for (let i = 0; i < junctions.length; i++) {
+    const j = junctions[i];
+    if (j.control === CTRL_SIGNALIZED || j.isElevated || j.roadCount < 2) continue;
+    const nonToll = j.arms.filter(a => !a.isToll);
+    if (nonToll.length < 2) continue;
+    if (nonToll.some(a => a.control === CTRL_STOP || a.control === CTRL_GIVE_WAY)) continue;
+    const artArms = nonToll.filter(a => a.priority >= 4 && !a.isBus && !String(a.roadClass || '').endsWith('_link'));
+    if (artArms.length < 2) continue;
+    const artAxes = [];
+    for (let a = 0; a < artArms.length; a++) {
+      const h = artArms[a].heading;
+      if (!artAxes.some(ref => angleDiffAbs(h, ref) < 0.70 || angleDiffAbs(h, ref + Math.PI) < 0.70)) {
+        artAxes.push(h);
+      }
+    }
+    if (artAxes.length < 2) continue;
+    let tooCloseSig = false;
+    for (let k = 0; k < _sigPts.length; k++) {
+      if (Math.hypot(_sigPts[k][0] - j.x, _sigPts[k][1] - j.z) < 38.0) { tooCloseSig = true; break; }
+    }
+    if (tooCloseSig) continue;
+    j.control = CTRL_SIGNALIZED;
+    j.promotedArterial = true;
+    _sigPts.push([j.x, j.z]);
+    promotedArterialSignals++;
+  }
+
   /* Build Movement Connectivity, Conflict Matrix, Signal Plans & Unsignalized Right-of-Way */
   const signalizedJunctions = [];
   const unsignalizedJunctions = [];
@@ -797,7 +906,7 @@ export function buildJunctionTopology({
         const turnKind = classifyTurnKind(arm.tx, arm.tz, pOut[2], pOut[3]);
         if (isTurnRestricted(arm.roadId, eOut.r?.id, turnKind, turnRestrictions)) continue;
         const mIdx = j.movements.length;
-        j.movements.push({
+        const movRec = {
           id: mIdx,
           armIdx: ai,
           inEdgeId: eIn.i,
@@ -812,7 +921,9 @@ export function buildJunctionTopology({
           p1x: pOut[0],
           p1z: pOut[1],
           priority: arm.priority,
-        });
+        };
+        j.movements.push(movRec);
+        j.movMap.set(eIn.i * 131072 + eOut.i, movRec);
       }
     }
 
@@ -832,6 +943,10 @@ export function buildJunctionTopology({
     j.armQueue = new Uint16Array(j.arms.length);
     j.armWaitSec = new Float32Array(j.arms.length);
     j.armPedDemand = new Uint16Array(j.arms.length);
+    j._armQueueF = new Float32Array(j.arms.length);
+    j._armPedF = new Float32Array(j.arms.length);
+    j._armQueueFresh = new Uint8Array(j.arms.length);
+    j._armPedFresh = new Uint8Array(j.arms.length);
 
     /* Finalize Signalized vs Unsignalized Control */
     const nonTollArms = j.arms.filter(a => !a.isToll);
@@ -901,6 +1016,7 @@ export function buildJunctionTopology({
     if (crosswalks && crosswalks.length) {
       for (let xi = 0; xi < crosswalks.length; xi++) {
         const xw = crosswalks[xi];
+        if (!xw || xw.uncontrolled) continue;
         const mx = xw.mid?.[0] ?? xw.x, mz = xw.mid?.[1] ?? xw.z;
         if (!Number.isFinite(mx) || !Number.isFinite(mz)) continue;
         const d = Math.hypot(mx - j.x, mz - j.z);
@@ -934,6 +1050,7 @@ export function buildJunctionTopology({
       mappedOsmSignals,
       duplicatedOsmSignals,
       orphanedOsmSignals,
+      promotedArterialSignals,
       signalizedCount: signalizedJunctions.length,
       unsignalizedCount: unsignalizedJunctions.length,
     },
@@ -954,10 +1071,37 @@ export function buildJunctionTopology({
 export class UnifiedJunctionController {
   constructor(topology) {
     this.topology = topology;
-    this.junctions = topology.junctions;
-    this.signalized = topology.signalizedJunctions;
-    this.unsignalized = topology.unsignalizedJunctions;
-    this.edgeToJunction = topology.edgeToJunction;
+    this.junctions = topology.junctions || [];
+    this.signalized = topology.signalizedJunctions || this.junctions.filter(j => j.control === CTRL_SIGNALIZED);
+    this.unsignalized = topology.unsignalizedJunctions || this.junctions.filter(j => j.control !== CTRL_SIGNALIZED);
+    this.edgeToJunction = topology.edgeToJunction || new Map();
+    for (let i = 0; i < this.junctions.length; i++) {
+      const j = this.junctions[i];
+      const nArms = j.arms ? j.arms.length : 0;
+      if (!j.armQueue) j.armQueue = new Uint16Array(nArms);
+      if (!j.armWaitSec) j.armWaitSec = new Float32Array(nArms);
+      if (!j.armPedDemand) j.armPedDemand = new Uint16Array(nArms);
+      if (!j._armQueueF) j._armQueueF = new Float32Array(nArms);
+      if (!j._armPedF) j._armPedF = new Float32Array(nArms);
+      if (!j._armQueueFresh) j._armQueueFresh = new Uint8Array(nArms);
+      if (!j._armPedFresh) j._armPedFresh = new Uint8Array(nArms);
+      if (!j.movMap && j.movements) {
+        j.movMap = new Map();
+        for (let mi = 0; mi < j.movements.length; mi++) {
+          const mv = j.movements[mi];
+          j.movMap.set(mv.inEdge.i * 131072 + mv.outEdge.i, mv);
+        }
+      }
+      if (j.phaseElapsed === undefined) j.phaseElapsed = 0;
+      if (j.plan && j.plan.phases && j.arms) {
+        for (let ai = 0; ai < j.arms.length; ai++) {
+          if (j.arms[ai].phaseIdx === undefined) {
+            const pIdx = j.plan.phases.findIndex(p => p.protectedArms && p.protectedArms.includes(ai));
+            if (pIdx >= 0) j.arms[ai].phaseIdx = pIdx;
+          }
+        }
+      }
+    }
 
     /* Per-junction active box reservations: Map<junctionId, Array<{ uid, movId, outEdgeId, enterT, pri }>> */
     this.reservations = new Map();
@@ -965,6 +1109,12 @@ export class UnifiedJunctionController {
     this._waitFor = new Map();    // vehUid -> blockerUid
     this._stallSec = new Map();   // vehUid -> accumulated non-red stall seconds
     this._priorityTokens = new Map(); // junctionId -> { uid, expireT }
+    this._outageFn = null;
+    this._outageZones = null;
+    this._boxOutTmp = { allowed: true, reason: 'no_junction', blockerUid: -1 };
+    this._dlVisited = new Set();
+    this._dlPath = [];
+    this._dlInPath = new Map();
     this.simTime = 0;
 
     /* Empirical telemetry */
@@ -977,10 +1127,93 @@ export class UnifiedJunctionController {
       deadlockCyclesDetected: 0,
       deadlocksResolvedByReroute: 0,
       deadlocksResolvedByPriority: 0,
+      deadlocksResolvedByCycleBreak: 0,
+      phantomReservationsCleared: 0,
+      emergencyPreemptions: 0,
+      blackoutJunctions: 0,
       spillbackHolds: 0,
       boxReservationsGranted: 0,
       boxReservationsDenied: 0,
     };
+  }
+
+  /**
+   * Configure power outage / blackout query (function `(x, z) => boolean` or array of `{ x, z, r|radius }`).
+   * Signalized junctions inside an outage zone enter flashing/dark all-way yield mode automatically.
+   */
+  setOutageQuery(fnOrZones) {
+    if (typeof fnOrZones === 'function') {
+      this._outageFn = fnOrZones;
+      this._outageZones = null;
+    } else if (Array.isArray(fnOrZones)) {
+      this._outageZones = fnOrZones;
+      this._outageFn = null;
+    } else {
+      this._outageFn = null;
+      this._outageZones = null;
+    }
+  }
+
+  _evalOutageAt(x, z) {
+    if (this._outageFn) {
+      const res = this._outageFn(x, z);
+      return typeof res === 'number' ? res > 0.25 : Boolean(res);
+    }
+    const zones = this._outageZones;
+    if (!zones || !zones.length) return false;
+    for (let i = 0; i < zones.length; i++) {
+      const o = zones[i];
+      if (!o) continue;
+      const r = o.r ?? o.radius ?? 0;
+      if (r <= 0) continue;
+      const dx = x - (o.x ?? o.cx ?? 0), dz = z - (o.z ?? o.cz ?? 0);
+      if (dx * dx + dz * dz <= r * r) return true;
+    }
+    return false;
+  }
+
+  setJunctionBlackout(junctionId, active) {
+    const j = this.junctions[junctionId];
+    if (!j) return;
+    const next = Boolean(active);
+    j._manualBlackout = next;
+    if (j.blackout !== next) {
+      j.blackout = next;
+      j.phaseVersion++;
+    }
+  }
+
+  isJunctionBlackout(junctionId) {
+    const j = this.junctions[junctionId];
+    return Boolean(j && j.blackout);
+  }
+
+  /**
+   * Request safe emergency green-wave preemption (Patwal / Ambulance / Damkar / Tow with active siren).
+   * Preserves mandatory yellow + all-red intergreen clearance before switching to the requested arm's phase.
+   */
+  requestEmergencyPreemption(junctionId, armIdx, uid, holdSec = 6.0) {
+    const j = this.junctions[junctionId];
+    if (!j || j.control !== CTRL_SIGNALIZED || !j.plan || j.blackout) return false;
+    if (armIdx < 0 || armIdx >= j.arms.length) return false;
+    const exp = this.simTime + Math.max(1.5, Math.min(18.0, holdSec));
+    if (!j.preempt || j.preempt.uid !== uid || j.preempt.armIdx !== armIdx) {
+      this.stats.emergencyPreemptions++;
+    }
+    if (!j.preempt) {
+      j.preempt = { armIdx, uid, expireT: exp };
+    } else {
+      j.preempt.armIdx = armIdx;
+      j.preempt.uid = uid;
+      j.preempt.expireT = Math.max(j.preempt.expireT, exp);
+    }
+    return true;
+  }
+
+  clearEmergencyPreemption(junctionId, uid) {
+    const j = this.junctions[junctionId];
+    if (!j || !j.preempt) return;
+    if (uid === undefined || j.preempt.uid === uid) j.preempt = null;
   }
 
   /**
@@ -989,8 +1222,11 @@ export class UnifiedJunctionController {
   recordApproachQueue(junctionId, armIdx, queueCount, maxWaitSec = 0) {
     const j = this.junctions[junctionId];
     if (!j || !j.armQueue || armIdx < 0 || armIdx >= j.armQueue.length) return;
-    j.armQueue[armIdx] = queueCount;
-    j.armWaitSec[armIdx] = maxWaitSec;
+    const q = Math.max(0, queueCount | 0);
+    j.armQueue[armIdx] = q;
+    if (j._armQueueF) j._armQueueF[armIdx] = q;
+    j.armWaitSec[armIdx] = q > 0 ? Math.max(0, maxWaitSec) : 0;
+    if (j._armQueueFresh) j._armQueueFresh[armIdx] = 1;
   }
 
   /**
@@ -999,24 +1235,89 @@ export class UnifiedJunctionController {
   recordPedestrianDemand(junctionId, armIdx, waitingCount) {
     const j = this.junctions[junctionId];
     if (!j || !j.armPedDemand || armIdx < 0 || armIdx >= j.armPedDemand.length) return;
-    j.armPedDemand[armIdx] = waitingCount;
+    const p = Math.max(0, waitingCount | 0);
+    j.armPedDemand[armIdx] = p;
+    if (j._armPedF) j._armPedF[armIdx] = p;
+    if (j._armPedFresh) j._armPedFresh[armIdx] = 1;
+  }
+
+  clearPedestrianDemand(junctionId, armIdx = -1) {
+    const j = this.junctions[junctionId];
+    if (!j || !j.armPedDemand) return;
+    if (armIdx >= 0 && armIdx < j.armPedDemand.length) {
+      j.armPedDemand[armIdx] = 0;
+      if (j._armPedF) j._armPedF[armIdx] = 0;
+      if (j._armPedFresh) j._armPedFresh[armIdx] = 0;
+    } else {
+      j.armPedDemand.fill(0);
+      if (j._armPedF) j._armPedF.fill(0);
+      if (j._armPedFresh) j._armPedFresh.fill(0);
+    }
   }
 
   /**
    * Advance all signalized junction controllers by `dt` seconds with adaptive actuated timing,
-   * strict yellow + all-red intergreen enforcement, and stale reservation pruning.
+   * emergency green-wave preemption, blackout all-way yield mode, strict yellow + all-red intergreen
+   * enforcement, real queue/ped demand decay, and stale reservation pruning.
    */
-  step(dt, rushFactor = 0) {
+  step(dt, rushFactor = 0, outageOverride = null) {
     if (dt <= 0) return;
     this.simTime += dt;
     const rush = clamp(rushFactor || 0, 0, 1);
+    if (outageOverride !== null) this.setOutageQuery(outageOverride);
+    const hasOutageQuery = Boolean(this._outageFn || (this._outageZones && this._outageZones.length));
+    let blackoutCount = 0;
+    const qDecay = Math.max(0.12, dt * 1.45);
+    const pDecay = Math.max(0.20, dt * 2.25);
 
     for (let i = 0; i < this.signalized.length; i++) {
       const j = this.signalized[i];
       const plan = j.plan;
       if (!plan || !plan.phases.length) continue;
+
+      const inOutage = Boolean(j._manualBlackout || (hasOutageQuery && this._evalOutageAt(j.x, j.z)));
+      if (j.blackout !== inOutage) {
+        j.blackout = inOutage;
+        j.phaseVersion++;
+      }
+      if (j.blackout) {
+        blackoutCount++;
+        j.phaseElapsed += dt;
+        j.preempt = null;
+        for (let a = 0; a < j.arms.length; a++) {
+          j.armQueue[a] = 0;
+          j.armWaitSec[a] = 0;
+          j.armPedDemand[a] = 0;
+          if (j._armQueueF) j._armQueueF[a] = 0;
+          if (j._armPedF) j._armPedF[a] = 0;
+        }
+        continue;
+      }
+
+      /* Immediately zero empty approaches whose edge currently carries zero vehicles */
+      for (let a = 0; a < j.arms.length; a++) {
+        const armE = j.arms[a].edge;
+        if (armE && armE._vehCnt === 0) {
+          j.armQueue[a] = 0;
+          j.armWaitSec[a] = 0;
+          if (j._armQueueF) j._armQueueF[a] = 0;
+          if (j._armQueueFresh) j._armQueueFresh[a] = 0;
+        }
+      }
+
       const ph = plan.phases[j.phaseIdx];
       j.phaseElapsed += dt;
+
+      /* Active emergency green-wave preemption target phase */
+      let preemptPhaseIdx = -1;
+      if (j.preempt) {
+        if (this.simTime >= j.preempt.expireT) {
+          j.preempt = null;
+        } else {
+          const pArm = j.arms[j.preempt.armIdx];
+          if (pArm) preemptPhaseIdx = pArm.phaseIdx;
+        }
+      }
 
       if (j.subState === 'G') {
         /* Adaptive actuated green timing:
@@ -1032,7 +1333,13 @@ export class UnifiedJunctionController {
         /* Rush hour moderately extends base green to reduce lost intergreen time, capped strictly by maxGreen */
         const rushBonus = rush * 5.0;
         let tgt = clamp(ph.baseGreen + rushBonus, ph.minGreen, ph.maxGreen);
-        if (activeQ >= 3 && otherWait < 28 && pedWaiting < 4) {
+        if (preemptPhaseIdx === j.phaseIdx) {
+          /* Hold green wave while emergency responder clears this phase */
+          tgt = Math.min(ph.maxGreen + 12.0, Math.max(tgt, j.phaseElapsed + 2.5));
+        } else if (preemptPhaseIdx >= 0 && j.phaseElapsed >= Math.min(3.0, ph.minGreen)) {
+          /* Safely cut non-emergency green early into yellow -> all-red -> emergency phase */
+          tgt = j.phaseElapsed;
+        } else if (activeQ >= 3 && otherWait < 28 && pedWaiting < 4) {
           tgt = Math.min(ph.maxGreen, tgt + Math.min(8.0, activeQ * 1.1));
           if (j.phaseElapsed > ph.baseGreen + rushBonus && j.curGreenTarget < tgt) {
             this.stats.adaptiveExtensions++;
@@ -1060,7 +1367,18 @@ export class UnifiedJunctionController {
       } else {
         /* Mandatory All-Red intergreen clearance ('R'): guarantees box clears before conflicting green! */
         if (j.phaseElapsed >= ph.allRedSec) {
-          j.phaseIdx = (j.phaseIdx + 1) % plan.phases.length;
+          /* Clear pedestrian demand on arms that were served during the finishing phase */
+          for (let a = 0; a < j.arms.length; a++) {
+            const servedPed = ph.pedSafe || (!ph.protectedArms.includes(a) && (!ph.pedSafeArms || ph.pedSafeArms.includes(a)));
+            if (servedPed) {
+              j.armPedDemand[a] = 0;
+              if (j._armPedF) j._armPedF[a] = 0;
+              if (j._armPedFresh) j._armPedFresh[a] = 0;
+            }
+          }
+          j.phaseIdx = (preemptPhaseIdx >= 0 && preemptPhaseIdx < plan.phases.length)
+            ? preemptPhaseIdx
+            : ((j.phaseIdx + 1) % plan.phases.length);
           j.subState = 'G';
           j.phaseElapsed = 0;
           j.curGreenTarget = plan.phases[j.phaseIdx].baseGreen;
@@ -1069,17 +1387,40 @@ export class UnifiedJunctionController {
         }
       }
 
-      /* Decay per-tick queue/ped counters smoothly (re-populated by active traffic/ped loops) */
+      /* Decay stale queue & pedestrian counters genuinely (re-populated by active traffic/ped loops) */
       for (let a = 0; a < j.arms.length; a++) {
-        if (j.armQueue[a] > 0) j.armQueue[a] = Math.max(0, j.armQueue[a] - 0);
+        if (j._armQueueF && j._armQueueF[a] > 0) {
+          if (j._armQueueFresh[a]) {
+            j._armQueueFresh[a] = 0;
+          } else {
+            j._armQueueF[a] = Math.max(0, j._armQueueF[a] - qDecay);
+            j.armQueue[a] = Math.floor(j._armQueueF[a] + 1e-4);
+            if (j.armQueue[a] === 0) j.armWaitSec[a] = 0;
+            else j.armWaitSec[a] = Math.max(0, j.armWaitSec[a] - dt * 1.5);
+          }
+        } else if (j.armQueue[a] > 0) {
+          j.armQueue[a] = Math.max(0, j.armQueue[a] - Math.max(1, Math.round(qDecay)));
+          if (j.armQueue[a] === 0) j.armWaitSec[a] = 0;
+        }
+        if (j._armPedF && j._armPedF[a] > 0) {
+          if (j._armPedFresh[a]) {
+            j._armPedFresh[a] = 0;
+          } else {
+            j._armPedF[a] = Math.max(0, j._armPedF[a] - pDecay);
+            j.armPedDemand[a] = Math.floor(j._armPedF[a] + 1e-4);
+          }
+        } else if (j.armPedDemand[a] > 0) {
+          j.armPedDemand[a] = Math.max(0, j.armPedDemand[a] - Math.max(1, Math.round(pDecay)));
+        }
       }
     }
+    this.stats.blackoutJunctions = blackoutCount;
 
-    /* Prune stale box reservations (> 8 s) and expired deadlock priority tokens */
+    /* Prune stale box reservations (> 6.0 s) and expired deadlock priority tokens */
     for (const [jId, list] of this.reservations) {
       let write = 0;
       for (let k = 0; k < list.length; k++) {
-        if (this.simTime - list[k].enterT < 8.0) list[write++] = list[k];
+        if (this.simTime - list[k].enterT < 6.0) list[write++] = list[k];
       }
       list.length = write;
       if (write === 0) this.reservations.delete(jId);
@@ -1091,26 +1432,29 @@ export class UnifiedJunctionController {
 
   /**
    * Authoritative vehicle movement signal: returns 'G' | 'g' | 'y' | 'r'.
+   * During power blackout returns permissive all-way yield 'g' (never frozen red, never blind 'G').
    * Guarantees zero simultaneous conflicting 'G' movements at any instant.
    */
   getMovementSignal(junctionId, armIdx, turnKind = TURN_STRAIGHT) {
     const j = this.junctions[junctionId];
     if (!j || j.control !== CTRL_SIGNALIZED || !j.plan) return 'G';
+    if (j.blackout) return 'g';
     if (j.subState === 'R') return 'r'; // Strict All-Red clearance!
     const ph = j.plan.phases[j.phaseIdx];
     if (!ph || !ph.protectedArms.includes(armIdx)) return 'r';
     if (j.subState === 'y') return 'y';
-    if (turnKind === TURN_RIGHT && ph.permissiveRight) return 'g';
+    if ((turnKind === TURN_RIGHT || turnKind === TURN_UTURN) && ph.permissiveRight) return 'g';
     return 'G';
   }
 
   /**
-   * Authoritative pedestrian crossing signal at a junction arm: returns 'G' (walk) | 'y' (flashing clearance) | 'r' (stop).
+   * Authoritative pedestrian crossing signal at a junction arm: returns 'G' (walk) | 'y' (flashing clearance/yield) | 'r' (stop).
    * Strictly mutually exclusive with any vehicle phase protecting `armIdx`!
    */
   getPedestrianSignal(junctionId, armIdx = 0) {
     const j = this.junctions[junctionId];
     if (!j || j.control !== CTRL_SIGNALIZED || !j.plan) return 'G';
+    if (j.blackout) return 'y';
     if (j.subState === 'R') return 'r';
     const ph = j.plan.phases[j.phaseIdx];
     if (!ph) return 'r';
@@ -1127,10 +1471,14 @@ export class UnifiedJunctionController {
    * Authoritative 3D APILL head visual snapshot for one incoming arm (read 1:1 by GPU instanced APILL).
    */
   getArmVisualState(junctionId, armIdx) {
+    const j = this.junctions[junctionId];
+    if (j && j.blackout) {
+      const blinkOn = (Math.floor(this.simTime * 1.8) & 1) === 0;
+      return { veh: blinkOn ? 'y' : 'off', ped: 'off', blackout: true, countdownSec: 0, phaseVersion: j.phaseVersion };
+    }
     const vehRaw = this.getMovementSignal(junctionId, armIdx, TURN_STRAIGHT);
     const veh = vehRaw === 'G' || vehRaw === 'g' ? 'g' : vehRaw === 'y' ? 'y' : 'r';
     const ped = this.getPedestrianSignal(junctionId, armIdx);
-    const j = this.junctions[junctionId];
     let countdownSec = 0;
     if (j && j.plan) {
       const ph = j.plan.phases[j.phaseIdx];
@@ -1138,7 +1486,7 @@ export class UnifiedJunctionController {
       else if (j.subState === 'y') countdownSec = Math.max(0, ph.yellowSec - j.phaseElapsed);
       else countdownSec = Math.max(0, ph.allRedSec - j.phaseElapsed);
     }
-    return { veh, ped, countdownSec, phaseVersion: j ? j.phaseVersion : 0 };
+    return { veh, ped, blackout: false, countdownSec, phaseVersion: j ? j.phaseVersion : 0 };
   }
 
   /**
@@ -1148,24 +1496,155 @@ export class UnifiedJunctionController {
     if (!sig) return 'g';
     const j = sig.junction || (sig.junctionId !== undefined ? this.junctions[sig.junctionId] : null);
     if (!j || !j.plan) return 'g';
+    if (j.blackout) return 'y';
     if (j.subState === 'R') return 'r';
     const ph = j.plan.phases[j.phaseIdx];
     if (!ph) return 'r';
-    /* Match either phase index OR arm belonging to phase `grp` */
+    /* `grp` is the arm's primary `phaseIdx` (`e.light.grp`) — never index `j.arms[grp]`! */
     if (j.phaseIdx === grp) return j.subState === 'y' ? 'y' : 'g';
-    const arm = j.arms[grp];
-    if (arm && ph.protectedArms.includes(arm.armIdx)) return j.subState === 'y' ? 'y' : 'g';
     return 'r';
   }
 
   /**
+   * Zero-GC hot-loop box reservation check writing into pre-allocated `out = { allowed, reason, blockerUid }`.
+   */
+  requestBoxReservationFast(
+    out,
+    junctionId,
+    armIdx,
+    inEdgeId,
+    outEdgeId,
+    turnKind,
+    uid,
+    downstreamFreeM,
+    vehLenM,
+    minStandGapM,
+    stopHoldSec,
+    vehPriority,
+    hasPedInCrosswalk,
+    isEmergency = false,
+  ) {
+    out.blockerUid = -1;
+    const j = this.junctions[junctionId];
+    if (!j) {
+      out.allowed = true;
+      out.reason = 'no_junction';
+      return out;
+    }
+    const arm = j.arms[armIdx];
+
+    /* 1) Pedestrian protection invariant: never enter an occupied crosswalk! */
+    if (hasPedInCrosswalk) {
+      this.stats.boxReservationsDenied++;
+      out.allowed = false;
+      out.reason = 'ped_in_crosswalk';
+      return out;
+    }
+
+    /* 2) Downstream capacity spillback guard (SUMO keep-clear box invariant) */
+    if (downstreamFreeM < vehLenM + minStandGapM) {
+      this.stats.spillbackHolds++;
+      this.stats.boxReservationsDenied++;
+      out.allowed = false;
+      out.reason = 'downstream_full';
+      return out;
+    }
+
+    /* 3) Signalized vs Blackout All-Way Yield vs Unsignalized control */
+    if (j.control === CTRL_SIGNALIZED) {
+      if (j.blackout) {
+        if (!isEmergency && stopHoldSec < 0.45) {
+          this.stats.boxReservationsDenied++;
+          out.allowed = false;
+          out.reason = 'blackout_yield_hold';
+          return out;
+        }
+      } else {
+        const sig = this.getMovementSignal(junctionId, armIdx, turnKind);
+        if (sig === 'r' && !isEmergency) {
+          this.stats.boxReservationsDenied++;
+          out.allowed = false;
+          out.reason = 'signal_red';
+          return out;
+        }
+        if (sig === 'y' && !isEmergency) {
+          this.stats.boxReservationsDenied++;
+          out.allowed = false;
+          out.reason = 'signal_yellow';
+          return out;
+        }
+      }
+    } else if (arm && arm.control === CTRL_STOP && !isEmergency && stopHoldSec < 0.65) {
+      this.stats.boxReservationsDenied++;
+      out.allowed = false;
+      out.reason = 'stop_sign_hold';
+      return out;
+    }
+
+    /* O(1) movement record lookup for foe-matrix check */
+    let mov = j.movMap ? j.movMap.get(inEdgeId * 131072 + outEdgeId) : null;
+    if (!mov && !j.movMap) {
+      for (let i = 0; i < j.movements.length; i++) {
+        const m = j.movements[i];
+        if (m.inEdgeId === inEdgeId && m.outEdgeId === outEdgeId) { mov = m; break; }
+      }
+    }
+    const movId = mov ? mov.id : -1;
+
+    /* 4) Foe conflict matrix check against vehicles currently inside the junction box */
+    const occ = this.reservations.get(junctionId);
+    const M = j.movements.length;
+    const tok = this._priorityTokens.get(junctionId);
+    const hasToken = Boolean(tok && tok.uid === uid && this.simTime < tok.expireT);
+    const effPri = isEmergency ? Math.max(vehPriority, 12) : vehPriority;
+
+    if (occ && occ.length && movId >= 0) {
+      for (let i = 0; i < occ.length; i++) {
+        const o = occ[i];
+        if (o.uid === uid) {
+          out.allowed = true;
+          out.reason = 'already_reserved';
+          return out;
+        }
+        if (o.movId < 0 || o.movId >= M) continue;
+        const conf = j.conflictMatrix[movId * M + o.movId];
+        if (conf === CONFLICT_CROSS) {
+          /* Priority deadlock token can break a mutual CONFLICT_CROSS stall ONLY when the blocker is
+             itself stalled in the wait-for graph or stale (> 3.2s), never cutting across an actively moving foe! */
+          const oStalled = hasToken && (this._waitFor.has(o.uid) || (this.simTime - o.enterT) > 3.2);
+          if (!oStalled) {
+            this.stats.boxReservationsDenied++;
+            out.allowed = false;
+            out.reason = 'foe_crossing_occupied';
+            out.blockerUid = o.uid;
+            return out;
+          }
+        } else if (conf === CONFLICT_MERGE && !hasToken && !isEmergency && (o.pri >= effPri || o.uid < uid)) {
+          this.stats.boxReservationsDenied++;
+          out.allowed = false;
+          out.reason = 'foe_merge_occupied';
+          out.blockerUid = o.uid;
+          return out;
+        }
+      }
+    }
+
+    /* Grant reservation! */
+    if (!occ) this.reservations.set(junctionId, [{ uid, movId, outEdgeId, enterT: this.simTime, pri: effPri }]);
+    else {
+      let found = false;
+      for (let i = 0; i < occ.length; i++) if (occ[i].uid === uid) { occ[i].enterT = this.simTime; found = true; break; }
+      if (!found) occ.push({ uid, movId, outEdgeId, enterT: this.simTime, pri: effPri });
+    }
+    j.dischargeCount++;
+    this.stats.boxReservationsGranted++;
+    out.allowed = true;
+    out.reason = hasToken ? 'priority_token' : (isEmergency ? 'emergency_reserved' : 'reserved');
+    return out;
+  }
+
+  /**
    * Request intersection box reservation before a vehicle crosses the stop line.
-   * Checks:
-   *   1. Downstream exit capacity (anti-box-blocking spillback).
-   *   2. Authoritative signal aspect ('G' / 'g' / 'y' / 'r').
-   *   3. Unsignalized STOP / GIVE_WAY rules.
-   *   4. Movement conflict matrix against current box occupants (zero simultaneous crossing occupancy!).
-   *   5. Deadlock priority token override (only when exit is physically clear).
    */
   requestBoxReservation({
     junctionId,
@@ -1180,85 +1659,31 @@ export class UnifiedJunctionController {
     stopHoldSec = 0,
     vehPriority = 1,
     hasPedInCrosswalk = false,
+    isEmergency = false,
   }) {
-    const j = this.junctions[junctionId];
-    if (!j) return { allowed: true, reason: 'no_junction' };
-    const arm = j.arms[armIdx];
-
-    /* 1) Pedestrian protection invariant: never enter an occupied crosswalk! */
-    if (hasPedInCrosswalk) {
-      this.stats.boxReservationsDenied++;
-      return { allowed: false, reason: 'ped_in_crosswalk' };
-    }
-
-    /* 2) Downstream capacity spillback guard (SUMO keep-clear box invariant) */
-    if (downstreamFreeM < vehLenM + minStandGapM) {
-      this.stats.spillbackHolds++;
-      this.stats.boxReservationsDenied++;
-      return { allowed: false, reason: 'downstream_full' };
-    }
-
-    /* 3) Signalized vs Unsignalized control */
-    if (j.control === CTRL_SIGNALIZED) {
-      const sig = this.getMovementSignal(junctionId, armIdx, turnKind);
-      if (sig === 'r') {
-        this.stats.boxReservationsDenied++;
-        return { allowed: false, reason: 'signal_red' };
-      }
-      if (sig === 'y') {
-        this.stats.boxReservationsDenied++;
-        return { allowed: false, reason: 'signal_yellow' };
-      }
-    } else if (arm && arm.control === CTRL_STOP && stopHoldSec < 0.65) {
-      this.stats.boxReservationsDenied++;
-      return { allowed: false, reason: 'stop_sign_hold' };
-    }
-
-    /* Find movement record for foe-matrix lookup */
-    let mov = null;
-    for (let i = 0; i < j.movements.length; i++) {
-      const m = j.movements[i];
-      if (m.inEdgeId === inEdgeId && m.outEdgeId === outEdgeId) { mov = m; break; }
-    }
-    const movId = mov ? mov.id : -1;
-
-    /* 4) Foe conflict matrix check against vehicles currently inside the junction box */
-    const occ = this.reservations.get(junctionId);
-    const M = j.movements.length;
-    const tok = this._priorityTokens.get(junctionId);
-    const hasToken = tok && tok.uid === uid && this.simTime < tok.expireT;
-
-    if (occ && occ.length && movId >= 0) {
-      for (let i = 0; i < occ.length; i++) {
-        const o = occ[i];
-        if (o.uid === uid) return { allowed: true, reason: 'already_reserved' };
-        if (o.movId < 0 || o.movId >= M) continue;
-        const conf = j.conflictMatrix[movId * M + o.movId];
-        if (conf === CONFLICT_CROSS) {
-          this.stats.boxReservationsDenied++;
-          return { allowed: false, reason: 'foe_crossing_occupied', blockerUid: o.uid };
-        }
-        if (conf === CONFLICT_MERGE && !hasToken && (o.pri >= vehPriority || o.uid < uid)) {
-          this.stats.boxReservationsDenied++;
-          return { allowed: false, reason: 'foe_merge_occupied', blockerUid: o.uid };
-        }
-      }
-    }
-
-    /* Grant reservation! */
-    if (!occ) this.reservations.set(junctionId, [{ uid, movId, outEdgeId, enterT: this.simTime, pri: vehPriority }]);
-    else {
-      let found = false;
-      for (let i = 0; i < occ.length; i++) if (occ[i].uid === uid) { occ[i].enterT = this.simTime; found = true; break; }
-      if (!found) occ.push({ uid, movId, outEdgeId, enterT: this.simTime, pri: vehPriority });
-    }
-    j.dischargeCount++;
-    this.stats.boxReservationsGranted++;
-    return { allowed: true, reason: hasToken ? 'priority_token' : 'reserved' };
+    const r = this.requestBoxReservationFast(
+      this._boxOutTmp,
+      junctionId,
+      armIdx,
+      inEdgeId,
+      outEdgeId,
+      turnKind,
+      uid,
+      downstreamFreeM,
+      vehLenM,
+      minStandGapM,
+      stopHoldSec,
+      vehPriority,
+      hasPedInCrosswalk,
+      isEmergency,
+    );
+    return r.blockerUid >= 0
+      ? { allowed: r.allowed, reason: r.reason, blockerUid: r.blockerUid }
+      : { allowed: r.allowed, reason: r.reason };
   }
 
   /**
-   * Release intersection box reservation once vehicle exits onto downstream edge.
+   * Release intersection box reservation once vehicle exits onto downstream edge or halts behind stopS.
    */
   releaseBoxReservation(junctionId, uid) {
     const occ = this.reservations.get(junctionId);
@@ -1290,23 +1715,26 @@ export class UnifiedJunctionController {
   }
 
   /**
-   * Detect wait-for cycles (`A -> B -> ... -> A`) and prolonged spillback locks.
-   * Returns resolution actions `{ rerouteUids: number[], priorityGrants: Array<{ junctionId, uid }> }`
+   * Detect wait-for cycles (`A -> B -> ... -> A`), CONFLICT_CROSS box standoffs, and prolonged
+   * multi-block gridlock chains. Returns `{ rerouteUids: number[], priorityGrants: Array<{ junctionId, uid }> }`
    * strictly WITHOUT teleportation or physical collision bypass!
    */
   detectAndResolveDeadlocks(vehLookup, maxStallSec = 5.5) {
     const rerouteUids = [];
     const priorityGrants = [];
-    const visited = new Set();
+    const visited = this._dlVisited;
+    const path = this._dlPath;
+    const inPath = this._dlInPath;
+    visited.clear();
 
     for (const [startUid, stallT] of this._stallSec) {
       if (stallT < maxStallSec || visited.has(startUid)) continue;
-      /* Trace wait-for chain up to 16 hops looking for cycle or head blocker */
-      const path = [];
-      const inPath = new Map();
+      /* Trace wait-for chain up to 64 hops to catch multi-block gridlock squares */
+      path.length = 0;
+      inPath.clear();
       let cur = startUid;
       let cycleStart = -1;
-      for (let hop = 0; hop < 16 && cur !== undefined; hop++) {
+      for (let hop = 0; hop < 64 && cur !== undefined; hop++) {
         if (inPath.has(cur)) { cycleStart = inPath.get(cur); break; }
         inPath.set(cur, path.length);
         path.push(cur);
@@ -1317,11 +1745,22 @@ export class UnifiedJunctionController {
       if (cycleStart >= 0) {
         /* True deadlock cycle detected! */
         this.stats.deadlockCyclesDetected++;
-        const cycle = path.slice(cycleStart);
+        const cycleLen = path.length - cycleStart;
+
+        /* 0) First evict phantom box reservations held by any cycle member still stopped behind stopS */
+        for (let i = cycleStart; i < path.length; i++) {
+          const u = path[i];
+          const info = vehLookup ? vehLookup(u) : null;
+          if (info && info.inBox === false && info.resJunctionId >= 0) {
+            this.releaseBoxReservation(info.resJunctionId, u);
+            this.stats.phantomReservationsCleared++;
+          }
+        }
+
         /* 1) Try safe rerouting for any vehicle in the cycle that has an alternate open outgoing edge */
         let resolvedByReroute = false;
-        for (let i = 0; i < cycle.length; i++) {
-          const u = cycle[i];
+        for (let i = cycleStart; i < path.length; i++) {
+          const u = path[i];
           const info = vehLookup ? vehLookup(u) : null;
           if (info && info.canReroute) {
             rerouteUids.push(u);
@@ -1332,12 +1771,15 @@ export class UnifiedJunctionController {
             break;
           }
         }
-        /* 2) Otherwise grant a deterministic temporary priority discharge token to the highest-priority
-              vehicle in the cycle with a physically clear downstream exit (never overriding physical box safety!) */
-        if (!resolvedByReroute) {
-          let bestUid = cycle[0], bestPri = -1, bestJ = -1;
-          for (let i = 0; i < cycle.length; i++) {
-            const u = cycle[i];
+
+        /* 2) Otherwise grant a deterministic temporary priority discharge token to the single
+              highest-priority vehicle in the cycle with a physically clear downstream exit, AND
+              evict stale conflicting reservations of other stalled cycle members in that junction
+              so CONFLICT_CROSS gridlocks untangle cleanly one vehicle at a time! */
+        if (!resolvedByReroute && cycleLen > 0) {
+          let bestUid = path[cycleStart], bestPri = -1, bestJ = -1;
+          for (let i = cycleStart; i < path.length; i++) {
+            const u = path[i];
             const info = vehLookup ? vehLookup(u) : null;
             const pri = info ? (info.priority ?? 1) : 1;
             const okExit = !info || info.downstreamClear !== false;
@@ -1346,19 +1788,36 @@ export class UnifiedJunctionController {
             }
           }
           if (bestJ >= 0) {
-            this._priorityTokens.set(bestJ, { uid: bestUid, expireT: this.simTime + 4.0 });
+            /* Evict competing stalled cycle members' reservations inside bestJ so bestUid clears first */
+            for (let i = cycleStart; i < path.length; i++) {
+              const otherU = path[i];
+              if (otherU !== bestUid) this.releaseBoxReservation(bestJ, otherU);
+            }
+            this._priorityTokens.set(bestJ, { uid: bestUid, expireT: this.simTime + 4.5 });
             priorityGrants.push({ junctionId: bestJ, uid: bestUid });
             this.stats.deadlocksResolvedByPriority++;
+            this.stats.deadlocksResolvedByCycleBreak++;
           }
           this._stallSec.set(bestUid, 0);
         }
-      } else if (stallT >= maxStallSec + 2.0) {
-        /* Long non-cycle spillback stall -> request alternate route around saturated downstream edge */
+      } else if (stallT >= maxStallSec + 1.5) {
+        /* Long non-cycle spillback or cross-block stall -> reroute or clear phantom lock / grant priority */
         const info = vehLookup ? vehLookup(startUid) : null;
+        if (info && info.inBox === false && info.resJunctionId >= 0) {
+          this.releaseBoxReservation(info.resJunctionId, startUid);
+          this.stats.phantomReservationsCleared++;
+        }
         if (info && info.canReroute) {
           rerouteUids.push(startUid);
           this._stallSec.set(startUid, 0);
           this.stats.deadlocksResolvedByReroute++;
+        } else if (info && info.junctionId >= 0 && info.downstreamClear !== false && stallT >= maxStallSec + 3.0) {
+          const blk = this._waitFor.get(startUid);
+          if (blk !== undefined) this.releaseBoxReservation(info.junctionId, blk);
+          this._priorityTokens.set(info.junctionId, { uid: startUid, expireT: this.simTime + 4.0 });
+          priorityGrants.push({ junctionId: info.junctionId, uid: startUid });
+          this._stallSec.set(startUid, 0);
+          this.stats.deadlocksResolvedByPriority++;
         }
       }
     }
@@ -1373,7 +1832,7 @@ export class UnifiedJunctionController {
     let violations = 0;
     for (let i = 0; i < this.signalized.length; i++) {
       const j = this.signalized[i];
-      if (j.subState === 'R') continue;
+      if (j.blackout || j.subState === 'R') continue;
       const M = j.movements.length;
       for (let a = 0; a < M; a++) {
         const mA = j.movements[a];

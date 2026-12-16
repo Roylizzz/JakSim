@@ -4,6 +4,16 @@ import { readFileSync } from 'node:fs';
 import { createResourceRegistry } from '../src/core/resource-registry.js';
 import { advanceFoldMs, createLiquidReveal, panelCrop } from '../src/ui/liquid-reveal.js';
 import { bindHudPanels, bindSegments } from '../src/ui/hud-panels.js';
+import {
+  JAKARTA_SCHEDULE_MODES,
+  buildTrackSvgPaths,
+  computeAdaptiveLegs,
+  computeCurveGeometry,
+  createCurveSelector,
+  curveCrop,
+  evaluateCurveLayout,
+  resolveScheduleIndex,
+} from '../src/ui/curve-selector.js';
 
 class Control extends EventTarget {
   attrs = new Map();
@@ -134,8 +144,114 @@ test('HUD labels start in English across the header, compass, dock, and map', ()
   assert.match(html, /id="scale"><span class="lbl">Scale<\/span>/);
   assert.match(html, /id="compass" aria-label="Reset view to north"/);
   assert.match(html, /id="wx" role="group" aria-label="Weather"/);
-  assert.match(html, /id="daym" role="group" aria-label="Jakarta city schedules"/);
+  assert.match(html, /id="schedBtn"[^>]*aria-label="Jakarta city schedule and events"/);
+  assert.match(html, /id="schedCurve"[^>]*role="listbox"/);
+  assert.match(html, /id="dockMore"[\s\S]*id="dockCity"[\s\S]*id="disaster-panel"/);
   assert.match(html, /<span>Map<\/span><span>N ↑<\/span>/);
+});
+
+test('Slim 34px concentric floating vernier curve hugs #dock top-right corner with 10px gap, curved SVG spine, and mobile bar fallback', () => {
+  assert.equal(JAKARTA_SCHEDULE_MODES.length, 7);
+  assert.equal(resolveScheduleIndex(1, 'none'), 1);
+  assert.equal(resolveScheduleIndex(0, 'ramadan'), 3);
+  assert.equal(resolveScheduleIndex(2, 'sat_nightlife'), 6);
+
+  const dockDesktop = { left: 24, top: 680, right: 340, bottom: 876, width: 316, height: 196 };
+  const btnDesktop = { left: 34, top: 764, right: 330, bottom: 792, width: 296, height: 28 };
+  const gDesk = computeCurveGeometry(dockDesktop, btnDesktop, 1440, 900);
+  assert.equal(gDesk.barMode, false);
+  assert.equal(gDesk.halfW * 2, 34, 'ribbon must remain ultra-slim 34px');
+  assert.equal(gDesk.gap, 10, 'concentric floating air gap must stay 10px (zero sticking neck)');
+  // Exact Euclidean check: inner arc radius R - halfW = 24px clears #dockTog 14px corner by exact 10px!
+  assert.equal(gDesk.R - gDesk.halfW, 24);
+  assert.ok(gDesk.bounds.right - dockDesktop.right <= 54, 'protrusion right of #dock stays ultra-compact (~44px)');
+  assert.ok(dockDesktop.top - gDesk.bounds.top <= 54, 'protrusion above #dock stays ultra-compact (~44px)');
+
+  const paths = buildTrackSvgPaths(gDesk, 1);
+  assert.match(paths.dSpine, /^M .* A 41 41 0 0 1 /, 'curved SVG textPath spine must follow exact R=41 concentric arc');
+  assert.match(paths.dClip, /A 58 58 0 0 1 .* A 24 24 0 0 0 /, 'clipPath must match outer R=58 and inner R=24 concentric walls');
+
+  const slots = evaluateCurveLayout(JAKARTA_SCHEDULE_MODES.length, 3, gDesk, 1);
+  const visible = slots.filter(s => s.visible);
+  assert.ok(visible.length >= 3 && visible.length <= 6, `expected 3..6 visible curved slots, got ${visible.length}`);
+  assert.ok(slots[3].focused && slots[3].opacity > 0.95);
+  assert.ok(slots[3].startOffsetPct > 35 && slots[3].startOffsetPct < 65, 'active item sits right on the -45 deg corner apex');
+
+  // Adaptive leg length: empty side retracts tightly when scrolling to start (0) or end (N-1),
+  // while the populated side stays full length and keeps its neighboring items visible!
+  const legsStart = computeAdaptiveLegs(0, JAKARTA_SCHEDULE_MODES.length, gDesk);
+  const legsMid = computeAdaptiveLegs(3, JAKARTA_SCHEDULE_MODES.length, gDesk);
+  const legsEnd = computeAdaptiveLegs(JAKARTA_SCHEDULE_MODES.length - 1, JAKARTA_SCHEDULE_MODES.length, gDesk);
+  assert.ok(legsStart.legTop <= 16 && legsStart.legRight >= gDesk.legRight - 1, 'at Weekday (0), empty top leg retracts while right leg stays full');
+  assert.ok(legsEnd.legRight <= 16 && legsEnd.legTop >= gDesk.legTop - 1, 'at Sat Night (last), empty right leg retracts while top leg stays full');
+  assert.ok(legsMid.legTop >= gDesk.legTop - 1 && legsMid.legRight >= gDesk.legRight - 1, 'in the middle, both legs stay extended');
+  const slotsStart = evaluateCurveLayout(JAKARTA_SCHEDULE_MODES.length, 0, gDesk, 1, legsStart);
+  assert.ok(slotsStart[0].focused && slotsStart[1].visible && slotsStart[1].opacity > 0.65, 'asymmetric span preserves Friday visibility when top leg is retracted');
+
+  for (const dpr of [1, 1.5, 2, 3]) {
+    const box = curveCrop(gDesk.bounds, dpr, 1440 * dpr, 900 * dpr);
+    assert.ok(box && box.w * box.h <= 768 * 768);
+    assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.w <= 1440 * dpr && box.y + box.h <= 900 * dpr);
+  }
+
+  // Narrow mobile viewport pivots to a 34px floating horizontal vernier bar 10px above #dock
+  const dockMobile = { left: 12, top: 610, right: 378, bottom: 806, width: 366, height: 196 };
+  const gMob = computeCurveGeometry(dockMobile, null, 390, 844);
+  assert.equal(gMob.barMode, true, 'narrow viewport pivots cleanly to floating horizontal vernier bar above #dock');
+  assert.ok(gMob.cy + gMob.halfW <= dockMobile.top - 9, 'mobile bar preserves floating gap above #dock');
+});
+
+test('A2-1 curve selector is strictly scroll-only (click ignored, wheel updates schedule, disposal cleans hooks)', t => {
+  const mkEl = () => {
+    const el = new Control();
+    el.children = [];
+    el.appendChild = (c) => { el.children.push(c); return c; };
+    el.getBoundingClientRect = () => ({ left: 24, top: 680, right: 340, bottom: 876, width: 316, height: 196 });
+    el.style = {};
+    return el;
+  };
+  let hitRibbon = null;
+  globalThis.window = new EventTarget();
+  globalThis.innerWidth = 1440;
+  globalThis.innerHeight = 900;
+  globalThis.matchMedia = () => Object.assign(new EventTarget(), { matches: true });
+  globalThis.document = Object.assign(new EventTarget(), {
+    hidden: false,
+    body: new Control(),
+    createElementNS: (_ns, tag) => {
+      const n = mkEl();
+      n.tagName = tag;
+      const origSet = n.setAttribute.bind(n);
+      n.setAttribute = (k, v) => {
+        origSet(k, v);
+        if (k === 'class' && v === 'sched-hit-ribbon') hitRibbon = n;
+      };
+      return n;
+    },
+  });
+  const resources = createResourceRegistry();
+  t.after(() => {
+    resources.disposeAll();
+    for (const k of ['window', 'document', 'innerWidth', 'innerHeight', 'matchMedia']) delete globalThis[k];
+  });
+  const trigger = mkEl(), container = mkEl(), dock = mkEl();
+  container.hidden = true;
+  const picked = [];
+  const ctx = { resources };
+  const ctrl = createCurveSelector(ctx, { trigger, container, dock, onSelect: it => picked.push(it.id) });
+  trigger.click();
+  assert.equal(ctrl.isOpen(), true);
+  assert.ok(hitRibbon, 'SVG hit ribbon must exist');
+  // Clicking the ribbon must NOT select any schedule item.
+  hitRibbon.dispatchEvent(new Event('click'));
+  assert.deepEqual(picked, [], 'clicks on curved ribbon must be ignored (scroll-only)');
+  // Scrolling wheel down advances from Friday (1) -> CFD (2) -> Ramadan (3).
+  hitRibbon.dispatchEvent(Object.assign(new Event('wheel', { cancelable: true }), { deltaY: 100, deltaX: 0 }));
+  hitRibbon.dispatchEvent(Object.assign(new Event('wheel', { cancelable: true }), { deltaY: 100, deltaX: 0 }));
+  assert.deepEqual(picked, ['cfd', 'ramadan']);
+  ctrl.dispose();
+  assert.equal(ctx.renderHudCurve, undefined);
+  assert.equal(ctx.closeScheduleCurve, undefined);
 });
 
 

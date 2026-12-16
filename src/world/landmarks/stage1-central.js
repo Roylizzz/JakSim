@@ -1,3 +1,5 @@
+import { buildTheresiaSideParcels } from './theresia-sideparcels.js';
+import { addTheresiaStreets } from './theresia-streets.js';
 import { initMonasParkAndBI } from './monas-park-bi.js';
 import { initMonasMerdekaCorridors } from './monas-merdeka-corridors.js';
 import { initMonasRingOuterBlocks } from './monas-ring-outer-blocks.js';
@@ -10,6 +12,7 @@ import { initThamrinPrecinctDetail } from './thamrin-precinct-detail.js';
 import { initThamrinCfdShowcase } from './thamrin-cfd-showcase.js';
 import { initKebonSirihHotels } from './kebon-sirih-hotels.js';
 import { initKaretHotels } from './karet-hotels.js';
+import { buildWave3Hotel } from './thamrin-seven-hotels.js';
 import { initGrandSahid } from './grand-sahid.js';
 import { initPlazaIndonesiaSurroundings } from './plaza-indonesia-surroundings.js';
 import { initDukuhAtasKotaBni } from './dukuh-atas-kota-bni.js';
@@ -60,8 +63,18 @@ export function getCentralLandmarkTasks(ctx) {
     ['thamrinCorridor', () => initThamrinCorridor(ctx)],
     ['thamrinPrecinctDetail', () => initThamrinPrecinctDetail(ctx)],
     ['thamrinCfdShowcase', () => initThamrinCfdShowcase(ctx)],
+    ['theresiaEdges', () => { buildTheresiaSideParcels(ctx); addTheresiaStreets(ctx); }],
     ['kebonSirihHotels', () => initKebonSirihHotels(ctx)],
     ['karetHotels', () => initKaretHotels(ctx)],
+    // The Kebon Kacang hotels lie east of west_slipi_tanahabang's
+    // prefetch region. An owned shell must not depend on a west camera
+    // excursion; immediate cold entry from Thamrin must have these meshes.
+    ['kebonKacangHotels', () => {
+      ctx.addDet('w494051916', b => buildWave3Hotel(ctx,b));
+      ctx.addDet('w494051917', b => buildWave3Hotel(ctx,b));
+      ctx.addDet('w494044848', b => buildWave3Hotel(ctx,b));
+    }],
+    ['studioOneHotel', () => ctx.addDet('w481713087', b => buildWave3Hotel(ctx,b))],
     ['grandSahid', () => initGrandSahid(ctx)],
     ['plazaIndonesiaSurroundings', () => initPlazaIndonesiaSurroundings(ctx)],
     ['dukuhAtasKotaBni', () => initDukuhAtasKotaBni(ctx)],

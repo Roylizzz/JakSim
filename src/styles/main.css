@@ -9,6 +9,7 @@
   --r-in:7px; --pad:6px; --r-out:calc(var(--r-in) + var(--pad)); --gap:clamp(12px,1.8vw,24px);
   --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
   --sans:"Instrument Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --menu:"Bricolage Grotesque","Instrument Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
   --shadow:0 1px 2px rgba(0,0,0,.45),0 0 14px rgba(0,0,0,.25);
 }
 *{box-sizing:border-box;min-width:0}
@@ -76,13 +77,13 @@ button:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
 #dock #play:hover{background:rgba(255,255,255,.14);border-color:var(--line-hi)}
 #dock #play[aria-pressed=true]{background:var(--lime);color:#111;border-color:transparent}
 #dock #live{width:auto;padding:0 7px;font:600 9.5px/1 var(--mono);letter-spacing:.04em}
-#dock .ib{border-radius:7px;min-width:26px;width:26px;min-height:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;font:500 11px/1 var(--sans);flex-shrink:0;background:transparent;border:1px solid transparent;color:var(--dim);transition:background .18s ease,color .18s ease,border-color .18s ease}
+#dock .ib{border-radius:7px;min-width:26px;width:26px;min-height:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;font:500 11px/1 var(--menu);font-optical-sizing:auto;flex-shrink:0;background:transparent;border:1px solid transparent;color:var(--dim);transition:background .18s ease,color .18s ease,border-color .18s ease}
 #dock .ib:hover{background:rgba(255,255,255,.09);color:var(--ink)}
 #dock .ib[aria-pressed=true]{background:var(--lime);color:#111;border-color:transparent}
 #dock .seg{border-radius:8px;flex:1 1 100%;padding:2px;height:28px;box-sizing:border-box;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08)}#dock .seg .pill{top:2px;bottom:2px;left:2px;border-radius:6px}
-#dock .seg button{min-height:0;height:22px;padding:0 4px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;gap:4px;font:500 10.5px/1 var(--sans);letter-spacing:.01em}
+#dock .seg button{min-height:0;height:22px;padding:0 4px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;gap:4px;font:500 11px/1 var(--menu);font-optical-sizing:auto;letter-spacing:0}
 #dock .seg button svg{width:14px;height:14px;flex-shrink:0}
-#dock .pill-tog{flex:1;min-width:0;height:27px;padding:0 9px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:6px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);color:var(--ink);font:500 11px/1 var(--sans);letter-spacing:.01em;cursor:pointer;white-space:nowrap;transition:background .2s ease,color .2s ease,border-color .2s ease,box-shadow .2s ease}
+#dock .pill-tog{flex:1;min-width:0;height:27px;padding:0 9px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:6px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);color:var(--ink);font:500 11.5px/1 var(--menu);font-optical-sizing:auto;letter-spacing:0;cursor:pointer;white-space:nowrap;transition:background .2s ease,color .2s ease,border-color .2s ease,box-shadow .2s ease}
 #dock .pill-tog:hover{background:rgba(255,255,255,.10);border-color:var(--line-hi)}
 #dock .pill-tog svg{flex-shrink:0;opacity:.88;width:12px;height:12px}
 #dock .pill-tog[aria-pressed=true]{background:var(--ink);color:#121411;border-color:transparent}
@@ -93,8 +94,21 @@ button:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
 #dock input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:3px}
 #dock input[type=range]::-webkit-slider-thumb{width:13px;height:13px;border:2.5px solid #101210;margin-top:-5px}
 #dockMore{margin-top:7px;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
-#dockMore>div{overflow:hidden;min-height:0;display:flex;flex-direction:column;gap:6px;padding-top:7px;border-top:1px solid rgba(255,255,255,.07)}
+#dockBody{overflow:hidden;min-height:0;padding-top:7px;border-top:1px solid rgba(255,255,255,.07)}
+#dockCity{display:flex;flex-direction:column;gap:6px;min-height:132px;justify-content:space-between}
+#dockCity[hidden]{display:none!important}
 #dockMore .row{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;width:100%}
+#dock .sched-btn{width:100%;height:28px;padding:0 9px;border-radius:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);color:var(--ink);font:500 11.5px/1 var(--menu);font-optical-sizing:auto;letter-spacing:0;cursor:pointer;white-space:nowrap;transition:background .18s ease,border-color .18s ease,color .18s ease}
+#dock .sched-btn:hover{background:rgba(255,255,255,.10);border-color:var(--line-hi)}
+#dock .sched-btn[aria-expanded=true]{background:rgba(201,242,59,.14);border-color:rgba(201,242,59,.48);color:var(--lime)}
+#dock .sched-btn .sched-main{display:inline-flex;align-items:center;gap:6px;min-width:0}
+#dock .sched-btn #schedLbl{font-family:var(--menu);font-optical-sizing:auto;font-weight:600;font-size:12px;letter-spacing:-.01em}
+#dock .sched-btn #schedIcon{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;flex-shrink:0;opacity:.92}
+#dock .sched-btn #schedIcon svg{width:14px;height:14px;display:block}
+#dock .sched-btn .sched-meta{display:inline-flex;align-items:center;gap:5px;flex-shrink:0;font:500 9.5px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--faint)}
+#dock .sched-btn[aria-expanded=true] .sched-meta{color:var(--lime)}
+#dock .sched-btn .sched-arc-ico{width:12px;height:12px;flex-shrink:0;transition:transform .22s var(--ease-panel)}
+#dock .sched-btn[aria-expanded=true] .sched-arc-ico{transform:translateX(1.5px)}
 #dockMore .row.rail{justify-content:space-between;gap:2px;padding:3px 4px;border-radius:8px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07)}
 #dockMore .row.rail .grp{display:flex;align-items:center;gap:2px}
 #dockMore .row.rail .sep{width:1px;height:14px;background:rgba(255,255,255,.10);flex-shrink:0}
@@ -239,6 +253,8 @@ html,body,.ui,#tip,#dock,#mini,header{-webkit-user-select:none;user-select:none;
   #dock .seg{height:50px;padding:2px}
   #dock .seg button{min-height:44px;height:44px;font-size:11.5px}
   #dock .pill-tog{min-height:44px;height:44px;font-size:12px}
+  #dock .sched-btn{min-height:44px;height:44px;font-size:12px}
+  #dockCity{min-height:0}
   #dockMore .row.rail{flex-wrap:wrap;gap:4px;padding:4px}
   #dockMore .row.rail .grp{flex:1 1 100%;justify-content:space-between;gap:4px}
   #dockMore .row.rail .sep{width:100%;height:1px}
@@ -328,71 +344,100 @@ html,body,.ui,#tip,#dock,#mini,header{-webkit-user-select:none;user-select:none;
 @keyframes shower{from{transform:translate(1px,-4px);opacity:0}to{transform:none;opacity:1}}
 @keyframes flash{0%,45%{opacity:.2}25%,100%{opacity:1}}
 
-/* The disaster sheet borrows the dock slot without changing the saved fold.
-   Persistent glass shell + scrollable category icon rail (scales cleanly to 10+ disasters)
-   + fixed-height variant items slot transitioned cleanly via WebGL liquid meniscus shader. */
-#dock.disaster-open{visibility:hidden}
+/* Unified bottom-left dock: #timecard (clock, slider, play, LIVE) & #dockTog stay
+   permanently locked on top while ONLY #dockMore transitions between #dockCity and
+   #disaster-panel via the custom WebGL liquid meniscus shader (clipTop). */
+#dock.liquid-sheet{opacity:0!important}
 #disaster-panel{
-  --control:30px;
-  bottom:calc(var(--gap) + env(safe-area-inset-bottom,0px));left:calc(var(--gap) + env(safe-area-inset-left,0px));
-  width:min(268px,calc(100vw - 2*var(--gap) - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));
-  max-height:calc(100dvh - 100px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
-  overflow:hidden;overscroll-behavior:contain;padding:var(--pad);z-index:5;
-  background:linear-gradient(165deg,rgba(19,22,18,.90),rgba(11,13,11,.86))
+  --control:24px;
+  min-height:132px;
+  padding:0;
+  background:none;
+  border:0;
 }
-#disaster-panel.liquid-sheet,#dock.liquid-sheet{opacity:0!important}
 #disaster-panel [hidden]{display:none!important}
-#disaster-panel:not([hidden]){display:grid;grid-template-columns:1fr;gap:6px}
-#disaster-panel svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#disaster-panel:not([hidden]){display:grid;grid-template-columns:1fr;grid-template-rows:auto auto 1fr auto;gap:5px}
+#disaster-panel svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #disaster-panel button{
   cursor:pointer;background:none;color:var(--dim);border:none;border-radius:var(--r-in);
-  min-height:var(--control);padding:0;font:700 12px/1.2 var(--sans);touch-action:manipulation
+  min-height:var(--control);padding:0;font:600 11.5px/1.15 var(--menu);font-optical-sizing:auto;touch-action:manipulation
 }
 #disaster-panel button:focus-visible{outline:1.5px solid var(--lime);outline-offset:-2px}
-.disaster-heading{display:flex;align-items:center;gap:4px}
-#disaster-title{flex:1;margin:0;padding-left:6px;font:700 14px/1.2 var(--sans);letter-spacing:-.02em}
-.disaster-heading button{display:grid;place-items:center;width:var(--control)}
-/* Persistent horizontal scrollable category rail (all icons kept, scales smoothly as more disasters are added). */
+.disaster-heading{display:flex;align-items:center;gap:5px;min-height:24px}
+#disaster-title{flex:1;margin:0;padding-left:2px;font:700 12.5px/1.1 var(--menu);font-optical-sizing:auto;letter-spacing:-.01em;color:var(--ink)}
+.disaster-heading button{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:var(--control);height:var(--control);padding:0 6px;border-radius:6px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);color:var(--ink)}
+.disaster-heading .disaster-back-btn{font:500 11px/1 var(--menu);font-optical-sizing:auto;padding:0 7px 0 4px}
+.disaster-heading .disaster-back-btn svg{width:13px;height:13px}
+/* Persistent horizontal scrollable category rail (scales cleanly as more disasters are added). */
 #disaster-families{
-  display:grid;grid-auto-flow:column;grid-auto-columns:minmax(76px,1fr);gap:3px;
-  padding:3px;border-radius:var(--r-in);background:rgba(255,255,255,.04);
+  display:grid;grid-auto-flow:column;grid-auto-columns:minmax(78px,1fr);gap:2px;
+  padding:2px;border-radius:7px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07);
   overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity
 }
 #disaster-families::-webkit-scrollbar{display:none}
 #disaster-families button{
-  display:grid;justify-items:center;align-content:center;gap:3px;min-width:0;
-  padding:6px 4px;border-radius:calc(var(--r-in) - 2px);color:var(--dim);
-  font:700 11px/1.15 var(--sans);scroll-snap-align:start;white-space:nowrap
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:24px;height:24px;
+  padding:0 6px;border-radius:5px;color:var(--dim);
+  font:600 11px/1 var(--menu);font-optical-sizing:auto;scroll-snap-align:start;white-space:nowrap
 }
-#disaster-families button svg{width:20px;height:20px}
+#disaster-families button svg{width:14px;height:14px}
 #disaster-families button:hover{background:rgba(255,255,255,.08);color:var(--ink)}
-#disaster-families button[aria-selected=true]{background:rgba(201,242,59,.14);color:var(--lime)}
-/* Fixed-height variant slot prevents vertical layout jump when switching between 2-tile and 3-tile families. */
-#disaster-sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;min-height:70px}
+#disaster-families button[aria-selected=true]{background:rgba(201,242,59,.15);color:var(--lime)}
+/* Fixed-height variant slot matches #dockCity cleanly with zero vertical jump across tabs. */
+#disaster-sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;min-height:56px}
 #disaster-sizes[data-family="nuclear"]{grid-template-columns:repeat(2,minmax(0,1fr))}
 #disaster-panel #disaster-sizes button{
   display:grid;justify-items:center;align-content:center;gap:2px;min-width:0;
-  background:rgba(255,255,255,.05);color:var(--ink);padding:7px 2px 6px
+  background:rgba(255,255,255,.05);color:var(--ink);padding:5px 2px 4px;border-radius:7px
 }
-#disaster-sizes button svg{width:24px;height:24px}
+#disaster-sizes button svg{width:19px;height:19px}
 #disaster-sizes .meteor-rock{fill:currentColor;stroke-width:1.2}
-#disaster-sizes .meteor-diameter,#disaster-status{font-weight:400;font-size:11px;line-height:1.25;font-family:var(--sans);color:var(--dim);font-variant-numeric:tabular-nums}
-#disaster-status{padding:2px 6px 0;min-height:14px}
+#disaster-sizes .meteor-diameter,#disaster-status{font-weight:400;font-size:10px;line-height:1.2;font-family:var(--menu);font-optical-sizing:auto;color:var(--dim);font-variant-numeric:tabular-nums}
+#disaster-status{padding:1px 2px 0;min-height:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #disaster-status:empty{display:none}
 #disaster-panel :is(.disaster-heading button,#disaster-sizes button):hover{background-color:rgba(255,255,255,.12);color:var(--ink)}
-#disaster-panel #disaster-sizes button[aria-pressed=true]{background:rgba(201,242,59,.14);color:var(--lime);box-shadow:inset 0 0 0 1px rgba(201,242,59,.45)}
+#disaster-panel .disaster-heading button:hover{border-color:rgba(201,242,59,.42);color:var(--lime)}
+#disaster-panel #disaster-sizes button[aria-pressed=true]{background:rgba(201,242,59,.15);color:var(--lime);box-shadow:inset 0 0 0 1px rgba(201,242,59,.46)}
 #disaster-sizes button[aria-pressed=true] .meteor-diameter{color:inherit}
 #disaster-panel button:disabled{cursor:default;opacity:.45}
 body.disaster-aim #gl:not(.drag){cursor:crosshair}
 body.disaster-aim #labels{visibility:hidden}
 body.disaster-aim #coords{visibility:hidden}
 @media(prefers-reduced-motion:no-preference){
-  #disaster-panel button:not([data-size]){transition:background-color .16s,color .16s}
+  #disaster-panel button:not([data-size]){transition:background-color .16s,color .16s,border-color .16s}
   #disaster-panel button:not([data-size]):active{filter:brightness(.82)}
 }
 @media(pointer:coarse){
-  #disaster-panel{--control:44px}
+  #disaster-panel{--control:38px;min-height:0}
+  #disaster-families button{min-height:36px;height:36px;font-size:11px}
+  #disaster-sizes{min-height:68px}
 }
-@media(max-width:640px){
-  #disaster-panel{bottom:calc(var(--gap) + env(safe-area-inset-bottom,0px) + 18px)}
+
+/* Ultra-slim 34px concentric floating corner vernier selector (A2-1 + inner ruler ticks)
+   hugging #dock's top-right corner with a constant 10px air gap. WebGL2 renders the exact
+   #dockBg smoked glass + 1px hairline rim + moving inner ticks behind this curved SVG layer. */
+#schedCurve{
+  position:fixed;left:0;top:0;z-index:5;pointer-events:none;opacity:1!important;
+  touch-action:none;overflow:visible;
 }
+#schedCurve[hidden]{display:none!important}
+#schedCurve .sched-curve-svg{
+  display:block;width:100%;height:100%;overflow:visible;pointer-events:none;
+}
+#schedCurve .sched-hit-ribbon{
+  pointer-events:all;cursor:grab;
+}
+#schedCurve.dragging .sched-hit-ribbon{cursor:grabbing}
+#schedCurve .sched-fallback-ribbon{
+  display:none;pointer-events:none;
+  fill:rgba(15,18,14,.86);stroke:rgba(255,255,255,.16);stroke-width:1;
+}
+#schedCurve.fallback-glass .sched-fallback-ribbon{display:block}
+#schedCurve .sched-curved-group{pointer-events:none}
+#schedCurve .sched-curved-txt{
+  font:500 11.5px/1 var(--menu);font-optical-sizing:auto;letter-spacing:.02em;
+  fill:rgba(246,247,242,.68);dominant-baseline:central;text-anchor:middle;
+  pointer-events:none;transition:fill .14s ease;
+}
+#schedCurve .sched-curved-txt.active{fill:var(--lime);font-weight:700}
+#schedCurve .sched-curved-dot{fill:rgba(246,247,242,.28);pointer-events:none}

@@ -202,7 +202,7 @@ test('Wave 2 ground streetscape assemblies stay strictly clear of OSM buildings 
     ['WhiteArch_SPier',   mkObb(-546.0,  989.5, 0, 1.35,  1.35)],
     ['MRT_Vent_1',        mkObb(-517.8,  977.5, 0, 3.2,   8.6)],
     ['MRT_Vent_2',        mkObb(-517.8,  945.0, 0, 3.2,   8.6)],
-    ['MRT_Vent_3',        mkObb(-518.4, 1028.0, 0, 3.2,   8.6)],
+    ['MRT_Vent_3',        mkObb(-516.95, 1028.0, 0, 3.2,   8.6)],
     ['PocketPark_Bounds', mkObb(-798.0, 1158.0, -0.145, 40.0, 19.2)],
   ];
 

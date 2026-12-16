@@ -3,11 +3,23 @@ import { stepCameraMotion } from '../core/camera-motion.js';
 import * as THREE from 'three';
 import { createFrameCadence } from './frame-cadence.js';
 import { historyCut, overviewVisible, updateDetailVisibility } from './frame-visibility.js';
+import { createWorldContext, bindCitySchedBridge } from '../sim/world-context.js';
 
 export async function initFrameLoop(ctx) {
   const {
-    $, AIR_HELIS, AIR_JETS, ANIME, AQ, AVIATION_MESHES, BEACON, CAM, CEL, CELESTIAL, CEL_PASS, CFG, CITY_SCHED, CLOUDS, CLOUD_P, CL_PTR, CN, D, DYN, ENV, FT, GPU, GRADE, GRASS_K, JIT, LAMP_CONES, LMAP, LMK_DETAIL, MOBILE, MODB, MODS, MOUSE, OVERVIEW_SKYLINE, PICK, PITCH, PROF, RAIN_CELLS, REAL_BLDG, REAL_JETS, REDUCED, REFL_HIDE, REV_Z, SA, SD, SH, SKY_UNI, STOPS, SW, SX0, SX1, SZ0, SZ1, TGROUPS, TILTS, TRAINS, TRAIN_MESHES, TREE_STATS, U, VMESH, VOL_ZREF, WATER_MESHES, WF, WIND, _cTmp, _cVolMul, _invVP, _tgtV, _v4, airJetMesh, animeWorld, aoCam, applyCamera, applyQ, bloom, boatMesh, boltMesh, celWorldGeo, cfdBikeMesh, clock, clockEl, cloudMesh, cloudOvlPass, cloudU, cloudVeilMesh, cloudVeilU, composer, contrailMesh, depthCopy, drawMini, dust, dustMat, fallMat, falling, fillL, fitShadow, flashBeam, fmt, focus, getWibHour, gpuTimerBegin, gpuTimerEnd, grass, grassGeo, grassU, groundAt, gtao, gustAt, halton, heliBeamMesh, heliMesh, heliRotorMesh, hemi, jetGeo, jetLightGeo, loaderSet, moteMat, motes, ndc, ojolQueueMesh, ortho, pedMesh, persp, phaseEl, phaseOf, pklGlowMesh, placeRim, placeScrim, pm, project, ptrs, rain, rainMat, ray, renderCityShadow, renderDynShadow, renderSunShadow, renderer, resize, resolveHover, ribMesh, rimL, scene, sceneDepthTex, setCel, setOutline, setProj, shadowFrame, shadowFrameEnd, showTip, skyDome, smaa, sprayMesh, sscsPass, steamMesh, stepAQ, stepAirAndWater, stepBirds, stepFX, stepFlags, stepLivingCity, stepOutline, stepPeds, stepSnake, stepSweep, stepTraffic, stepTrain, stepWind, sun, taa, tick0, timeEl, tip, tipwrap, toXZ, toggleCel, toggleGray, umbMesh, unpin, updView, updateHUD, updateLabels, updatePhaseUI, updateSignals, updateSky, updateTreeLOD, viewH, volPass, wakeMesh, waterMat, windAt, windBase, worldBArch
+    $, AIR_HELIS, AIR_JETS, ANIME, AQ, AVIATION_MESHES, BEACON, CAM, CEL, CELESTIAL, CEL_PASS, CFG, CITY_SCHED, CLOUDS, CLOUD_P, CL_PTR, CN, D, DYN, ENV, FT, GPU, GRADE, GRASS_K, JIT, LAMP_CONES, LMAP, LMK_DETAIL, MOBILE, MODB, MODS, MOUSE, OVERVIEW_SKYLINE, PICK, PITCH, PROF, RAIN_CELLS, REAL_BLDG, REAL_JETS, REDUCED, REFL_HIDE, REV_Z, SA, SD, SH, SKY_UNI, STOPS, SW, SX0, SX1, SZ0, SZ1, TGROUPS, TILTS, TRAINS, TRAIN_MESHES, TREE_STATS, U, VMESH, VOL_ZREF, WATER_MESHES, WF, WIND, _cTmp, _cVolMul, _invVP, _tgtV, _v4, airJetMesh, animeWorld, aoCam, applyCamera, applyQ, bloom, boatMesh, boltMesh, celWorldGeo, cfdBikeMesh, clock, clockEl, cloudMesh, cloudOvlPass, cloudU, cloudVeilMesh, cloudVeilU, composer, contrailMesh, depthCopy, drawMini, dust, dustMat, fallMat, falling, fillL, fitShadow, flashBeam, fmt, focus, getWibHour, gpuTimerBegin, gpuTimerEnd, grass, grassGeo, grassU, groundAt, gtao, gustAt, halton, heliBeamMesh, heliMesh, heliRotorMesh, hemi, jetGeo, jetLightGeo, loaderSet, moteMat, motes, ndc, ojolQueueMesh, ortho, pedMesh, persp, phaseEl, phaseOf, pklGlowMesh, placeRim, placeScrim, pm, project, ptrs, rain, rainMat, ray, renderCityShadow, renderDynShadow, renderSunShadow, renderer, resize, resolveHover, ribMesh, rimL, scene, sceneDepthTex, setCel, setOutline, setProj, shadowFrame, shadowFrameEnd, showTip, skyDome, smaa, sprayMesh, sscsPass, steamMesh, stepAQ, stepAirAndWater, stepBirds, stepFX, stepFlags, stepLivingCity, stepOutline, stepPeds, stepSnake, stepSweep, stepTraffic, stepTrain, stepWind, sun, taa, tick0, timeEl, tip, tipwrap, toXZ, toggleCel, toggleGray, umbMesh, unpin, updView, updateHUD, updateLabels, updatePhaseUI, updateSky, updateTreeLOD, viewH, volPass, wakeMesh, waterMat, windAt, windBase, worldBArch
   } = ctx;
+const worldContext = ctx.worldContext || (ctx.worldContext = createWorldContext({
+  hour: ENV.hour,
+  dayMode: CITY_SCHED?.dayMode ?? 0,
+}));
+if (CITY_SCHED) bindCitySchedBridge(CITY_SCHED, worldContext);
+const _wCtxUpdateParams = {
+  dt: 0, frame: 0, simTimeSec: 0, hour: ENV.hour, dayMode: CITY_SCHED?.dayMode ?? 0,
+  rainIntensity: 0, stormIntensity: 0, windX: 0, windZ: 0,
+  jamK: 0.35, trafficEventStress: 0, disasterSeverity: 0, activeDisasterCount: 0,
+  hazardField: null, outageAt: null,
+};
 const BENCH = window.__bench = { freeze: false, t: 0, cap: null };
 /* [WATER ENGINE 3.0] Single-pass zero-re-render optical water + time-of-day puddles:
    planar reflection render target disabled completely (cuts scene traversal & GPU draw calls in HALF!) */
@@ -20,10 +32,45 @@ const cadence = createFrameCadence();
 let _rafId = 0, _lastRafT = 0, _dispMs = 16.67, _dispN = 0, _airHiddenInCel = false, _wbIdleStartMs = 0;
 let _faultBurst = 0, _faultWindowStart = 0, _lastFaultMsg = '';
 const _sim = {
-  trAcc: 0, trLastN: 0, trInit: false, airInit: false,
-  tnAcc: 0.016, pedAcc: 0.022, livAcc: 0.012, airAcc: 0.032,
+  trAcc: 0, trLastN: 0, trInit: false, airInit: false, trOverview: false,
+  tnAcc: 0.016, pedAcc: 0.025, livAcc: 0.012, airAcc: 0.032,
   bgSlot: 0, bgDt: new Float32Array(6),
 };
+const _focusHitV = new THREE.Vector3(), _focusCamC = new THREE.Vector3(), _focusRelGoal = new THREE.Vector3(), _focusRelCur = new THREE.Vector3();
+let _focusRelReady = false, _focusBandCur = NaN, _sscsSmooth = 0;
+let _skyPreupIdx = 0, _skyPreupRT = null, _skyPreupScene = null, _skyPreupMesh = null;
+function _pumpOverviewPreupload() {
+  if (CFG.mobileLite || !OVERVIEW_SKYLINE || _skyPreupIdx >= OVERVIEW_SKYLINE.length) {
+    if (_skyPreupRT) { _skyPreupRT.dispose(); _skyPreupRT = null; _skyPreupScene = null; _skyPreupMesh = null; }
+    return;
+  }
+  const sm = OVERVIEW_SKYLINE[_skyPreupIdx++];
+  if (!sm || !sm.geometry || !sm.material || sm.visible) return;
+  if (!_skyPreupRT) {
+    _skyPreupRT = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false });
+    _skyPreupScene = new THREE.Scene();
+    _skyPreupMesh = new THREE.Mesh(sm.geometry, sm.material);
+    _skyPreupMesh.frustumCulled = false;
+    _skyPreupScene.add(_skyPreupMesh);
+  } else {
+    _skyPreupMesh.geometry = sm.geometry;
+    _skyPreupMesh.material = sm.material;
+  }
+  const drStart = sm.geometry.drawRange.start, drCount = sm.geometry.drawRange.count;
+  const prevRT = renderer.getRenderTarget(), prevAU = renderer.shadowMap.autoUpdate, prevNU = renderer.shadowMap.needsUpdate;
+  sm.geometry.setDrawRange(0, 3);
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = false;
+  try {
+    renderer.setRenderTarget(_skyPreupRT);
+    renderer.render(_skyPreupScene, ortho);
+  } finally {
+    sm.geometry.setDrawRange(drStart, drCount);
+    renderer.setRenderTarget(prevRT);
+    renderer.shadowMap.autoUpdate = prevAU;
+    renderer.shadowMap.needsUpdate = prevNU;
+  }
+}
 const _workSamples = [];
 const lodCache = { x: NaN, z: NaN, ppm: 0, cel: false, proj: 0, w: 0, h: 0, mods: 0, details: 0 };
 const _drawBufSz = new THREE.Vector2();
@@ -303,7 +350,7 @@ scene.add = function (...args) {
 ctx.restoreSceneAdd = () => { scene.add = _origSceneAdd; };
 let _gpuActivated = false;
 function scheduleNext() {
-  if (!_gpuActivated || ctx.state.__warming || ctx.state.contextLost || ctx.loaderPipeline?.frozen || window.__pause || document.hidden) return;
+  if (_rafId || !_gpuActivated || ctx.state.__warming || ctx.state.contextLost || ctx.loaderPipeline?.frozen || window.__pause || document.hidden) return;
   _rafId = requestAnimationFrame(tick);
 }
 const _pauseLoop = () => { if (_rafId) { cancelAnimationFrame(_rafId); _rafId = 0; } };
@@ -343,6 +390,8 @@ function applyWorldModeVisibility(inCel, force = false) {
   ctx.streetStreamer?.setVisible(!inCel);
   const vm = ctx.VMESH || {};
   for (const k in vm) vm[k].visible = !inCel;
+  const pkm = ctx.PARK_MESH || {};
+  for (const k in pkm) pkm[k].visible = !inCel;
   for (let i = 0; i < REAL_JETS.length; i++) REAL_JETS[i].visible = !inCel;
   if (inCel) {
     if (ctx.umbMesh) ctx.umbMesh.visible = false;
@@ -390,29 +439,34 @@ function tickBody(rafNow) {
   const nowP = typeof rafNow === 'number' ? rafNow : performance.now();
   if (_lastRafT > 0) {
     const rd = nowP - _lastRafT;
-    /* Keep tracking after warm-up: moving the window between a 60 Hz and a 120 Hz display must re-arm the cap. */
-    if (rd > 3 && rd < 40) {
+    /* Track clean native refresh interval only (4..20ms); ignore hitch frames (>20ms) so pan stalls never drag _dispMs & toggle cadence mid-pan! */
+    if (rd >= 4 && rd <= 20) {
       _dispMs = _dispN === 0 ? rd : (_dispMs * (_dispN < 24 ? 0.8 : 0.95) + rd * (_dispN < 24 ? 0.2 : 0.05));
       if (_dispN < 24) _dispN++;
     }
   }
   _lastRafT = nowP;
   const cap = CFG.fpsCap;
-  const limit = !ctx.state.__warming && !BENCH.cap && cap > 0 && cap < 115
+  const capDiv = cap > 0 ? ((1000 / cap) / Math.max(4, _dispMs)) : 1;
+  const cleanDivisor = GPU.isSoftware || cap <= 30 || Math.abs(capDiv - Math.round(capDiv)) <= 0.14;
+  const limit = !ctx.state.__warming && !BENCH.cap && cap > 0 && cap < 115 && cleanDivisor
     && (GPU.isSoftware || (_dispN >= 6 && _dispMs < 1000 / cap - 2.5));
   if (!cadence.accept(nowP, limit ? cap : 0)) return;
   const _tWork0 = performance.now();
   if (PROF) ctx.state._pt = _tWork0;
-  /* Vsync-locked dt from rafNow (eliminates JS scheduling jitter in camera spring & simulation interpolation!) */
+  /* Vsync-locked dt & unified monotonic clock: shader uTime and sim/camera dt never diverge after a hitch! */
   const rawClockDt = clock.getDelta();
   const vsyncDt = (_prevVsyncT > 0 && nowP > _prevVsyncT) ? (nowP - _prevVsyncT) * 0.001 : rawClockDt;
   _prevVsyncT = nowP;
-  const dt = BENCH.freeze ? 0 : Math.min(0.05, Math.max(0.001, vsyncDt)), t = BENCH.freeze || BENCH.freezeT ? BENCH.t : clock.elapsedTime; ctx.state.frame++; /* freezeT: angin/air beku, kamera tetap berpegas seperti dipakai user */
+  const dt = BENCH.freeze ? 0 : Math.min(0.05, Math.max(0.001, vsyncDt));
+  ctx.state.simT += dt;
+  const t = BENCH.freeze || BENCH.freezeT ? BENCH.t : ctx.state.simT;
+  ctx.state.frame++; /* freezeT: angin/air beku, kamera tetap berpegas seperti dipakai user */
   const vpW = Math.max(1, innerWidth), vpH = Math.max(1, innerHeight);
   if (_lastVpW && (vpW !== _lastVpW || vpH !== _lastVpH)) { _lastVpW = vpW; _lastVpH = vpH; ctx.scheduleResize(100); }
   else if (!_lastVpW) { _lastVpW = vpW; _lastVpH = vpH; }
   const fullCel = CEL.cur > 0.99;
-  U.uTime.value = t; ctx.state.simT += dt;
+  U.uTime.value = t;
   if (_smoothMounts.length) stepSmoothMounts(dt);
   if (ctx.state.PLAY) { ENV.hour = (ENV.hour + dt / 6) % 24; timeEl.value = ENV.hour; }
   if (Math.abs(ENV.hour - _lastSchedH) >= 0.015 || CITY_SCHED.dayMode !== _lastSchedDay) {
@@ -433,11 +487,48 @@ function tickBody(rafNow) {
       CAM.vel.proj = dp;
     } else { CAM.projLin = CAM.goal.proj; CAM.cur.proj = CAM.goal.proj; CAM.vel.proj = 0; } }
   applyCamera();
+  /* Snapshot current-frame clean projection matrices IMMEDIATELY after applyCamera() so fitShadow, sky, streamers & post never see a 1-frame-stale matrix! */
+  JIT.projClean.copy(ctx.state.cam.projectionMatrix);
+  JIT.invProjClean.copy(ctx.state.cam.projectionMatrixInverse);
+  const _camMovingNow = Boolean(
+    (ptrs && ptrs.size > 0)
+    || Math.abs(CAM.projLin - CAM.goal.proj) > 1e-4
+    || Math.abs(CAM.cur.yaw - (JIT._pYawF ?? CAM.cur.yaw)) > 2e-4
+    || Math.abs(CAM.cur.x - (JIT._pxF ?? CAM.cur.x)) > 1e-3
+    || Math.abs(CAM.cur.z - (JIT._pzF ?? CAM.cur.z)) > 1e-3
+    || Math.abs(CAM.cur.zoom - (JIT._pzmF ?? CAM.cur.zoom)) > 1e-4
+    || Math.abs(CAM.vel.x) > 0.15 || Math.abs(CAM.vel.z) > 0.15 || Math.abs(CAM.vel.lz) > 0.004
+  );
+  JIT._pxF = CAM.cur.x; JIT._pzF = CAM.cur.z; JIT._pzmF = CAM.cur.zoom; JIT._pYawF = CAM.cur.yaw;
+  JIT.stillF = _camMovingNow ? 0 : Math.min(30, (JIT.stillF || 0) + 1);
   ctx.disaster.advanceFrame(dt);
+  /* Single authoritative WorldContext snapshot ticked ONCE per frame (zero allocs) feeding traffic, junctions, rail, peds & disasters! */
+  {
+    const hf = ctx.disaster?.hazardField || null;
+    const led = ctx.disaster?.ledger || null;
+    const wv = U.uWind?.value;
+    _wCtxUpdateParams.dt = dt;
+    _wCtxUpdateParams.frame = ctx.state.frame;
+    _wCtxUpdateParams.simTimeSec = ctx.state.simT;
+    _wCtxUpdateParams.hour = ENV.hour;
+    _wCtxUpdateParams.dayMode = CITY_SCHED.dayMode;
+    _wCtxUpdateParams.eventMode = CITY_SCHED.eventMode || 'none';
+    _wCtxUpdateParams.rainIntensity = ENV.anyRain || 0;
+    _wCtxUpdateParams.stormIntensity = ENV.stormT || 0;
+    _wCtxUpdateParams.windX = wv ? wv.x : 0;
+    _wCtxUpdateParams.windZ = wv ? wv.y : 0;
+    _wCtxUpdateParams.jamK = CITY_SCHED.jamK || 0.35;
+    _wCtxUpdateParams.trafficEventStress = ctx.trafficEvents?.getWaveState?.().stress || 0;
+    _wCtxUpdateParams.disasterSeverity = hf?.citySeverity ? hf.citySeverity() : 0;
+    _wCtxUpdateParams.activeDisasterCount = (led?.impacts?.length || 0) + (ctx.disaster?.quake?.active?.() ? 1 : 0);
+    _wCtxUpdateParams.hazardField = hf;
+    _wCtxUpdateParams.outageAt = ctx.disaster?.outageAt || null;
+    worldContext.update(_wCtxUpdateParams);
+  }
   ctx.state.cam.updateMatrixWorld();
   ctx.disaster.ui.render();
   const stormLive = ENV.wxMode === 3 || (ENV.stormT || 0) > 0.05 || (U.uFlash.value || 0) > 0.005 || (cloudU.uFlash2.value || 0) > 0.005;
-  const skyDirty = !_lastSkyL || stormLive || ctx.state.PLAY || Math.abs(ENV.hour - _lastSkyH) > 1e-5 || Math.abs((ENV.rainT || 0) - _lastSkyR) > 0.004 || (t - _lastSkyT) >= 0.10 || (ctx.state.frame % 6 === 0);
+  const skyDirty = !_lastSkyL || stormLive || ctx.state.PLAY || Math.abs(ENV.hour - _lastSkyH) > 1e-5 || Math.abs((ENV.rainT || 0) - _lastSkyR) > 0.004 || (t - _lastSkyT) >= 0.10 || (ctx.state.frame % 6 === 3);
   const skyDt = _lastSkyL ? Math.min(0.25, Math.max(dt, t - _lastSkyT)) : dt;
   const L = skyDirty ? ((_lastSkyT = t, _lastSkyH = ENV.hour, _lastSkyR = ENV.rainT || 0, _lastSkyL = updateSky(skyDt).L)) : _lastSkyL;
   ctx.stepWindClock?.(dt, t, false);
@@ -583,10 +674,11 @@ function tickBody(rafNow) {
       if (ctx.state.hydrationDone) ctx.worldStreamer.update(CAM.cur.x, CAM.cur.z, z);
       else ctx.worldStreamer.updateKinematics(CAM.cur.x, CAM.cur.z, z);
     }
-    // Street culling needs the final camera later in this frame. Reserve half
-    // on alternate frames, charging any overrun against that reservation.
-    const total = AQ.cpuLvl >= 2 ? 1.4 : AQ.cpuLvl >= 1 ? 2.2 : 3.0;
-    const reserve = ctx.streetStreamer && (ctx.state.frame & 1) ? total * .5 : 0;
+    // Single unified per-frame streaming budget shared across placeStreamer, mobileBldgStreamer, streetStreamer & tileStream!
+    const total = _camMovingNow
+      ? (AQ.cpuLvl >= 2 ? 1.0 : AQ.cpuLvl >= 1 ? 1.4 : 1.8)
+      : (AQ.cpuLvl >= 2 ? 1.5 : AQ.cpuLvl >= 1 ? 2.2 : 3.0);
+    const reserve = ctx.streetStreamer && (ctx.state.frame & 1) ? total * 0.45 : 0;
     const start = performance.now();
     ctx.state._frameStreamBudgetMs = total - reserve;
     ctx.placeStreamer?.update(CAM.cur.x, CAM.cur.z, ppmNow, inCelPre, U.uCullR.value);
@@ -623,10 +715,12 @@ function tickBody(rafNow) {
         const maxR = THREE.MathUtils.lerp(oMaxR, pMaxR, p2);
         const pMin = d.minZ * (GPU.tier ? 1 : 1.25);
         const prevVis = m.visible, prevCast = m.castShadow;
-        const vis = !hideInCel && (prevVis ? (ppmNow > pMin * 0.88 && dCam < maxR * 1.08) : (ppmNow > pMin && dCam < maxR));
+        /* Align CPU visibility strictly below GPU modFadeV's zero-floor (0.82*minZ):
+           enter at 0.83*pMin (while GPU scale is ~0%) and exit at 0.78*pMin (already 0% on GPU) -> ZERO binary pop-in/pop-out! */
+        const vis = !hideInCel && (prevVis ? (ppmNow > pMin * 0.78 && dCam < maxR * 1.12) : (ppmNow > pMin * 0.83 && dCam < maxR));
         m.visible = vis;
         if (d.cast !== undefined) {
-          const castOn = prevCast ? (ppmNow > d.castZ * 0.88) : (ppmNow > d.castZ);
+          const castOn = prevCast ? (ppmNow > d.castZ * 0.80) : (ppmNow > d.castZ * 0.96);
           m.castShadow = vis && d.cast && castOn && (!d.closeCast || dCam < closeR + d.cell * 0.55);
         }
         if ((prevVis && prevCast) !== (m.visible && m.castShadow)) anyShadowVisChanged = true; }
@@ -636,9 +730,9 @@ function tickBody(rafNow) {
         const maxR = THREE.MathUtils.lerp(orthoR + padR, vr + padR + 40, p2);
         const pMin = d.minZ * (GPU.tier ? 1 : 1.25);
         const prevVis = m.visible, prevCast = m.castShadow;
-        const vis = !inCelPre && (prevVis ? (ppmNow > pMin * 0.90 && dCam < maxR * 1.08) : (ppmNow > pMin && dCam < maxR));
+        const vis = !inCelPre && (prevVis ? (ppmNow > pMin * 0.84 && dCam < maxR * 1.12) : (ppmNow > pMin * 0.96 && dCam < maxR));
         m.visible = vis;
-        m.castShadow = vis && (prevCast ? ppmNow > d.castZ * 0.90 : ppmNow > d.castZ);
+        m.castShadow = vis && (prevCast ? ppmNow > d.castZ * 0.80 : ppmNow > d.castZ * 0.96);
         if ((prevVis && prevCast) !== (m.visible && m.castShadow)) anyShadowVisChanged = true;
       }
       if (anyShadowVisChanged) ctx.state._staticVisDirty = true; } }
@@ -674,9 +768,11 @@ function tickBody(rafNow) {
   // Decoupled fixed-timestep simulation + 60/120Hz render interpolation (cuts CPU sim cost 2x while delivering native refresh smoothness!)
   pm('mods/lod');
   let nv = _sim.trLastN;
+  let _heavySimRan = false;
   if (ctx.stepTraffic) {
-    /* Overview: full physics at 5 Hz. Jam metrics match the 30 Hz run; a 30 Hz step there cost ~50 ms and ran the sim in slow motion. */
-    const trStep = ppmNow < 0.9 ? (1 / 5) : (AQ.cpuLvl >= 2 || MOBILE) ? (1 / 20) : (1 / 30);
+    /* Hysteresis around overview 5 Hz boundary prevents cadence thrashing during continuous zoom across ppm=0.9! */
+    _sim.trOverview = _sim.trOverview ? (ppmNow < 1.02) : (ppmNow < 0.85);
+    const trStep = _sim.trOverview ? (1 / 5) : (AQ.cpuLvl >= 2 || MOBILE) ? (1 / 20) : (1 / 30);
     _sim.trAcc = Math.min(_sim.trAcc + dt, trStep * 2);
     if (!_sim.trInit || dt === 0 || _sim.trAcc >= trStep - 0.001) {
       const stepDt = dt === 0 ? 0 : trStep;
@@ -684,6 +780,7 @@ function tickBody(rafNow) {
       else _sim.trAcc = 0;
       _sim.trInit = true;
       nv = _sim.trLastN = ctx.stepTraffic(stepDt);
+      if (dt > 0) _heavySimRan = true;
     }
     if (ctx.interpolateTraffic) {
       const trAlpha = dt === 0 ? 1.0 : Math.max(0, Math.min(1, _sim.trAcc / trStep));
@@ -691,21 +788,15 @@ function tickBody(rafNow) {
     }
   }
   pm('traffic');
-  if (ctx.stepTrain) {
-    const tnStep = z > 1.8 ? (1 / 60) : (1 / 30);
-    _sim.tnAcc = Math.min(_sim.tnAcc + dt, tnStep * 2);
-    if (dt === 0 || _sim.tnAcc >= tnStep - 0.002) {
-      const sDt = dt === 0 ? 0 : Math.min(0.08, _sim.tnAcc);
-      _sim.tnAcc = Math.max(0, _sim.tnAcc - sDt);
-      ctx.stepTrain(sDt);
-    }
-  }
+  /* Step station commuters + pedestrians BEFORE stepTrain so passengersCrossing door-interlock is authoritative before doors close! */
   updateDetailVisibility(detailVisibility, ctx.pedMesh, ctx.placeStreamer?.brandCfg?.mat, z, ppmNow, inCelPre);
   if (ctx.stepPeds) {
     /* Keep persistent urban mobility alive even when zoomed out (throttled to 5Hz macro LOD when z <= 0.85, 15/20Hz when z > 0.85!) */
     const pedStep = z <= 0.85 ? (1 / 5) : ((AQ.cpuLvl >= 1 || MOBILE) ? (1 / 15) : (1 / 20));
     _sim.pedAcc = Math.min(_sim.pedAcc + dt, pedStep * 2);
-    if (!_sim.pedInit || dt === 0 || _sim.pedAcc >= pedStep - 0.001) {
+    /* Mutual-exclusion sim arbiter: never stack full stepTraffic + full stepPeds onto the exact same frame (breaks 50ms death spiral while interpolatePeds stays 60Hz smooth!). */
+    const pedEligible = !_sim.pedInit || dt === 0 || (!_heavySimRan && _sim.pedAcc >= pedStep - 0.001);
+    if (pedEligible) {
       const sDt = dt === 0 ? 0 : pedStep;
       if (dt > 0) _sim.pedAcc = Math.max(0, _sim.pedAcc - pedStep);
       else _sim.pedAcc = 0;
@@ -719,6 +810,10 @@ function tickBody(rafNow) {
       ctx.interpolatePeds(pedAlpha);
     } else if (ctx.umbMesh) ctx.umbMesh.visible = false;
   }
+  /* Run lightweight trains & aircraft/boats every rendered frame (dt) so movers stay buttery smooth at 60 Hz during pan/zoom! */
+  if (ctx.stepTrain) {
+    ctx.stepTrain(dt);
+  }
   if (!fullCel) {
     _sim.livAcc = Math.min(_sim.livAcc + dt, 0.12);
     if (dt === 0 || _sim.livAcc >= 0.048) {
@@ -726,13 +821,11 @@ function tickBody(rafNow) {
       _sim.livAcc = 0;
       ctx.stepLivingCity?.(sDt);
     }
-    _sim.airAcc = Math.min(_sim.airAcc + dt, 0.12);
-    // Refresh through the simulation so night-only beams and contrails keep their own gates.
-    if (!_sim.airInit || inCelPre !== _lastInCelVis || dt === 0 || _sim.airAcc >= 0.048) {
-      const sDt = (!_sim.airInit || dt === 0) ? 0 : _sim.airAcc;
-      _sim.airAcc = 0;
+    if (!_sim.airInit || inCelPre !== _lastInCelVis || dt === 0) {
       _sim.airInit = true;
-      stepAirAndWater(sDt, t);
+      stepAirAndWater(0, t);
+    } else {
+      stepAirAndWater(dt, t);
     }
     _airHiddenInCel = false;
   } else if (!_airHiddenInCel) { stepAirAndWater(0, t); _airHiddenInCel = true; }
@@ -1182,21 +1275,36 @@ function tickBody(rafNow) {
     }
   }
   /* Fit shadow cascade + whole-city bake + static/dynamic cache AFTER all LOD/visibility/sim updates and BEFORE TAA Halton jitter! */
-  if (!ctx.state.__warming && ctx.mobileBldgStreamer) {
+  if (!ctx.state.__warming && ctx.mobileBldgStreamer && (ctx.state._frameStreamBudgetMs ?? 1) > 0.25) {
+    const _mb0 = performance.now();
     ctx.mobileBldgStreamer.update(CAM.cur.x, CAM.cur.z, CAM.cur.zoom, ctx.state.frame);
+    if (typeof ctx.state._frameStreamBudgetMs === 'number') {
+      ctx.state._frameStreamBudgetMs = Math.max(0, ctx.state._frameStreamBudgetMs - (performance.now() - _mb0));
+    }
   }
   if (!ctx.state.__warming && ctx.streetStreamer) {
     ctx.streetStreamer.update(CAM.cur.x, CAM.cur.z, ppmNow, ctx.state.frame, ctx.state.cam);
   }
   if (!ctx.state.__warming && ctx.tileStream?.pendingCount && !ctx.coldStore?.hasPackPressure?.()) {
-    const _pumpBudget = AQ.cpuLvl >= 2 ? 0.8 : AQ.cpuLvl >= 1 ? 1.4 : 2.0;
-    const _pumped = ctx.tileStream.pump(CAM.cur.x, CAM.cur.z, _pumpBudget);
-    if (_pumped > 0) ctx.shadowRegistry?.syncNewRealBldg?.();
+    const _remB = typeof ctx.state._frameStreamBudgetMs === 'number' ? ctx.state._frameStreamBudgetMs : 1.5;
+    const _pumpBudget = Math.min(_remB, AQ.cpuLvl >= 2 ? 0.6 : AQ.cpuLvl >= 1 ? 1.1 : 1.6);
+    if (_pumpBudget >= 0.35) {
+      const _tp0 = performance.now();
+      const _pumped = ctx.tileStream.pump(CAM.cur.x, CAM.cur.z, _pumpBudget);
+      if (typeof ctx.state._frameStreamBudgetMs === 'number') {
+        ctx.state._frameStreamBudgetMs = Math.max(0, ctx.state._frameStreamBudgetMs - (performance.now() - _tp0));
+      }
+      if (_pumped > 0) ctx.shadowRegistry?.syncNewRealBldg?.();
+    }
   }
-  if (!ctx.state.hydrationDone) ctx.giantSplitter?.run(3.5); // time-sliced split before first GPU upload (<= 3.5ms/frame)
+  if (!ctx.state.hydrationDone) ctx.giantSplitter?.run(2.5);
+  else if (ctx.giantSplitter?.pendingCount > 0 && !_camMovingNow && (performance.now() - _tWork0) < 7) ctx.giantSplitter.run(2.0);
   ctx.coldStore?.update(ctx.state.frame);
   const ghostSourcesChanged = ctx.syncDisasterGhostSources?.(ctx.state._staticVisDirty);
-  if (!ctx.state.__warming && ctx.pumpShaderWarmup) ctx.pumpShaderWarmup();
+  if (!ctx.state.__warming && ctx.pumpShaderWarmup) ctx.pumpShaderWarmup(performance.now() - _tWork0);
+  if (!ctx.state.__warming && ctx.state.hydrationDone && !_camMovingNow && (performance.now() - _tWork0) < 7) {
+    _pumpOverviewPreupload();
+  }
   fitShadow(L);
   renderCityShadow(L, !!SH.needStatic);
   shadowFrame();
@@ -1255,10 +1363,13 @@ function tickBody(rafNow) {
   }
   const focusF = active >= 0 ? active : ctx.state.rawHoverF;
   const fk = focusF >= 0 ? FT[focusF].kind : '';
-  const hasLock = ctx.state.pinnedF >= 0 || focus.lockF >= 0 || !!focus.lockWorld || focus.lockY !== null;
+  const hasWorldPin = ctx.state.pinnedF >= 0 || focus.lockF >= 0 || !!focus.lockWorld;
+  const hasLock = hasWorldPin || focus.lockY !== null;
   const spanFocus = Math.max(45, viewH(z));
   const camGroundY = ctx.getGroundY ? ctx.getGroundY(CAM.cur.x, CAM.cur.z) : 0;
-  let fxW = CAM.cur.x, fyW = camGroundY + 12, fzW = CAM.cur.z;
+  _focusCamC.set(CAM.cur.x, camGroundY + 12, CAM.cur.z);
+  let fxW = _focusCamC.x, fyW = _focusCamC.y, fzW = _focusCamC.z;
+  const isDraggingFocus = !!(ptrs && ptrs.size > 0);
   if (ctx.state.pinnedF >= 0) {
     const F = FT[ctx.state.pinnedF], [, sy] = project(F.c[0], F.top * 0.45, F.c[1]);
     focus.goal = _clampFocus(1 - sy / vpH);
@@ -1273,40 +1384,59 @@ function tickBody(rafNow) {
     fxW = focus.lockWorld.x; fyW = focus.lockWorld.y || 0; fzW = focus.lockWorld.z;
   } else if (focus.lockY !== null) {
     focus.goal = _clampFocus(focus.lockY);
-    const hitY = groundAt(vpW * 0.5, (1 - focus.goal) * vpH, _tgtV);
-    if (hitY) { fxW = hitY.x; fyW = hitY.y; fzW = hitY.z; }
-  } else if (focusF >= 0 && (fk === 'b' || fk === 'm' || fk === 'hi' || fk === 'l')) {
+    const hitY = groundAt(vpW * 0.5, (1 - focus.goal) * vpH, _focusHitV);
+    if (hitY) { fxW = hitY.x; fyW = hitY.y + 6; fzW = hitY.z; }
+  } else if (!isDraggingFocus && !_camMovingNow && focusF >= 0 && (fk === 'b' || fk === 'm' || fk === 'hi' || fk === 'l')) {
     const F = FT[focusF], [, sy] = project(F.c[0], F.top * 0.45, F.c[1]);
     focus.goal = _clampFocus(1 - sy / vpH);
     fxW = F.c[0]; fyW = F.top * 0.42; fzW = F.c[1];
-  } else if (MOUSE.in && MOUSE.type !== 'touch' && MOUSE.y >= 0) {
+  } else if (!isDraggingFocus && MOUSE.in && MOUSE.type !== 'touch' && MOUSE.x >= 0 && MOUSE.y >= 0) {
+    /* Authoritative per-frame analytical cursor raycast against current clean camera -> ZERO 15Hz updateHUD staircase, ZERO 2.5s stepSweep freeze, ZERO y=6/y=0 plane jump! */
     focus.goal = _clampFocus(1 - MOUSE.y / vpH);
-    if (Number.isFinite(MOUSE.gx) && Number.isFinite(MOUSE.gz) && (MOUSE.gx !== 0 || MOUSE.gz !== 0)) {
-      fxW = MOUSE.gx; fyW = (ctx.getGroundY ? ctx.getGroundY(MOUSE.gx, MOUSE.gz) : 0) + 6; fzW = MOUSE.gz;
+    const hitM = groundAt(MOUSE.x, MOUSE.y, _focusHitV);
+    if (hitM && Number.isFinite(hitM.x) && Number.isFinite(hitM.z)) {
+      fxW = hitM.x; fyW = hitM.y + 6; fzW = hitM.z;
     }
   } else {
     focus.goal = 0.5;
   }
-  /* Keep unpinned off-screen world locks gracefully bounded so panning across Jakarta never leaves the whole frame blurred */
+  /* Soft asymptotic radial bound (tanh) prevents abrupt perspective horizon circle cliffs while keeping focus inside the viewport! */
   if (ctx.state.pinnedF < 0) {
-    const dLock = Math.hypot(fxW - CAM.cur.x, fzW - CAM.cur.z);
-    const maxLockD = spanFocus * 0.95;
-    if (dLock > maxLockD && dLock > 1e-3) {
-      const kClamp = maxLockD / dLock;
-      fxW = CAM.cur.x + (fxW - CAM.cur.x) * kClamp;
-      fzW = CAM.cur.z + (fzW - CAM.cur.z) * kClamp;
+    const dxL = fxW - _focusCamC.x, dzL = fzW - _focusCamC.z;
+    const dLock = Math.hypot(dxL, dzL);
+    const maxLockD = spanFocus * 0.90;
+    if (dLock > 1e-3 && maxLockD > 1e-3) {
+      const softD = maxLockD * Math.tanh(dLock / maxLockD);
+      const kSoft = softD / dLock;
+      fxW = _focusCamC.x + dxL * kSoft;
+      fzW = _focusCamC.z + dzL * kSoft;
     }
   }
   if (!Number.isFinite(focus.cur)) focus.cur = 0.5;
-  const focusSpd = focus.clickPulse > 0.05 ? 10.5 : 6.8;
+  const focusSpd = focus.clickPulse > 0.05 ? 10.5 : 7.5;
   const fAlpha = REDUCED ? 1 : 1 - Math.exp(-focusSpd * dt);
   focus.cur += (focus.goal - focus.cur) * fAlpha;
   focus.worldGoal.set(fxW, fyW, fzW);
-  if (!focus.worldReady || !Number.isFinite(focus.worldCur.x)) {
-    focus.worldCur.copy(focus.worldGoal);
-    focus.worldReady = true;
+  if (hasWorldPin) {
+    if (!focus.worldReady || !Number.isFinite(focus.worldCur.x)) {
+      focus.worldCur.copy(focus.worldGoal);
+      focus.worldReady = true;
+    } else {
+      focus.worldCur.lerp(focus.worldGoal, fAlpha);
+    }
+    _focusRelCur.copy(focus.worldCur).sub(_focusCamC);
+    _focusRelReady = true;
   } else {
-    focus.worldCur.lerp(focus.worldGoal, fAlpha);
+    /* Camera-coupled relative focus damping: focus moves in exact 1:1 lockstep with camera pan/zoom (0.00m pan lag & zero breathing!) while cursor pull stays cinema-smooth! */
+    _focusRelGoal.copy(focus.worldGoal).sub(_focusCamC);
+    if (!_focusRelReady || !focus.worldReady || !Number.isFinite(_focusRelCur.x)) {
+      _focusRelCur.copy(_focusRelGoal);
+      _focusRelReady = true;
+      focus.worldReady = true;
+    } else {
+      _focusRelCur.lerp(_focusRelGoal, fAlpha);
+    }
+    focus.worldCur.copy(_focusCamC).add(_focusRelCur);
   }
   /* Scheimpflug tilted focal plane normal: horizontal forward away from camera + gentle upward wedge tilt
      so focused skyscrapers remain razor-sharp from ground floor to helipad while FG & BG cream out smoothly! */
@@ -1319,7 +1449,11 @@ function tickBody(rafNow) {
   /* Diorama zooms: smooth ramp to 0 across z=0.56..0.84 -> ZERO 1-frame Bokeh pop! */
   const farEase = THREE.MathUtils.smoothstep(z, 0.56, 0.84);
   const str = THREE.MathUtils.clamp(THREE.MathUtils.mapLinear(z, 0.75, 3.6, 1.0, 0.22), 0.22, 1.0) * farEase * THREE.MathUtils.lerp(1.0, 0.78, pProj) * (1.0 - U.uCel.value * 0.85);
-  const bandCur = Math.max(0.13, CFG.tilt.band + (hasLock || focusF >= 0 || (MOUSE.in && MOUSE.type !== 'touch') ? 0 : 0.045) + (1.0 - farEase) * 0.12 - focus.clickPulse * 0.025);
+  const bandGoal = Math.max(0.13, CFG.tilt.band + (hasLock || focusF >= 0 || (MOUSE.in && MOUSE.type !== 'touch') ? 0 : 0.045) + (1.0 - farEase) * 0.12 - focus.clickPulse * 0.025);
+  const bandAlpha = REDUCED ? 1 : 1 - Math.exp(-8.5 * dt);
+  if (!Number.isFinite(_focusBandCur)) _focusBandCur = bandGoal;
+  else _focusBandCur += (bandGoal - _focusBandCur) * bandAlpha;
+  const bandCur = _focusBandCur;
   const scrimVal = (1.0 - U.uCel.value * 0.5) * THREE.MathUtils.smoothstep(z, 0.56, 0.74);
   if (GRADE.uniforms.uFocus) GRADE.uniforms.uFocus.value = focus.cur;
   if (GRADE.uniforms.uFocusPos) GRADE.uniforms.uFocusPos.value.copy(focus.worldCur);
@@ -1355,15 +1489,17 @@ function tickBody(rafNow) {
       if (ctx.state.tipF === ctx.state.pinnedF) { const F = FT[ctx.state.tipF], [ax, ay] = project(F.c[0], F.top, F.c[1]); tx = ax + 18; ty = ay - 20; } else { tx = MOUSE.x + 18; ty = MOUSE.y + 16; }
       tx = Math.max(12, Math.min(tx, vpW - tipW - 12)); ty = Math.max(110, Math.min(ty, vpH - tipH - 12));
     }
-    ctx.state.tipPos[0] += (tx - ctx.state.tipPos[0]) * (REDUCED ? 1 : 0.35); ctx.state.tipPos[1] += (ty - ctx.state.tipPos[1]) * (REDUCED ? 1 : 0.35); tipwrap.style.transform = `translate(${ctx.state.tipPos[0].toFixed(1)}px,${ctx.state.tipPos[1].toFixed(1)}px)`; }
-  pm('hover/outline/focus'); updateLabels(); if (ctx.state.frame % 4 === 0) updateHUD();
-  if (ctx.state.frame % 12 === 0 || Math.hypot(CAM.cur.x - _lastMiniX, CAM.cur.z - _lastMiniZ) > 15) {
+    const tipA = REDUCED ? 1 : 1 - Math.exp(-18 * dt);
+    ctx.state.tipPos[0] += (tx - ctx.state.tipPos[0]) * tipA; ctx.state.tipPos[1] += (ty - ctx.state.tipPos[1]) * tipA; tipwrap.style.transform = `translate(${ctx.state.tipPos[0].toFixed(1)}px,${ctx.state.tipPos[1].toFixed(1)}px)`; }
+  pm('hover/outline/focus'); updateLabels(); if (ctx.state.frame % 4 === 1) updateHUD();
+  const _miniDistLim = (ptrs && ptrs.size > 0) ? 45 : 15;
+  if (ctx.state.frame % 12 === 5 || Math.hypot(CAM.cur.x - _lastMiniX, CAM.cur.z - _lastMiniZ) > _miniDistLim) {
     _lastMiniX = CAM.cur.x; _lastMiniZ = CAM.cur.z; drawMini();
   }
   pm('labels/hud/mini');
-  /* Hybrid MSAA 2x + Convergent TAA:
-     - Camera moving (pan/orbit/zoom): subpixel Halton jitter (0.55) + temporal reprojection kills 8x motion crawl!
-     - Camera stationary (>= 6 frames): jitter decays smoothly to 0.0 (hardware MSAA 2x keeps crisp silhouettes with 0.00% static oscillation!) */
+  /* Hybrid MSAA 2x + Depth-Validated TAA:
+     - When hardware MSAA >= 2, skip Halton projection jitter so sceneDepthTex stays 100% pixel-aligned across SSCS/Vol/Clouds/Bokeh/GRADE!
+     - When msaa === 0, convergent subpixel Halton jitter settles cleanly to 0 at rest (stillF >= 10). */
   { const useT = JIT.on && !CFG.fastMobile; taa.enabled = useT;
     if (GRADE.uniforms.uFxaaOn) GRADE.uniforms.uFxaaOn.value = useT ? 0.0 : 1.0;
     JIT.projClean.copy(ctx.state.cam.projectionMatrix);
@@ -1373,54 +1509,56 @@ function tickBody(rafNow) {
       if (JIT.had && Math.abs(JIT.vp.determinant()) > 1e-12) { taa.res.uniforms.uRe.value.multiplyMatrices(JIT.vpPrev, _invVP.copy(JIT.vp).invert()); const tp = _v4.set(CAM.cur.x, 0, CAM.cur.z, 1).applyMatrix4(JIT.vp); taa.res.uniforms.uZ.value = Math.abs(tp.w) > 1e-6 ? tp.z / tp.w : 0; } else taa.valid = false;
       const pAnim = Math.abs(CAM.projLin - CAM.goal.proj) > 1e-4;
       const rot = Math.abs(CAM.cur.yaw - JIT.yaw) > 2e-4;
-      const dxC = Math.abs(CAM.cur.x - (JIT._px ?? CAM.cur.x)), dzC = Math.abs(CAM.cur.z - (JIT._pz ?? CAM.cur.z)), dzmC = Math.abs(CAM.cur.zoom - (JIT._pzm ?? CAM.cur.zoom));
-      if (historyCut(JIT, CAM.cur, inCelPre, _inLod2Overview)) {
+      const dzmC = Math.abs(CAM.cur.zoom - (JIT._pzm ?? CAM.cur.zoom));
+      if (historyCut(JIT, CAM.cur, inCelPre, _inLod2Overview, viewH(z))) {
         taa.valid = false;
         JIT.stillF = 0;
       }
-      const camMovingTaa = pAnim || rot || dxC > 1e-3 || dzC > 1e-3 || dzmC > 1e-4 || Math.abs(CAM.vel.x) > 0.15 || Math.abs(CAM.vel.z) > 0.15 || Math.abs(CAM.vel.lz) > 0.004;
-      JIT.stillF = camMovingTaa ? 0 : Math.min(30, (JIT.stillF || 0) + 1);
       const panMov = (ctx.state.cam === persp || U.uVolOn.value > 0.5) && (Math.abs(CAM.vel.x) > 0.6 || Math.abs(CAM.vel.z) > 0.6);
       const zVelK = rot || pAnim ? 0 : THREE.MathUtils.clamp(Math.max(Math.abs(CAM.vel.lz) * 14.0, dzmC * 12.0), 0, 1);
-      const needTaaDepth = !BENCH.noDepth && (!ctx.state.cam.isOrthographicCamera || rot || pAnim);
+      const needTaaDepth = !BENCH.noDepth;
       taa.res.uniforms.tDepth.value = sceneDepthTex; taa.res.uniforms.uDepthOn.value = needTaaDepth ? 1 : 0;
       taa.res.uniforms.uZoomVel.value = zVelK;
       const lodBoost = (taa._lodBoostFrames || 0) > 0 ? (taa._lodBoostFrames--, 0.45) : 0;
       taa.res.uniforms.uA.value = Math.max(lodBoost, pAnim ? 0.55 : rot ? 0.26 : (zVelK > 0.15 ? 0.16 : panMov ? 0.16 : (JIT.stillF >= 6 ? 0.08 : 0.14)));
       taa.out.uniforms.uK.value = 0.0; JIT.yaw = CAM.cur.yaw; JIT.vpPrev.copy(JIT.vp); JIT.had = true;
-      /* Zero-jitter Hardware MSAA 2x + Temporal Stabilization:
-         When sceneRT already runs hardware MSAA >= 2, skip Halton projection jitter completely -> 0.00% static oscillation
-         AND zero jitter-bounce during pan/orbit/zoom while temporal reprojection smooths subpixel crawl!
-         Fall back to stationary-convergent Halton jitter only when msaa === 0. */
       const settleK = 1.0 - THREE.MathUtils.smoothstep(JIT.stillF, 3, 10);
-      const k = (JIT.k++ % 8) + 1, jScale = (CFG.msaa >= 2 ? 0.0 : (0.68 - 0.25 * zVelK) * settleK), jx = (halton(k, 2) - 0.5) * jScale, jy = (halton(k, 3) - 0.5) * jScale, e = ctx.state.cam.projectionMatrix.elements;
+      const k = (JIT.k++ % 8) + 1;
+      const jScale = CFG.msaa >= 2 ? 0.0 : ((0.64 - 0.14 * zVelK) * settleK);
+      const jx = (halton(k, 2) - 0.5) * jScale, jy = (halton(k, 3) - 0.5) * jScale, e = ctx.state.cam.projectionMatrix.elements;
       renderer.getDrawingBufferSize(_drawBufSz);
       const jw = Number.isFinite(_drawBufSz.x) && _drawBufSz.x > 0 ? _drawBufSz.x : vpW;
       const jh = Number.isFinite(_drawBufSz.y) && _drawBufSz.y > 0 ? _drawBufSz.y : vpH;
       if (jScale > 0.001) {
         if (ctx.state.cam.isOrthographicCamera) { e[12] += 2 * jx / jw; e[13] += 2 * jy / jh; }
-        else { e[8] += 2 * jx / jw; e[9] += 2 * jy / jh; }
+        else { e[8] -= 2 * jx / jw; e[9] -= 2 * jy / jh; }
         ctx.state.cam.projectionMatrixInverse.copy(ctx.state.cam.projectionMatrix).invert();
+        taa.res.uniforms.uJitterUv.value.set(jx / jw, jy / jh);
+      } else {
+        taa.res.uniforms.uJitterUv.value.set(0, 0);
       }
       aoCam.projectionMatrix.copy(ctx.state.cam.projectionMatrix); aoCam.projectionMatrixInverse.copy(ctx.state.cam.projectionMatrixInverse); }
     else { JIT.had = false; if (volPass.unjitteredVP) volPass.unjitteredVP.multiplyMatrices(ctx.state.cam.projectionMatrix, ctx.state.cam.matrixWorldInverse); } }
   if (!ctx.state.__warming) __liveF++;
   {
-    /* GTAO enabled + smooth zoom ramp (1.15..1.55) owned solely by stepFX(); sscsDetail uses hysteresis (1.04/1.18)! */
+    /* GTAO enabled + smooth zoom ramp (1.15..1.55) owned solely by stepFX(); smooth SSCS ramp (1.04..1.42) eliminates binary contact-shadow pop! */
     const gtaoActive = Boolean(gtao?.enabled);
-    const sscsZOk = _sscsWasOn ? (z >= 1.04) : (z >= 1.18);
-    const sscsDetail = AQ.lvl < 2 && GPU.tier > 0 && U.uCel.value < 0.99 && !CFG.fastMobile && sscsZOk && (ctx.state.__warming || __liveF > 3);
+    const sscsZoomK = THREE.MathUtils.smoothstep(z, 1.04, 1.42);
+    const sscsWant = (AQ.lvl < 2 && GPU.tier > 0 && U.uCel.value < 0.99 && !CFG.fastMobile && (ctx.state.__warming || __liveF > 3)) ? sscsZoomK : 0;
+    _sscsSmooth += (sscsWant - _sscsSmooth) * (REDUCED || ctx.state.__warming ? 1 : (1 - Math.exp(-8 * dt)));
+    if (_sscsSmooth < 0.004) _sscsSmooth = 0;
+    const sscsDetail = _sscsSmooth > 0.004;
     _sscsWasOn = sscsDetail;
     sscsPass.enabled = sscsDetail || gtaoActive;
     if (CEL_PASS) CEL_PASS.enabled = CEL.cur > 0.002 || CEL.wipe > 0.001;
     if (sscsPass.enabled) {
-      sscsPass.uniforms.uSscsOn.value = sscsDetail ? 1 : 0;
+      sscsPass.uniforms.uSscsOn.value = sscsDetail ? _sscsSmooth : 0;
       sscsPass.uniforms.uGtaoInt.value = gtaoActive ? gtao.blendIntensity : 0;
       if (gtaoActive && sscsPass.uniforms.tGtao) sscsPass.uniforms.tGtao.value = gtao.pdRenderTarget.texture;
       const sDir = sun.userData.dir || U.uSunDir.value;
       sscsPass.uniforms.uSunView.value.copy(sDir).transformDirection(ctx.state.cam.matrixWorldInverse).normalize();
-      sscsPass.uniforms.uProj.value.copy((JIT.on && !CFG.fastMobile && JIT.projClean) ? JIT.projClean : ctx.state.cam.projectionMatrix);
-      sscsPass.uniforms.uInvProj.value.copy((JIT.on && !CFG.fastMobile && JIT.invProjClean) ? JIT.invProjClean : ctx.state.cam.projectionMatrixInverse);
+      sscsPass.uniforms.uProj.value.copy(ctx.state.cam.projectionMatrix);
+      sscsPass.uniforms.uInvProj.value.copy(ctx.state.cam.projectionMatrixInverse);
       sscsPass.uniforms.uCamWorld.value.copy(ctx.state.cam.matrixWorld);
     }
     if (U.uVolOn.value >= 0.5) {
@@ -1451,7 +1589,10 @@ function tickBody(rafNow) {
   if (_archDbg) scene.overrideMaterial = _archDbg;
   try {
     composer.render();
-    if (!ctx.state.__warming) ctx.renderHudLiquid?.();
+    if (!ctx.state.__warming) {
+      ctx.renderHudLiquid?.();
+      ctx.renderHudCurve?.();
+    }
   } finally {
     if (_archDbg) scene.overrideMaterial = null;
     if (_gpuTimed) gpuTimerEnd?.();
@@ -1568,13 +1709,13 @@ try {
     return added;
   };
 
-  ctx.pumpShaderWarmup = () => {
+  ctx.pumpShaderWarmup = (workSoFarMs = 0) => {
     if (!renderer.compileAsync || !_shaderWarmQueue.length || _shaderWarmInFlight >= 2) return;
-    const ptrBusy = !!(ctx.ptrs && ctx.ptrs.size > 0);
-    if (ptrBusy) return;
+    const moving = (JIT.stillF || 0) < 4;
+    if (moving && (workSoFarMs > 6.5 || (ctx.state.frame & 1) === 1)) return;
     const cam = ctx.state.cam;
     const target = ctx.renderPass?.rt || null;
-    const maxDispatch = CFG.mobileLite ? 1 : 2;
+    const maxDispatch = (CFG.mobileLite || moving) ? 1 : 2;
     const prevRT = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
     try {
