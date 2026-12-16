@@ -4,7 +4,12 @@ import { fetchCachedArrayBuffer, gunzipArrayBuffer } from '../core/asset-cache.j
 self.onmessage = async (ev) => {
   const { reqId, url, kind, versionTag = '', namespace = '' } = ev.data || {};
   try {
-    const fetched = await fetchCachedArrayBuffer(url, { versionTag, namespace });
+    const fetched = await fetchCachedArrayBuffer(url, {
+      versionTag,
+      namespace,
+      expectGzip: /\.gz(?:[?#]|$)/i.test(String(url || '')),
+      awaitPersist: true,
+    });
     const tDec0 = performance.now();
     const rawBuf = await gunzipArrayBuffer(fetched.buf);
     const decompMs = Math.round(performance.now() - tDec0);
@@ -14,6 +19,8 @@ self.onmessage = async (ev) => {
       bytes: fetched.bytes,
       fetchMs: fetched.fetchMs,
       decompMs,
+      deduped: fetched.deduped,
+      corruptEvicted: fetched.corruptEvicted,
     };
     if (kind === 'jkbk') {
       const decoded = decodeJKBK(rawBuf, ev.data.sharedBacking === true);

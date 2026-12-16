@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { assetManager } from '../core/asset-manager.js';
 
 /**
  * TransJakarta Real Official Vector Fleet Livery, Route LED Matrix & Dwell Lighting System
@@ -116,17 +117,14 @@ function buildBusDoorGlowGeoRear() {
 export function createTransJakartaLiverySystem(ctx, maxBuses, slabClip) {
   const { patch, renderer, rep, scene } = ctx;
   const SLAB_CLIP = slabClip || ctx.SLAB_CLIP;
-  const baseUrl = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL)
-    ? import.meta.env.BASE_URL
-    : './';
   const loader = new THREE.TextureLoader();
   const maxAniso = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 8;
-  const albedoTex = loader.load(`${baseUrl.replace(/\/?$/, '/')}logos/tj-bus-albedo.png`);
+  const albedoTex = loader.load(assetManager.resolveUrl('logos/tj-bus-albedo.png'));
   albedoTex.colorSpace = THREE.SRGBColorSpace;
   albedoTex.anisotropy = maxAniso;
   albedoTex.needsUpdate = true;
 
-  const emissiveTex = loader.load(`${baseUrl.replace(/\/?$/, '/')}logos/tj-bus-emissive.png`);
+  const emissiveTex = loader.load(assetManager.resolveUrl('logos/tj-bus-emissive.png'));
   emissiveTex.anisotropy = Math.min(4, maxAniso);
   emissiveTex.needsUpdate = true;
 

@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { loadCachedBinary, saveCachedBinaryDeferred } from '../core/cache.js';
+import { assetManager } from '../core/asset-manager.js';
 import { buildSurfAndHeight } from '../workers/surf-core.js';
+
+const SURF_ALGO_VER = 'surf-v4';
 
 function resolveSurfCell(ctx) {
   const { CFG, SD, SW, renderer } = ctx;
@@ -209,22 +212,25 @@ export async function initSurfaceMaps(ctx) {
   const g2 = resolveSurfCell(ctx);
   const tier = GPU?.tier;
   const cacheTag = `surf-height-g${g2}`;
+  const depHash = `${(ctx.worldHash || META?.ts || '0').toString().slice(0, 20)}-${SURF_ALGO_VER}`;
   const forceProc = /[?&]procedural=1/.test(location.search);
 
-  // Fast Path 1: Pre-compiled offline surf-height.bin.gz decoded in parallel Web Worker (lazy on mobile to cut boot peak RAM!)
-  const surfPromise = !forceProc ? (ctx.PREBAKED?.surfHeightPromise || ctx.PREBAKED?.loadSurfHeight?.()) : null;
+  // Always seed 1x1 neutral placeholders immediately so Frame 1 NEVER stalls on either mobile download or desktop L4/worker!
+  if (!U.uSurfTex.value) {
+    const pSurf = new THREE.DataTexture(new Uint8Array([128, 128, 255, 128]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+    pSurf._isSurfPlaceholder = true; pSurf.needsUpdate = true;
+    U.uSurfTex.value = pSurf;
+  }
+  if (!U.uHeightTex.value) {
+    const pH = new THREE.DataTexture(new Uint16Array([0, 0, 15360, 0]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
+    pH._isSurfPlaceholder = true; pH.needsUpdate = true;
+    U.uHeightTex.value = pH;
+  }
+
+  // Path 1 (Mobile Lite ONLY): Tiny content-addressed lossless JKBK-v2 prebaked derivative (`ds2`/`ds4`).
+  // Desktop NEVER downloads `surf-height.bin.gz` — it uses Path 2 (L4 OPFS/IDB + `surf.worker.js`, 0 MB wire!).
+  const surfPromise = (!forceProc && CFG.mobileLite) ? (ctx.PREBAKED?.surfHeightPromise || ctx.PREBAKED?.loadSurfHeight?.()) : null;
   if (surfPromise) {
-    // Seed 1x1 neutral placeholders so Frame 1 never blocks on network/gunzip if still in flight
-    if (!U.uSurfTex.value) {
-      const pSurf = new THREE.DataTexture(new Uint8Array([128, 128, 255, 128]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
-      pSurf._isSurfPlaceholder = true; pSurf.needsUpdate = true;
-      U.uSurfTex.value = pSurf;
-    }
-    if (!U.uHeightTex.value) {
-      const pH = new THREE.DataTexture(new Uint16Array([0, 0, 15360, 0]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
-      pH._isSurfPlaceholder = true; pH.needsUpdate = true;
-      U.uHeightTex.value = pH;
-    }
     const attachPrebaked = async () => {
       const maps = await surfPromise;
       if (maps?.surf?.data && maps?.height?.data) {
@@ -242,7 +248,6 @@ export async function initSurfaceMaps(ctx) {
       }
       return false;
     };
-    // Give already-decoded worker payload up to 40ms to attach synchronously before Frame 1; otherwise reuse the SAME pending promise (never invoke attachPrebaked twice)!
     const prebakedAttempt = attachPrebaked();
     const fastHit = await Promise.race([prebakedAttempt, new Promise(r => setTimeout(() => r('pending'), 40))]);
     if (fastHit === true) return;
@@ -256,28 +261,38 @@ export async function initSurfaceMaps(ctx) {
     }
   }
 
-  let res = null;
-  const cached = await loadCachedBinary(META?.ts, cacheTag, tier);
-  if (cached && cached.meta?.NX && cached.meta?.HX) {
-    const { NX, NZ, HX, HZ, surfBytes } = cached.meta;
-    if (cached.bytes.byteLength === surfBytes + HX * HZ * 8) {
-      const data = cached.bytes.subarray(0, surfBytes);
-      const hByteOffset = cached.bytes.byteOffset + surfBytes;
-      const hData = (hByteOffset & 1) === 0
-        ? new Uint16Array(cached.bytes.buffer, hByteOffset, HX * HZ * 4)
-        : (() => {
-            const hRaw = cached.bytes.slice(surfBytes);
-            return new Uint16Array(hRaw.buffer, hRaw.byteOffset, hRaw.byteLength >> 1);
-          })();
-      res = { NX, NZ, HX, HZ, data, hData, fromCache: true };
+  // Path 2 (Desktop 0-byte network): L4 OPFS/IDB keyed by `worldHash + SURF_ALGO_VER`, falling back to
+  // non-blocking `surf.worker.js` (~1.5s background compute, persisted to L4 for ~40ms warm loads!).
+  const loadOrComputeSurf = async () => {
+    let res = null;
+    const cached = await loadCachedBinary(depHash, cacheTag, tier);
+    if (cached && cached.meta?.NX && cached.meta?.HX) {
+      const { NX, NZ, HX, HZ, surfBytes } = cached.meta;
+      if (cached.bytes.byteLength === surfBytes + HX * HZ * 8) {
+        const data = cached.bytes.subarray(0, surfBytes);
+        const hByteOffset = cached.bytes.byteOffset + surfBytes;
+        const hData = (hByteOffset & 1) === 0
+          ? new Uint16Array(cached.bytes.buffer, hByteOffset, HX * HZ * 4)
+          : (() => {
+              const hRaw = cached.bytes.slice(surfBytes);
+              return new Uint16Array(hRaw.buffer, hRaw.byteOffset, hRaw.byteLength >> 1);
+            })();
+        res = { NX, NZ, HX, HZ, data, hData, fromCache: true };
+        assetManager.recordTransfer('derived/surf-height', { bytes: cached.storageBytes || cached.bytes.byteLength, source: 'l4' });
+      }
     }
-  }
 
-  if (!res) {
-    res = await runSurfWorker(ctx, g2);
-    // Defer packing, gzip compression & OPFS/IDB write to browser idle time (skip on mobileLite to avoid 2x RAM spike)
-    if (!CFG.mobileLite) saveSurfCache(META?.ts, cacheTag, res, tier);
-  }
+    if (!res) {
+      res = await runSurfWorker(ctx, g2);
+      assetManager.recordTransfer('derived/surf-height', { bytes: res.data.byteLength + res.hData.byteLength, source: 'l4' });
+      if (!CFG.mobileLite) saveSurfCache(depHash, cacheTag, res, tier);
+    }
 
-  applySurfTextures(ctx, res, g2, res.fromCache ? 'idb-cache' : 'worker');
+    applySurfTextures(ctx, res, g2, res.fromCache ? 'l4-cache' : 'worker');
+    return true;
+  };
+
+  // Race L4 OPFS/IDB hit for 80ms so warm visits attach BEFORE Frame 1, while cold 1.5s worker compute NEVER blocks Frame 1!
+  const surfJob = loadOrComputeSurf();
+  await Promise.race([surfJob, new Promise(r => setTimeout(() => r('pending'), 80))]);
 }

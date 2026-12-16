@@ -555,7 +555,7 @@ export function createAcoustics(ctx, sim) {
     dispose: () => scope ? scope.dispose() : cleanup(),
     stats: () => ({ voices: voices.length, pending: pending.length, played, dropped }),
     nuclearStats: () => nuclear.stats(),
-    // Fetch the nuclear score before the first burst, when the family is chosen.
-    prime: () => nuclear.prime(),
+    // Fetch the requested nuclear yield class score on demand when a burst launches.
+    prime: (classKey = null) => nuclear.prime(classKey),
   };
 }

@@ -6,6 +6,9 @@ import {
 import {
   EVIDENCE_MAGIC, EVIDENCE_VERSION, EVIDENCE_HEADER_BYTES, EVIDENCE_STRIDE, unpackEvidence,
 } from './evidence-codes.js';
+import { assetManager } from '../../core/asset-manager.js';
+import { pruneAssetCache } from '../../core/asset-cache.js';
+import { loadOrBakeSiteTrim } from '../../core/derived-bake-runner.js';
 
 /**
  * Async loader & O(1) typed lookup for precompiled Jakarta urban graph & parcel metadata
@@ -255,20 +258,42 @@ export async function loadParcelAssets(baseUrl = './', pool = null, opts = {}) {
   const variant = parcelAssetVariant(opts);
   const suffix = variant ? '-' + variant : '';
   try {
-    const metaRes = await fetch(`${base}compiled/parcels-meta${suffix}.json`);
+    await assetManager.init(base);
+    const metaRes = await fetch(`${base}compiled/parcels-meta${suffix}.json`, { cache: 'no-cache' });
     if (!metaRes.ok) return null;
     const meta = await metaRes.json();
     if (!meta || meta.version !== PARCEL_VERSION || !meta.parcels || !meta.siteTrim) return null;
 
-    const versionTag = String(meta.generatedAt || meta.osmTimestamp || meta.version || PARCEL_VERSION);
-    const decodeRaw = (url) => pool ? pool.decode(url, 'raw', versionTag, 'parcels') : fetchGunzip(url);
+    const parcelsLogical = `compiled/parcels${suffix}.bin.gz`;
+    const evidenceLogical = `compiled/parcels-evidence${suffix}.bin.gz`;
+    const parcelsUrl = assetManager.resolveUrl(parcelsLogical);
+    const evidenceUrl = assetManager.resolveUrl(evidenceLogical);
+    const parcelsHash = assetManager.resolveHash(parcelsLogical, String(meta.parcels.sha256 || meta.sha256 || PARCEL_VERSION));
+    const evidenceHash = assetManager.resolveHash(evidenceLogical, String(meta.parcels.evidence?.sha256 || parcelsHash));
+
+    const decodeRaw = (url, hash) => pool ? pool.decode(url, 'raw', hash, 'parcels') : fetchGunzip(url);
     const evP = meta.parcels.evidence
-      ? decodeRaw(`${base}compiled/parcels-evidence${suffix}.bin.gz`).catch(err => err)
+      ? decodeRaw(evidenceUrl, evidenceHash).catch(err => err)
       : null;
-    const [pBuf, tBuf] = await Promise.all([
-      decodeRaw(`${base}compiled/parcels${suffix}.bin.gz`),
-      decodeRaw(`${base}compiled/site-trim${suffix}.bin.gz`),
+    const [pBuf, derivedTrim] = await Promise.all([
+      decodeRaw(parcelsUrl, parcelsHash),
+      loadOrBakeSiteTrim().catch(async () => {
+        const trimLogical = `compiled/site-trim${suffix}.bin.gz`;
+        const trimHash = assetManager.resolveHash(trimLogical, String(meta.siteTrim?.sha256 || parcelsHash));
+        const tBuf = await decodeRaw(assetManager.resolveUrl(trimLogical), trimHash);
+        const W = meta.siteTrim.w || meta.siteTrim.size || 512;
+        const H = meta.siteTrim.h || meta.siteTrim.size || 512;
+        const planeLen = W * H * 4;
+        const trimBytes = new Uint8Array(tBuf);
+        if (trimBytes.byteLength !== planeLen * 2) throw new Error(`Invalid site-trim size: ${trimBytes.byteLength}`);
+        return {
+          w: W, h: H, cols: meta.siteTrim.cols || 2, rows: meta.siteTrim.rows || 2, size: W,
+          albedo: trimBytes.subarray(0, planeLen), pbr: trimBytes.subarray(planeLen, planeLen * 2),
+        };
+      }),
     ]);
+
+    pruneAssetCache(new Set([parcelsHash, evidenceHash]), 'parcels').catch(() => {});
 
     const store = new ParcelStore(pBuf, meta.parcels.count, meta.parcels.stride || PARCEL_STRIDE);
     if (evP) {
@@ -280,25 +305,10 @@ export async function loadParcelAssets(baseUrl = './', pool = null, opts = {}) {
         console.warn('[JakSim parcel-loader] Evidence sidecar unavailable:', err?.message || err);
       }
     }
-    const W = meta.siteTrim.w || meta.siteTrim.size || 512;
-    const H = meta.siteTrim.h || meta.siteTrim.size || 512;
-    const planeLen = W * H * 4;
-    const trimBytes = new Uint8Array(tBuf);
-    if (trimBytes.byteLength !== planeLen * 2) {
-      throw new Error(`Invalid site-trim size: ${trimBytes.byteLength}`);
-    }
     return {
       meta,
       store,
-      siteTrim: {
-        w: W,
-        h: H,
-        cols: meta.siteTrim.cols || 2,
-        rows: meta.siteTrim.rows || 2,
-        size: W,
-        albedo: trimBytes.subarray(0, planeLen),
-        pbr: trimBytes.subarray(planeLen, planeLen * 2),
-      },
+      siteTrim: derivedTrim,
     };
   } catch (err) {
     console.warn('[JakSim parcel-loader] Fallback to runtime parcel inference:', err?.message || err);

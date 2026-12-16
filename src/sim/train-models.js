@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { assetManager } from '../core/asset-manager.js';
 
 /**
  * Sculpted Tectonic Indonesian Rolling Stock & Official Brand Atlas Engine (v2)
@@ -26,10 +27,7 @@ export function buildIndonesianTrainAssets({ renderer, patch, SLAB_CLIP }) {
        Row 2: (0,2) CC 206 13 55, (1,2) CC 203 95 01, (2,2) ARGO BROMO ANGGREK, (3,2) K1 0 24 01
        Row 3: (0,3) P 0 24 01, (1,3) PANORAMIC, (2,3) COMMUTER LINE, (3,3) KA BANDARA
      ===================================================================== */
-  const baseUrl = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL)
-    ? import.meta.env.BASE_URL
-    : './';
-  const railLogoTex = new THREE.TextureLoader().load(`${baseUrl.replace(/\/?$/, '/')}logos/rail-brand-atlas.png`);
+  const railLogoTex = new THREE.TextureLoader().load(assetManager.resolveUrl('logos/rail-brand-atlas.png'));
   railLogoTex.colorSpace = THREE.SRGBColorSpace;
   railLogoTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   railLogoTex.needsUpdate = true;

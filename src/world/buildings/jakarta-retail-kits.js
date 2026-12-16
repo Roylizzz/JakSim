@@ -33,6 +33,7 @@ import {
 } from '../arch/realworld-registry.js';
 import { build3DChannelTextGeo } from '../landmarks/text-3d.js';
 import { MAT_ROLE } from '../arch/material-roles.js';
+import { assetManager } from '../../core/asset-manager.js';
 import { TENANT_PROV, TENANT_PROV_NAME } from './evidence-codes.js';
 
 /**
@@ -3590,13 +3591,10 @@ export function buildJakartaBrandAtlas(renderer, opts = {}) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = mobileLite ? 1 : Math.min(16, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
 
-  // Asynchronous Official PNG Hydration: paints verified `public/logos/<logoId>.png` assets directly onto
-  // each mapped atlas cell (with optional dark-ink inversion & debounced GPU texture upload = ZERO extra draw calls!).
+  // Asynchronous Official Logo Hydration: fetches ONE pre-baked content-addressed WebP sprite sheet
+  // (`logos/brand-atlas-sheet.webp` + `logos/brand-atlas-sheet.json`, ~877 KB instead of 83 PNGs / 6.36 MiB!)
+  // and paints verified logos onto each mapped atlas cell (fallback to individual content-addressed PNG only if missing).
   if (typeof Image !== 'undefined' && typeof document !== 'undefined') {
-    const base = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL)
-      ? import.meta.env.BASE_URL
-      : './';
-    const prefix = `${base.replace(/\/?$/, '/')}logos/`;
     const byLogo = new Map();
     for (const [kStr, spec] of Object.entries(BRAND_ATLAS_LOGO_MAP)) {
       const idx = Number(kStr);
@@ -3615,16 +3613,14 @@ export function buildJakartaBrandAtlas(renderer, opts = {}) {
       }, 90);
     };
 
-    const prepareInvertedLogo = (img) => {
-      const sw = img.naturalWidth || img.width;
-      const sh = img.naturalHeight || img.height;
+    const prepareInvertedRegion = (img, sx, sy, sw, sh) => {
       const dimSc = Math.min(1, 256 / Math.max(sw, sh, 1));
       const tw = Math.max(1, Math.round(sw * dimSc));
       const th = Math.max(1, Math.round(sh * dimSc));
       const tmp = document.createElement('canvas');
       tmp.width = tw; tmp.height = th;
       const tc = tmp.getContext('2d', { willReadFrequently: true });
-      tc.drawImage(img, 0, 0, tw, th);
+      tc.drawImage(img, sx, sy, sw, sh, 0, 0, tw, th);
       try {
         const idata = tc.getImageData(0, 0, tw, th);
         const d = idata.data;
@@ -3643,38 +3639,68 @@ export function buildJakartaBrandAtlas(renderer, opts = {}) {
       return tmp;
     };
 
-    for (const [logoId, targets] of byLogo.entries()) {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
+    const paintTargetsFromRegion = (img, sx, sy, sw, sh, targets) => {
+      if (!sw || !sh) return;
+      let invCanvas = null;
+      for (let ti = 0; ti < targets.length; ti++) {
+        const { idx, spec } = targets[ti];
+        const useInv = !!spec.invertDarkToWhite;
+        const srcImg = useInv ? (invCanvas || (invCanvas = prepareInvertedRegion(img, sx, sy, sw, sh))) : img;
+        const rSx = useInv ? 0 : sx, rSy = useInv ? 0 : sy;
+        const sW = useInv ? srcImg.width : sw, sH = useInv ? srcImg.height : sh;
+        drawCell(idx, (w, h) => {
+          drawBackdrop(spec, w, h);
+          const topOff = spec.accentTop ? h * 0.11 : (spec.stripes ? h * 0.16 : 0);
+          const botOff = spec.badge ? h * 0.23 : (spec.accentBot ? h * 0.11 : (spec.stripes ? h * 0.16 : 0));
+          const padX = w * (spec.padX ?? 0.10);
+          const padY = h * (spec.padY ?? 0.12);
+          const boxX = padX;
+          const boxY = topOff + padY * 0.55;
+          const boxW = Math.max(16, w - padX * 2);
+          const boxH = Math.max(16, h - topOff - botOff - padY * 1.10);
+          const fitSc = Math.min(boxW / sW, boxH / sH);
+          const dw = sW * fitSc, dh = sH * fitSc;
+          c.drawImage(srcImg, rSx, rSy, sW, sH, boxX + (boxW - dw) * 0.5, boxY + (boxH - dh) * 0.5, dw, dh);
+        });
+      }
+      if (invCanvas) invCanvas.width = invCanvas.height = 0;
+    };
+
+    const loadIndividualLogo = (logoId, targets) => {
+      assetManager.loadImage(`logos/${logoId}.png`).then((img) => {
         const nw = img.naturalWidth || img.width;
         const nh = img.naturalHeight || img.height;
-        if (!nw || !nh) return;
-        let invCanvas = null;
-        for (let ti = 0; ti < targets.length; ti++) {
-          const { idx, spec } = targets[ti];
-          const srcImg = spec.invertDarkToWhite ? (invCanvas || (invCanvas = prepareInvertedLogo(img))) : img;
-          const sW = srcImg.width || nw, sH = srcImg.height || nh;
-          drawCell(idx, (w, h) => {
-            drawBackdrop(spec, w, h);
-            const topOff = spec.accentTop ? h * 0.11 : (spec.stripes ? h * 0.16 : 0);
-            const botOff = spec.badge ? h * 0.23 : (spec.accentBot ? h * 0.11 : (spec.stripes ? h * 0.16 : 0));
-            const padX = w * (spec.padX ?? 0.10);
-            const padY = h * (spec.padY ?? 0.12);
-            const boxX = padX;
-            const boxY = topOff + padY * 0.55;
-            const boxW = Math.max(16, w - padX * 2);
-            const boxH = Math.max(16, h - topOff - botOff - padY * 1.10);
-            const fitSc = Math.min(boxW / sW, boxH / sH);
-            const dw = sW * fitSc, dh = sH * fitSc;
-            c.drawImage(srcImg, boxX + (boxW - dw) * 0.5, boxY + (boxH - dh) * 0.5, dw, dh);
-          });
-        }
-        if (invCanvas) invCanvas.width = invCanvas.height = 0;
+        paintTargetsFromRegion(img, 0, 0, nw, nh, targets);
         scheduleUpload();
-      };
-      img.src = `${prefix}${logoId}.png`;
-    }
+      }).catch(() => {});
+    };
+
+    (async () => {
+      try {
+        const [metaRes, sheetImg] = await Promise.all([
+          fetch(assetManager.resolveUrl('logos/brand-atlas-sheet.json')),
+          assetManager.loadImage('logos/brand-atlas-sheet.webp'),
+        ]);
+        if (!metaRes.ok) throw new Error(`HTTP ${metaRes.status}`);
+        const sheetMeta = await metaRes.json();
+        const rects = sheetMeta?.entries || {};
+        for (const [logoId, targets] of byLogo.entries()) {
+          const rect = rects[logoId];
+          if (Array.isArray(rect) && rect.length >= 4 && rect[2] > 0 && rect[3] > 0) {
+            paintTargetsFromRegion(sheetImg, rect[0], rect[1], rect[2], rect[3], targets);
+          } else if (rect && rect.w > 0 && rect.h > 0) {
+            paintTargetsFromRegion(sheetImg, rect.x, rect.y, rect.w, rect.h, targets);
+          } else {
+            loadIndividualLogo(logoId, targets);
+          }
+        }
+        scheduleUpload();
+      } catch (_) {
+        for (const [logoId, targets] of byLogo.entries()) {
+          loadIndividualLogo(logoId, targets);
+        }
+      }
+    })();
   }
 
   return tex;

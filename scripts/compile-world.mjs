@@ -19,12 +19,21 @@ const PARCELS_META_PATH = path.join(OUT_DIR, variantFile('parcels-meta', 'json')
 const WIND_PATH = variantFile('wind-8dir', 'bin.gz');
 const VERSION = 2;
 
+const digestData = (filePath) => crypto.createHash('sha256').update(zlib.gunzipSync(fs.readFileSync(filePath))).digest('hex');
+
 const jakpusGz = fs.readFileSync(DATA_PATH);
-const hash = crypto.createHash('sha256').update(jakpusGz);
+// Hash decompressed payload identities (world + parcels) & bake algorithms — NEVER wrapper metadata timestamps/unrelated src/ hashes!
+let parcelsMeta = null;
+try { parcelsMeta = JSON.parse(fs.readFileSync(PARCELS_META_PATH, 'utf8')); } catch {}
+const worldPayloadHash = parcelsMeta?.outputs?.[DATA_PATH] || digestData(DATA_PATH);
+const parcelsFileRel = path.join(OUT_DIR, variantFile('parcels', 'bin.gz'));
+const parcelsPayloadHash = parcelsMeta?.outputs?.[parcelsFileRel] || (fs.existsSync(parcelsFileRel) ? digestData(parcelsFileRel) : '');
+
+const hash = crypto.createHash('sha256');
+hash.update(worldPayloadHash).update('|').update(parcelsPayloadHash);
 for (const srcFile of [
   'public/data/jakarta-dem.json',
   'public/data/jakarta-jaksel-dem.json',
-  PARCELS_META_PATH,
   'scripts/compile-world.mjs',
   'scripts/world-compiler/city-bakes.mjs',
   'src/core/jkbk-format.js',
@@ -39,11 +48,25 @@ if (fs.existsSync(MANIFEST_PATH)) {
   try { prev = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8')); } catch {}
 }
 
+function computeArtifactHashes() {
+  const coreFile = variantFile('core-bakes', 'bin.gz');
+  const surfFile = variantFile('surf-height', 'bin.gz');
+  const pbrFile = 'pbr-bakes.bin.gz';
+  const hashes = {};
+  for (const [k, f] of [['pbr', pbrFile], ['wind', WIND_PATH], ['coreBakes', coreFile], ['surfHeight', surfFile]]) {
+    const full = path.join(OUT_DIR, f);
+    if (fs.existsSync(full)) hashes[k] = digestData(full);
+  }
+  return hashes;
+}
+
 function publishManifest(manifest) {
   const mobileBakes = compileMobileBakes(OUT_DIR, VARIANT, prev?.mobileBakes);
-  if (manifest === prev && JSON.stringify(prev.mobileBakes) === JSON.stringify(mobileBakes)) return;
+  const hashes = manifest.hashes || computeArtifactHashes();
+  const nextObj = { ...manifest, hashes, mobileBakes };
+  if (manifest === prev && JSON.stringify(prev.mobileBakes) === JSON.stringify(mobileBakes) && JSON.stringify(prev.hashes) === JSON.stringify(hashes)) return;
   const tmp = MANIFEST_PATH + '.' + process.pid + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify({ ...manifest, mobileBakes }, null, 2));
+  fs.writeFileSync(tmp, JSON.stringify(nextObj, null, 2));
   fs.renameSync(tmp, MANIFEST_PATH);
   // Retire only the replaced derivative of this variant after publishing its successor.
   for (const [name, pack] of Object.entries(mobileBakes)) {
@@ -328,6 +351,9 @@ const cityBakesMeta = compileCityBakes(RAW, OUT_DIR, {
 publishManifest({
   version: VERSION,
   sha256,
+  worldHash: worldPayloadHash,
+  parcelsHash: parcelsPayloadHash,
+  hashes: computeArtifactHashes(),
   ts: windMeta.ts,
   slab: RAW[0].slab,
   wind: { gw: windMeta.gw, gh: windMeta.gh, nd: windMeta.nd, scale: 1.75 },

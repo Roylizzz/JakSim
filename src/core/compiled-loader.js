@@ -1,5 +1,7 @@
 import { decodeJKBK } from './jkbk-format.js';
 import { fetchCachedArrayBuffer, gunzipArrayBuffer, pruneAssetCache } from './asset-cache.js';
+import { assetManager } from './asset-manager.js';
+import { loadOrBakePbr } from './derived-bake-runner.js';
 
 async function fetchGunzipArrayBuffer(url, versionTag = '', onMetric = null, namespace = '') {
   const fetched = await fetchCachedArrayBuffer(url, { versionTag, namespace });
@@ -206,28 +208,64 @@ export async function loadPrebakedAssets(baseUrl = './', pool = null, opts = {})
   const mobileShader = !!opts.mobileShader;
   const ds = mobileLite ? Math.max(2, opts.bakeDownsample || 2) : 1;
   try {
-    const manRes = await fetch(`${base}compiled/manifest${suffix}.json`);
+    await assetManager.init(base);
+    const manRes = await fetch(`${base}compiled/manifest${suffix}.json`, { cache: 'no-cache' });
     if (!manRes.ok) return null;
     const manifest = await manRes.json();
     if (!manifest || (manifest.version !== 1 && manifest.version !== 2)) return null;
 
-    const versionTag = String(manifest.sha256 || manifest.osmTimestamp || manifest.generatedAt || manifest.version || 'v2');
-    pruneAssetCache(versionTag, 'prebaked').catch(() => {});
     const onMetric = typeof opts.onMetric === 'function' ? opts.onMetric : null;
-    const decodeRaw = (url) => pool ? pool.decode(url, 'raw', versionTag, 'prebaked') : fetchGunzipArrayBuffer(url, versionTag, onMetric, 'prebaked');
-    const decodeJkbk = (url, share) => pool
-      ? pool.decode(url, 'jkbk', versionTag, 'prebaked', share)
-      : fetchGunzipArrayBuffer(url, versionTag, onMetric, 'prebaked').then(b => decodeJKBK(b, share).entries);
+    const recordToManager = (logical, meta) => {
+      if (!meta) return;
+      assetManager.recordTransfer(logical, {
+        bytes: meta.bytes || 0,
+        source: meta.cacheHit ? 'l3' : 'network',
+        deduped: !!meta.deduped,
+        corruptEvicted: !!meta.corruptEvicted,
+      });
+    };
+
+    // Per-asset content-addressed resolution & independent cache keying (ZERO deployment-wide invalidation cascade!)
+    const activeHashes = new Set();
+    const resolveCompiled = (logical, fallbackHash = '') => {
+      const entry = assetManager.getEntry(logical);
+      const hash = entry?.sha256 || fallbackHash || manifest.sha256 || String(manifest.version || 'v2');
+      activeHashes.add(hash);
+      return {
+        logical,
+        url: assetManager.resolveUrl(logical),
+        hash,
+      };
+    };
+
+    const decodeRaw = (spec) => {
+      if (pool) return pool.decode(spec.url, 'raw', spec.hash, 'prebaked');
+      return fetchGunzipArrayBuffer(spec.url, spec.hash, (u, m) => { onMetric?.(u, m); recordToManager(spec.logical, m); }, 'prebaked');
+    };
+    const decodeJkbk = (spec, share) => {
+      if (pool) return pool.decode(spec.url, 'jkbk', spec.hash, 'prebaked', share);
+      return fetchGunzipArrayBuffer(spec.url, spec.hash, (u, m) => { onMetric?.(u, m); recordToManager(spec.logical, m); }, 'prebaked')
+        .then(b => decodeJKBK(b, share).entries);
+    };
 
     const hasCityBakes = manifest.version >= 2 && !!manifest.cityBakes;
-    // Older deployments and missing derivatives retain the full pack + exact CPU fallback.
-    const loadMaps = async name => {
+    const loadMaps = async (name) => {
       const mobile = mobileLite && manifest.mobileBakes?.[name]?.[ds];
-      if (mobile && /^[a-f0-9]{64}$/.test(mobile.hash) &&
-          mobile.file === name + suffix + '-ds' + ds + '-' + mobile.hash + '.bin.gz') {
-        try { return await decodeJkbk(`${base}compiled/${mobile.file}`, name === 'surf-height'); } catch { /* deployment in progress */ }
+      if (mobile && /^[a-f0-9]{64}$/.test(mobile.hash)) {
+        const mobLogical = `compiled/${name}${suffix}-ds${ds}.bin.gz`;
+        const mobEntry = assetManager.getEntry(mobLogical);
+        const mobSpec = mobEntry
+          ? resolveCompiled(mobLogical, mobile.hash)
+          : (() => {
+              const h = manifest.hashes ? mobile.hash : (manifest.sha256 || mobile.hash);
+              activeHashes.add(h);
+              return { logical: mobLogical, url: `${base}compiled/${mobile.file}`, hash: h };
+            })();
+        try { return await decodeJkbk(mobSpec, name === 'surf-height'); } catch { /* fallback cleanly */ }
       }
-      const maps = await decodeJkbk(`${base}compiled/${name}${suffix}.bin.gz`, name === 'surf-height');
+      const fallbackHash = name === 'core-bakes' ? manifest.hashes?.coreBakes : manifest.hashes?.surfHeight;
+      const spec = resolveCompiled(`compiled/${name}${suffix}.bin.gz`, fallbackHash);
+      const maps = await decodeJkbk(spec, name === 'surf-height');
       if (mobileLite && maps) {
         for (const [key, entry] of Object.entries(maps)) {
           if (mobileShader && (key === 'greenBlur' || key === 'smog')) continue;
@@ -236,29 +274,39 @@ export async function loadPrebakedAssets(baseUrl = './', pool = null, opts = {})
       }
       return maps;
     };
-    let pbrBuf, windBuf, coreBakes;
+
+    // PBR procedural textures (1.38 MB) are 100% pure math -> compute locally in Worker + L4 OPFS/IDB (0 MB network!).
+    // Desktop wind-8dir (3.35 MB) & surf-height (22.55 MB) are also computed locally in Workers + L4 OPFS/IDB (0 MB network!).
+    let pbr, windBuf = null, coreBakes = null;
     if (mobileLite) {
-      // Sequential decode on mobile prevents concurrent gzip decompression buffers from spiking unified RAM!
-      pbrBuf = await decodeRaw(`${base}compiled/pbr-bakes.bin.gz`);
-      windBuf = await decodeRaw(`${base}compiled/wind-8dir${suffix}.bin.gz`);
+      pbr = await loadOrBakePbr();
+      const windSpec = resolveCompiled(`compiled/wind-8dir${suffix}.bin.gz`, manifest.hashes?.wind);
+      windBuf = await decodeRaw(windSpec);
       coreBakes = hasCityBakes ? await loadMaps('core-bakes') : null;
     } else {
-      const tasks = [
-        decodeRaw(`${base}compiled/pbr-bakes.bin.gz`),
-        decodeRaw(`${base}compiled/wind-8dir${suffix}.bin.gz`),
-      ];
+      const tasks = [loadOrBakePbr()];
       if (hasCityBakes) tasks.push(loadMaps('core-bakes'));
-      [pbrBuf, windBuf, coreBakes] = await Promise.all(tasks);
+      const res = await Promise.all(tasks);
+      pbr = res[0];
+      coreBakes = res[1] || null;
     }
 
-    if (coreBakes && mobileLite) {
-      if (mobileShader) {
-        delete coreBakes.greenBlur;
-        delete coreBakes.smog;
+    // Prune ONLY superseded prebaked hashes (never wipes unchanged siblings!)
+    if (activeHashes.size > 0) {
+      if (mobileLite && manifest.mobileBakes?.['surf-height']?.[ds]?.hash) {
+        activeHashes.add(manifest.mobileBakes['surf-height'][ds].hash);
       }
+      pruneAssetCache(activeHashes, 'prebaked').catch(() => {});
     }
 
-    // On mobile, defer surf-height.bin.gz (48.6 MB uncompressed) until initSurfaceMaps so it never overlaps boot heap!
+    if (coreBakes && mobileLite && mobileShader) {
+      delete coreBakes.greenBlur;
+      delete coreBakes.smog;
+    }
+
+    // Desktop (`!mobileLite`): `surf-loader.js` uses L4 OPFS/IDB (`worldHash + surf-v4`) + non-blocking
+    // `surf.worker.js` (0 MB network forever!) and never calls `loadSurfHeight()`.
+    // Mobile (`mobileLite`) or explicit callers: lazily loads lossless JKBK-v2 `surf-height-ds2/ds4` (~3.2 MB / ~0.9 MB).
     let _surfPromise = null;
     const loadSurfHeight = () => {
       if (!hasCityBakes) return Promise.resolve(null);
@@ -267,36 +315,25 @@ export async function loadPrebakedAssets(baseUrl = './', pool = null, opts = {})
       }
       return _surfPromise;
     };
-    const surfHeightPromise = (!mobileLite && hasCityBakes) ? loadSurfHeight() : null;
 
-    const pbrBytes = new Uint8Array(pbrBuf);
-    const windBytes = new Uint8Array(windBuf);
-
-    const wallLen = 512 * 512 * 4;
-    const tileLen = 256 * 256 * 4;
-    const waterLen = 256 * 256 * 4;
-    if (pbrBytes.byteLength !== wallLen + tileLen + waterLen) {
-      throw new Error(`Invalid pbr-bakes size: ${pbrBytes.byteLength}`);
-    }
+    const wind = windBuf
+      ? {
+          bytes: new Uint8Array(windBuf),
+          gw: manifest.wind.gw,
+          gh: manifest.wind.gh,
+          nd: manifest.wind.nd,
+          scale: manifest.wind.scale || 1.75,
+        }
+      : null;
 
     return {
       manifest,
       base,
-      pbr: {
-        wall: pbrBytes.subarray(0, wallLen),
-        tile: pbrBytes.subarray(wallLen, wallLen + tileLen),
-        water: pbrBytes.subarray(wallLen + tileLen, wallLen + tileLen + waterLen),
-      },
-      wind: {
-        bytes: windBytes,
-        gw: manifest.wind.gw,
-        gh: manifest.wind.gh,
-        nd: manifest.wind.nd,
-        scale: manifest.wind.scale || 1.75,
-      },
+      pbr,
+      wind,
       cityBakes: coreBakes || null,
-      surfHeightPromise,
-      loadSurfHeight,
+      surfHeightPromise: null,
+      loadSurfHeight: hasCityBakes ? loadSurfHeight : null,
     };
   } catch (err) {
     console.warn('[JakSim compiled-loader] Fallback to runtime bakes:', err?.message || err);

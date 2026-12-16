@@ -2,8 +2,8 @@ import { fetchCachedArrayBuffer } from '../core/asset-cache.js';
 
 /**
  * Off-main-thread OSM gzip loader & JSON parser with persistent Cache Storage.
- * Fetches /data/jakpus.json.gz (from Cache API on warm visits/resumes or network on cold boot),
- * decompresses via DecompressionStream('gzip'), and parses JSON off the main thread.
+ * Fetches content-addressed `/assets/static/compiled/world.<hash>.json.gz`, validates
+ * gzip integrity, awaits persistence before terminating, and parses JSON off the main thread.
  */
 async function gunzipToText(buf) {
   const u8 = new Uint8Array(buf);
@@ -17,8 +17,13 @@ async function gunzipToText(buf) {
 self.onmessage = async (ev) => {
   const t0 = performance.now();
   try {
-    const { url, versionTag = '' } = ev.data || {};
-    const { buf, cacheHit, bytes, fetchMs } = await fetchCachedArrayBuffer(url, { versionTag, awaitPersist: true });
+    const { url, versionTag = '', namespace = 'world' } = ev.data || {};
+    const { buf, cacheHit, bytes, fetchMs, deduped, corruptEvicted } = await fetchCachedArrayBuffer(url, {
+      versionTag,
+      namespace,
+      expectGzip: true,
+      awaitPersist: true,
+    });
     const tFetch = performance.now();
     const text = await gunzipToText(buf);
     const tDecomp = performance.now();
@@ -35,6 +40,8 @@ self.onmessage = async (ev) => {
         decompMs: Math.round(tDecomp - tFetch),
         parseMs: Math.round(tParse - tDecomp),
         totalMs: Math.round(tParse - t0),
+        deduped,
+        corruptEvicted,
       },
     });
   } catch (err) {

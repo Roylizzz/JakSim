@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  checkAssetBandwidthInvariants,
   checkCompiledManifest,
   checkHotLoopAllocations,
   checkNoStrayTestScreenshots,
@@ -62,4 +63,34 @@ test('Mutation proof: checkNoStrayTestScreenshots catches leftover test captures
     '.dev/e2e-dist/logos/bca.png', '.dev/e2e-dist/favicon.png',
     '.dev/base/public/logos/bca.png', '.dev/base/docs/screenshots/scbd.jpg',
   ]).length, 0);
+});
+
+test('Mutation proof: checkAssetBandwidthInvariants catches cache-bust cascades, bad headers, and Frame-1 preload leaks', () => {
+  const bad = checkAssetBandwidthInvariants({
+    vercelJson: JSON.stringify({ headers: [{ source: '/index.html', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] }] }),
+    viteConfig: 'define: { __WORLD_REVISION__: JSON.stringify(rev) }',
+    compileParcels: 'const files = fs.readdirSync("src");',
+    parcelLoader: 'const v = String(meta.generatedAt || meta.osmTimestamp || meta.version);',
+    compiledLoader: 'pruneAssetCache(manifest.sha256, "prebaked");',
+    distIndexHtml: '<link rel="modulepreload" href="/assets/landmarks-south-abc123.js">',
+  });
+  assert.ok(bad.length >= 6, `expected >= 6 violations, got ${bad.length}: ${bad.join('; ')}`);
+
+  const good = checkAssetBandwidthInvariants({
+    vercelJson: JSON.stringify({
+      headers: [
+        { source: '/assets/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+        { source: '/assets/static/(.*)\\.gz', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+        { source: '/index.html', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
+        { source: '/asset-manifest.json', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
+        { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
+      ],
+    }),
+    viteConfig: 'export default defineConfig({});',
+    compileParcels: 'const idx = buildOwnershipIndex(root);',
+    parcelLoader: 'const parcelsHash = assetManager.resolveHash("compiled/parcels.bin.gz");',
+    compiledLoader: 'pruneAssetCache(activeHashes, "prebaked");',
+    distIndexHtml: '<link rel="modulepreload" href="/assets/three-abc123.js">',
+  });
+  assert.equal(good.length, 0, `expected 0 violations, got: ${good.join('; ')}`);
 });

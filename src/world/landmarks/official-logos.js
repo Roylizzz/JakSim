@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { assetManager } from '../../core/asset-manager.js';
 
 /**
  * Real Official Logo Asset Engine for JakSim Notable Landmarks & Hotels.
@@ -17,25 +18,17 @@ const _matCache = new Map();
 
 function loadLogoImage(logoId) {
   if (_imgCache.has(logoId)) return _imgCache.get(logoId);
-  const base = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL)
-    ? import.meta.env.BASE_URL
-    : './';
-  const url = `${base.replace(/\/?$/, '/')}logos/${logoId}.png`;
   const entry = { img: null, loaded: false, failed: false, cbs: [] };
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
+  _imgCache.set(logoId, entry);
+  assetManager.loadImage(`logos/${logoId}.png`).then((img) => {
     entry.img = img;
     entry.loaded = true;
     for (const fn of entry.cbs) fn(img);
     entry.cbs.length = 0;
-  };
-  img.onerror = () => {
+  }).catch(() => {
     entry.failed = true;
     entry.cbs.length = 0;
-  };
-  img.src = url;
-  _imgCache.set(logoId, entry);
+  });
   return entry;
 }
 

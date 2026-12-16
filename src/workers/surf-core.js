@@ -300,7 +300,7 @@ export function buildSurfAndHeight(inp) {
         }
       }
     }
-  } else {
+  } else if (G2 === HG) {
     // G2 === 4: 1:1 grid mapping with 4m heightfield!
     for (let j = 0; j < Math.min(NZ, HZ); j++) {
       const row = j * NX, hrow = j * HX;
@@ -309,6 +309,21 @@ export function buildSurfAndHeight(inp) {
         if (INB[k]) {
           const bi = LAB[k], bh = bi >= 0 ? bH[bi] : 7;
           const hk = hrow + i;
+          if (bh > hB[hk]) hB[hk] = bh;
+        }
+      }
+    }
+  } else {
+    // General ratio (e.g. G2 === 3 -> HG === 4): map full slab accurately without NW 75% clipping!
+    const invHg = G2 / HG;
+    for (let j = 0; j < NZ; j++) {
+      const hj2 = Math.min(HZ - 1, (j * invHg) | 0);
+      const row = j * NX, hrow = hj2 * HX;
+      for (let i = 0; i < NX; i++) {
+        const k = row + i;
+        if (INB[k]) {
+          const bi = LAB[k], bh = bi >= 0 ? bH[bi] : 7;
+          const hk = hrow + Math.min(HX - 1, (i * invHg) | 0);
           if (bh > hB[hk]) hB[hk] = bh;
         }
       }

@@ -214,7 +214,6 @@ export function createDisasterUI(ctx, sim) {
     const newIdx = Math.max(0, familyOrder.indexOf(nextFamily));
     const dir = fromDock ? 1 : (newIdx < oldIdx ? -1 : 1);
     family = nextFamily;
-    if (family === 'nuclear') sim.acoustics?.prime?.();
     disarm();
     title.textContent = PAGES[family]?.title || 'Disasters';
     for (let i = 0; i < familyTabs.length; i++) {
@@ -290,6 +289,9 @@ export function createDisasterUI(ctx, sim) {
     if (!size || !ready || !pinned) return;
     tick();
     queued = false;
+    const launchSpec = sim.profiles[size];
+    sim.debris?.ensurePhysics?.();
+    if (launchSpec?.nuclear) sim.acoustics?.prime?.(launchSpec.regional ? 'regional' : 'localized');
     if (sim.launch(size, target)) {
       if (sim.profiles[size].quake) shot = null;
       // Frame the airborne breakup using the existing camera spring. Any user move takes over.

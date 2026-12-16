@@ -195,8 +195,9 @@ function ballistic(p, dt, ground, turn) {
   return drag === 0 && rot.angleTo(p.rest) < .001;
 }
 
-export async function createDebris(ctx, sim) {
-  const R = await (engine ??= loadPhysics());
+export async function createDebris(ctx, sim, opts = {}) {
+  const lazyPhysics = !!opts.lazyPhysics;
+  let R = lazyPhysics ? null : await (engine ??= loadPhysics());
   const scope = ctx.resources.createScope('disaster-debris');
   const lite = ctx.CFG?.mobileLite;
   const rigidLimit = lite ? 12 : 32, activeLimit = lite ? 128 : 384, capacity = lite ? 1024 : 3072;
@@ -204,13 +205,31 @@ export async function createDebris(ctx, sim) {
   const active = [], supports = [], slots = [], joints = [], settled = sim.ledger.debris;
   const draw = createBatches(ctx, scope, capacity);
   const turn = new Quaternion(), bounds = new Matrix4();
-  let world, terrain, rigid = 0, dropped = 0, slept = 0, demoted = 0, retired = 0;
+  let world = null, terrain = null, rigid = 0, dropped = 0, slept = 0, demoted = 0, retired = 0;
+  let physicsLoading = null;
 
   function createWorld() {
+    if (!R || scope.disposed) return;
     world = new R.World({ x: 0, y: -GRAVITY, z: 0 });
     terrain = terrainTiles(ctx, R, world);
   }
-  createWorld();
+  function ensurePhysics() {
+    if (R && world) return Promise.resolve(R);
+    if (!physicsLoading) {
+      physicsLoading = (engine ??= loadPhysics()).then((mod) => {
+        if (scope.disposed) return null;
+        R = mod;
+        if (!world) createWorld();
+        return R;
+      }).catch((err) => {
+        physicsLoading = null;
+        console.warn('[JakSim debris] Rapier lazy load failed:', err?.message || err);
+        return null;
+      });
+    }
+    return physicsLoading;
+  }
+  if (R) createWorld();
 
   function spawn(src) {
     if (scope.disposed) return false;
@@ -248,7 +267,7 @@ export async function createDebris(ctx, sim) {
     // Keep room for articulated screens in the first shower of gravel.
     const gravel = material === 'rock' || material === 'asphalt';
     const solid = sx*sy*sz >= .22 && thickness >= .12 && nearImpact(sim.ledger.impacts,x,z);
-    if (rigid < rigidLimit-(gravel ? 5 : 0) && p.radius < 12 && (solid || src.panel)) {
+    if (R && world && rigid < rigidLimit-(gravel ? 5 : 0) && p.radius < 12 && (solid || src.panel)) {
       const desc = R.RigidBodyDesc.dynamic().setTranslation(x, pos.y, z).setRotation(rot)
         .setLinvel(vx, vy, vz).setAngvel(spin.clone().multiplyScalar(p.omega))
         .setLinearDamping(.09).setAngularDamping(.38).setCanSleep(true).setCcdEnabled(true);
@@ -272,7 +291,7 @@ export async function createDebris(ctx, sim) {
     for (const piece of pieces) {
       if (!spawn({ ...piece, panel:true })) break;
       const p = active.at(-1);
-      if (previous?.body && p.body) {
+      if (R && world && previous?.body && p.body) {
         const mid = p.pos.clone().lerp(previous.pos,.5);
         const local = part => mid.clone().sub(part.pos).applyQuaternion(part.rot.clone().invert());
         const joint = world.createImpulseJoint(R.JointData.spherical(local(previous),local(p)),
@@ -313,7 +332,7 @@ export async function createDebris(ctx, sim) {
     const slot = { pose: p.pose, batch: p.batch, index: p.index, ground: ctx.getGroundY(x, z), body: p.body };
     slots.push(slot);
     draw.write(p, 1);
-    if (!p.body) return;
+    if (!p.body || !R || !world) return;
     rigid--;
     p.body.setBodyType(R.RigidBodyType.Fixed, false);
     p.body.collider(0).setCollisionGroups(SUPPORT);
@@ -327,8 +346,9 @@ export async function createDebris(ctx, sim) {
 
   function impact(e) {
     if (scope.disposed) return;
+    if (!R) ensurePhysics();
     if (e.nuclear && !e.secondary) sweeps.push({ e, outer: new WeakSet(), inner: new WeakSet() });
-    terrain.prune(true);
+    terrain?.prune(true);
     // Excavate loose blocks even on empty parcels. They share the existing
     // rigid-body budget, terrain contacts, settled-obstacle index and reset.
     if (!e.secondary && !e.water && e.crater > 0) {
@@ -475,7 +495,7 @@ export async function createDebris(ctx, sim) {
       if (joint.isValid()) world.removeImpulseJoint(joint,true);
       joints.splice(i,1);
     }
-    if (rigid) {
+    if (rigid && world && terrain) {
       for (const p of active) if (p.body) terrain.cover(p);
       terrain.prune();
       world.timestep = dt;
@@ -516,7 +536,7 @@ export async function createDebris(ctx, sim) {
       active[i] = active[active.length - 1];
       active.pop();
     }
-    if (!rigid && terrain.tiles.size) terrain.prune(true);
+    if (!rigid && terrain?.tiles.size) terrain.prune(true);
   }
 
   function render(alpha) {
@@ -527,20 +547,22 @@ export async function createDebris(ctx, sim) {
     sweeps.length = active.length = supports.length = slots.length = joints.length = settled.length = 0;
     rigid = dropped = slept = demoted = retired = 0;
     draw.clear();
-    world.free();
-    terrain.tiles.clear();
+    if (world) { world.free(); world = null; }
+    terrain?.tiles.clear();
+    terrain = null;
   }
   scope.trackCleanup(clear);
   function reset() {
     if (scope.disposed) return;
     clear();
-    createWorld();
+    if (R) createWorld();
   }
   function stats() {
     return {
       active: active.length, joints: joints.length, rigid, analytic: active.length - rigid, settled: settled.length,
-      slept, dropped, demoted, retired, supports: supports.length, tiles: terrain.tiles.size, rigidLimit, activeLimit, capacity,
+      slept, dropped, demoted, retired, supports: supports.length, tiles: terrain?.tiles.size || 0, rigidLimit, activeLimit, capacity,
+      physicsReady: !!(R && world),
     };
   }
-  return { spawn, panels, step, render, impact, reset, dispose: scope.dispose, stats };
+  return { spawn, panels, step, render, impact, reset, ensurePhysics, dispose: scope.dispose, stats };
 }

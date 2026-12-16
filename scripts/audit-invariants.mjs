@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  checkAssetBandwidthInvariants,
   checkCompiledManifest,
   checkHotLoopAllocations,
   checkNoStrayTestScreenshots,
@@ -667,6 +668,19 @@ findings.push(...checkWorldDeterminism(fileMap));
   for (const v of surfGate.violations) {
     findings.push(`[WORLD-GEO-INTEGRITY] ${v.code} at ${v.file}:${v.line} — ${v.detail}`);
   }
+}
+
+// 13. Permanent Asset Identity, Persistent Caching & Bandwidth Invariants
+{
+  const readIf = (p) => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '');
+  findings.push(...checkAssetBandwidthInvariants({
+    vercelJson: readIf('vercel.json'),
+    viteConfig: readIf('vite.config.js'),
+    compileParcels: fileMap['scripts/compile-parcels.mjs'] || readIf('scripts/compile-parcels.mjs'),
+    parcelLoader: fileMap['src/world/buildings/parcel-loader.js'] || readIf('src/world/buildings/parcel-loader.js'),
+    compiledLoader: fileMap['src/core/compiled-loader.js'] || readIf('src/core/compiled-loader.js'),
+    distIndexHtml: readIf('dist/index.html'),
+  }));
 }
 
 console.log('=== JakSim Performance & Lifecycle Invariant Audit ===');

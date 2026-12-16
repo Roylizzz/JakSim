@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CAR_SPECS } from './car-bodies.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { assetManager } from '../core/asset-manager.js';
 
 /**
  * Unified Jakarta Real-Brand Fleet Livery & Decal System
@@ -259,10 +260,7 @@ export function buildDecalGeos() {
 export function createFleetLiverySystem(ctx, capacities, slabClip) {
   const { patch, rep, renderer, scene } = ctx;
   const SLAB_CLIP = slabClip || ctx.SLAB_CLIP;
-  const baseUrl = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL)
-    ? import.meta.env.BASE_URL
-    : './';
-  const albedoTex = new THREE.TextureLoader().load(`${baseUrl.replace(/\/?$/, '/')}logos/fleet-livery-atlas.png`);
+  const albedoTex = new THREE.TextureLoader().load(assetManager.resolveUrl('logos/fleet-livery-atlas.png'));
   albedoTex.colorSpace = THREE.SRGBColorSpace;
   albedoTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   albedoTex.needsUpdate = true;

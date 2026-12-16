@@ -25,7 +25,9 @@ import { createPredictiveWorldStreamer, SPATIAL_REGIONS } from './core/world-str
 import { createBackgroundLoadingPipeline } from './core/background-loader.js';
 import { initDom } from './core/dom.js';
 import { beginBoot, releaseBoot, resetBootGuard, createBootLog, readBootLog, BOOT_LOG_KEY, crashGuardApplies } from './core/boot-guard.js';
-import { initOsmData } from './data/osm-loader.js';
+import { initOsmData } from './data/osm-runtime.js';
+import { assetManager } from './core/asset-manager.js';
+import { disposeDerivedBakeWorker } from './core/derived-bake-runner.js';
 import { initMath } from './core/math.js';
 import { initRenderer } from './engine/renderer.js';
 import { initBuildingMat } from './world/buildings/building-mat.js';
@@ -204,6 +206,14 @@ async function boot() {
   };
 
   await step('dom', () => initDom(ctx));
+  const _baseUrl = import.meta.env?.BASE_URL || './';
+  await step('assetManifest', () => assetManager.init(_baseUrl));
+  if (typeof window !== 'undefined') {
+    window.__openAssetDiagnostics = () => import('./ui/asset-diagnostics.js').then(m => m.mountAssetDiagnostics(ctx));
+    if (new URLSearchParams(location.search).has('assetDebug')) {
+      import('./ui/asset-diagnostics.js').then(m => m.mountAssetDiagnostics(ctx)).catch(() => {});
+    }
+  }
   const loaderPipeline = createBackgroundLoadingPipeline({
     onProgress: (label, progress) => ctx.applyLoaderDom?.(label, progress),
     isPointerBusy: () => !!(ctx.ptrs && ctx.ptrs.size > 0),
@@ -218,9 +228,22 @@ async function boot() {
 
   const mLite = !!ctx.CFG?.mobileLite;
   { const C = ctx.CFG || {}; window.__bootLog?.event(`cfg:${C.profile || '?'} ${C.memLean ? 'lean' : 'std'} dpr${(C.dpr || 0).toFixed(2)} msaa${C.msaa}`, performance.now() - _tBoot0); }
-  const onAssetMetric = (url, m) => loaderPipeline.recordAsset(url, m);
+  const onAssetMetric = (url, m) => {
+    loaderPipeline.recordAsset(url, m);
+    if (m) {
+      assetManager.recordTransfer(url, {
+        bytes: m.bytes || 0,
+        source: m.cacheHit ? 'l3' : 'network',
+        deduped: !!m.deduped,
+        corruptEvicted: !!m.corruptEvicted,
+      });
+    }
+  };
   ctx.tileDecodePool = createTileDecodePool(mLite ? 1 : 2, { onMetric: onAssetMetric });
-  ctx.resources.createScope('core').trackCleanup(() => ctx.tileDecodePool?.dispose?.());
+  ctx.resources.createScope('core').trackCleanup(() => {
+    ctx.tileDecodePool?.dispose?.();
+    disposeDerivedBakeWorker();
+  });
   const prebakedOpts = {
     mobileLite: mLite,
     mobileShader: !!ctx.CFG?.mobileShader,
@@ -524,7 +547,7 @@ async function boot() {
     regions: SPATIAL_REGIONS,
     mobileLite: mLite,
     memLean: !!ctx.CFG?.memLean,
-    idlePrefetch: !mLite,
+    idlePrefetch: false,
     hasPackPressure: () => ctx.coldStore?.hasPackPressure(),
     getBuildField: () => ctx.buildField,
     isPointerBusy: () => !!(ctx.ptrs && ctx.ptrs.size > 0),
@@ -549,6 +572,7 @@ async function boot() {
       }
     },
     flushSubzone: async (regionId, allMounted, isUrgent) => {
+      assetManager.markRegion(regionId, 'loaded');
       await yieldFrame();
       const regMeta = SPATIAL_REGIONS.find(rg => rg.id === regionId);
       const regBbox = regMeta?.bbox

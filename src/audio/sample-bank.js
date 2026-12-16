@@ -26,6 +26,7 @@ import {
   scheduleAHR,
   createShuffleBag,
 } from './event-director.js';
+import { assetManager } from '../core/asset-manager.js';
 
 export const SAMPLE_METADATA = {
   // === RAIL & STATIONS ===
@@ -393,7 +394,7 @@ export function createSampleBank(ac, opts = {}) {
     if (!SAMPLE_METADATA[key]) return;
     inFlight.add(key);
     try {
-      const resp = await fetch(`${baseUrl}${key}.mp3`, { cache: 'force-cache' });
+      const resp = await fetch(assetManager.resolveUrl(`audio/${key}.mp3`), { cache: 'force-cache' });
       if (!resp.ok) {
         failed.add(key);
         return;

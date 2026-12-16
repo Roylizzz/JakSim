@@ -149,3 +149,90 @@ export function checkNoStrayTestScreenshots(relPaths) {
   const preview = stray.slice(0, 8).join(', ') + (stray.length > 8 ? ` (+${stray.length - 8} more)` : '');
   return [`[CLEAN-TEST-SCREENSHOTS] Found ${stray.length} leftover test screenshot(s) in workspace; delete after testing: ${preview}`];
 }
+
+/**
+ * Rule 9: Permanent Asset Identity, Caching & Bandwidth Invariants.
+ * Prevents regression back to deployment-wide cache-busting, uncached binaries,
+ * stale `"7"` parcel cache tags, or eager preloading of deferred regional/disaster bundles.
+ */
+export function checkAssetBandwidthInvariants({
+  vercelJson = '',
+  viteConfig = '',
+  compileParcels = '',
+  parcelLoader = '',
+  compiledLoader = '',
+  distIndexHtml = '',
+} = {}) {
+  const findings = [];
+
+  if (vercelJson) {
+    try {
+      const cfg = JSON.parse(vercelJson);
+      const headers = Array.isArray(cfg.headers) ? cfg.headers : [];
+      const headerMap = new Map();
+      for (const rule of headers) {
+        const cc = (rule.headers || []).find(h => /^cache-control$/i.test(h.key))?.value || '';
+        const ct = (rule.headers || []).find(h => /^content-type$/i.test(h.key))?.value || '';
+        headerMap.set(rule.source, { cc, ct });
+      }
+      const hasImmutableAssets = [...headerMap.entries()].some(([src, v]) => src.includes('/assets/') && /immutable/i.test(v.cc) && /max-age=31536000/.test(v.cc));
+      if (!hasImmutableAssets) {
+        findings.push('[ASSET-CACHE] vercel.json missing `public, max-age=31536000, immutable` rule for `/assets/*`');
+      }
+      const hasImmutableStaticGz = [...headerMap.entries()].some(([src, v]) => src.includes('/assets/static/') && src.includes('gz') && /immutable/i.test(v.cc));
+      if (!hasImmutableStaticGz) {
+        findings.push('[ASSET-CACHE] vercel.json missing immutable binary rule for `/assets/static/(.*)\\.gz`');
+      }
+      for (const mutablePath of ['/index.html', '/asset-manifest.json', '/sw.js']) {
+        const matched = [...headerMap.entries()].find(([src]) => src === mutablePath || (mutablePath === '/index.html' && src === '/'));
+        if (!matched || !/no-cache/i.test(matched[1].cc)) {
+          findings.push(`[ASSET-CACHE] vercel.json missing \`Cache-Control: no-cache\` for mutable entrypoint ${mutablePath}`);
+        }
+        if (matched && /immutable/i.test(matched[1].cc)) {
+          findings.push(`[ASSET-CACHE] vercel.json MUST NOT mark mutable entrypoint ${mutablePath} as immutable`);
+        }
+      }
+    } catch (e) {
+      findings.push(`[ASSET-CACHE] vercel.json failed to parse: ${e.message}`);
+    }
+  }
+
+  if (viteConfig) {
+    const clean = stripJsComments(viteConfig);
+    if (/\b__WORLD_REVISION__\b/.test(clean)) {
+      findings.push('[ASSET-CACHE] vite.config.js defines __WORLD_REVISION__ (couples immutable JS hashes to data rebuilds)');
+    }
+  }
+
+  if (compileParcels) {
+    const clean = stripJsComments(compileParcels);
+    if (/readdirSync\s*\([^)]*['"]src['"]/.test(clean)) {
+      findings.push('[ASSET-CACHE] scripts/compile-parcels.mjs hashes full src/ tree (causes deployment-wide cache-bust cascade)');
+    }
+  }
+
+  if (parcelLoader) {
+    const clean = stripJsComments(parcelLoader);
+    if (/meta\.generatedAt\s*\|\|\s*meta\.osmTimestamp\s*\|\|\s*meta\.version/.test(clean)) {
+      findings.push('[ASSET-CACHE] src/world/buildings/parcel-loader.js uses stale constant versionTag fallback instead of per-asset content hash');
+    }
+  }
+
+  if (compiledLoader) {
+    const clean = stripJsComments(compiledLoader);
+    if (/pruneAssetCache\s*\(\s*manifest\.sha256/.test(clean)) {
+      findings.push('[ASSET-CACHE] src/core/compiled-loader.js prunes cache by monolithic manifest.sha256 instead of per-asset hashes');
+    }
+  }
+
+  if (distIndexHtml) {
+    for (const forbidden of ['landmarks-south', 'landmarks-west', 'rapier', 'world-b', 'asset-diagnostics']) {
+      const re = new RegExp(`rel=["']modulepreload["'][^>]*\\/assets\\/${forbidden}-|\\/assets\\/${forbidden}-[^>]*rel=["']modulepreload["']`, 'i');
+      if (re.test(distIndexHtml)) {
+        findings.push(`[ASSET-BANDWIDTH] dist/index.html eagerly modulepreloads deferred chunk '${forbidden}' on Frame 1`);
+      }
+    }
+  }
+
+  return findings;
+}

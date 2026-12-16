@@ -313,7 +313,7 @@ test('Architecture invariants: zero rAF boot deadlocks, zero fake LMAP creep, wo
   assert.match(fl, /addEventListener\('freeze'/, 'frame-loop must pause on Page Lifecycle freeze');
   assert.match(fl, /addEventListener\('resume'/, 'frame-loop must resume on Page Lifecycle resume');
 
-  const osm = read('src/data/osm-loader.js');
+  const osm = read('src/data/osm-runtime.js');
   assert.doesNotMatch(osm, /LMAP\.d\s*\+=\s*0\.0006/, 'LMAP must not fabricate frame-driven progress creep');
   assert.match(osm, /t:\s*'pause'/, 'LMAP OffscreenCanvas sweep worker must pause when tab is hidden');
 

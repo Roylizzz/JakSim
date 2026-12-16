@@ -12,7 +12,8 @@ export function initDisasters(ctx) {
         ctx.analyticalPicker.sync();
         for (const [name, factory] of Object.entries(systems)) {
           if (sim[name]) continue;
-          const mod = await factory(ctx, sim);
+          // Defer 4.34 MB Rapier WASM download until a disaster is actually launched (clicking menu = 0 MB!).
+          const mod = name === 'debris' ? await factory(ctx, sim, { lazyPhysics: true }) : await factory(ctx, sim);
           if (scope.disposed) { mod.dispose?.(); return; }
           sim.install(name, mod);
         }

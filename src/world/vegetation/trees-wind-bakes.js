@@ -32,6 +32,8 @@ import { parcelApronStrips, privateClearOf } from '../arch/parcel-apron.js';
 import { FRONT_CONFIDENCE_MIN_STREET } from '../buildings/civic-taxonomy.js';
 import { resolveJakartaDistrict, isEliteResidentialDistrict } from '../buildings/regional-grammars/jakarta-districts.js';
 import { KARET_NO_TREE_RECTS } from '../landmarks/karet-hotels-plan.js';
+import { assetManager } from '../../core/asset-manager.js';
+import { loadOrBakeWind8Dir } from '../../core/derived-bake-runner.js';
 import { DUKUH_ATAS_NO_TREE_RECTS } from '../landmarks/dukuh-atas-kota-bni-plan.js';
 import { KOTA_BNI_NO_TREE_RECTS } from '../landmarks/kota-bni-plan.js';
 import { BANTENG_NO_TREE_RECTS } from '../landmarks/banteng-plan.js';
@@ -2235,10 +2237,8 @@ if (window.__treeClear) Object.assign(window.__treeClear, { gbkPlayingSurfaceDro
 _vpM('treeClear', _vpt); _vpt = performance.now();
 loaderSet('Medan angin…', 0.5); await tick0();
 { const _wt0 = performance.now(), CS = 16, GW = Math.ceil(SW / CS), GH = Math.ceil(SD / CS), N = GW * GH;
-  const preW = ctx.PREBAKED?.wind;
-  if (preW && preW.gw === GW && preW.gh === GH && preW.bytes?.byteLength === preW.nd * N * 4) {
-    const ND = preW.nd;
-    const texArr = new THREE.DataArrayTexture(preW.bytes, GW, GH, ND);
+  const attachWindTexture = (bytes, nd, scale, metaTag) => {
+    const texArr = new THREE.DataArrayTexture(bytes, GW, GH, nd);
     texArr.format = THREE.RGBAFormat;
     texArr.type = THREE.UnsignedByteType;
     texArr.magFilter = THREE.LinearFilter;
@@ -2250,23 +2250,35 @@ loaderSet('Medan angin…', 0.5); await tick0();
     WF.blend = an => {
       if (Math.abs(an - last) < 0.015) return;
       last = an;
-      const f = ((an / (Math.PI * 2)) % 1 + 1) % 1 * ND;
-      const i0 = Math.floor(f) % ND, i1 = (i0 + 1) % ND, w = f - Math.floor(f);
+      const f = ((an / (Math.PI * 2)) % 1 + 1) % 1 * nd;
+      const i0 = Math.floor(f) % nd, i1 = (i0 + 1) % nd, w = f - Math.floor(f);
       WF.i0 = i0; WF.i1 = i1; WF.mixW = w;
       U.uWindIdx0.value = i0; U.uWindIdx1.value = i1; U.uWindMix.value = w;
     };
-    Object.assign(WF, { packed: preW.bytes, scale: preW.scale || 1.75, gw: GW, gh: GH, on: 1 });
+    Object.assign(WF, { packed: bytes, scale: scale || 1.75, gw: GW, gh: GH, on: 1 });
     WF.blend(Math.atan2(U.uWind.value.y, U.uWind.value.x));
+    const prevTex = U.uWindArr.value;
     U.uWindArr.value = texArr;
+    if (prevTex && prevTex !== texArr && !prevTex._isPlaceholder) prevTex.dispose?.();
     U.uWindOn.value = 1;
-    window.__wf = { GW, GH, prebaked: true, ms: Math.round(performance.now() - _wt0) };
+    window.__wf = { GW, GH, ...metaTag, ms: Math.round(performance.now() - _wt0) };
+  };
+  const preW = ctx.PREBAKED?.wind;
+  if (preW && preW.gw === GW && preW.gh === GH && preW.bytes?.byteLength === preW.nd * N * 4) {
+    attachWindTexture(preW.bytes, preW.nd, preW.scale, { prebaked: true });
   } else {
-    /* Zero-stall fallback when prebaked wind-8dir.bin.gz is unavailable:
-       shader windAt() falls back cleanly to uniform ambient uWind.xy without blocking main thread on Gauss-Seidel. */
+    /* Zero-stall uniform fallback while L4/worker deterministic 8-dir wind PDE finishes off-main-thread (0 bytes network!). */
     WF.blend = () => {};
     Object.assign(WF, { gw: GW, gh: GH, on: 0 });
     U.uWindOn.value = 0;
     window.__wf = { GW, GH, prebaked: false, uniformFallback: true, ms: Math.round(performance.now() - _wt0) };
+    if (!CFG.mobileLite && typeof Worker !== 'undefined') {
+      loadOrBakeWind8Dir(ctx).then(res => {
+        if (res && res.gw === GW && res.gh === GH && res.bytes?.byteLength === res.nd * N * 4) {
+          attachWindTexture(res.bytes, res.nd, res.scale, { prebaked: false, derivedL4: !!res.fromCache, derivedWorker: !res.fromCache });
+        }
+      }).catch(err => console.warn('[JakSim wind derived]', err?.message || err));
+    }
   } }
 _vpM('windField', _vpt); _vpt = performance.now();
 
@@ -3330,7 +3342,10 @@ if (!CFG.mobileLite && GPU.tier >= 1 && !/[?&]nogtex/.test(location.search)) set
     t.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy()); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.onUpdate = () => { if (t.image?.data) t.image.data = null; t.onUpdate = null; };
     t.needsUpdate = true; return t; };
-  const [A, D] = await Promise.all([ld('/assets/ground/ground_albedo.webp', true), ld('/assets/ground/ground_data.webp', false)]);
+  const [A, D] = await Promise.all([
+    ld(assetManager.resolveUrl('assets/ground/ground_albedo.webp'), true),
+    ld(assetManager.resolveUrl('assets/ground/ground_data.webp'), false),
+  ]);
   U.uGndA.value = A; U.uGndD.value = D; window.__gndTex = { A, D };
   /* [ANTI-KEDIP] masuk dengan fade 0,9 s saat foreground; bila termuat saat tab hidden, langsung siap di 1.0 tanpa bergantung rAF */
   if (document.hidden) {

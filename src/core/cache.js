@@ -1,33 +1,55 @@
 /**
- * Persistent client binary cache for deterministic city maps (uSurfTex, uHeightTex, baked city textures, wind PDE).
+ * Persistent L4 client binary cache for deterministic derived city maps (`pbr`, `site-trim`, `wind-8dir`, `surf-height`).
  * Uses OPFS (Origin Private File System) with automatic IndexedDB fallback and gzip compression.
- * Repeat visits skip multi-second CPU rasterization & canvas baking completely.
+ *
+ * Schema v4 (`JKB4`):
+ * - Keyed strictly by dependency content hash + algorithm version (NOT mutable `META.ts`!)
+ * - 20-byte header with FNV-1a 32-bit payload checksum to detect & auto-recover from truncated/corrupt files
+ * - Selective tag-scoped pruning so updating `surf-height` NEVER evicts `pbr` or `site-trim`!
+ * - Bounded LRU eviction on QuotaExceededError + diagnostics stats & manual reset API
  */
 
 const DB_NAME = 'jaksim-bake-cache';
 const DB_STORE = 'blobs';
-const CACHE_SCHEMA = 'v3';
+const CACHE_SCHEMA = 'v4';
 const KEY_PREFIX = `jaksim-${CACHE_SCHEMA}-`;
-const HEADER_SIZE = 16;
+const HEADER_SIZE = 20;
+const MAGIC_V4 = 0x34424b4a; // 'JKB4' LE
+const MAGIC_V3 = 0x33424b4a; // 'JKB3' LE (legacy read-only compat)
 
 function sanitizePart(val, fallback = '0') {
   const s = String(val ?? fallback).replace(/[^a-zA-Z0-9_-]/g, '');
-  return s || fallback;
+  return s ? s.slice(0, 48) : fallback;
 }
 
-function makeKey(metaTs, tag, tier) {
-  const ts = sanitizePart(metaTs, '0');
+function makeKey(depHash, tag, tier) {
+  const dh = sanitizePart(depHash, '0');
   const tPart = tier !== undefined && tier !== null ? `-t${sanitizePart(tier, '0')}` : '';
-  return `${KEY_PREFIX}${ts}${tPart}-${sanitizePart(tag, 'blob')}`;
+  return `${KEY_PREFIX}${sanitizePart(tag, 'blob')}${tPart}-${dh}`;
+}
+
+function fnv1a32Bytes(u8) {
+  let h = 2166136261 >>> 0;
+  // Strided + boundary checksum for fast (<2 ms) corruption detection on multi-MB payloads
+  const len = u8.byteLength;
+  const step = len > 131072 ? Math.max(1, len >> 15) : 1;
+  for (let i = 0; i < len; i += step) {
+    h ^= u8[i];
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  if (len > 0) {
+    h ^= u8[len - 1];
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  h ^= len >>> 0;
+  return Math.imul(h, 16777619) >>> 0;
 }
 
 let _dbPromise = null;
-let _pruneScheduled = false;
 
 async function gzipBytes(u8) {
   if (typeof CompressionStream === 'undefined') return { gz: false, view: u8 };
   const cs = new CompressionStream('gzip');
-  // Start draining readable BEFORE writing so large buffers never deadlock on stream backpressure
   const readPromise = new Response(cs.readable).arrayBuffer();
   const w = cs.writable.getWriter();
   const writePromise = (async () => {
@@ -47,7 +69,6 @@ async function gunzipBytes(u8, gz) {
   if (!gz) return u8;
   if (typeof DecompressionStream === 'undefined') throw new Error('no-decompression-stream');
   const ds = new DecompressionStream('gzip');
-  // Drain readable concurrently with write to avoid backpressure stall
   const readPromise = new Response(ds.readable).arrayBuffer();
   const w = ds.writable.getWriter();
   const writePromise = (async () => {
@@ -78,20 +99,28 @@ function openIDB() {
 }
 
 async function readOPFS(key) {
-  if (!navigator.storage?.getDirectory) return null;
+  if (typeof navigator === 'undefined' || !navigator.storage?.getDirectory) return null;
   try {
     const root = await navigator.storage.getDirectory();
     const fh = await root.getFileHandle(key);
     const file = await fh.getFile();
     const buf = await file.arrayBuffer();
-    return buf && buf.byteLength >= HEADER_SIZE ? buf : null;
+    return buf && buf.byteLength >= 16 ? buf : null;
   } catch (_) {
     return null;
   }
 }
 
+async function deleteOPFS(key) {
+  if (typeof navigator === 'undefined' || !navigator.storage?.getDirectory) return;
+  try {
+    const root = await navigator.storage.getDirectory();
+    await root.removeEntry(key);
+  } catch (_) {}
+}
+
 async function writeOPFS(key, ab) {
-  if (!navigator.storage?.getDirectory) return false;
+  if (typeof navigator === 'undefined' || !navigator.storage?.getDirectory) return false;
   let root = null;
   let created = false;
   try {
@@ -126,33 +155,45 @@ async function readIDB(key) {
   }
 }
 
-async function writeIDB(key, val) {
+async function deleteIDB(key) {
   try {
     const db = await openIDB();
     await new Promise((resolve) => {
+      const tx = db.transaction(DB_STORE, 'readwrite');
+      tx.objectStore(DB_STORE).delete(key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch (_) {}
+}
+
+async function writeIDB(key, val) {
+  try {
+    const db = await openIDB();
+    return await new Promise((resolve) => {
       const tx = db.transaction(DB_STORE, 'readwrite');
       tx.objectStore(DB_STORE).put(val, key);
       tx.oncomplete = () => resolve(true);
       tx.onerror = () => resolve(false);
     });
   } catch (_) {
-    // Non-fatal in private browsing / quota restricted contexts
+    return false;
   }
 }
 
 /**
- * Remove stale cache keys from older schema versions (e.g. v1/v2) or older dataset timestamps.
- * Runs asynchronously in the background so boot is never delayed.
+ * Remove stale entries for a specific derived `tag` (plus any legacy `jaksim-v1/v2/v3-*` entries)
+ * while leaving all other derived tags (e.g. `pbr`, `site-trim`, `wind-8dir`) completely untouched!
  */
-async function pruneStaleCache(activeMetaTs) {
-  const activePrefix = activeMetaTs ? `${KEY_PREFIX}${sanitizePart(activeMetaTs, '0')}-` : null;
+export async function pruneDerivedTag(tag, activeKey, tier) {
+  const tagPrefix = `${KEY_PREFIX}${sanitizePart(tag, 'blob')}${tier !== undefined && tier !== null ? `-t${sanitizePart(tier, '0')}` : ''}-`;
   const isStale = (key) => {
     if (typeof key !== 'string' || !key.startsWith('jaksim-')) return false;
-    if (!key.startsWith(KEY_PREFIX)) return true;
-    return activePrefix !== null && !key.startsWith(activePrefix);
+    if (!key.startsWith(KEY_PREFIX)) return true; // retire legacy v1/v2/v3 keys
+    return key.startsWith(tagPrefix) && key !== activeKey;
   };
 
-  if (navigator.storage?.getDirectory) {
+  if (typeof navigator !== 'undefined' && navigator.storage?.getDirectory) {
     try {
       const root = await navigator.storage.getDirectory();
       if (typeof root.keys === 'function') {
@@ -164,9 +205,7 @@ async function pruneStaleCache(activeMetaTs) {
           await root.removeEntry(name).catch(() => {});
         }
       }
-    } catch (_) {
-      // OPFS enumeration unsupported or denied
-    }
+    } catch (_) {}
   }
 
   try {
@@ -184,19 +223,15 @@ async function pruneStaleCache(activeMetaTs) {
       tx.oncomplete = () => resolve(true);
       tx.onerror = () => resolve(false);
     });
-  } catch (_) {
-    // Non-fatal in private browsing / quota restricted contexts
-  }
+  } catch (_) {}
 }
 
-function scheduleIdle(fn, delayMs = 1200, timeoutMs = 4000) {
+function scheduleIdle(fn, delayMs = 1000, timeoutMs = 4000) {
   const run = () => {
     try {
       const res = fn();
       if (res && typeof res.catch === 'function') res.catch(() => {});
-    } catch (_) {
-      // Best-effort idle task
-    }
+    } catch (_) {}
   };
   const defer = () => {
     const isHidden = typeof document !== 'undefined' && document.hidden;
@@ -207,105 +242,158 @@ function scheduleIdle(fn, delayMs = 1200, timeoutMs = 4000) {
     }
   };
   if (typeof document !== 'undefined' && document.hidden && delayMs <= 1500) {
-    // When tab is already hidden (not rendering), persist without waiting on throttled timers
-    if (typeof MessageChannel !== 'undefined') {
-      try {
-        const mc = new MessageChannel();
-        mc.port1.onmessage = () => { mc.port1.close(); mc.port2.close(); defer(); };
-        mc.port2.postMessage(0);
-        return;
-      } catch (_) {}
-    }
+    setTimeout(defer, 0);
+  } else {
+    setTimeout(defer, delayMs);
   }
-  setTimeout(defer, delayMs);
 }
 
-function schedulePrune(activeMetaTs) {
-  if (_pruneScheduled) return;
-  _pruneScheduled = true;
-  scheduleIdle(() => pruneStaleCache(activeMetaTs), 1500, 5000);
-}
-
-/**
- * Pack a manifest + binary payload with an 8-byte aligned header so zero-copy TypedArray views
- * (Uint16Array / Float32Array / Float64Array) never hit alignment faults:
- * [0..3]  magic 'JKB3'
- * [4..7]  flags (byte 4 bit0 = gzip, bytes 5..7 reserved 0)
- * [8..11] metaLen u32 LE
- * [12..15] payloadOffset u32 LE = (16 + metaLen + 7) & ~7
- * [16..16+metaLen) UTF-8 JSON meta
- * [16+metaLen..payloadOffset) zero padding (0..7B)
- * [payloadOffset..end) payload bytes (8-byte aligned!)
- */
-function encodeEnvelope(meta, payloadView, gz) {
-  const metaBytes = new TextEncoder().encode(JSON.stringify(meta));
-  const payloadOffset = (HEADER_SIZE + metaBytes.length + 7) & ~7;
-  const out = new Uint8Array(payloadOffset + payloadView.byteLength);
-  out[0] = 0x4a; out[1] = 0x4b; out[2] = 0x42; out[3] = 0x33; // 'JKB3'
-  out[4] = gz ? 1 : 0;
-  const dv = new DataView(out.buffer);
-  dv.setUint32(8, metaBytes.length, true);
-  dv.setUint32(12, payloadOffset, true);
-  out.set(metaBytes, HEADER_SIZE);
-  out.set(payloadView, payloadOffset);
-  return out.buffer;
-}
-
-function decodeEnvelope(ab) {
-  if (!ab || ab.byteLength < HEADER_SIZE) return null;
-  const u8 = new Uint8Array(ab);
-  if (u8[0] !== 0x4a || u8[1] !== 0x4b || u8[2] !== 0x42 || u8[3] !== 0x33) return null;
-  const gz = (u8[4] & 1) !== 0;
-  const dv = new DataView(ab);
-  const metaLen = dv.getUint32(8, true);
-  const payloadOffset = dv.getUint32(12, true);
-  if (payloadOffset < HEADER_SIZE || payloadOffset > ab.byteLength) return null;
-  if (HEADER_SIZE + metaLen > payloadOffset || (payloadOffset & 7) !== 0) return null;
-  const meta = JSON.parse(new TextDecoder().decode(u8.subarray(HEADER_SIZE, HEADER_SIZE + metaLen)));
-  // Zero-copy 8-byte-aligned payload view into the loaded ArrayBuffer
-  const payload = new Uint8Array(ab, payloadOffset);
-  return { meta, payload, gz };
-}
-
-export async function loadCachedBinary(metaTs, tag, tier) {
-  schedulePrune(metaTs);
-  const key = makeKey(metaTs, tag, tier);
+export function isCacheDisabled() {
   try {
-    const raw = (await readOPFS(key)) || (await readIDB(key));
-    if (!raw) return null;
-    const env = decodeEnvelope(raw);
-    if (!env) return null;
-    const bytes = await gunzipBytes(env.payload, env.gz);
-    return { meta: env.meta, bytes };
+    return typeof location !== 'undefined' && /[?&](?:nocache=1|procedural=1)/.test(location.search);
   } catch (_) {
+    return false;
+  }
+}
+
+export async function loadCachedBinary(depHash, tag, tier) {
+  if (isCacheDisabled()) return null;
+  const key = makeKey(depHash, tag, tier);
+  const raw = (await readOPFS(key)) || (await readIDB(key));
+  if (!raw) return null;
+
+  try {
+    const ab = raw instanceof ArrayBuffer
+      ? raw
+      : (ArrayBuffer.isView(raw) ? raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) : null);
+    if (!ab || ab.byteLength < HEADER_SIZE) throw new Error('truncated-derived-header');
+
+    const dv = new DataView(ab);
+    const magic = dv.getUint32(0, true);
+    if (magic !== MAGIC_V4 && magic !== MAGIC_V3) throw new Error('bad-derived-magic');
+
+    const hdrSz = magic === MAGIC_V4 ? HEADER_SIZE : 16;
+    const flags = dv.getUint32(4, true);
+    const metaLen = dv.getUint32(8, true);
+    const payloadLen = dv.getUint32(12, true);
+    const expectedCrc = magic === MAGIC_V4 ? dv.getUint32(16, true) : null;
+
+    if (hdrSz + metaLen + payloadLen > ab.byteLength) throw new Error('truncated-derived-body');
+    const metaBytes = new Uint8Array(ab, hdrSz, metaLen);
+    const meta = JSON.parse(new TextDecoder().decode(metaBytes));
+    const payload = new Uint8Array(ab, hdrSz + metaLen, payloadLen);
+
+    if (expectedCrc !== null && fnv1a32Bytes(payload) !== expectedCrc) {
+      throw new Error('corrupt-derived-checksum');
+    }
+
+    const bytes = await gunzipBytes(payload, (flags & 1) !== 0);
+    return { meta, bytes, storageBytes: ab.byteLength };
+  } catch (_) {
+    // Self-heal: evict corrupt or truncated entry so caller recomputes cleanly
+    await Promise.all([deleteOPFS(key), deleteIDB(key)]).catch(() => {});
     return null;
   }
 }
 
-async function saveCachedBinary(metaTs, tag, meta, u8, tier) {
-  schedulePrune(metaTs);
-  const key = makeKey(metaTs, tag, tier);
+export async function saveCachedBinary(depHash, tag, meta, u8, tier) {
+  if (isCacheDisabled()) return false;
+  const key = makeKey(depHash, tag, tier);
   try {
+    const metaBytes = new TextEncoder().encode(JSON.stringify(meta || {}));
     const { gz, view } = await gzipBytes(u8);
-    const env = encodeEnvelope(meta, view, gz);
-    const ok = await writeOPFS(key, env);
-    if (!ok) await writeIDB(key, env);
+    const checksum = fnv1a32Bytes(view);
+    const total = HEADER_SIZE + metaBytes.byteLength + view.byteLength;
+    const out = new Uint8Array(total);
+    const dv = new DataView(out.buffer);
+    dv.setUint32(0, MAGIC_V4, true);
+    dv.setUint32(4, gz ? 1 : 0, true);
+    dv.setUint32(8, metaBytes.byteLength, true);
+    dv.setUint32(12, view.byteLength, true);
+    dv.setUint32(16, checksum, true);
+    out.set(metaBytes, HEADER_SIZE);
+    out.set(view, HEADER_SIZE + metaBytes.byteLength);
+
+    let ok = await writeOPFS(key, out.buffer);
+    if (!ok) ok = await writeIDB(key, out.buffer);
+    if (ok) {
+      scheduleIdle(() => pruneDerivedTag(tag, key, tier), 1500, 5000);
+    }
+    return ok;
   } catch (_) {
-    // Cache persistence is best-effort
+    return false;
   }
 }
 
-/**
- * Defer non-critical cache compression & OPFS/IndexedDB writes behind requestIdleCallback
- * (with setTimeout(..., 1200) fallback) so persistence never competes with WebGL shader
- * compilation or the first rendered frames. Accepts either a Uint8Array or a lazy builder.
- */
-export function saveCachedBinaryDeferred(metaTs, tag, meta, bytesOrFactory, tier, opts) {
-  const delayMs = opts?.delayMs ?? 1200;
-  const timeoutMs = opts?.timeoutMs ?? 4000;
+export function saveCachedBinaryDeferred(depHash, tag, meta, buildBytesFn, tier) {
+  if (isCacheDisabled()) return;
   scheduleIdle(async () => {
-    const u8 = typeof bytesOrFactory === 'function' ? bytesOrFactory() : bytesOrFactory;
-    if (!u8 || !u8.byteLength) return;
-    await saveCachedBinary(metaTs, tag, meta, u8, tier);
-  }, delayMs, timeoutMs);
+    const u8 = typeof buildBytesFn === 'function' ? buildBytesFn() : buildBytesFn;
+    if (u8 && u8.byteLength) {
+      await saveCachedBinary(depHash, tag, meta, u8, tier);
+    }
+  }, 1000, 4500);
+}
+
+export async function getDerivedCacheStats() {
+  let opfsEntries = 0, opfsBytes = 0, idbEntries = 0, idbBytes = 0;
+  if (typeof navigator !== 'undefined' && navigator.storage?.getDirectory) {
+    try {
+      const root = await navigator.storage.getDirectory();
+      if (typeof root.entries === 'function') {
+        for await (const [name, handle] of root.entries()) {
+          if (!name.startsWith('jaksim-')) continue;
+          try {
+            const f = await handle.getFile();
+            opfsEntries++;
+            opfsBytes += f.size;
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+  try {
+    const db = await openIDB();
+    await new Promise((resolve) => {
+      const tx = db.transaction(DB_STORE, 'readonly');
+      const req = tx.objectStore(DB_STORE).openCursor();
+      req.onsuccess = () => {
+        const cur = req.result;
+        if (!cur) return resolve(true);
+        idbEntries++;
+        const v = cur.value;
+        if (v instanceof ArrayBuffer) idbBytes += v.byteLength;
+        else if (ArrayBuffer.isView(v)) idbBytes += v.byteLength;
+        cur.continue();
+      };
+      req.onerror = () => resolve(false);
+    });
+  } catch (_) {}
+  return { opfsEntries, opfsBytes, idbEntries, idbBytes, totalBytes: opfsBytes + idbBytes };
+}
+
+export async function clearDerivedCache() {
+  if (typeof navigator !== 'undefined' && navigator.storage?.getDirectory) {
+    try {
+      const root = await navigator.storage.getDirectory();
+      if (typeof root.keys === 'function') {
+        const names = [];
+        for await (const name of root.keys()) {
+          if (name.startsWith('jaksim-')) names.push(name);
+        }
+        for (const name of names) {
+          await root.removeEntry(name).catch(() => {});
+        }
+      }
+    } catch (_) {}
+  }
+  try {
+    const db = await openIDB();
+    await new Promise((resolve) => {
+      const tx = db.transaction(DB_STORE, 'readwrite');
+      tx.objectStore(DB_STORE).clear();
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch (_) {}
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { assetManager } from '../core/asset-manager.js';
 
 /* ================================================================
    AVIATION MODULE v3:
@@ -212,15 +213,13 @@ export function initAviation(ctx, { cloudU, CLOUD_OVL_U }) {
   ];
   const JET_LIV_N = JET_LIV.length;
 
-  const _avBase = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL) ? import.meta.env.BASE_URL : './';
   let _avBrandImg = null;
   const _avBrandCbs = [];
-  {
-    const im = new Image();
-    im.crossOrigin = 'anonymous';
-    im.onload = () => { _avBrandImg = im; for (const fn of _avBrandCbs) fn(im); _avBrandCbs.length = 0; };
-    im.src = `${_avBase.replace(/\/?$/, '/')}logos/aviation-brand-atlas.png`;
-  }
+  assetManager.loadImage('logos/aviation-brand-atlas.png').then((im) => {
+    _avBrandImg = im;
+    for (const fn of _avBrandCbs) fn(im);
+    _avBrandCbs.length = 0;
+  }).catch(() => {});
   const drawAvCell = (ctx, im, col, row, dx, dy, dw, dh, mir = false) => {
     if (!im) return;
     ctx.save();

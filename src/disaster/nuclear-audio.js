@@ -70,10 +70,12 @@ export function createNuclearAudio(ctx, sim, { bank: loadBank = loadNuclearBank 
   const live = [], events = [], flow = {};
   let bank = null, loading = null, decoder = null, decoderMix = null, retryAt = -Infinity;
 
-  // Decode once per context; after a failure, try again no sooner than 10 s.
-  function prime(ac) {
-    if (bank || !ac || loading || sim.time < retryAt) return bank;
-    const job = loadBank(ac);
+  // Decode lazily per yield class; after a failure, try again no sooner than 10 s.
+  function prime(ac, classKey = null) {
+    if (!ac || sim.time < retryAt) return bank;
+    if (bank && (!classKey || bank.classes?.[classKey])) return bank;
+    if (loading) return bank;
+    const job = loadBank(ac, classKey);
     if (job && typeof job.then === 'function') {
       loading = job;
       job.then(b => { if (loading === job) { bank = b; loading = null; } },
@@ -85,7 +87,7 @@ export function createNuclearAudio(ctx, sim, { bank: loadBank = loadNuclearBank 
 
   function impact(e) {
     if (e.water || e.secondary) return;
-    prefetchNuclearAudio();
+    prefetchNuclearAudio(globalThis.fetch, e.regional ? 'regional' : 'localized');
     events.push({ e, fired: new Set(), deafened: false });
   }
 
@@ -241,7 +243,8 @@ export function createNuclearAudio(ctx, sim, { bank: loadBank = loadNuclearBank 
   function step(mix) {
     if (!mix?.frame) return;
     if (!events.length && !live.length) return;
-    if (!prime(mix.context)) return;
+    const firstCls = events.length ? (events[0].e.regional ? 'regional' : 'localized') : null;
+    if (!prime(mix.context, firstCls)) return;
     const { frame } = mix;
     for (const ev of events) {
       const { e, fired } = ev, age = sim.time - e.time;
@@ -251,7 +254,9 @@ export function createNuclearAudio(ctx, sim, { bank: loadBank = loadNuclearBank 
       const pressure = d < e.reach ? peakPressure(e, e.x + d, e.z) : 0;
       const loud = unit(.35 + .65 * Math.min(1, pressure * 1.4)) * (d < e.reach ? 1 : e.reach / d);
       const fall = Math.min(1, (2 * e.reach / Math.max(d, 1)) ** .8);
-      const cls = bank.classes[e.regional ? 'regional' : 'localized'];
+      const clsKey = e.regional ? 'regional' : 'localized';
+      const cls = bank.classes?.[clsKey];
+      if (!cls) { prime(mix.context, clsKey); continue; }
       // Fire once, as late as the stem still has something to play: a bank
       // that arrives after the event joins it mid-way; the crack only on time.
       const due = (k, t, slack) => {
@@ -316,7 +321,7 @@ export function createNuclearAudio(ctx, sim, { bank: loadBank = loadNuclearBank 
   }
   return {
     impact, step, duck, silence, reset,
-    prime: () => prefetchNuclearAudio(),
+    prime: (classKey = null) => prefetchNuclearAudio(globalThis.fetch, classKey),
     stats: () => ({ events: events.length, voices: live.length, ready: !!bank, decoder: !!decoder }),
   };
 }

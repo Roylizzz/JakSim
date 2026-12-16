@@ -93,14 +93,27 @@ const digestData = file => crypto.createHash('sha256').update(zlib.gunzipSync(fs
 const jakpusGz = fs.readFileSync(DATA_PATH);
 const hash = crypto.createHash('sha256').update(jakpusGz);
 hash.update(fs.readFileSync(SCRIPT_PATH));
-// Ownership is discovered from source, not just the scanner implementation.
-for (const file of fs.readdirSync('src', { recursive: true }).filter(f => f.endsWith('.js')).sort()) {
-  hash.update(file).update(digest(path.join('src', file)));
+// Dependency-aware parcel input hash: hash the deterministic ownership index output + actual compiler/taxonomy modules
+// instead of hashing every unrelated `.js` file in `src/` (kills deployment-wide cache-bust cascades on UI/sim/audio edits!).
+const _ownershipForHash = buildOwnershipIndex(process.cwd());
+hash.update(JSON.stringify({
+  own: _ownershipForHash.own ? Object.entries(_ownershipForHash.own).sort(([a], [b]) => a.localeCompare(b)) : [],
+  byId: _ownershipForHash.byId ? Object.entries(_ownershipForHash.byId).sort(([a], [b]) => a.localeCompare(b)) : [],
+}));
+for (const depFile of [
+  'src/data/osm-loader.js',
+  'src/data/place-pins.js',
+  'src/world/buildings/civic-taxonomy.js',
+  'src/world/buildings/rdtr-zoning.js',
+  'src/world/buildings/evidence-codes.js',
+  'src/world/buildings/regional-grammars/jakarta-districts.js',
+  OWNERSHIP_LIB_PATH,
+  'scripts/world-compiler/site-ownership.mjs',
+  'scripts/world-compiler/site-retail.mjs',
+  ...retailInputs,
+]) {
+  if (fs.existsSync(depFile)) hash.update(depFile).update(digest(depFile));
 }
-hash.update(digest('package-lock.json'));
-hash.update(fs.readFileSync(OWNERSHIP_LIB_PATH));
-hash.update(fs.readFileSync('scripts/world-compiler/site-ownership.mjs'));
-for (const file of ['scripts/world-compiler/site-retail.mjs', ...retailInputs]) hash.update(digest(file));
 if (hasEnrichFile) hash.update(fs.readFileSync(ENRICH_PATH));
 if (hasGapfillFile) hash.update(fs.readFileSync(GAPFILL_PATH));
 if (hasRdtrFile) hash.update(fs.readFileSync(RDTR_PATH));
