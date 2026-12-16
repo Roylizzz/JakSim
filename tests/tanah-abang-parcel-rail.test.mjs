@@ -129,10 +129,15 @@ test('Pasar Tanah Abang Core & Underpass Tanah Abang enforce elevated skybridges
   const distSrc = fs.readFileSync(new URL('../src/world/landmarks/tanah-abang-district.js', import.meta.url), 'utf8');
   assert.doesNotMatch(distSrc, /Math\.random\(/, 'tanah-abang-district.js must remain 100% deterministic (zero Math.random)');
   assert.doesNotMatch(distSrc, /new\s+THREE\.IcosahedronGeometry/, 'tanah-abang-district.js must not emit primitive IcosahedronGeometry blobs');
-  for (const id of ['w491571607', 'w121706043', 'w155111924', 'w492945012', 'w492945014', 'w497066159', 'w491034907', 'w155110262', 'w497547356', 'w497570479', 'w313773340', 'w497101132', 'w497101121']) {
+  for (const id of ['w491571607', 'w121706043', 'w155111924', 'w492945012', 'w492945014', 'w497066159', 'w491034907', 'w155110262', 'w497570479', 'w313773340', 'w497101132', 'w497101121']) {
     assert.match(distSrc, new RegExp(`'${id}'`), `tanah-abang-district.js must construct bespoke landmark ${id}`);
     assert.match(osmSrc, new RegExp(`${id}:\\s*\\{[^\\n]*own:\\s*true`), `LM_OVR must claim own: true for district landmark ${id}`);
   }
+  assert.match(distSrc, /initSaranaPrecinct/, 'tanah-abang-district.js must delegate Gedung Sarana Jaya (w497547356) to initSaranaPrecinct');
+  const saranaPlanSrc = fs.readFileSync(new URL('../src/world/landmarks/sarana-jaya-plan.js', import.meta.url), 'utf8');
+  assert.match(saranaPlanSrc, /SARANA_ID\s*=\s*'w497547356'/, 'sarana-jaya-plan.js must own Gedung Sarana Jaya w497547356');
+  assert.match(saranaPlanSrc, /own:\s*true/, 'sarana-jaya-plan.js must claim own: true for Gedung Sarana Jaya');
+  assert.match(osmSrc, /\.\.\.SARANA_PRECINCT_CURATION/, 'LM_OVR must spread SARANA_PRECINCT_CURATION');
 
   /* Reusable Jakarta Urban Environmental Props Kit invariants + Tanah Abang I-III road stitches */
   const propsSrc = fs.readFileSync(new URL('../src/world/landmarks/jakarta-urban-props.js', import.meta.url), 'utf8');

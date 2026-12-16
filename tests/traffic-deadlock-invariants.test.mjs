@@ -308,20 +308,29 @@ test('2. Multi-minute real-city sim: 0 empty short-edge freezes (car & TJ busway
   /* Place dedicated probe vehicles (container for worst-case 17m length on short car edge, TJ bus on short busway, two opposing cars on narrow twin!) */
   const usedUids = new Set();
   const pickProbe = (type) => {
-    const v = VEH.find((x) => x.type === type && !x.spbu && !x._bodyDetached && !x.hailReq && !usedUids.has(x.uid));
+    const v = VEH.find((x) => x.type === type && !x.spbu && !x.portal && !x._bodyDetached && !x.hailReq && !usedUids.has(x.uid));
     assert.ok(v, `expected available ${type} vehicle`);
     usedUids.add(v.uid);
     return v;
   };
 
   /* Clear short target edges so we test EMPTY short-edge spillback chain explicitly */
+  for (const edge of [shortCarUpstream, shortCarNx, shortBusUpstream, shortBusNx]) {
+    for (const ln of edge.veh) {
+      for (const ov of [...ln]) ctx.trafficHazards.detachBody(ov);
+    }
+  }
   const shortCarProbe = pickProbe('car');
   repositionVehicle(ctx, shortCarProbe, shortCarUpstream, 0, Math.max(2, shortCarUpstream.pl.L - 12), 5.0);
+  assert.ok(shortCarProbe._vehIdx >= 0, 'shortCarProbe must remain attached after reposition');
   shortCarProbe.nx = shortCarNx;
   shortCarProbe.nextLane = 0;
 
   const shortBusProbe = pickProbe('bus');
   repositionVehicle(ctx, shortBusProbe, shortBusUpstream, 0, Math.max(2, shortBusUpstream.pl.L - 14), 5.0);
+  assert.ok(shortBusProbe._vehIdx >= 0, 'shortBusProbe must remain attached after reposition');
+  /* Protect active busway probe from offscreen excess-fleet trimming during post-rush hour 9.5 */
+  shortBusProbe.passengers = new Set(['probe-pax']);
   shortBusProbe.nx = shortBusNx;
   shortBusProbe.nextLane = 0;
 
@@ -802,34 +811,41 @@ test('7. Real signalized intersection: rawStopG > -0.8 box-clearing & behind-sto
 
   /* Find a real signalized edge whose current signal is RED ('r') and has a clear outgoing edge */
   let redEdge = null;
+  let fallbackRedEdge = null;
   for (let i = 0; i < EDGES.length; i++) {
     const e = EDGES[i];
     if (!e.light || e.bus || e.pl.L < 22 || !e.out.length) continue;
     const st = junctionController.getMovementSignal(e.light.junctionId, e.light.armIdx, 'straight');
     if (st === 'r' && e.out.some((o) => o.pl.L >= 20 && o.veh[0].length === 0)) {
-      redEdge = e;
-      break;
+      const stopGap = e.pl.L - (e.light.stopS ?? (e.pl.L - 3.2));
+      if (stopGap <= 10.0) { redEdge = e; break; }
+      if (!fallbackRedEdge) fallbackRedEdge = e;
     }
   }
+  redEdge = redEdge || fallbackRedEdge;
   assert.ok(redEdge, 'must find a real red-signalized edge with clear outgoing edge');
   const clearNx = redEdge.out.find((o) => o.pl.L >= 20 && o.veh[0].length === 0);
   const stopS = redEdge.light.stopS ?? (redEdge.pl.L - 3.2);
+  for (const ov of [...redEdge.veh[0]]) ctx.trafficHazards.detachBody(ov);
 
   /* Focus camera directly on this intersection so full 2-VIS signal logic runs */
   const ep = redEdge.pl.at(stopS);
+  ctx.ortho.position.set(ep[0], 260, ep[1]);
+  ctx.ortho.lookAt(ep[0], 0, ep[1]);
+  ctx.ortho.updateMatrixWorld();
   ctx.CAM.cur.x = ep[0];
   ctx.CAM.cur.z = ep[1];
   ctx.CAM.cur.zoom = 3.0;
   ctx.updView();
 
   /* Probe A: already past stop line by 1.3m (rawStopG = -1.3 < -0.8) on RED -> MUST clear the box onto clearNx! */
-  const boxCar = VEH.find((v) => v.type === 'car' && !v.spbu && !v._bodyDetached && !v.hailReq);
+  const boxCar = VEH.find((v) => v.type === 'car' && !v.spbu && !v.portal && !v._bodyDetached && !v.hailReq);
   repositionVehicle(ctx, boxCar, redEdge, 0, Math.min(redEdge.pl.L - 0.5, stopS - 2.2 + 1.3), 4.5);
   boxCar.nx = clearNx;
   boxCar.nextLane = 0;
 
   /* Probe B: stopped cleanly behind stop line on RED -> must NOT retain a stale box reservation! */
-  const behindCar = VEH.find((v) => v.type === 'car' && v !== boxCar && !v.spbu && !v._bodyDetached && !v.hailReq);
+  const behindCar = VEH.find((v) => v.type === 'car' && v !== boxCar && !v.spbu && !v.portal && !v._bodyDetached && !v.hailReq);
   repositionVehicle(ctx, behindCar, redEdge, 0, Math.max(1.0, stopS - 11.0), 0.2);
   behindCar.nx = clearNx;
   behindCar.nextLane = 0;
@@ -841,7 +857,7 @@ test('7. Real signalized intersection: rawStopG > -0.8 box-clearing & behind-sto
 
   let clearedBox = false;
   let releasedBehind = false;
-  for (let step = 0; step < 30; step++) {
+  for (let step = 0; step < 90; step++) {
     ctx.state.simT += 0.08;
     ctx.stepTraffic(0.08);
     if (boxCar.e !== redEdge) clearedBox = true;

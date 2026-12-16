@@ -96,10 +96,20 @@ test('Monas Outer Ring Superblocks: all 48 curated OSM IDs exist, own: true, zer
   const curationBlock = src.match(/export const MONAS_RING_OUTER_BLOCKS_CURATION = \{([\s\S]*?)\n\};/);
   assert.ok(curationBlock, 'MONAS_RING_OUTER_BLOCKS_CURATION block missing');
   const keys = [...curationBlock[1].matchAll(/^\s+([wr]\d+):\s*\{[^}]*own:\s*true/gm)].map(m => m[1]);
-  assert.equal(keys.length, 48, `Expected 48 outer-ring curated IDs, got ${keys.length}`);
+  assert.equal(keys.length, 47, `Expected 47 inline outer-ring curated IDs (plus spread MAJAPAHIT_FRAME_CURATION), got ${keys.length}`);
+  assert.match(curationBlock[1], /\.\.\.MAJAPAHIT_FRAME_CURATION/, 'MONAS_RING_OUTER_BLOCKS_CURATION must spread MAJAPAHIT_FRAME_CURATION');
+  assert.match(codeOnly, /initMajapahitFrame\s*\(\s*ctx\s*\)/, 'monas-ring-outer-blocks.js must invoke initMajapahitFrame(ctx)');
+  const majSrc = read('src/world/landmarks/harmoni-majapahit-frame.js');
+  const majBlock = majSrc.match(/export const MAJAPAHIT_FRAME_CURATION\s*=\s*Object\.freeze\(\{([\s\S]*?)\n\}\);/);
+  assert.ok(majBlock, 'MAJAPAHIT_FRAME_CURATION block missing');
+  const majKeys = [...majBlock[1].matchAll(/^\s+([wr]\d+):\{[^}]*own:true/gm)].map(m => m[1]);
+  assert.ok(keys.length + majKeys.length >= 48, `Expected >=48 combined outer-ring curated IDs, got ${keys.length + majKeys.length}`);
   for (const id of keys) {
     assert.ok(osmIds.has(id), `Outer-ring ID ${id} missing from jakpus.json.gz`);
     assert.match(codeOnly, new RegExp(`['"]${id}['"]`), `Missing builder registration for ${id}`);
+  }
+  for (const id of majKeys) {
+    assert.ok(osmIds.has(id), `Majapahit frame ID ${id} missing from jakpus.json.gz`);
   }
 
   // Verify w1160194188 (Lenggang Jakarta–IRTI walkway) replaces the bogus 14m grey OSM wall with a <=5m canopy

@@ -40,7 +40,8 @@ test('logo: script sits above the caps and both stay inside the stated envelope'
   const { width, height } = put3DPlazaIndonesiaLogo(L, 'teal', 'gold', 0, 10, 0, 1, 0, 1.2, 0.3, -1, 0.2);
   const caps = bounds(L.parts.filter((p) => p.mat === 'gold'));
   const script = bounds(L.parts.filter((p) => p.mat === 'teal'));
-  assert.ok(script.min.y > caps.max.y - 0.05, 'script overlaps caps');
+  assert.ok(script.max.y > caps.max.y + 1.0 && script.min.y > caps.min.y + 0.3, 'script must rise above caps while joined descender stays above caps baseline');
+  assert.ok(script.max.x > caps.max.x + 0.01 && script.max.x <= 0.32, 'script must sit proud of caps where strokes cross');
   assert.ok(script.max.y <= 10 + height / 2 + 0.3, `script top ${script.max.y}`);
   assert.ok(caps.min.y >= 10 - height / 2 - 0.03, `caps bottom ${caps.min.y}`);
   const span = Math.max(caps.max.z, script.max.z) - Math.min(caps.min.z, script.min.z);

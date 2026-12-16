@@ -24,7 +24,7 @@ test('flushChunk and district mount run giantSplitter before any yieldFrame/yiel
   const fcEnd = main.indexOf('const runLandmarkBatch =', fcStart);
   const fcBody = main.slice(fcStart, fcEnd);
   const flushSignIdx = fcBody.indexOf('ctx.flushSignAtlas?.()');
-  const splitIdx = fcBody.indexOf('ctx.giantSplitter?.run()');
+  const splitIdx = fcBody.indexOf('ctx.giantSplitter?.run(');
   assert.ok(flushSignIdx > 0 && splitIdx > flushSignIdx);
   assert.doesNotMatch(fcBody.slice(flushSignIdx, splitIdx), /await\s+yield/,
     'flushChunk must not yield between LMK flush and giantSplitter.run()');

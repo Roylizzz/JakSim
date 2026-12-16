@@ -67,10 +67,32 @@ const featureId = /^(?:[wr]\d{6,}|syn_[a-z0-9_]+)$/;
 const keyName = key => key?.name ?? key?.value;
 const siteBuilder = file => /^src\/world\/(?:landmarks|streetscape)\//.test(file);
 
-function scanIds(file, text, codeLines, refs, data) {
+function regCalleeName(callee) {
+  if (callee?.type === 'Identifier' && /^(?:addDet|addPartDet)$/.test(callee.name)) return callee.name;
+  if (callee?.type === 'MemberExpression' && !callee.computed && callee.property?.type === 'Identifier'
+    && /^(?:addDet|addPartDet)$/.test(callee.property.name)) return callee.property.name;
+  return null;
+}
+function unwrapFreeze(expr) {
+  if (expr?.type === 'CallExpression' && expr.callee?.type === 'MemberExpression' && !expr.callee.computed
+    && expr.callee.object?.name === 'Object' && expr.callee.property?.name === 'freeze') return expr.arguments[0];
+  return expr;
+}
+function extractObjectKeysEntriesTarget(expr) {
+  if (expr?.type === 'CallExpression' && expr.callee?.type === 'MemberExpression' && !expr.callee.computed
+    && expr.callee.object?.name === 'Object' && (expr.callee.property?.name === 'keys' || expr.callee.property?.name === 'entries')
+    && expr.arguments[0]?.type === 'Identifier') {
+    return { method: expr.callee.property.name, tableName: expr.arguments[0].name };
+  }
+  return null;
+}
+
+function scanIds(file, text, codeLines, refs, data, modMap) {
   // Never turn a reference to a rejected gap-fill candidate into ownership.
   const accepts = id => featureId.test(id) || (OVERTURE_ID.test(id) && data.get(id)?.kind === 'building');
-  if (!/\b(?:[wr]\d{6,}|syn_\w+|ov_[0-9a-f]{10})\b/.test(text)) return;
+  if (!/\b(?:[wr]\d{6,}|syn_\w+|ov_[0-9a-f]{10})\b/.test(text) && !/\b(?:addDet|addPartDet)\s*\(/.test(text)) return;
+  const mod = { consts: new Map(), tables: new Map(), derivedTables: [], keyIndexConsts: [], imports: [], dynamicCalls: [], tableLoops: [] };
+  modMap.set(file, mod);
   const starts = [];
   let offset = 0;
   for (const [n, line] of text.split('\n').entries()) {
@@ -80,39 +102,130 @@ function scanIds(file, text, codeLines, refs, data) {
       if (accepts(m[0]) && !codeLines[n].startsWith(m[0], m.index)) refs.push({ id: m[0], file, line: n + 1, kind: 'comment', role: 'comment' });
     }
   }
-  // Resolve direct registrations in literal for-of tables, including tuple columns.
-  // Do not treat other IDs in a tuple, lookups, or a shadowed nested binding as registrations.
+  const lineOf = pos => {
+    let lo = 0, hi = starts.length;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (starts[mid] <= pos) lo = mid; else hi = mid;
+    }
+    return lo + 1;
+  };
+  // Resolve direct registrations in literal for-of tables, including tuple columns,
+  // as well as Object.keys(TABLE) / Object.entries(TABLE) registration loops.
   const loopCalls = new WeakMap();
-  function traceLoop(node) {
-    const binding = node.left.declarations?.[0]?.id;
-    if (!binding || node.right.type !== 'ArrayExpression') return;
-    for (const stmt of (node.body.type === "BlockStatement" ? node.body.body : [node.body])) {
-      const call = stmt.expression;
-      if (call?.type !== 'CallExpression' || !/^(?:addDet|addPartDet)$/.test(call.callee.name)) continue;
-      const arg = call.arguments[0];
-      if (arg?.type !== 'Identifier') continue;
-      const col = binding.type === 'ArrayPattern' ? binding.elements.findIndex(el => el?.name === arg.name) : -1;
-      if (col < 0 && binding.name !== arg.name) continue;
-      for (const row of node.right.elements) {
-        const literal = col < 0 ? row : row?.elements?.[col];
-        if (literal?.type !== 'Literal' || !accepts(literal.value)) continue;
-        const calls = loopCalls.get(literal) ?? [];
-        calls.push(call.callee.name); loopCalls.set(literal, calls);
-      }
+  const capturedLoopCalls = new WeakSet();
+  function walkBodyCalls(n, fn) {
+    if (!n || typeof n !== 'object') return;
+    if (n.type === 'CallExpression') fn(n);
+    for (const v of Object.values(n)) {
+      if (Array.isArray(v)) { for (const c of v) if (c?.type) walkBodyCalls(c, fn); }
+      else if (v?.type) walkBodyCalls(v, fn);
     }
   }
+  function traceLoop(node) {
+    const binding = node.left.declarations?.[0]?.id;
+    if (!binding) return;
+    if (node.right.type === 'ArrayExpression') {
+      for (const stmt of (node.body.type === "BlockStatement" ? node.body.body : [node.body])) {
+        const call = stmt.expression;
+        const cname = call?.type === 'CallExpression' ? regCalleeName(call.callee) : null;
+        if (!cname) continue;
+        const arg = call.arguments[0];
+        if (arg?.type !== 'Identifier') continue;
+        const col = binding.type === 'ArrayPattern' ? binding.elements.findIndex(el => el?.name === arg.name) : -1;
+        if (col < 0 && binding.name !== arg.name) continue;
+        capturedLoopCalls.add(call);
+        for (const row of node.right.elements) {
+          const literal = col < 0 ? row : row?.elements?.[col];
+          if (literal?.type !== 'Literal' || !accepts(literal.value)) continue;
+          const calls = loopCalls.get(literal) ?? [];
+          calls.push(cname); loopCalls.set(literal, calls);
+        }
+      }
+      return;
+    }
+    const target = extractObjectKeysEntriesTarget(node.right);
+    if (!target) return;
+    const idVar = target.method === 'keys'
+      ? (binding.type === 'Identifier' ? binding.name : null)
+      : (binding.type === 'ArrayPattern' && binding.elements[0]?.type === 'Identifier' ? binding.elements[0].name : null);
+    if (!idVar) return;
+    walkBodyCalls(node.body, call => {
+      const cname = regCalleeName(call.callee);
+      if (cname && call.arguments[0]?.type === 'Identifier' && call.arguments[0].name === idVar) {
+        capturedLoopCalls.add(call);
+        mod.tableLoops.push({ calleeName: cname, tableName: target.tableName, line: lineOf(call.start) });
+      }
+    });
+  }
   function visit(node, parent, table) {
+    if (node.type === 'ImportDeclaration' && typeof node.source?.value === 'string' && node.source.value.startsWith('.')) {
+      const cleanSpec = node.source.value.split('?')[0];
+      const fromFile = path.posix.normalize(path.posix.join(path.posix.dirname(file), cleanSpec));
+      for (const sp of node.specifiers ?? []) {
+        if (sp.type === 'ImportSpecifier') {
+          mod.imports.push({ local: sp.local.name, imported: sp.imported.name, fromFile });
+        }
+      }
+    }
     if (node.type === 'ForOfStatement') traceLoop(node);
-    if (node.type === 'VariableDeclarator') table = node.id.name;
+    if (node.type === 'VariableDeclarator') {
+      table = node.id.name;
+      if (node.id.type === 'Identifier' && node.init) {
+        if (node.init.type === 'Literal' && typeof node.init.value === 'string' && accepts(node.init.value)) {
+          mod.consts.set(node.id.name, node.init.value);
+        } else {
+          const init = unwrapFreeze(node.init);
+          if (init?.type === 'ObjectExpression') {
+            const entries = new Map();
+            for (const prop of init.properties ?? []) {
+              if (prop.type !== 'Property') continue;
+              const k = keyName(prop.key);
+              if (typeof k === 'string' && accepts(k)) {
+                const props = new Set((prop.value?.properties ?? []).map(p => keyName(p.key)).filter(Boolean));
+                entries.set(k, props);
+              }
+            }
+            if (entries.size > 0) mod.tables.set(node.id.name, entries);
+          } else if (init?.type === 'CallExpression' && init.callee?.type === 'MemberExpression'
+            && !init.callee.computed && init.callee.object?.name === 'Object' && init.callee.property?.name === 'fromEntries') {
+            const a0 = init.arguments[0];
+            const direct = extractObjectKeysEntriesTarget(a0);
+            if (direct?.method === 'entries') {
+              mod.derivedTables.push({ name: node.id.name, src: direct.tableName, filterProp: null });
+            } else if (a0?.type === 'CallExpression' && a0.callee?.type === 'MemberExpression'
+              && a0.callee.property?.name === 'filter') {
+              const srcTarget = extractObjectKeysEntriesTarget(a0.callee.object);
+              if (srcTarget?.method === 'entries') {
+                const fn = a0.arguments[0];
+                let filterProp = null;
+                if (fn?.type === 'ArrowFunctionExpression' && fn.body?.type === 'MemberExpression'
+                  && !fn.body.computed && fn.body.property?.type === 'Identifier') {
+                  filterProp = fn.body.property.name;
+                }
+                mod.derivedTables.push({ name: node.id.name, src: srcTarget.tableName, filterProp });
+              }
+            }
+          } else if (node.init.type === 'MemberExpression' && node.init.computed
+            && node.init.property?.type === 'Literal' && typeof node.init.property.value === 'number') {
+            const kt = extractObjectKeysEntriesTarget(node.init.object);
+            if (kt?.method === 'keys') {
+              mod.keyIndexConsts.push({ name: node.id.name, table: kt.tableName, idx: node.init.property.value });
+            }
+          }
+        }
+      }
+    }
+    if (node.type === 'CallExpression' && !capturedLoopCalls.has(node)) {
+      const cname = regCalleeName(node.callee);
+      if (cname && node.arguments[0]?.type === 'Identifier') {
+        mod.dynamicCalls.push({ calleeName: cname, argName: node.arguments[0].name, line: lineOf(node.start) });
+      }
+    }
     const key = parent?.type === 'Property' && parent.key === node;
     const id = node.type === 'Literal' ? node.value : key && node.name;
     if (typeof id === 'string' && accepts(id)) {
-      let lo = 0, hi = starts.length;
-      while (lo + 1 < hi) {
-        const mid = (lo + hi) >>> 1;
-        if (starts[mid] <= node.start) lo = mid; else hi = mid;
-      }
-      const ref = { id, file, line: lo + 1, table, role: 'use', kind: 'list', how: table ? `literal in ${table}` : 'literal' };
+      const ref = { id, file, line: lineOf(node.start), table, role: 'use', kind: 'list', how: table ? `literal in ${table}` : 'literal' };
       let siteUse = parent.type === 'ArrayExpression' || (parent.type === 'Property' && keyName(parent.key) === 'id');
       if (key) {
         ref.kind = 'key'; ref.how = `key in ${table ?? 'object'}`;
@@ -124,7 +237,7 @@ function scanIds(file, text, codeLines, refs, data) {
       } else if (parent.type === 'CallExpression' && parent.arguments[0] === node) {
         const callee = text.slice(parent.callee.start, parent.callee.end);
         ref.kind = 'lookup'; ref.how = `${callee}(…)`;
-        ref.registration = /^(?:add(?:Part)?Det|build[A-Z]\w*)$/.test(callee);
+        ref.registration = /^(?:(?:[\w$]+\.)?add(?:Part)?Det|build[A-Z]\w*)$/.test(callee);
         siteUse = ref.registration || /^(?:getB|getRec|getRecRing|findRec|BID\.get)$/.test(callee);
       } else if (parent.type === 'BinaryExpression') {
         ref.kind = 'compare'; ref.how = `${parent.operator} id`;
@@ -162,13 +275,19 @@ function loadExtract(root, acceptedRecords, includeCanonicalRoads) {
   }
   for (const r of raw) add(r,raw[0].q);
   // The CLI traces streetscape code used by both maps. Some tunnel ways
-  // only exist in the canonical road network. Keep compiler inputs isolated.
+  // and crossing metadata only exist in the canonical road network. Keep compiler inputs isolated.
   const canonical = path.join(root, 'public/data/jakpus-canonical.json.gz');
   if (includeCanonicalRoads && fs.existsSync(canonical)) {
     const records = JSON.parse(gunzipSync(fs.readFileSync(canonical)));
-    for (const r of records) if (r.k === 'r' && r.id && !data.has(r.id)) {
-      add(r, records[0].q);
-      data.get(r.id).canonicalOnly = true;
+    for (const r of records) {
+      if (r.k === 'r' && r.id && !data.has(r.id)) {
+        add(r, records[0].q);
+        data.get(r.id).canonicalOnly = true;
+      } else if (r.k === 'xwMeta' && Array.isArray(r.d)) {
+        for (const xw of r.d) if (xw?.id && !data.has(xw.id)) {
+          data.set(xw.id, { kind: 'crossing', name: xw.n, type: 'crossing', x: 0, z: 0, radius: 40, canonicalOnly: true });
+        }
+      }
     }
   }
   // Compile callers pass the selected variant *after* road/water/compound
@@ -180,7 +299,7 @@ function loadExtract(root, acceptedRecords, includeCanonicalRoads) {
 }
 
 export function buildOwnershipIndex(root = process.cwd(), {acceptedRecords, includeCanonicalRoads = false} = {}) {
-  const refs = [], own = new Map(), code = new Map();
+  const refs = [], own = new Map(), code = new Map(), modMap = new Map();
   const data = loadExtract(root, acceptedRecords, includeCanonicalRoads);
   const mark = (id, file, line, why) => { if (!own.has(id)) own.set(id, { file, line, why }); };
   const ownTables = new Map(), aliases = new Map(), nameRules = [], flagRules = [];
@@ -189,7 +308,7 @@ export function buildOwnershipIndex(root = process.cwd(), {acceptedRecords, incl
     const text = fs.readFileSync(path.join(root, file), 'utf8');
     const codeLines = stripComments(text), first = refs.length;
     code.set(file, codeLines);
-    scanIds(file, text, codeLines, refs,data);
+    scanIds(file, text, codeLines, refs, data, modMap);
     for (let n = 0; n < codeLines.length; n++) {
       const line = codeLines[n];
       const alias = /\bconst\s+([\w$]+)\s*=\s*new\s+Set\(\s*Object\.keys\(\s*([\w$]+)\s*\)\s*\)/.exec(line);
@@ -205,6 +324,48 @@ export function buildOwnershipIndex(root = process.cwd(), {acceptedRecords, incl
         r.role = 'own-rule'; rule.ids.add(r.id); mark(r.id, file, r.line, 'inline rule');
       }
       if (rule.flag) flagRules.push(rule);
+    }
+  }
+  // Resolve cross-module imports, derived tables (e.g. Object.fromEntries/filter), and Object.keys()[i] bindings.
+  for (let pass = 0; pass < 2; pass++) {
+    for (const [, mod] of modMap) {
+      for (const imp of mod.imports) {
+        const srcMod = modMap.get(imp.fromFile);
+        if (!srcMod) continue;
+        if (srcMod.consts.has(imp.imported)) mod.consts.set(imp.local, srcMod.consts.get(imp.imported));
+        if (srcMod.tables.has(imp.imported)) mod.tables.set(imp.local, srcMod.tables.get(imp.imported));
+      }
+      for (const dt of mod.derivedTables) {
+        const srcTbl = mod.tables.get(dt.src);
+        if (!srcTbl) continue;
+        const out = new Map();
+        for (const [id, props] of srcTbl) {
+          if (!dt.filterProp || props.has(dt.filterProp)) out.set(id, props);
+        }
+        mod.tables.set(dt.name, out);
+      }
+      for (const kc of mod.keyIndexConsts) {
+        const srcTbl = mod.tables.get(kc.table);
+        if (!srcTbl) continue;
+        const keys = [...srcTbl.keys()];
+        if (kc.idx >= 0 && kc.idx < keys.length) mod.consts.set(kc.name, keys[kc.idx]);
+      }
+    }
+  }
+  for (const [file, mod] of modMap) {
+    if (!siteBuilder(file)) continue;
+    for (const call of mod.dynamicCalls) {
+      const id = mod.consts.get(call.argName);
+      if (id) {
+        refs.push({ id, file, line: call.line, role: 'use', kind: 'lookup', registration: true, siteUse: true, how: `${call.calleeName}(${call.argName})` });
+      }
+    }
+    for (const loop of mod.tableLoops) {
+      const tbl = mod.tables.get(loop.tableName);
+      if (!tbl) continue;
+      for (const id of tbl.keys()) {
+        refs.push({ id, file, line: loop.line, role: 'use', kind: 'lookup', registration: true, siteUse: true, how: `${loop.calleeName}(…) via ${loop.tableName}` });
+      }
     }
   }
   for (const [set, rule] of [...ownTables]) if (aliases.has(set)) ownTables.set(aliases.get(set), rule);

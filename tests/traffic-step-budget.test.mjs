@@ -15,7 +15,8 @@ test('every traffic step dt fits the integrator clamp in stepTraffic', () => {
   const clamp = traffic.match(/const eDt = Math\.min\(([\d.]+), dt\)/);
   assert.ok(clamp, 'eDt clamp not found in stepTraffic');
   for (const s of steps) assert.ok(s <= Number(clamp[1]), `step ${s} exceeds the ${clamp[1]} s integrator clamp`);
-  assert.match(m[1], /ppmNow < [\d.]+ \? \(1 \/ 5\)/, 'overview zoom must keep the reduced-rate step');
+  assert.match(loop, /_sim\.trOverview\s*=\s*[^\n]*ppmNow < [\d.]+/, 'overview hysteresis flag must be gated on ppmNow');
+  assert.match(m[1], /(?:\bppmNow < [\d.]+|_sim\.trOverview)\s*\?\s*\(1 \/ 5\)/, 'overview zoom must keep the reduced-rate step');
 });
 
 test('the overview step keeps full physics: no reduced tier for visible edges', () => {

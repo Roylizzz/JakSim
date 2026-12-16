@@ -36,7 +36,8 @@ export function createRailCutView(ctx, spanLength, count) {
       }`);
   };
   function patch(mat) {
-    const prev = mat.onBeforeCompile, cache = mat.customProgramCacheKey();
+    if (!mat || typeof mat !== 'object') return;
+    const prev = mat.onBeforeCompile, cache = typeof mat.customProgramCacheKey === 'function' ? mat.customProgramCacheKey() : '';
     mat.onBeforeCompile = function (shader, ...args) {
       prev?.call(this, shader, ...args);
       addShader(shader);

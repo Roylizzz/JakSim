@@ -894,7 +894,7 @@ export function initScbdOuterDistrict(ctx) {
   };
 
   const bendPlants=[];
-  const buildBendCourt=(id,fid,ring,sourceRing=ring)=>buildSenopatiBendCourt(ctx,ring,fid,id,{
+  const emitBendCourt=(id,fid,ring,sourceRing=ring)=>buildSenopatiBendCourt(ctx,ring,fid,id,{
     brick:matBrickGw,dark:matCharcoal,glass:matGlassCool,wood:matTeak,paving:matRawConc,
     stone:matStoneGwD,cream:matCream,soil:matSoilMulch,plants:bendPlants,
   },(x,z)=>isSpotClear(x,z,.04,.01,sourceRing));
@@ -908,7 +908,7 @@ export function initScbdOuterDistrict(ctx) {
     LMK.put(matCharcoal, ext([trim], 3.85, 4.45), fid);
     emitEdgePilasters(body, .55, H-1.1, 3.60, matCharcoal, .20, .30, fid);
     LMK.put(matTerra, LK.polyLimasan(trim,H-.47,2.55,.03,4.3,3),fid);
-    buildBendCourt('w124080224', fid, trim, ring);
+    emitBendCourt('w124080224', fid, trim, ring);
   });
 
   // Senopati No.46: GOKUNIKU opened in 2026; external sign mounting is interpreted.
@@ -920,7 +920,7 @@ export function initScbdOuterDistrict(ctx) {
     emitEdgePilasters(ring, 0.55, H - 0.8, 1.25, matCharcoal, 0.16, 0.34, fid);
     LMK.put(matSlate,     ext([safeInset(ring, 0.45) || scaleR(ring, 0.93)], H - 0.65, H - 0.35), fid);
     LMK.put(matCharcoal,  hollowParapet(ring, H - 0.6, H + 0.55, 0, 0.42), fid);
-    buildBendCourt('w124080230', fid, ring);
+    emitBendCourt('w124080230', fid, ring);
   });
 
   // GIOI by The Farm Senopati (w529341202): crisp white 2-story box + upper dark-blue horizontal louvers + blue awning + vertical timber-slat projecting planter + 3D white "GIOI"!

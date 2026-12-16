@@ -1602,6 +1602,9 @@ export class Orca25DBackend {
     this._lpRes = new Float32Array(2);
     this._nearObs = new Uint8Array(this.maxAgents);
     this._touched = new Uint8Array(this.maxAgents);
+    this._wallStamp = new Int32Array(2048);
+    this._vehStamp = new Int32Array(512);
+    this._stamp = 0;
     this._hazOut = {
       blocked: false, severity: 0, waterDepth: 0, waterVx: 0, waterVz: 0,
       fireHeat: 0, windX: 0, windZ: 0, sourceX: 0, sourceZ: 0,
@@ -1770,14 +1773,22 @@ export class Orca25DBackend {
     const N = this.count;
     const obs = this.obstacles;
 
+    const posX = this.posX, posY = this.posY, posZ = this.posZ;
+    const velX = this.velX, velZ = this.velZ;
+    const prefVx = this.prefVx, prefVz = this.prefVz;
+    const radius = this.radius, maxSpeed = this.maxSpeed, flags = this.flags;
+    const outVx = this.outVx, outVz = this.outVz;
+    const head = this._head, next = this._next;
+    const invCell = this._invCell;
+
     // 1) Rebuild 4 m agent spatial hash grid
-    this._head.fill(-1);
+    head.fill(-1);
     const mask = this._tableMask;
     for (let i = 0; i < N; i++) {
-      if ((this.flags[i] & AGENT_FLAG_ACTIVE) === 0) continue;
-      const h = hash2i(Math.floor(this.posX[i] * this._invCell), Math.floor(this.posZ[i] * this._invCell), mask);
-      this._next[i] = this._head[h];
-      this._head[h] = i;
+      if ((flags[i] & AGENT_FLAG_ACTIVE) === 0) continue;
+      const h = hash2i(Math.floor(posX[i] * invCell), Math.floor(posZ[i] * invCell), mask);
+      next[i] = head[h];
+      head[h] = i;
     }
 
     const lines = this._lines;
@@ -1788,25 +1799,47 @@ export class Orca25DBackend {
     const nbDist = this.neighborDist;
     const nbDist2 = nbDist * nbDist;
 
+    let wallStamp = this._wallStamp;
+    let vehStamp = this._vehStamp;
+    if (obs) {
+      if (obs.wallCount > wallStamp.length) {
+        wallStamp = new Int32Array(Math.max(wallStamp.length * 2, obs.wallCount));
+        this._wallStamp = wallStamp;
+      }
+      if (obs.vehCount > vehStamp.length) {
+        vehStamp = new Int32Array(Math.max(vehStamp.length * 2, obs.vehCount));
+        this._vehStamp = vehStamp;
+      }
+    }
+    const wallAx = obs?.wallAx, wallAz = obs?.wallAz, wallBx = obs?.wallBx, wallBz = obs?.wallBz;
+    const wallNx = obs?.wallNx, wallNz = obs?.wallNz, wallYMin = obs?.wallYMin, wallYMax = obs?.wallYMax;
+    const circX = obs?.circX, circZ = obs?.circZ, circR = obs?.circR, circYMin = obs?.circYMin, circYMax = obs?.circYMax;
+    const circHead = obs?._circHead, circNext = obs?._circNext;
+    const wallGrid = obs?._wallGrid;
+
     // 2) Solve 2.5D ORCA for each active agent
     for (let i = 0; i < N; i++) {
-      const fl = this.flags[i];
+      const fl = flags[i];
       if ((fl & AGENT_FLAG_ACTIVE) === 0 || (fl & (AGENT_FLAG_INCAPACITATED | AGENT_FLAG_WAITING_GAP)) !== 0) {
-        this.outVx[i] = 0;
-        this.outVz[i] = 0;
+        outVx[i] = 0;
+        outVz[i] = 0;
         nearObs[i] = 0;
         continue;
       }
 
-      const px = this.posX[i], py = this.posY[i], pz = this.posZ[i];
-      const vx = this.velX[i], vz = this.velZ[i];
-      const rI = this.radius[i] || 0.34;
-      const mSpd = this.maxSpeed[i] || 1.85;
+      const px = posX[i], py = posY[i], pz = posZ[i];
+      const vx = velX[i], vz = velZ[i];
+      const rI = radius[i] || 0.34;
+      const mSpd = maxSpeed[i] || 1.85;
       let nLines = 0;
       let hasNearObs = 0;
 
-      // 2a) Static & Disaster Obstacle Half-Planes (tight AABB cell ranges -> 4x-6x fewer probes!)
+      // 2a) Static & Disaster Obstacle Half-Planes (tight AABB cell ranges + per-agent stamp dedup)
       if (obs) {
+        let stamp = (this._stamp + 1) | 0;
+        if (stamp <= 0) { wallStamp.fill(0); vehStamp.fill(0); stamp = 1; }
+        this._stamp = stamp;
+
         if (obs.polys.length > 0 && obs.isInsideBuilding(px, py, pz)) hasNearObs = 1;
         const obsHorizon = 3.0;
         const obsHorizon2 = obsHorizon * obsHorizon;
@@ -1820,12 +1853,14 @@ export class Orca25DBackend {
         const oMask = obs.tableMask;
         for (let gx = wx0; gx <= wx1; gx++) {
           for (let gz = wz0; gz <= wz1; gz++) {
-            const wList = obs._wallGrid.get(obs._gridKey(gx, gz));
+            const wList = wallGrid.get(((gx + 4096) << 13) | (gz + 4096));
             if (wList) {
               for (let k = 0; k < wList.length && nLines < 24; k++) {
                 const wi = wList[k];
-                if (py < obs.wallYMin[wi] || py > obs.wallYMax[wi]) continue;
-                const ax = obs.wallAx[wi], az = obs.wallAz[wi], bx = obs.wallBx[wi], bz = obs.wallBz[wi];
+                if (wallStamp[wi] === stamp) continue;
+                wallStamp[wi] = stamp;
+                if (py < wallYMin[wi] || py > wallYMax[wi]) continue;
+                const ax = wallAx[wi], az = wallAz[wi], bx = wallBx[wi], bz = wallBz[wi];
                 const sdx = bx - ax, sdz = bz - az, l2 = sdx * sdx + sdz * sdz || 1;
                 const t = clamp(((px - ax) * sdx + (pz - az) * sdz) / l2, 0, 1);
                 const rx = px - (ax + sdx * t), rz = pz - (az + sdz * t);
@@ -1833,18 +1868,18 @@ export class Orca25DBackend {
                 if (d2 > obsHorizon2) continue;
                 const d = Math.sqrt(d2);
                 if (d < rI + 1.0) hasNearObs = 1;
-                const nx = d > 1e-4 ? (rx / d) : obs.wallNx[wi];
-                const nz = d > 1e-4 ? (rz / d) : obs.wallNz[wi];
+                const nx = d > 1e-4 ? (rx / d) : wallNx[wi];
+                const nz = d > 1e-4 ? (rz / d) : wallNz[wi];
                 const gap = d - (rI + 0.03);
                 const minVn = gap <= 0.01 ? ((0.02 - gap) * invDt) : (-gap * invTauObs);
                 nLines = this._pushNormalPlane(lines, nLines, nx, nz, minVn);
               }
             }
-            let ci = obs._circHead[hash2i(gx, gz, oMask)];
+            let ci = circHead[hash2i(gx, gz, oMask)];
             while (ci >= 0 && nLines < 32) {
-              if (py >= obs.circYMin[ci] && py <= obs.circYMax[ci]) {
-                const rx = px - obs.circX[ci], rz = pz - obs.circZ[ci];
-                const combR = rI + obs.circR[ci] + 0.03;
+              if (py >= circYMin[ci] && py <= circYMax[ci]) {
+                const rx = px - circX[ci], rz = pz - circZ[ci];
+                const combR = rI + circR[ci] + 0.03;
                 const maxD = combR + 2.2;
                 const d2 = rx * rx + rz * rz;
                 if (d2 < maxD * maxD) {
@@ -1857,7 +1892,7 @@ export class Orca25DBackend {
                   nLines = this._pushNormalPlane(lines, nLines, nx, nz, minVn);
                 }
               }
-              ci = obs._circNext[ci];
+              ci = circNext[ci];
             }
           }
         }
@@ -1899,46 +1934,50 @@ export class Orca25DBackend {
           nLines = this._pushNormalPlane(lines, nLines, nx, nz, minVn);
         }
 
-        // Dynamic live vehicles (full pedestrian responsibility = 1.0, tight cell range)
+        // Dynamic live vehicles (full pedestrian responsibility = 1.0, tight cell range + stamp dedup)
         if (obs.vehCount > 0) {
           const vInv = obs._vehInvCell;
           const vx0 = Math.floor((px - 10.5) * vInv), vx1 = Math.floor((px + 10.5) * vInv);
           const vz0 = Math.floor((pz - 10.5) * vInv), vz1 = Math.floor((pz + 10.5) * vInv);
           const vMask = obs._vehTableSize - 1;
           const vd = obs.vehData;
+          const vHead = obs._vehHead, vNext = obs._vehNext;
           for (let gx = vx0; gx <= vx1; gx++) {
             for (let gz = vz0; gz <= vz1; gz++) {
-              let vi = obs._vehHead[hash2i(gx, gz, vMask)];
+              let vi = vHead[hash2i(gx, gz, vMask)];
               while (vi >= 0 && nLines < 50) {
-                const o = vi * VEH_STRIDE;
-                if (Math.abs(vd[o + 2] - py) < 2.2) {
-                  const vpx = vd[o + 1], vpz = vd[o + 3];
-                  const hl = vd[o + 8], hw = vd[o + 9];
-                  const rx = px - vpx, rz = pz - vpz;
-                  const cutR = hl + 7.5;
-                  if (rx * rx + rz * rz < cutR * cutR) {
-                    const vvx = vd[o + 4], vvz = vd[o + 5];
-                    const hx = vd[o + 6], hz = vd[o + 7];
-                    const lx = rx * hx + rz * hz;
-                    const lz = -rx * hz + rz * hx;
-                    const clx = clamp(lx, -hl, hl);
-                    const clz = clamp(lz, -hw, hw);
-                    const cxW = vpx + clx * hx - clz * hz;
-                    const czW = vpz + clx * hz + clz * hx;
-                    const dxC = px - cxW, dzC = pz - czW;
-                    const d = Math.sqrt(dxC * dxC + dzC * dzC);
-                    if (d < rI + 1.2) hasNearObs = 1;
-                    const nx = d > 1e-4 ? (dxC / d) : (-hz);
-                    const nz = d > 1e-4 ? (dzC / d) : hx;
-                    const gap = d - (rI + 0.14);
-                    const vehVn = vvx * nx + vvz * nz;
-                    const minVn = gap <= 0.02
-                      ? Math.max(vehVn, 0) + (0.04 - gap) * invDt
-                      : vehVn - gap * invTauVeh;
-                    nLines = this._pushNormalPlane(lines, nLines, nx, nz, minVn);
+                if (vehStamp[vi] !== stamp) {
+                  vehStamp[vi] = stamp;
+                  const o = vi * VEH_STRIDE;
+                  if (Math.abs(vd[o + 2] - py) < 2.2) {
+                    const vpx = vd[o + 1], vpz = vd[o + 3];
+                    const hl = vd[o + 8], hw = vd[o + 9];
+                    const rx = px - vpx, rz = pz - vpz;
+                    const cutR = hl + 7.5;
+                    if (rx * rx + rz * rz < cutR * cutR) {
+                      const vvx = vd[o + 4], vvz = vd[o + 5];
+                      const hx = vd[o + 6], hz = vd[o + 7];
+                      const lx = rx * hx + rz * hz;
+                      const lz = -rx * hz + rz * hx;
+                      const clx = clamp(lx, -hl, hl);
+                      const clz = clamp(lz, -hw, hw);
+                      const cxW = vpx + clx * hx - clz * hz;
+                      const czW = vpz + clx * hz + clz * hx;
+                      const dxC = px - cxW, dzC = pz - czW;
+                      const d = Math.sqrt(dxC * dxC + dzC * dzC);
+                      if (d < rI + 1.2) hasNearObs = 1;
+                      const nx = d > 1e-4 ? (dxC / d) : (-hz);
+                      const nz = d > 1e-4 ? (dzC / d) : hx;
+                      const gap = d - (rI + 0.14);
+                      const vehVn = vvx * nx + vvz * nz;
+                      const minVn = gap <= 0.02
+                        ? Math.max(vehVn, 0) + (0.04 - gap) * invDt
+                        : vehVn - gap * invTauVeh;
+                      nLines = this._pushNormalPlane(lines, nLines, nx, nz, minVn);
+                    }
                   }
                 }
-                vi = obs._vehNext[vi];
+                vi = vNext[vi];
               }
             }
           }
@@ -1950,16 +1989,16 @@ export class Orca25DBackend {
 
       // 2b) Gather up to MAX_NEIGHBORS closest same-layer peer pedestrians (tight AABB cell span!)
       let nbCount = 0;
-      const nx0 = Math.floor((px - nbDist) * this._invCell);
-      const nx1 = Math.floor((px + nbDist) * this._invCell);
-      const nz0 = Math.floor((pz - nbDist) * this._invCell);
-      const nz1 = Math.floor((pz + nbDist) * this._invCell);
+      const nx0 = Math.floor((px - nbDist) * invCell);
+      const nx1 = Math.floor((px + nbDist) * invCell);
+      const nz0 = Math.floor((pz - nbDist) * invCell);
+      const nz1 = Math.floor((pz + nbDist) * invCell);
       for (let gx = nx0; gx <= nx1; gx++) {
         for (let gz = nz0; gz <= nz1; gz++) {
-          let j = this._head[hash2i(gx, gz, mask)];
+          let j = head[hash2i(gx, gz, mask)];
           while (j >= 0) {
-            if (j !== i && Math.abs(this.posY[j] - py) < 1.8) {
-              const rx = this.posX[j] - px, rz = this.posZ[j] - pz;
+            if (j !== i && Math.abs(posY[j] - py) < 1.8) {
+              const rx = posX[j] - px, rz = posZ[j] - pz;
               const d2 = rx * rx + rz * rz;
               if (d2 < nbDist2) {
                 if (nbCount < MAX_NEIGHBORS) {
@@ -1973,7 +2012,7 @@ export class Orca25DBackend {
                 }
               }
             }
-            j = this._next[j];
+            j = next[j];
           }
         }
       }
@@ -1981,12 +2020,12 @@ export class Orca25DBackend {
       // 2c) Construct Reciprocal ORCA half-planes for each neighbor
       for (let k = 0; k < nbCount && nLines < MAX_ORCA_LINES; k++) {
         const j = nbIdx[k];
-        const rpX = this.posX[j] - px, rpZ = this.posZ[j] - pz;
-        const rvX = vx - this.velX[j], rvZ = vz - this.velZ[j];
+        const rpX = posX[j] - px, rpZ = posZ[j] - pz;
+        const rvX = vx - velX[j], rvZ = vz - velZ[j];
         const distSq = rpX * rpX + rpZ * rpZ;
-        const combR = rI + (this.radius[j] || 0.34);
+        const combR = rI + (radius[j] || 0.34);
         const combR2 = combR * combR;
-        const peerStatic = (this.flags[j] & (AGENT_FLAG_STATIONARY | AGENT_FLAG_INCAPACITATED | AGENT_FLAG_WAITING_GAP)) !== 0;
+        const peerStatic = (flags[j] & (AGENT_FLAG_STATIONARY | AGENT_FLAG_INCAPACITATED | AGENT_FLAG_WAITING_GAP)) !== 0;
         const resp = peerStatic ? 1.0 : 0.5;
 
         let uX, uZ, dX, dZ;
@@ -2042,7 +2081,7 @@ export class Orca25DBackend {
       }
 
       // 2d) Solve 2D Linear Program for optimal collision-free velocity
-      let pVx = this.prefVx[i], pVz = this.prefVz[i];
+      let pVx = prefVx[i], pVz = prefVz[i];
       if (obs?.sampleHazardField) {
         obs.sampleHazardField(px, py, pz, this._hazOut);
         const h = this._hazOut;
@@ -2062,19 +2101,19 @@ export class Orca25DBackend {
         this._linearProgram3(lines, nLines, numObsLines, Math.max(failLine, numObsLines), mSpd, res);
       }
 
-      this.outVx[i] = Number.isFinite(res[0]) ? res[0] : 0;
-      this.outVz[i] = Number.isFinite(res[1]) ? res[1] : 0;
+      outVx[i] = Number.isFinite(res[0]) ? res[0] : 0;
+      outVz[i] = Number.isFinite(res[1]) ? res[1] : 0;
     }
 
     // 3) Integrate positions + exact hard zero-penetration obstacle clamp
     let penetrationsResolved = 0;
     if (integrate) {
       for (let i = 0; i < N; i++) {
-        if ((this.flags[i] & AGENT_FLAG_ACTIVE) === 0) continue;
-        this.velX[i] = this.outVx[i];
-        this.velZ[i] = this.outVz[i];
-        this.posX[i] += this.outVx[i] * safeDt;
-        this.posZ[i] += this.outVz[i] * safeDt;
+        if ((flags[i] & AGENT_FLAG_ACTIVE) === 0) continue;
+        velX[i] = outVx[i];
+        velZ[i] = outVz[i];
+        posX[i] += outVx[i] * safeDt;
+        posZ[i] += outVz[i] * safeDt;
       }
       if (obs) {
         penetrationsResolved = this._resolveHardPenetrations(obs);

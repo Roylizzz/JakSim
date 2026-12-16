@@ -1,16 +1,16 @@
 {
   "version": 1,
   "source": "world-canonical.json.gz",
-  "key": "d7a145f64263946e2fd1c18a41bc17426d1f4f1cc41c0e05e5ddd8e97b750538",
-  "world": "dbbcd755103eacfac9c2cd7eb02e98e18008506808c121a8d0c1ee0c978609f0",
+  "key": "ff81d71eec3d587c2f2cda2260eda7420f4b06b5289055c2260d1c0a5d65f76f",
+  "world": "3b310bab103450dd2504ab5747634d508dd73f6e94962e44297c0cd4c89be4df",
   "total": 112873,
   "parts": 232,
   "unique": 112873,
   "poolFlags": 0,
   "groupCounts": {
-    "CIVIC_COMPOUND": 1926,
+    "CIVIC_COMPOUND": 1924,
     "ESTATE_KOMPLEK": 1094,
-    "KAMPUNG_ROW": 10747,
+    "KAMPUNG_ROW": 10748,
     "TOWNHOUSE_CLUSTER": 932,
     "RUKO_STRIP": 506
   },
@@ -31,8 +31,8 @@
     "addressOnUnnamedWay": 15962
   },
   "routes": {
-    "civic": 8496,
-    "protected": 21569,
+    "civic": 8498,
+    "protected": 21567,
     "identity": 5713,
     "complex": 9319,
     "access": 43990,
@@ -93,8 +93,8 @@
     },
     "cikini_sabang": {
       "complex": 574,
-      "protected": 1347,
-      "civic": 372,
+      "protected": 1345,
+      "civic": 374,
       "access": 825,
       "identity": 259,
       "house": 432,

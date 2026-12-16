@@ -99,12 +99,10 @@ test('Harmoni & Depan Taman Anggrek RPPJ gantries clear 100% of live OSM carriag
   assert.ok(mH, 'Harmoni gantry frame & halfG must exist in tomang-cideng.js');
   checkGantry('Harmoni RPPJ', +mH[1], +mH[2], +mH[3], +mH[4]);
 
-  // Depan Taman Anggrek gantry parsed directly from source + real street labels (zero blank green placeholder!)
+  // Depan Taman Anggrek: verified buildMtaFrontage + tollway RPPJ gantries (pseudo-DKI street gantry removed)
   const ta = read('src/world/landmarks/taman-anggrek-trisakti.js');
-  const mT = ta.match(/const fGan = frame\(([-\d.]+),\s*([-\d.]+),\s*([-\d.]+)\);\s*const halfMtaG = ([\d.]+);/);
-  assert.ok(mT, 'Taman Anggrek gantry frame & halfMtaG must exist in taman-anggrek-trisakti.js');
-  checkGantry('Taman Anggrek RPPJ', +mT[1], +mT[2], +mT[3], +mT[4]);
-  assert.match(ta, /JL\. TANJUNG DUREN TIMUR II/, 'Taman Anggrek gantry must display real Jl. Tanjung Duren Timur II label');
-  assert.match(ta, /JL\. LETJEN S\. PARMAN/, 'Taman Anggrek gantry must display real Jl. Letjen S. Parman destination');
-  assert.match(ta, /JL\. ARJUNA UTARA/, 'Taman Anggrek gantry must display real Jl. Arjuna Utara destination');
+  assert.match(ta, /buildMtaFrontage/, 'taman-anggrek-trisakti.js must wire verified buildMtaFrontage');
+  assert.match(ta, /const fGan = frame\(gx,\s*gz,\s*gAng\);/, 'taman-anggrek-trisakti.js must keep tollway RPPJ gantries aligned to OSM toll axes');
+  const taFront = read('src/world/landmarks/taman-anggrek-frontage.js');
+  assert.match(taFront, /pseudo-DKI gantry/, 'taman-anggrek-frontage.js must exclude unverified pseudo-DKI street gantries');
 });

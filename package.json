@@ -15,7 +15,7 @@
     "fetch:enrichment": "uv run --with duckdb python3 scripts/fetch-overture-enrichment.py",
     "fetch:gapfill": "uv run --with duckdb --with shapely python3 scripts/fetch-overture-gapfill.py",
     "compile:world": "node scripts/compile-world.mjs",
-    "compile:sites": "node scripts/compile-sites.mjs",
+    "compile:sites": "node scripts/compile-world.mjs --if-stale && node scripts/compile-world.mjs --canonical --if-stale && node scripts/compile-sites.mjs",
     "compile:parcels": "node scripts/compile-parcels.mjs",
     "prebuild": "node scripts/compile-world.mjs --if-stale && node scripts/compile-sites.mjs --check",
     "build": "vite build",

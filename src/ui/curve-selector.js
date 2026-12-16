@@ -422,20 +422,20 @@ void main() {
   float tickStep = stepPx * 0.125; // 8 sub-divisions per schedule step (~9.5 px)
   float minorTick = smoothstep(0.84, 0.98, cos(movedS * (6.2831853 / tickStep)));
   float majorTick = smoothstep(0.95, 0.996, cos(movedS * (6.2831853 / (tickStep * 4.0))));
-  float tickDepth = smoothstep(-4.8, -1.6, d) * smoothstep(-0.6, -1.35, d);
-  float majorDepth = smoothstep(-6.2, -1.6, d) * smoothstep(-0.6, -1.35, d);
+  float tickDepth = smoothstep(-4.8, -1.6, d) * (1.0 - smoothstep(-1.35, -0.6, d));
+  float majorDepth = smoothstep(-6.2, -1.6, d) * (1.0 - smoothstep(-1.35, -0.6, d));
   glass += vec3(1.0) * onInner * (minorTick * tickDepth * 0.15 + majorTick * majorDepth * 0.22);
 
   // Conformal -45 deg corner active pill + crisp lime focal rim & center pointer ticks
-  float focalPill = smoothstep(37.0, 28.0, abs(sApex)) * smoothstep(-1.8, -3.5, d);
+  float focalPill = (1.0 - smoothstep(28.0, 37.0, abs(sApex))) * (1.0 - smoothstep(-3.5, -1.8, d));
   glass = mix(glass, glass + accent * 0.12, focalPill);
-  float pillRim = smoothstep(36.0, 26.0, abs(sApex)) * rim;
+  float pillRim = (1.0 - smoothstep(26.0, 36.0, abs(sApex))) * rim;
   glass += accent * pillRim * 0.36;
   float pointer = exp(-pow(sApex / 1.12, 2.0)) * smoothstep(-5.8, -1.5, d);
   glass += accent * pointer * 0.94;
 
   // Seamless composite of glass over drop shadow (zero 1 px halo seam)
-  float glassMask = smoothstep(1.15, -0.95, d) * openK;
+  float glassMask = (1.0 - smoothstep(-0.95, 1.15, d)) * openK;
   float outA = glassMask + sh * (1.0 - glassMask);
   if (outA <= 0.002) discard;
   vec3 outRgb = (glass * glassMask + vec3(0.02, 0.03, 0.02) * sh * (1.0 - glassMask)) / outA;

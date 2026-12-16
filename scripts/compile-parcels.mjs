@@ -96,10 +96,17 @@ hash.update(fs.readFileSync(SCRIPT_PATH));
 // Dependency-aware parcel input hash: hash the deterministic ownership index output + actual compiler/taxonomy modules
 // instead of hashing every unrelated `.js` file in `src/` (kills deployment-wide cache-bust cascades on UI/sim/audio edits!).
 const _ownershipForHash = buildOwnershipIndex(process.cwd());
-hash.update(JSON.stringify({
-  own: _ownershipForHash.own ? Object.entries(_ownershipForHash.own).sort(([a], [b]) => a.localeCompare(b)) : [],
-  byId: _ownershipForHash.byId ? Object.entries(_ownershipForHash.byId).sort(([a], [b]) => a.localeCompare(b)) : [],
-}));
+const _ownEntries = [..._ownershipForHash.own.entries()]
+  .sort(([a], [b]) => a.localeCompare(b))
+  .map(([id, v]) => [id, Boolean(v)]);
+const _idEntries = [];
+for (const [id, refs] of [..._ownershipForHash.byId.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+  const idRefs = refs
+    .filter(r => r.role === 'identity')
+    .map(r => [r.name ?? '', r.type ?? '', Boolean(r.ownFlag)]);
+  if (idRefs.length) _idEntries.push([id, idRefs]);
+}
+hash.update(JSON.stringify({ own: _ownEntries, identity: _idEntries }));
 for (const depFile of [
   'src/data/osm-loader.js',
   'src/data/place-pins.js',

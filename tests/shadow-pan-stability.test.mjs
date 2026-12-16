@@ -35,7 +35,7 @@ test('deferred visibility refreshes during continuous pan without repeated caste
     assert.equal(c.SH.refreshed,false);
   }
   const deferredReads = reads;
-  c.SH._lastShadowRenderMs=performance.now()-100;
+  c.SH._lastShadowRenderMs=performance.now()-800;
   c.shadowFrame();
   t.diagnostic('visibility reads before deadline: '+deferredReads+'; refreshed after deadline: '+c.SH.refreshed);
   assert.equal(c.SH.refreshed,true);

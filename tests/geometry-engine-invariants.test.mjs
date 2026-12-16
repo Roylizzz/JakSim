@@ -157,7 +157,7 @@ test('Resize locks baseline DPR cap, bloom threshold adapts diurnally, and redun
 
   const sky = read('src/atmosphere/sky-weather.js');
   const fl = read('src/loop/frame-loop.js');
-  assert.match(sky, /bThrReal\s*=\s*THREE\.MathUtils\.lerp\(THREE\.MathUtils\.lerp\(1\.38,\s*1\.12,\s*warmGrade\),\s*0\.96 - rn \* 0\.12,\s*night\)/);
+  assert.match(sky, /bThrReal\s*=\s*THREE\.MathUtils\.lerp\(THREE\.MathUtils\.lerp\(1\.36,\s*1\.10,\s*warmGrade\),\s*0\.94 - rn \* 0\.12,\s*night\)/);
   assert.match(aq, /aoZoomK\s*=\s*THREE\.MathUtils\.smoothstep\(zNow,\s*1\.15,\s*1\.55\)/);
   assert.match(fl, /const bokehOn = !CFG\.fastMobile && \(str >= 0\.01 \|\| scrimVal >= 0\.01\);/);
 });

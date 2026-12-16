@@ -260,3 +260,13 @@ test('Built dist/ production artifacts enforce content-addressed manifest, prune
       `dist/index.html MUST NOT modulepreload deferred chunk ${forbidden}`);
   }
 });
+
+test('compile-parcels.mjs hashes Map entries from buildOwnershipIndex (never Object.entries on Map)', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'scripts/compile-parcels.mjs'), 'utf8');
+  assert.doesNotMatch(src, /Object\.entries\(\s*_ownershipForHash\.(?:own|byId)\s*\)/,
+    'Object.entries() on Map always returns [] and silently skips parcel recompilation');
+  assert.match(src, /_ownershipForHash\.own\.entries\(\)/,
+    'compile-parcels.mjs must iterate _ownershipForHash.own.entries()');
+  assert.match(src, /_ownershipForHash\.byId\.entries\(\)/,
+    'compile-parcels.mjs must iterate _ownershipForHash.byId.entries()');
+});

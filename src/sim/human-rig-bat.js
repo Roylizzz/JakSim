@@ -1926,7 +1926,7 @@ vec3 _pedMorphBindPose(vec3 p) {
     if (aPaint > 0.5 && aPaint < 1.5) {
       if (patM == 7u) {
         // Hoodie: puffed cozy torso & wider sleeves with slight waist cinch
-        float puff = 1.13 - 0.08 * smoothstep(1.06, 0.98, p.y);
+        float puff = 1.13 - 0.08 * (1.0 - smoothstep(0.98, 1.06, p.y));
         bScale *= puff;
       } else if (patM == 2u || patM == 3u) {
         // Knit sweater / flannel overshirt relaxed drape
