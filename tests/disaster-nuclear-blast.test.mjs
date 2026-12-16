@@ -27,7 +27,9 @@ test('Class II is deadlier than Class I, not the same blast drawn bigger', () =>
   const at = (size, f) => { const e = { ...DISASTERS[size], x: 0, z: 0, strength: 1 }; return peakPressure(e, f * e.reach, 0); };
   for (const f of [.3, .5, .8, 1, 1.5, 2]) assert.ok(at('regional', f) > at('localized', f) * 1.1, `relative distance ${f}`);
   const L = DISASTERS.localized, R = DISASTERS.regional;
-  assert.ok(R.reach >= 2 * L.reach && R.outer >= 2 * L.outer, 'a much larger heavy and light zone');
+  // Alex's tuning (2026-12-16) brought Class I up to reach 740 / outer 2770:
+  // Class II stays larger in both zones, no longer twice the size.
+  assert.ok(R.reach >= 1.5 * L.reach && R.outer >= 1.25 * L.outer, 'a larger heavy and light zone');
   // Absolute: where Class I has faded to its tail, Class II still flattens.
   const abs = (size, d) => peakPressure({ ...DISASTERS[size], x: 0, z: 0, strength: 1 }, d, 0);
   assert.ok(abs('regional', L.reach) > .8 && abs('localized', L.reach) < .45);
@@ -36,8 +38,9 @@ test('Class II is deadlier than Class I, not the same blast drawn bigger', () =>
 test('the crater is wider than the fireball and deep', () => {
   for (const size of ['localized', 'regional']) {
     const s = DISASTERS[size];
-    assert.ok(s.crater >= 3.4 * s.radius && s.crater <= 256);
-    assert.ok(s.depth / s.crater >= .22);
+    // terrain.js cuts up to 512; Alex's craters (223, 273) are shallower bowls.
+    assert.ok(s.crater >= 3.4 * s.radius && s.crater <= 512);
+    assert.ok(s.depth / s.crater >= .17);
   }
 });
 

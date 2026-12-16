@@ -3572,10 +3572,15 @@ const GRADE = new ShaderPass({
     uMeteorShell: { value: new THREE.Vector4(0,0,0,0) },
     uEntryPulse: { value: new THREE.Vector4() },
     tDustWake: { value: null }, uDustCount: { value: 0 },
-    tMeteorField: { value: null }, uMeteorFieldCount: { value: 0 },
+    tMeteorVol: { value: null }, uMeteorFieldCount: { value: 0 }, uMeteorVolGrid: { value: new THREE.Vector4(1, 1, 1, 1) }, uMeteorLook: { value: new THREE.Vector4(1, 1, 1, 1) }, uMeteorMarch: { value: new THREE.Vector2(1, 1) }, uMeteorFx: { value: new THREE.Vector3(1, 1, 1) },
+    uMeteorVolBox: { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector4()) },
+    // A surface burst's street-level surge (src/disaster/surge-layer.js).
+    tSurgeVol: { value: null }, uSurgeBox: { value: new THREE.Vector4() }, uSurgeK: { value: new THREE.Vector4() },
+    // Per-field dust material (src/disaster/dust-material.js).
+    ...Object.fromEntries(['A','B','C','D','E','F','G'].map(k => ['uMeteorMat' + k, { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector4()) }])),
+    uMeteorVolInfo: { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector4()) },
     uMeteorFieldBox: { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector4()) },
     uMeteorFieldInfo: { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector4()) },
-    uMeteorFieldFrame: { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector4()) },
     uMeteorFieldDrift: { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector4()) },
     uMeteorFieldDir: { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector4(1, 0, 0, 0)) },
     uMeteorFieldAir: { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector2()) },
@@ -3596,6 +3601,7 @@ const GRADE = new ShaderPass({
     uDustFlow: { value: Array.from({length:4}, () => new THREE.Vector4()) },
     uMushCount: { value: 0 }, uMush: { value: Array.from({length:44}, () => new THREE.Vector4()) }, uMushSun: U.uSunDir, uWilson: { value: new THREE.Vector4() }, uWilsonK: { value: new THREE.Vector4() }, uNukeShell: { value: new THREE.Vector4() }, uNukeShellK: { value: new THREE.Vector4() },
     uNuclear: { value: 0 },
+    uNukeDome: { value: new THREE.Vector4(0, 1, 0, 0) },
     uOutages: { value: Array.from({length: 4}, () => new THREE.Vector4(0,0,0,0)) },
     uImpactFront: { value: new THREE.Vector4(0,0,0,0) },
     uImpactDir: { value: new THREE.Vector4(1,0,0,0) },
@@ -3622,6 +3628,7 @@ const GRADE = new ShaderPass({
     uniform float uNight, uHour, uWet, uAmt, uWarm, uCel, uExp, uAsp, uHeat, uFlash, uRevZ; uniform float uStyl; uniform vec3 uWB;
     uniform vec4 uSunScr, uMoonScr, uSunHeat; uniform float uSunHeatG;
     uniform float uNuclear;
+    uniform vec4 uNukeDome;
     uniform vec4 uOutages[4];
     uniform vec4 uEntryLight, uEntryFlow, uImpactFront, uImpactParams, uImpactDir;
     uniform vec4 uMeteorShell;
@@ -3716,7 +3723,8 @@ const GRADE = new ShaderPass({
       /* [SOLAR HEAT MIRAGE] limb + nearby sky/clouds refract through the hot air column in front of the sun */
       vec2 sunW = sunHeatOffset(vUv, uSunHeat, uAsp, uTime);
       float outage = 0.;
-      vec2 shockTap = vec2(0.0), domeTap = vec2(0.);
+      vec2 shockTap = vec2(0.0), domeTap = vec2(0.), nukeDomeTap = vec2(0.);
+      float nukeDispersion = 0.0;
       float incandescence = 0.0;
       vec3 disasterLight = vec3(0.0);
       vec2 airOffset = vec2(0.);
@@ -3725,11 +3733,22 @@ const GRADE = new ShaderPass({
       bool airActive = uEntryPulse.w > 0. || max(uAirPower.x,uAirPower.y) > .4;
       bool litByDisaster = isSkyC < .5 && (uFireLights[0].w > 0.0 || uFlashK > 0.0);
       bool outageActive = uOutages[0].w > 0. && isSkyC < .5 && uNight > .05;
-      bool thermalShell = uNuclear > .5 && uImpactParams.w > .5 && uImpactFront.w > 0. && uImpactFront.w < uImpactParams.x;
+      float nukeOuter = uNukeDome.x > 1. ? uNukeDome.x : uImpactParams.x * 1.5;
+      bool thermalShell = uNuclear > .5 && uImpactParams.w > .02 && uImpactFront.w > 1. && uImpactFront.w < nukeOuter;
       if (outageActive || thermalShell || uMeteorShell.y > 0. || (uImpactParams.x > 0.0 && isSkyC < .5) || uEntryLight.w > 0.0 || airActive || litByDisaster) {
         vec4 v = uInvProj * vec4(vUv*2.0-1.0, mix(zC*2.0-1.0,zC,uRevZ),1.0);
-        vec3 wp = (uCamWorldG * (v / v.w)).xyz;
-        vec3 airRay = uPersp > .001 ? normalize(wp-uCamWorldG[3].xyz) : -uCamWorldG[2].xyz;
+        vec3 wp = (uCamWorldG * (v / max(abs(v.w), 1e-5) * sign(v.w >= 0. ? 1. : -1.))).xyz;
+        vec3 airRay;
+        if (uPersp > .001) {
+          if (isSkyC > .5) {
+            vec4 vs = uInvProj * vec4(vUv * 2.0 - 1.0, 0.5, 1.0);
+            airRay = normalize((uCamWorldG * (vs / vs.w)).xyz - uCamWorldG[3].xyz);
+          } else {
+            airRay = normalize(wp - uCamWorldG[3].xyz);
+          }
+        } else {
+          airRay = -uCamWorldG[2].xyz;
+        }
         if (outageActive) {
           for(int i=0; i<4; i++) {
             vec4 zone = uOutages[i];
@@ -3793,41 +3812,95 @@ const GRADE = new ShaderPass({
           condensate += gain * vec2(.012 * crest * crest, .026 * trough);
         }
         if (thermalShell) {
-          vec3 d = wp - uImpactFront.xyz;
-          float depth = dot(d,airRay);
-          vec3 side = d-depth*airRay;
-          float radial = length(side);
+          // Real-physics 3D hemispherical + Mach-stem refractive shock dome:
+          // Rankine-Hugoniot density jump (from live Mach number uNukeDome.y),
+          // Gladstone-Dale refraction, Friedlander compression/rarefaction waveform,
+          // analytical Abel spherical-shell path integral, Sakurai vertical stretch,
+          // and exact depth-aware front/back occlusion in both Ortho and Perspective.
+          float yieldK = uNukeDome.w;
+          float domeH = mix(1.12, 1.18, yieldK);
+          vec3 lineW = wp - uCamWorldG[3].xyz;
+          float camD = isSkyC > .5 ? 1e5 : max(0., dot(lineW, airRay));
+          vec3 rayOrig = uPersp > .001 ? uCamWorldG[3].xyz : (wp - airRay * dot(lineW, airRay));
+          vec3 oc = (rayOrig - uImpactFront.xyz) * vec3(1., 1. / domeH, 1.);
+          vec3 rd = airRay * vec3(1., 1. / domeH, 1.);
+          float rdInv = inversesqrt(max(1e-6, dot(rd, rd)));
+          vec3 rdN = rd * rdInv;
+          float bD = dot(oc, rdN);
+          float oc2 = dot(oc, oc);
           float R = uImpactFront.w;
-          float limb = (radial - R) / (5. + .05*R);
-          float k = smoothstep(0.,12.,depth)*smoothstep(-4.,8.,side.y)*(1.-smoothstep(.55,1.,R/uImpactParams.x));
-          float ridge = 1.-smoothstep(.02,1.,abs(limb));
-          if (uNuclear > 1.5) ridge += .52*(1.-smoothstep(.04,1.5,abs(limb+3.)));
-          // The front is a lens of compressed air (higher index) with the
-          // rarefied air behind it: the city seen through it is pulled out
-          // across the ridge and pushed back behind it, the shadowgraph
-          // bands of a test film, strongest while the overpressure is high.
-          float strong = 1.-smoothstep(.0,.85,R/uImpactParams.x);
-          float lens = ridge-.65*(1.-smoothstep(.1,1.7,abs(limb+1.8)));
-          vec2 dir = px * (side*mat3(uCamWorldG)).xy / max(.01,radial) * k;
-          vec2 bend = dir * ridge;
-          airOffset += dir * lens * (7.+30.*strong);
-          shockTap += bend * (13.+24.*strong);
-          shadowgraph += k * lens * (.12+.3*strong);
-          // A thin humid layer intersects the expanding shell in a ring.
-          // Reconstruct its plane in world space, including oblique views.
-          float wet = smoothstep(.12,.72,uWet);
-          float layer = .17*uImpactParams.x;
-          if (wet > .0 && R > layer && airRay.y < -.01) {
-            float back = (d.y-layer)/airRay.y;
-            vec2 q = d.xz-airRay.xz*back;
-            float band = abs(length(vec3(q,layer))-R);
-            float fog = (1.-smoothstep(.0,.04*R+3.,band))*wet
-              * smoothstep(0.,.06*uImpactParams.x,R-layer)
-              * (1.-smoothstep(.36,.72,R/uImpactParams.x))*step(0.,back);
-            fog *= .84 + .16*sin(dot(q,vec2(.073,.041))+uTime*2.);
-            disasterLight += vec3(.77,.87,.96)*fog;
+          float Rdom = R * 1.07;
+          float perp2 = max(0., oc2 - bD * bD);
+          float perpDist = sqrt(perp2);
+          float disc = Rdom * Rdom - perp2;
+          float shellW = (10.5 + .082 * Rdom) * mix(1.0, 1.16, yieldK);
+          float limb = (perpDist - Rdom) / shellW;
+          float tNear = disc > 0. ? (-bD - sqrt(disc)) * rdInv : -bD * rdInv;
+          float tFar = disc > 0. ? (-bD + sqrt(disc)) * rdInv : -bD * rdInv;
+          float nearVis = smoothstep(-2., shellW * .35, tNear) * (1. - smoothstep(camD - shellW * .25, camD + shellW * .25, tNear));
+          float farVis = disc > 0. ? smoothstep(2., shellW * .5, tFar) * (1. - smoothstep(camD - shellW * .25, camD + shellW * .25, tFar)) : 0.;
+          vec3 hitNear = rayOrig + airRay * clamp(tNear, 0., camD);
+          vec3 hitFar = rayOrig + airRay * clamp(tFar, 0., camD);
+          float hemiNear = smoothstep(-shellW * .45, shellW * .35, hitNear.y - uImpactFront.y) * nearVis;
+          float hemiFar = smoothstep(-shellW * .45, shellW * .35, hitFar.y - uImpactFront.y) * farVis;
+          float vis = max(hemiNear, hemiFar * .68);
+          float M = max(1.02, uNukeDome.y);
+          float M2 = M * M;
+          // Rankine-Hugoniot (gamma=1.4): delta-rho / rho_0 = (2.4 M^2 / (0.4 M^2 + 2)) - 1.
+          float rhoJump = clamp((2.4 * M2) / (0.4 * M2 + 2.0) - 1.0, 0.0, 3.2);
+          float fadeIn = smoothstep(4., 26., R);
+          float fadeOut = 1. - smoothstep(.62, 1.0, R / max(1., nukeOuter));
+          float blurScale = clamp(sqrt(max(0., uImpactParams.w) / 1.35), 0., 2.2);
+          float dnStrength = clamp(rhoJump * .64 + .22 * (1. - R / max(1., nukeOuter)), 0., 1.95) * fadeIn * fadeOut * blurScale;
+          if (vis > .002 && limb < 1.35 && dnStrength > .002) {
+            vec3 hitP = hemiNear >= hemiFar * .68 ? hitNear : hitFar;
+            vec3 relHit = hitP - uImpactFront.xyz;
+            float hitY = max(0., relHit.y);
+            // Mach-stem intensification where the hemispherical shock fuses with its ground reflection.
+            float machH = max(24., .19 * Rdom);
+            float machStem = 1. + .55 * (1. - smoothstep(0., machH, hitY));
+            // Friedlander waveform: sharp Rankine-Hugoniot leading edge, positive compression shell, negative rarefaction trough.
+            float leadLip = exp(-pow(max(0., limb) * 2.1, 2.)) * (1. - smoothstep(0., 1.18, max(0., -limb)));
+            float xi = clamp(-limb / 1.60, 0., 1.);
+            float friedPos = (1. - xi) * exp(-1.12 * xi) * smoothstep(.38, -.02, limb);
+            float raref = exp(-pow((limb + 1.88) / .80, 2.));
+            float secWave = yieldK * .44 * exp(-pow((limb + 3.25) / .96, 2.));
+            // Analytical Abel optical path through compressed spherical shell (R_in..Rdom).
+            float R_in = max(0., Rdom - shellW * 2.3);
+            float discIn = max(0., R_in * R_in - perp2);
+            float pathShell = disc > 0. ? clamp((sqrt(disc) - sqrt(discIn)) * 2. * rdInv / max(1., shellW * 2.5), 0., 2.4) : 0.;
+            float tNoise = sin(dot(relHit.xz, vec2(.092, -.071)) + relHit.y * .078 - uTime * 9.5)
+                         * cos(dot(relHit.xz, vec2(.061, .108)) - relHit.y * .064 + uTime * 7.2);
+            float faceWarp = pathShell * (.28 + .18 * tNoise) * smoothstep(.1, -.5, limb);
+            vec3 surfN = normalize(vec3(relHit.x, relHit.y / (domeH * domeH), relHit.z) + vec3(0., 1e-4, 0.));
+            vec2 nScr = (surfN * mat3(uCamWorldG)).xy;
+            float nLen = length(nScr);
+            vec2 radDir = nLen > 1e-4 ? nScr / nLen : vec2(0., 1.);
+            vec2 tanDir = vec2(-radDir.y, radDir.x);
+            float wDome = vis * dnStrength * machStem;
+            float lensDisp = (1.18 * leadLip + .72 * friedPos + secWave - .58 * raref + .40 * faceWarp);
+            airOffset += px * (radDir * lensDisp * 17.5 + tanDir * tNoise * pathShell * 3.1) * wDome;
+            float blurAmt = (.98 * leadLip + .88 * friedPos + .44 * raref + .56 * secWave + .38 * pathShell);
+            nukeDomeTap += px * radDir * blurAmt * wDome * 16.5;
+            nukeDispersion = max(nukeDispersion, clamp((leadLip + .55 * friedPos) * wDome, 0., 1.25));
+            shadowgraph += wDome * (.24 * leadLip + .14 * friedPos - .19 * raref + .08 * secWave);
+            // Humid Jakarta layer intersecting the expanding shock hemisphere.
+            float wet = smoothstep(.08, .68, uWet);
+            float layerH = .18 * uImpactParams.x;
+            if (wet > .0 && Rdom > layerH && airRay.y < -.01) {
+              float tLayer = (uImpactFront.y + layerH - rayOrig.y) / airRay.y;
+              if (tLayer > 0. && tLayer < camD) {
+                vec3 pLay = rayOrig + airRay * tLayer - uImpactFront.xyz;
+                float bandW = abs(length(pLay * vec3(1., 1. / domeH, 1.)) - Rdom);
+                float fogW = (1. - smoothstep(0., .045 * Rdom + 4., bandW)) * wet
+                  * smoothstep(0., .06 * uImpactParams.x, Rdom - layerH)
+                  * (1. - smoothstep(.42, .88, Rdom / max(1., nukeOuter)));
+                fogW *= .84 + .16 * sin(dot(pLay.xz, vec2(.073, .041)) + uTime * 2.);
+                disasterLight += vec3(.78, .86, .94) * fogW * .75;
+              }
+            }
+            disasterLight += (uSunCol * .16 + uAmbCol * .12 + vec3(.06)) * leadLip * wDome * (.10 + .16 * wet);
           }
-          disasterLight += vec3(.22,.35,.51)*ridge*k*(.22+wet);
         }
         if (airActive) {
           // Project the visible limb of each pressure shell onto the camera ray.
@@ -3935,8 +4008,8 @@ const GRADE = new ShaderPass({
             condensate += roll * vec2(.13*crest, .14*trough);
           }
           float kick = exp(-age*7.5) * (1. - smoothstep(0., 3.5*r, d));
-          // The old ground-only refraction must not overpower the glass dome.
-          float base = uMeteorShell.y > 0. ? .14 : 1.;
+          // The old ground-only refraction must not overpower the 3D refractive shock dome.
+          float base = uMeteorShell.y > 0. ? .14 : (thermalShell ? .18 : 1.);
           shockTap += px * normal * (k * 11. + kick * 14.) * uImpactParams.w * base;
           sUv0 += px * normal * (ridge * 5. - wake * 2.4) * envelope * uImpactParams.w * base;
           sUv0.y += px.y * sin(dot(wp.xz,vec2(.73,.37)) + age*11.0) * hot * 2.8 * uImpactParams.w;
@@ -4117,6 +4190,40 @@ const GRADE = new ShaderPass({
         }
         hdr0 = mix(hdr0,clamp(veil,0.,48.),.92*smoothstep(.15,3.7,length(domeTap/px)));
       }
+      if (dot(nukeDomeTap / px, nukeDomeTap / px) > .04) {
+        // Silky 9-tap jittered anisotropic Gaussian optical shock blur + Cauchy air dispersion:
+        // clean volumetric lensing across the Mach-stem dome, zero discrete ghosting bars.
+        float nLenPx = length(nukeDomeTap / px);
+        vec2 nRad = nukeDomeTap / max(1e-6, length(nukeDomeTap));
+        vec2 nTan = vec2(-nRad.y, nRad.x);
+        float rPx = min(nLenPx, 30.);
+        float jit = (ign(gl_FragCoord.xy + vec2(fract(uTime * 17.) * 31., 0.)) - .5) * .34;
+        vec3 accN = hdr0 * .22;
+        float wSumN = .22;
+        for (int j = 0; j < 4; ++j) {
+          float fj = float(j);
+          float tBase = j == 0 ? .24 : (j == 1 ? .50 : (j == 2 ? .78 : 1.06));
+          float wTap = j == 0 ? .16 : (j == 1 ? .12 : (j == 2 ? .075 : .035));
+          float sgn = mod(fj, 2.) < .5 ? -1. : 1.;
+          float f = max(.08, tBase + jit * .22);
+          vec2 off = (nRad * f + nTan * (sgn * .16 * f)) * rPx * px;
+          vec3 cP = max(texture2D(tDiffuse, clamp(sUv0 + off, px, vec2(1.) - px)).rgb, vec3(0.));
+          vec3 cM = max(texture2D(tDiffuse, clamp(sUv0 - off, px, vec2(1.) - px)).rgb, vec3(0.));
+          accN += (cP + cM) * wTap;
+          wSumN += 2. * wTap;
+        }
+        vec3 blurN = clamp(accN / wSumN, 0., 48.);
+        if (nukeDispersion > .08) {
+          vec2 dispV = nRad * min(rPx * .22, 4.6) * px * nukeDispersion;
+          float cR = max(texture2D(tDiffuse, clamp(sUv0 - dispV * .85, px, vec2(1.) - px)).r, 0.);
+          float cB = max(texture2D(tDiffuse, clamp(sUv0 + dispV * 1.05, px, vec2(1.) - px)).b, 0.);
+          float dMix = clamp(nukeDispersion * .34, 0., .38);
+          blurN.r = mix(blurN.r, min(cR, 48.), dMix);
+          blurN.b = mix(blurN.b, min(cB, 48.), dMix);
+        }
+        if (!_badF(blurN.r) && !_badF(blurN.g) && !_badF(blurN.b))
+          hdr0 = mix(hdr0, blurN, .90 * smoothstep(.2, 2.8, nLenPx));
+      }
       if (thermalShell && dot(shockTap,shockTap) > 1.e-8) {
         hdr0.b = mix(hdr0.b,texture2D(tDiffuse,clamp(sUv0 + .22*shockTap,px,vec2(1.)-px)).b,.38);
       }
@@ -4142,6 +4249,7 @@ const GRADE = new ShaderPass({
           if (i>=uMushCount) break;
           hdr0 = mushroom(hdr0,surface,ray,reachT,i*11);
         }
+        if (uMushCount > 0) hdr0 = mushFrontGlow(hdr0,surface,ray,reachT);
       }
       float _fuseClA = 0.0;
       if (uFuseCloud > 0.5) {

@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { craterUniforms } from './crater-shader.js';
 import { meteorCap } from './meteor.js';
-import { arrival, sizeOf } from './energy.js';
+import { arrival, impactEnergy, nuclearProfile, sizeOf } from './energy.js';
 import { COLUMNS } from './nuclear-cloud.js';
 
 // vec4 slots per raymarched mushroom in uMush (see post/dust-wake.js).
@@ -222,7 +222,8 @@ export function createOptics(ctx, sim) {
       source.w = 0;
       if (mEntryK && entryEnd) {
         const wAge = sim.time - entryEnd.time;
-        if (wAge >= 0 && wAge < 48) {
+        // As long as the trail sprites live (effects.js WAKE_LIFE).
+        if (wAge >= 0 && wAge < 140) {
           mEntryPos.set(entryEnd.x, entryEnd.y, entryEnd.z, entryEnd.r);
           mEntryDir.set(entryEnd.dx, entryEnd.dy, entryEnd.dz, wAge);
           mEntryK.set(entryEnd.sK, entryEnd.len, entryEnd.mach, Math.max(0, entryEnd.glow * Math.exp(-wAge * 3.5)));
@@ -276,7 +277,7 @@ export function createOptics(ctx, sim) {
       const fade = Math.max(0, (t - .18) / .82);
       const gain = t > 0 && t < 1 ? Math.min(1, age * 18) * (1 - fade * fade * (3 - 2 * fade)) : 0;
       const roll = contact && !ctx.REDUCED ? sim.effects?.lastWave?.(primary) : null;
-      shells.set(ctx.REDUCED ? 0 : meteorCap(p, sim.time), ctx.REDUCED ? 0 : gain,
+      shells.set(ctx.REDUCED ? 0 : meteorCap(p, sim.time), ctx.REDUCED ? 0 : gain * (sim.profiles?.[primary?.size]?.shockBlur ?? 1),
         roll?.radius ?? 0, roll?.gain ?? 0);
     }
     if (fireLights) {
@@ -341,18 +342,21 @@ export function createOptics(ctx, sim) {
         const c = selected[i], e = c.e, age = sim.time-e.time, k = i*MUSH_STRIDE;
         const fade = Math.min(1,(e.lifetime-age)/(e.lifetime*.32))*Math.min(1,age*10);
         const R = c.wide*.57, a = Math.max(1,c.minor);
-        const skirt = Math.min(e.crater*.71, c.span*.64);
+        const skirt = Math.min(e.crater*1.24, c.span*1.12);
         const dx = c.x-e.x, dz = c.z-e.z;
-        const collar = (c.ringOn > .005 ? (c.ringOut || 0) + 2.5 * (c.ringTube || 0) + Math.hypot(c.collarDX || 0, c.collarDZ || 0) : 0);
+        // dust-wake.js shears the evaporating ring downwind by up to 1 + .85 evap
+        // and shifts it 2.1 tube: the march box must hold that, or it cuts a gap.
+        const ev = c.ringEvap || 0, tube = c.ringTube || 0;
+        const collar = (c.ringOn > .0004 ? (c.ringOut || 0) * (1 + .90 * ev) + (2.8 + 2.2 * ev) * tube + Math.hypot(c.collarDX || 0, c.collarDZ || 0) : 0);
         const domePad = (c.domeHold || 0) > .01 ? c.span * 1.38 : 0;
-        const out = Math.max(R*(1+c.skew)+a*1.95,skirt+c.stemR*2,c.span*.92,domePad,collar) + Math.hypot(c.footX,c.footZ);
+        const out = Math.max(R*(1+c.skew)+a*1.95,skirt*1.28+c.stemR*2.4,c.span*.92,domePad,collar) + Math.hypot(c.footX,c.footZ);
         M[k].set(e.x,e.y,e.z,Math.max(1,c.top));
         M[k+1].set(dx,dz,Math.max(1,c.stemR),c.skew);
         M[k+2].set(R,a,c.capY,c.flat);
         M[k+3].set(c.rotation,c.feed,(ctx.REDUCED ? .32 : 1)*c.glow,c.ember);
         M[k+4].set(fade,c.roll,c.span,skirt);
         M[k+5].set(Math.min(e.x,c.x)-out,e.y-e.depth-4,Math.min(e.z,c.z)-out,age);
-        M[k+6].set(Math.max(e.x,c.x)+out,Math.max(e.y+c.top+a*1.65+c.span*.28,e.y+domePad*1.12,c.ringOn>.005 ? e.y+(c.ringY??0)+(c.ringBulge||0)+3*(c.ringTube||0) : 0),Math.max(e.z,c.z)+out,c.phase);
+        M[k+6].set(Math.max(e.x,c.x)+out,Math.max(e.y+c.top+a*1.65+c.span*.28,e.y+domePad*1.12,c.ringOn>.0004 ? e.y+(c.ringY??0)+(c.ringBulge||0)+3*(c.ringTube||0) : 0),Math.max(e.z,c.z)+out,c.phase);
         M[k+7].set(c.footX,c.footZ,c.twist,c.source);
         M[k+8].set(c.ringEvap||0,c.ringMass??0,c.collarDX||0,c.collarDZ||0);
         M[k+9].set(e.y+(c.ringY??0),c.ringOut||0,Math.max(1,c.ringTube||0),c.ringOn||0);
@@ -381,18 +385,20 @@ export function createOptics(ctx, sim) {
         clearP.set(rmax, refill, kClear, ((e.seed ?? 0) % 97) * .37);
       } else if (clearP.z) { clearP.z = 0; clear.w = 0; }
     }
-    // Shock shell: the pressure front as a hemisphere about the burst,
-    // visible as a thin bright rim while it is strong, fading as it
-    // weakens past the heavy zone.
+    // Shock shell: the pressure front as a vertically stratified Mach-stem hemisphere
+    // synced 1:1 with the refractive thermalShell dome out to domeOuter.
     if (u.uNukeShellK) {
       const e = mushEvent, age = e ? sim.time - e.time : 99;
+      const shockLife = sim.profiles?.[e?.size]?.shockLife ?? 18.4;
+      const domeOuter = e ? e.reach * (e.regional ? 1.58 : 1.50) : 1;
       const R = e ? sim.wave(e) : 0;
-      const k = e && age > .04 && age < 9 ? Math.max(0, 1 - R / ((e.outer ?? e.reach) * .7)) * Math.exp(-age * .32) : 0;
+      const k = e && age > .04 && age < shockLife ? Math.max(0, 1 - R / domeOuter) * Math.exp(-age * .22) : 0;
       if (k > 0) {
-        u.uNukeShell.value.set(e.x, e.y, e.z, R);
-        // Only the faint condensation sheen; the front itself reads by
-        // refraction in the grade pass (thermalShell), not as a lit dome.
-        u.uNukeShellK.value.set((ctx.REDUCED ? .35 : 1) * .14 * k, 9, 0, 0);
+        const wet = Math.min(1, ctx.rainAtSafe?.(e.x, e.z) ?? ctx.ENV?.rainT ?? u.uWet?.value ?? 0);
+        const domeH = e.regional ? 1.18 : 1.12;
+        u.uNukeShell.value.set(e.x, e.y, e.z, R * 1.07);
+        // Only the subtle atmospheric condensation sheen; refraction & blur live in thermalShell.
+        u.uNukeShellK.value.set((ctx.REDUCED ? .35 : 1) * .10 * k * (.55 + .45 * wet), 8.5, domeH, 0);
       } else u.uNukeShellK.value.x = 0;
     }
     // Wilson cloud: rides the shock for under two seconds, thicker in humid
@@ -406,11 +412,11 @@ export function createOptics(ctx, sim) {
         u.uWilsonK.value.set((ctx.REDUCED ? .4 : 1) * .6 * k, .05, 0, (e.seed ?? 0) % 997);
       } else u.uWilsonK.value.x = 0;
     }
-    if (u.uNuclear) u.uNuclear.value = primary?.nuclear && sim.time-primary.time < 14 ? (primary.regional ? 2 : 1) : 0;
-    if (!primary) return;
+    const shock = primary ? sim.profiles?.[primary.size] : null, shockLife = shock?.shockLife ?? 18.4;
+    if (u.uNuclear) u.uNuclear.value = primary?.nuclear && sim.time - primary.time < shockLife ? (primary.regional ? 2 : 1) : 0;
+    if (!primary) { if (u.uNukeDome) u.uNukeDome.value.set(0, 1, 0, 0); return; }
     const age = sim.time - primary.time;
-    // The refraction front is done by 14 s; a giant's tremor outlasts it.
-    if (age > 22) { primary = null; front.w = params.x = 0; seis.uSeis.value[3] = 0; return; }
+    if (age > Math.max(22, shockLife + 8)) { primary = null; front.w = params.x = 0; seis.uSeis.value[3] = 0; if (u.uNukeDome) u.uNukeDome.value.set(0, 1, 0, 0); return; }
     {
       // Feed the city's own vertex response to the same ground wave.
       const P = seismicProfile(primary), S = seis.uSeis.value, Q = seis.uSeisP.value;
@@ -420,10 +426,25 @@ export function createOptics(ctx, sim) {
       seis.uSeisQ.value[0] = primary.reach * 2; seis.uSeisQ.value[1] = primary.y ?? 0;
     }
     const { x, y, z, reach, crater } = primary;
-    if (age > 14) front.w = params.x = 0;
-    else {
-      front.set(x, y, z, sim.wave(primary));
-      params.set(reach, age, crater, ctx.REDUCED ? 0 : 1);
+    if (age > shockLife) {
+      front.w = params.x = 0;
+      if (u.uNukeDome) u.uNukeDome.value.set(0, 1, 0, 0);
+    } else {
+      const waveR = sim.wave(primary);
+      front.set(x, y, z, waveR);
+      params.set(reach, age, crater, ctx.REDUCED ? 0 : shock?.shockBlur ?? 1);
+      if (u.uNukeDome) {
+        if (primary.nuclear) {
+          const domeOuter = reach * (primary.regional ? 1.58 : 1.50);
+          const E = primary.energy ?? impactEnergy(primary);
+          // Live Rankine-Hugoniot Mach number from physical overpressure decay nuclearProfile(R).
+          const pRel = nuclearProfile(primary, waveR) * E.peak * (primary.regional ? 1.15 : 1);
+          const mach = Math.sqrt(1 + 0.857 * pRel * 3.8);
+          u.uNukeDome.value.set(domeOuter, mach, ctx.REDUCED ? 0 : (shock?.shockBlur ?? 2.6), primary.regional ? 1 : 0);
+        } else {
+          u.uNukeDome.value.set(0, 1, 0, 0);
+        }
+      }
       if (impactDir) {
         const hv = Math.hypot(primary.vx || 0, primary.vz || 0);
         const v3 = Math.hypot(primary.vx || 0, primary.vy || 0, primary.vz || 0);
@@ -450,6 +471,7 @@ export function createOptics(ctx, sim) {
   function reset() {
     primary = null;
     if (u.uNuclear) u.uNuclear.value = 0;
+    if (u.uNukeDome) u.uNukeDome.value.set(0, 1, 0, 0);
     if (u.uOutages) for (const zone of u.uOutages.value) zone.w = 0;
     entryTime = -Infinity;
     if (entry) entry.w = 0;

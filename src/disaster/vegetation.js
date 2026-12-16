@@ -3,6 +3,7 @@ import { computeTreeInstanceScale } from '../world/vegetation/tree-clearance.js'
 import { treeAspect } from '../world/vegetation/tree-wind.js';
 import { hash, rng } from './random.js';
 import { STEP } from './meteor.js';
+import { meteorThermalRadius } from './energy.js';
 import { createLastWave, isMeteorRoll, lastWaveGain, lastWaveTime } from './meteor-dust.js';
 
 // Gameplay thresholds, not surveyed root strengths. Trunk section and root
@@ -43,6 +44,30 @@ export function createVegetation(ctx, sim) {
   const scope = ctx.resources.createScope('disaster-vegetation');
   const wind = ctx.treeWind, trees = sim.ledger.trees, fronts = [];
   let settleAt = 0, recoverAt = 0, emitted = 0;
+  // Trees already set alight, per strike: a tree catches once, standing or down.
+  const lit = new Set();
+
+  // Thermal foliage & trunk ignition: trees inside a meteor/nuclear thermal
+  // zone catch fire, standing or felled (clustered spatially via
+  // effects.igniteFuel so parks and tree-lined boulevards burn as brush and
+  // canopy fires). The zone is the one the GPU browns foliage in.
+  function ignite(e, front, id, x, z, y, height, spec, scale, fallen, distance) {
+    if (e.water || front.quake || (e.secondary && !e.nuclear) || !sim.effects?.igniteFuel) return;
+    const key = `${e.id}/${id}`;
+    if (lit.has(key)) return;
+    const sE = e.nuclear ? (e.regional ? 1 : .65) : Math.min(1, Math.max(0, ((e.crater || 19) - 19) / 83));
+    const thermR = e.nuclear ? e.reach * .68 : meteorThermalRadius(e);
+    if (distance >= thermR) return;
+    lit.add(key);
+    const fluence = 1 - distance / thermR;
+    const seed = hash(`${e.seed}/${id}`);
+    const roll = ((Math.imul(seed ^ 0x5bd1e995, 1597334677) >>> 0) % 1000) / 1000;
+    // A standing crown dries and catches less readily than a felled, shattered one.
+    const chance = (.32 + .52 * fluence) * (.55 + .45 * sE) * (fallen ? 1 : .7);
+    if (roll >= chance) return;
+    const fireR = Math.min(8.5, Math.max(2.2, spec.r * scale * 2.8 + height * .16));
+    sim.effects.igniteFuel(x, y + height * (fallen ? .18 : .42), z, fireR, (48 + 115 * sE) * (.7 + .6 * roll), roll, 'tree');
+  }
 
   function impact(event, first = 0) {
     const hits = [], r = event.reach * (event.secondary ? 1 : 1.22);
@@ -141,29 +166,16 @@ export function createVegetation(ctx, sim) {
     // A zoom-triggered bake can freeze an elastic bend. Recast after recovery.
     if (!fallen) recoverAt = Math.max(recoverAt, time + 4.2);
     if (fallen || broken) settleAt = Math.max(settleAt, time + 1.2);
-    if (!fallen && (!broken || old)) return;
     const height = spec.H * scale * treeAspect(ctx.hj(z, x), park);
+    if (!fallen && (!broken || old)) {
+      ignite(e, front, id, x, z, roof ? base : ground + base, height, spec, scale, false, distance);
+      return;
+    }
     const record = { id, x, z, y: roof ? base : ground + base, species: spec.name, height,
       fallen, broken: true, drop, time, pressure, dx, dz, seed: hash(`${e.seed}/${id}`) };
     trees.set(id, record);
 
-    // Thermal foliage & trunk ignition: trees inside a meteor/nuclear thermal zone
-    // catch fire (clustered spatially via effects.igniteFuel so Monas park & tree-lined
-    // boulevards erupt into living brush/canopy fires instead of sitting cold & dark).
-    if (!e.water && !front.quake && (!e.secondary || e.nuclear) && sim.effects?.igniteFuel) {
-      const sE = e.nuclear ? (e.regional ? 1 : .65) : Math.min(1, Math.max(0, ((e.crater || 19) - 19) / 83));
-      const thermR = e.nuclear ? e.reach * .68 : Math.max((e.crater || 19) * 2.4, e.reach * (.42 + .30 * sE));
-      if (distance < thermR) {
-        const fluence = 1 - distance / thermR;
-        const roll = ((Math.imul(record.seed ^ 0x5bd1e995, 1597334677) >>> 0) % 1000) / 1000;
-        const chance = (.32 + .52 * fluence) * (.55 + .45 * sE);
-        if (roll < chance) {
-          const fireR = Math.min(8.5, Math.max(2.2, spec.r * scale * 2.8 + height * .16));
-          const fireY = record.y + height * (fallen ? .18 : .42);
-          sim.effects.igniteFuel(x, fireY, z, fireR, (48 + 115 * sE) * (.7 + .6 * roll), roll, 'tree');
-        }
-      }
-    }
+    ignite(e, front, id, x, z, record.y, height, spec, scale, fallen, distance);
 
     // Only trunks weakened by this exact pulse can subsequently give way.
     // The sorted hit list also gives increasing times on the slower crest.
@@ -228,6 +240,7 @@ export function createVegetation(ctx, sim) {
   function reset() {
     if (trees.size || settleAt || recoverAt) invalidate(true);
     fronts.length = settleAt = recoverAt = emitted = 0;
+    lit.clear();
     wind.reset();
   }
 

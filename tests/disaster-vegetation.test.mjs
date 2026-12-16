@@ -218,3 +218,21 @@ test('only the primary meteor roll finishes weakened roots, preserving spring ti
   advance(9);
   assert.equal(sim.ledger.trees.get('tree:1').fallen, false);
 });
+
+test('meteor thermal zone: trees catch inside the shared radius, standing or felled, never beyond it', async t => {
+  const { meteorThermalRadius } = await import('../src/disaster/energy.js');
+  const xs = Array.from({ length: 22 }, (_, i) => 6 + i * 5);
+  const { sim, veg, advance } = park(t, xs);
+  const fires = [];
+  sim.install('effects', { igniteFuel(x, y, z, r, life, roll, kind) { fires.push({ x, kind }); return true; } });
+  // energy: earlier tests cache energyOf() on the shared event object.
+  const e = { ...event, energy: undefined, id: 1, x: -40, crater: 49, depth: 15, reach: 260, size: 'besar', strength: .55, vy: -100 };
+  veg.impact(e);
+  for (let time = .1; time < 12; time += .1) advance(time);
+  const thermR = meteorThermalRadius(e);
+  assert.ok(fires.length > 2, `fires ${fires.length}`);
+  assert.ok(fires.every(f => Math.abs(f.x - e.x) < thermR && f.kind === 'tree'), `beyond ${thermR}: ${fires.map(f => f.x)}`);
+  // Intact trees (no break, no fall) used to be skipped before the fire roll.
+  const intact = fires.filter(f => !sim.ledger.trees.has(`tree:${xs.indexOf(f.x)}`));
+  assert.ok(intact.length > 0, 'an intact standing tree in the thermal zone catches');
+});

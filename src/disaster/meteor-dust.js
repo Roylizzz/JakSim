@@ -47,6 +47,18 @@ export function advanceLastWave(wave, time) {
   wave.done = t === 1;
 }
 
+// Ballistic ejecta curtain. The outermost continuous ejecta lands at
+// reachK crater widths; at 45 degrees that range fixes the launch speed
+// (R = v^2/g) and so the flight time (sqrt(2) v/g). The curtain's foot is
+// where the material in flight now comes down, sweeping out to that range.
+// The same formula runs in src/post/meteor-field.js (sizeK = sizeOf).
+export const curtainReach = e => 1.7 + 1.1 * Math.max(0, Math.min(1, (e.crater - 19) / 83));
+export const curtainSpan = e => Math.SQRT2 * Math.sqrt(curtainReach(e) * e.crater / 9.81);
+export function curtainBase(e, age) {
+  const u = clamp(age / curtainSpan(e));
+  return e.crater * (.26 + (curtainReach(e) - .26) * Math.sqrt(u));
+}
+
 // One parcel of air per impact. The early skirt gathers material, then its
 // footprint diffuses. Opacity falls with surface density *before* the pool
 // reclaims the sheet, independent of the staggered births of individual grains.

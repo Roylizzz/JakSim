@@ -2,21 +2,15 @@ import { createContacts } from './contact.js';
 import { advance, entryHeading, meteor, PROFILES, STEP } from './meteor.js';
 import { hash } from './random.js';
 import { createWorldDamage, standingHeight } from './world-damage.js';
+import { NUCLEAR_PROFILES } from './nuclear-tuning.js';
 
 import { arrival, gustLag, frontRadius, impactEnergy, peakPressure } from './energy.js';
 
 // Fictional diorama scales. Nuclear events start at the surface with no flight.
 export const DISASTERS = Object.freeze({
   ...PROFILES,
-  // reach: the heavy-damage zone the front, surge and audio are scaled to.
-  // outer: where overpressure has decayed to the light-damage tail (roofs,
-  // glazing, infill). Blast overpressure falls smoothly with distance; it
-  // has no edge at the zone it flattened (Glasstone and Dolan 1977: the
-  // light-damage radius is several times the heavy-damage radius).
-  localized: Object.freeze({ nuclear: true, radius: 24, crater: 150, depth: 38, reach: 590, outer: 1650, speed: 138,
-    fragments: 0, altitude: 520, lifetime: 180 }),
-  regional: Object.freeze({ nuclear: true, regional: true, radius: 44, crater: 190, depth: 52, reach: 1300, outer: 3600, speed: 160,
-    fragments: 0, altitude: 940, lifetime: 420 }),
+  // Live tables, tuned by the ?dev panel (nuclear-tuning.js holds the defaults).
+  ...NUCLEAR_PROFILES,
   // Earthquakes (quake.js). reach only sizes the aiming ring; the source
   // model decides where the energy goes. A crustal fault runs through the
   // picked point; the subduction sources sit where the plates put them and
@@ -153,7 +147,7 @@ export function createSimulation(ctx) {
       const water = !!sim.terrain.waterAt?.(x, z);
       const e = { ...spec, id, size, seed, time: sim.time, x, z, water,
         y: sim.terrain.waterY?.(x,z) ?? ctx.getGroundY?.(x,z) ?? target.y,
-        fid: target.fid ?? -1, secondary: false, vx: 0, vy: 0, vz: 0, strength: 1 };
+        fid: target.fid ?? -1, secondary: false, vx: 0, vy: 0, vz: 0, strength: spec.power ?? 1 };
       ledger.zones.push({ event: e, radius: spec.reach * .46, until: sim.time + spec.lifetime, outage: false });
       publish(e);
       return true;

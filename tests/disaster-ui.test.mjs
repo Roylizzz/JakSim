@@ -315,3 +315,23 @@ test('Earthquake tab lists its three sources directly and preserves the user cam
   assert.equal(launches.at(-1)[0], 'megathrust');
   assert.deepEqual(ctx.CAM.goal, { x: 12, z: 17, zoom: 3.7 });
 });
+
+test('Nuclear trigger pulls camera back wide enough for the full shock dome and never zooms in closer', async t => {
+  const { $, ctx, choices } = fixture(t);
+  ctx.CFG = { frustumH: 900, zoom: { min: .18, max: 36 } };
+  ctx.CAM = { goal: { x: 0, z: 0, zoom: 2.2 } };
+  $('#disaster-btn').click();
+  $('#disaster-nuclear').click();
+  await Promise.resolve();
+  choices.find(b => b.dataset.size === 'localized').click();
+  ctx.disasterTap(300, 200);
+  assert.ok(ctx.CAM.goal.zoom <= .46, `localized nuclear should frame wide (zoom ${ctx.CAM.goal.zoom.toFixed(3)})`);
+  // If already zoomed out wider than targetZoom, launching nuclear must NOT shove the camera closer.
+  ctx.CAM.goal.zoom = .22;
+  $('#disaster-btn').click();
+  $('#disaster-nuclear').click();
+  await Promise.resolve();
+  choices.find(b => b.dataset.size === 'localized').click();
+  ctx.disasterTap(300, 200);
+  assert.equal(ctx.CAM.goal.zoom, .22, 'never zoom in closer when user is already overlooking wide');
+});

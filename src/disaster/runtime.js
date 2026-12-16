@@ -22,5 +22,13 @@ export function initDisasters(ctx) {
     return loading;
   };
   sim.ui = createDisasterUI(ctx, sim);
+  // ?dev (or ?dev=meteor): live meteor tuning panel, never in the normal bundle path.
+  if (new URLSearchParams(location.search).has('dev')) {
+    import('../ui/meteor-dev.js').then(({ mountMeteorDev }) => {
+      if (scope.disposed) return;
+      const panel = mountMeteorDev(ctx, sim);
+      scope.trackCleanup(() => panel.dispose());
+    }).catch(error => console.warn('[meteor-dev]', error));
+  }
   scope.trackCleanup(() => sim.dispose());
 }

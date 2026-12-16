@@ -1,11 +1,36 @@
 import { hash, rng } from './random.js';
 
 export const STEP = 1 / 60;
-export const PROFILES = Object.freeze({
-  kecil: Object.freeze({ radius: 8, crater: 19, depth: 6, reach: 105, speed: 76, fragments: 3, altitude: 1150, flight: 3.6, drag: .019 }),
-  besar: Object.freeze({ radius: 14, crater: 49, depth: 15, reach: 260, speed: 119, fragments: 6, altitude: 1580, flight: 4.35, drag: .014 }),
-  raksasa: Object.freeze({ radius: 31, crater: 102, depth: 33, reach: 540, speed: 158, fragments: 11, altitude: 2060, flight: 5, drag: .010 }),
+// power scales the impact energy (pressure, blast wind, heat, ejecta, shake);
+// fires and sparks scale the ignition rain and spark count. All 1 by default.
+// Every launch rolls its own fragment count in [fragments, fragmentsMax] and
+// flight time in [flight, flightMax] from its seed (Alex, 2026-12-16: 3..8
+// fragments, 8..10.05 s for every size).
+const ROLL = { fragments: 3, fragmentsMax: 8, flight: 8, flightMax: 10.05 };
+// shockBlur scales the blast-front refraction (the heat-shimmer blur of the
+// shock), shockLife how many seconds it runs (optics.js).
+// Alex, 2026-12-16: 2.6 for 18.4 s on every size.
+const SHOCK = { shockBlur: 2.6, shockLife: 18.4 };
+export const PROFILE_DEFAULTS = Object.freeze({
+  kecil: Object.freeze({ radius: 8, crater: 19, depth: 6, reach: 105, speed: 76, ...ROLL, altitude: 1150, drag: .019, power: 1, fires: 1, sparks: 1, ...SHOCK }),
+  besar: Object.freeze({ radius: 14, crater: 49, depth: 15, reach: 260, speed: 119, ...ROLL, altitude: 1580, drag: .014, power: 1, fires: 1, sparks: 1, ...SHOCK }),
+  raksasa: Object.freeze({ radius: 31, crater: 102, depth: 33, reach: 540, speed: 158, ...ROLL, altitude: 2060, drag: .010, power: 1, fires: 1, sparks: 1, ...SHOCK }),
 });
+// Flight time the entry heating was tuned for. A slower, longer flight from the
+// same altitude still glows, ablates and breaks up as that entry did.
+const HEAT_FLIGHT = Object.freeze({ kecil: 3.6, besar: 4.35, raksasa: 5 });
+
+// This launch's own fragment count and flight time, deterministic per seed.
+export function meteorRoll(size, seed) {
+  const spec = PROFILES[size], r = rng(hash(`roll/${seed}`));
+  const lo = Math.max(0, Math.round(spec.fragments)), hi = Math.max(lo, Math.round(spec.fragmentsMax ?? lo));
+  const fragments = lo + Math.min(hi - lo, Math.floor(r() * (hi - lo + 1)));
+  const top = Math.max(spec.flight, spec.flightMax ?? spec.flight);
+  return { fragments, flight: spec.flight + r() * (top - spec.flight) };
+}
+// The table itself is frozen; each size is a live copy the ?dev meteor panel
+// edits (meteor-volume.js setMeteorTuning). DISASTERS shares these objects.
+export const PROFILES = Object.freeze(Object.fromEntries(Object.entries(PROFILE_DEFAULTS).map(([k, v]) => [k, { ...v }])));
 
 // Compressed atmosphere for the diorama. Density rises through the cloud deck.
 // Integrate quadratic drag and gravity on the same clock for aiming and flight.
@@ -27,7 +52,7 @@ export function entryHeading(seed) {
 }
 
 export function meteor(id, size, target, seed, time) {
-  const spec = PROFILES[size], rand = rng(seed);
+  const spec = { ...PROFILES[size], ...meteorRoll(size, seed) }, rand = rng(seed);
   const heading = entryHeading(seed), n = Math.round(spec.flight / STEP);
   const path = rng(hash(`approach/${seed}`));
   const height = spec.altitude * (1 + .17 * path());
@@ -63,7 +88,8 @@ export function meteor(id, size, target, seed, time) {
     vx, vy, vz, drag: spec.drag, loads, bursts: 0, burstTime: time,
     radius: spec.radius, mass: spec.radius ** 3,
     angle: heading, spin: (rand() + .7) * 1.25, flare: 0, heat: .08, born: time, secondary: false,
-    splits, splitIndex: 0 };
+    splits, splitIndex: 0, flight: spec.flight, fragments: spec.fragments,
+    heatGain: ((spec.flight / (HEAT_FLIGHT[size] ?? spec.flight)) ** 2) ** 1.5 };
 }
 
 // A brief sleeve of condensate, not a permanent glowing outline. Both the
@@ -72,7 +98,7 @@ export function meteorCap(p, now) {
   if (p?.secondary || !PROFILES[p?.size]) return 0;
   const pulse = t => t > 0 && t < 1 ? Math.sin(Math.PI * t) ** 2 : 0;
   const burst = p.bursts ? pulse((now - p.burstTime + .05) / .78) : 0;
-  const remaining = PROFILES[p.size].flight - (now - p.born);
+  const remaining = (p.flight ?? PROFILES[p.size].flight) - (now - p.born);
   return Math.max(burst, pulse((.88 - remaining) / .95));
 }
 
@@ -87,7 +113,7 @@ function split(p, s, now) {
   return { id: `${p.id}.${p.splitIndex}`, size: p.size, seed, x, y: p.y, z, px: x, py: p.y, pz: z,
     vx: p.vx + ux * s.kick, vy: p.vy + s.lift, vz: p.vz + uz * s.kick,
     angle: p.angle, spin: (seed & 1 ? 1 : -1) * (3 + seed % 7), radius, mass,
-    born: now, secondary: true, heat: p.heat, drag: .15 + .24 / radius };
+    born: now, secondary: true, heat: p.heat, drag: .15 + .24 / radius, heatGain: p.heatGain };
 }
 
 export function advance(sim, publish) {
@@ -98,7 +124,7 @@ export function advance(sim, publish) {
     const density = integrate(p);
     p.angle += p.spin * STEP;
     const speed2 = p.vx*p.vx + p.vy*p.vy + p.vz*p.vz;
-    const flux = Math.sqrt(density) * (speed2 / 62500) ** 1.5;
+    const flux = Math.sqrt(density) * (speed2 / 62500) ** 1.5 * (p.heatGain ?? 1);
     p.heat += (Math.min(1, flux * 1.45) - p.heat) * STEP * 5;
     // A fragment ablates down to a dense core that still reaches the ground;
     // removing it mid-air would end its wake in empty sky.
@@ -131,6 +157,6 @@ export function advance(sim, publish) {
     publish({ ...hit, id: p.id, seed: p.seed, size: p.size, secondary: p.secondary,
       vx: p.vx, vy: p.vy, vz: p.vz, radius: p.radius, time: sim.time,
       crater: spec.crater * ratio, depth: spec.depth * ratio, reach: spec.reach * ratio,
-      speed: spec.speed * (.55 + .45 * ratio), strength: p.secondary ? .29 + .92 * ratio : 1 });
+      speed: spec.speed * (.55 + .45 * ratio), strength: (p.secondary ? .29 + .92 * ratio : 1) * (spec.power ?? 1) });
   }
 }

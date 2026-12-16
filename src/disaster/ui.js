@@ -268,10 +268,13 @@ export function createDisasterUI(ctx, sim) {
         const altitude = body?.y ?? (spec.altitude ?? 0) + Math.max(0, target.y);
         const drift = body ? Math.hypot(body.x-target.x, body.z-target.z) : 0;
         const frame = launchFrame(altitude, spec.reach, innerWidth / innerHeight);
-        const wide = spec.nuclear ? Math.max(2.4 * spec.altitude, 1.6 * spec.reach / aspect) : Math.max(frame.wide, 1.68 * drift / aspect);
+        const wide = spec.nuclear ? Math.max(4.1 * spec.altitude, 2.95 * spec.reach / aspect) : Math.max(frame.wide, 1.68 * drift / aspect);
         g.x = target.x;
         g.z = target.z;
-        g.zoom = Math.max(ctx.CFG.zoom.min, ctx.CFG.frustumH / wide);
+        const targetZoom = Math.max(ctx.CFG.zoom.min, ctx.CFG.frustumH / wide);
+        // For nuclear bursts, pull back wide enough to frame the full shock dome + mushroom
+        // (and never zoom IN closer if the player is already overlooking from further out).
+        g.zoom = spec.nuclear ? Math.min(g.zoom ?? targetZoom, targetZoom) : targetZoom;
         shot = spec.nuclear || spec.quake ? null : { ...g, start: sim.time, wide, spec, tx: target.x, tz: target.z, body,
           cotPitch: ctx.CFG.pitch ? 1 / Math.tan(ctx.CFG.pitch) : 0 };
       }
@@ -281,7 +284,7 @@ export function createDisasterUI(ctx, sim) {
   }
   function render() {
     if (shot) {
-      const g = ctx.CAM.goal, t = (sim.time - shot.start) / shot.spec.flight;
+      const g = ctx.CAM.goal, t = (sim.time - shot.start) / (shot.body?.flight ?? shot.spec.flight);
       if (t < 0 || !sim.ledger.launches.length || g.x !== shot.x || g.z !== shot.z ||
           g.zoom !== shot.zoom || g.yaw !== shot.yaw || g.proj !== shot.proj) shot = null;
       else {

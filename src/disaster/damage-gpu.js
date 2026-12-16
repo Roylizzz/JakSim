@@ -75,11 +75,14 @@ export const TREE_BLAST_VERT = `
     vec2 rDir = d / max(r, 1.0);
     float _align = dot(rDir, Bd.xy);
     float _dirBoost = 1.0 + (0.34 + 0.42 * Bd.z) * _align;
-    // Nuclear scorches out to thermal radius B.w; meteors intensely char trees across
-    // the crater thermal zone & downrange fireball plume (progressively browning -> blackening).
-    float _thermR = max(28.0, max(Bd.w * (3.6 + 1.4 * Bd.z * max(0.0, _align)), B.z * (0.48 + 0.28 * Bd.z * max(0.0, _align))));
+    // Nuclear scorches out to thermal radius B.w. A meteor's B.w is the same
+    // thermal zone vegetation.js sets trees alight in (energy.js
+    // meteorThermalRadius), reaching further downrange: browning -> char.
+    float _thermR = max(28.0, _isNuke
+      ? max(Bd.w * (3.6 + 1.4 * Bd.z * max(0.0, _align)), B.z * (0.48 + 0.28 * Bd.z * max(0.0, _align)))
+      : B.w * (1.0 + 0.4 * Bd.z * max(0.0, _align)));
     float _craterHeat = clamp(1.0 - r / _thermR, 0.0, 1.0);
-    _scorch = max(_scorch, clamp(1.0 - r / max(1.0, B.w), 0.0, 1.0) * (_isNuke ? 1.0 : 0.58));
+    _scorch = max(_scorch, clamp(1.0 - r / max(1.0, B.w), 0.0, 1.0) * (_isNuke ? 1.0 : 0.0));
     if (!_isNuke) _scorch = max(_scorch, _craterHeat * 0.96);
     if (r > Fr.x) continue;
     float q = r / max(1.0, B.z * _dirBoost);

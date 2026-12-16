@@ -1,3 +1,4 @@
+import './meteor-fixed-flight.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BufferAttribute, BufferGeometry, Scene } from 'three';

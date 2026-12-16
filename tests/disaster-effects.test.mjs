@@ -1,3 +1,4 @@
+import './meteor-fixed-flight.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { OrthographicCamera, Scene, Vector2, Vector4 } from 'three';
@@ -205,10 +206,13 @@ test('burst saturation reuses a fixed GPU allocation and registry disposal relea
     tick(1);
     fx.render();
     const stats = fx.stats();
-    assert.equal(stats.particles, stats.capacity);
+    // Impacts alone fill every pool but the entry-trail slots (launches only).
+    assert.equal(stats.trails, 0);
+    assert.equal(stats.particles, stats.capacity - stats.trailSlots);
     assert.equal(stats.particles, ledger.smoke.length + ledger.fires.length + stats.sparks);
-    assert.equal(geometry.instanceCount, stats.particles);
     assert.equal(stats.fronts, 12);
+    // The 12 fresh contact glows still fit (they were cut when smoke filled the buffer).
+    assert.equal(geometry.instanceCount, stats.particles + stats.fronts);
     assert.ok(root.userData.dyn && root.children.every(m => m.userData.dyn && !m.isLight));
     for (const m of root.children) {
       assert.ok(m.geometry.attributes.origin.data.array.every(Number.isFinite));
@@ -300,7 +304,7 @@ test('small entry leaves a cooling wake above the impact even in heavy rain', t 
   sim.advanceFrame(15);
   const wake = ledger.smoke.filter(p => p.kind === WAKE && p.y > 400);
   assert.ok(wake.length > 20);
-  sim.advanceFrame(70);
+  sim.advanceFrame(WAKE_LIFE);
   assert.ok(!ledger.smoke.some(p => p.kind === WAKE));
 });
 
@@ -522,7 +526,7 @@ test('wake advection dominates diffusion, reverses with local wind and remains c
       ctx.windAt = (x,z,time,out) => { out[0] = direction; out[1] = 0; return out; };
       sim.launch(size,target,184);
       sim.advanceFrame(PROFILES[size].flight+1);
-      const trail = ledger.smoke.filter(p=>p.kind===WAKE && p.life>=50 && p.birthY>300)
+      const trail = ledger.smoke.filter(p=>p.kind===WAKE && p.life>=WAKE_LIFE-20 && p.birthY>300)
         .sort((a,b)=>a.birthY-b.birthY);
       assert.ok(trail.length>30);
       const probe = trail[Math.floor(trail.length/2)], x = probe.x, width = 2*wakeRadius(probe);
@@ -744,7 +748,11 @@ test('upper plume keeps rolling while smoke feeds from the base late in the even
   const e = ledger.impacts[0];
   sim.advanceFrame(.65);
   const cap = ledger.smoke.filter(p=>p.kind===CROWN && !p.event.stem);
-  assert.ok(cap.every(p=>Math.hypot(p.x-e.x,p.z-e.z)+p.radius<e.crater));
+  // The early cap sits inside the growing fireball dome (localized radius
+  // 38.5 x 5.2 since Alex's tuning: wider than the crater, as a surface
+  // burst's fireball is).
+  const dome = cap[0].event.column.span;
+  assert.ok(cap.every(p=>Math.hypot(p.x-e.x,p.z-e.z)+p.radius<dome*1.02));
   sim.advanceFrame(e.lifetime*.64);
   const stem = ledger.smoke.filter(p=>p.kind===CROWN && p.event.stem && p.intensity>.25);
   const p = stem.find(p=>p.y<e.y+e.altitude*.1);
@@ -1000,7 +1008,8 @@ test('three overlapping Large impacts keep the first visible dust sheet intact o
   sim.advanceFrame(7);
   assert.equal(ledger.impacts.filter(e => !e.secondary).length,3);
   assert.ok(initial.every(p => p.sheet === sheet));
-  assert.ok(ledger.smoke.length <= 512);
+  assert.ok(ledger.smoke.filter(p => p.kind !== WAKE).length <= 512);
+  assert.ok(ledger.smoke.filter(p => p.kind === WAKE).length <= 384);
   assert.ok(ledger.smoke.some(p => p.kind === WAKE && p.y > 900));
 });
 
@@ -1093,7 +1102,9 @@ test('meteor crater plumes scale by size archetype, bend with real wind, couple 
   assert.ok(vfxSrc.includes('hgSmoke(') && vfxSrc.includes('horCol') && vfxSrc.includes('sunElev'), 'vfx-shader couples 5-phase ToD & HG scattering');
   assert.ok(!vfxSrc.includes('skyCol + .56*sunCol') && !vfxSrc.includes('skyCol + .50 * sunCol'), 'zero unshadowed chalky wash-out on wake/crater smoke');
   assert.ok(mfSrc.includes('vec3 meteorShadow(') && !mfSrc.includes('(uAmbCol + .52 * uSunCol'), 'meteorField casts sun shadows & avoids flat wash-out');
-  assert.ok(mfSrc.includes('radialSlide') && mfSrc.includes('rollVortex'), 'meteorField physically advects 3D sweep eddies radially outward from ground zero');
+  // The sweep is the 3D fluid grid itself, not a 2.5D sheet with a shader-made height profile.
+  assert.ok(mfSrc.includes('vec4 meteorVolAt(') && !mfSrc.includes('tMeteorField') && !/radialSlide|rollVortex|buoyLift/.test(mfSrc),
+    'meteorField raymarches the 3D dust volume; no 2.5D layers or shader-made sweep motion');
 
   const measureArchetype = size => {
     const { ctx, sim, fx, ledger } = fixture(t, false);
@@ -1169,8 +1180,11 @@ test('kinetic meteor grammar (Option 1+2): 45-deg ejecta curtain, oblique vapor 
   const mfSrc = await readFile(new URL('../src/post/meteor-field.js', import.meta.url), 'utf8');
   const pipeSrc = await readFile(new URL('../src/post/pipeline.js', import.meta.url), 'utf8');
   // 1) Shader locks: 45-deg hollow ejecta curtain + oblique vapor jet + crater rays, zero nuclear round ashBall.
-  assert.ok(mfSrc.includes('ejectaCurtain') && mfSrc.includes('jetAxis') && mfSrc.includes('rayField') && mfSrc.includes('butterflyMod'),
-    'meteorField renders kinetic ejecta curtain, vapor jet, and crater-ray butterfly sweep');
+  const solverSrc = await readFile(new URL('../src/disaster/meteor-field.js', import.meta.url), 'utf8');
+  assert.ok(mfSrc.includes('ejectaCurtain') && mfSrc.includes('jetAxis'),
+    'meteorField renders kinetic ejecta curtain and vapor jet');
+  assert.ok(/float spread\(vec2 xz, vec2 rd, int s\)/.test(solverSrc) && solverSrc.includes('bfly'),
+    'the dust solver drives an irregular, downrange-biased (butterfly) sweep with an uprange forbidden zone');
   assert.ok(mfSrc.includes('uMeteorFieldDir[3]') && !mfSrc.includes('ashBall'),
     'meteorField uses per-slot entry direction and retired symmetric nuclear ashBall');
   assert.ok(pipeSrc.includes('machGround') && pipeSrc.includes('uMeteorFieldDir'),
@@ -1200,4 +1214,21 @@ test('kinetic meteor grammar (Option 1+2): 45-deg ejecta curtain, oblique vapor 
   const meanDown = down.reduce((a, p) => a + Math.hypot(p.vx, p.vz), 0) / down.length;
   const meanUp = up.reduce((a, p) => a + Math.hypot(p.vx, p.vz), 0) / up.length;
   assert.ok(meanDown > meanUp * 1.30, `oblique butterfly sweep throws far stronger downrange (${meanDown.toFixed(1)}m vs ${meanUp.toFixed(1)}m)`);
+});
+
+test('repeated strikes from one spot: every launch keeps its fragment trails once the cloud pool saturates', t => {
+  for (const lite of [false, true]) {
+    const { sim, ledger } = fixture(t, lite);
+    const counts = [];
+    for (let n = 0; n < 6; n++) {
+      sim.launch('besar', target, 900 + n);
+      sim.advanceFrame(PROFILES.besar.flight + 1.5);
+      // Fragment wakes of THIS launch: younger than its flight plus 1.5 s.
+      counts.push(ledger.smoke.filter(p => p.kind === WAKE && p.life < WAKE_LIFE - 20 && p.age < PROFILES.besar.flight + 1.5).length);
+    }
+    t.diagnostic(`${lite ? 'lite' : 'desktop'} fragment wakes per launch ${counts}`);
+    assert.ok(counts.every(c => c > 30), `${lite ? 'lite' : 'desktop'} ${counts}`);
+    // Desktop has the room to give every strike the same ribbon (was 1642,219,0,0,...).
+    if (!lite) assert.ok(counts.every(c => c > .8 * counts[0]), `desktop ${counts}`);
+  }
 });

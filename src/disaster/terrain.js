@@ -516,7 +516,9 @@ export function createTerrain(ctx, sim) {
 
   function impact(e) {
     const { x, z, crater: radius, depth } = e;
-    if (scope.disposed || !(radius >= 1 && radius <= 256 && depth > 0)
+    // Sanity bound only: cuts are float uniforms (regional crater 273 since
+    // Alex's tuning; the ?dev slider reaches 500).
+    if (scope.disposed || !(radius >= 1 && radius <= 512 && depth > 0)
       || !Number.isFinite(x + z + depth) || x < west || x > east || z < north || z > south) return;
     syncWaterSurfaces();
     // The GPU cut list is bounded, the launch history is not. Retire

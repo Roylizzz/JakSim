@@ -238,8 +238,8 @@ vec4 cloud(vec2 uv, float chord, int kind) {
   vec3 shadowL = skyFill * (0.40 + 0.60 * upFace) * mix(1.0, 0.52, night);
   vec3 glow = kind == 2 ? vec3(0.0) : fireGlow(vCentre);
   vec3 fireBounce = glow * (0.48 + 0.52 * (1.0 - sunTrans)) * (1.0 - 0.52 * upFace);
-  // Wakes age by the clock, not by their own lifetime: a 16 s fragment wake
-  // and a 70 s main wake of the same age must read as the same soot.
+  // Wakes age by the clock, not by their own lifetime: a fragment wake and
+  // the main wake of the same age must read as the same smoke.
   float tone = kind == 11 ? clamp(vFacing / 45.0, 0.0, 1.0) : t;
   vec3 colour = kind == 2 ? vec3(0.76, 0.86, 0.94) :
     (kind == 1 || kind == 16 ? vec3(0.44, 0.36, 0.28) : mix(vec3(0.075, 0.068, 0.070), vec3(0.36, 0.35, 0.34), tone));
@@ -263,11 +263,18 @@ vec4 cloud(vec2 uv, float chord, int kind) {
     colour += vec3(1.85, .38, .05) * exp(-vFacing * 1.85) * mass * (.12 + .18 * night);
   }
   if (kind == 11) {
-    // Meteor entry smoke trail: dark ablation soot near fresh head -> bright sunlit
-    // condensate/ash ribbon aloft, preserving crisp 3D shadow side vs sunlit crest in every ToD!
-    alpha *= 1.0 - .40 * smoothstep(.08, .88, t);
-    vec3 wakeAlb = mix(vec3(0.095, 0.088, 0.092), vec3(0.52, 0.50, 0.49), smoothstep(0.02, 0.58, tone));
-    colour = wakeAlb * (shadowL * 1.04 + directL * 1.18 + fireBounce);
+    // Meteor entry trail by the clock: dark ablation soot at the head, then
+    // water condensing on the cooling ash turns it white (lit by the same
+    // sun and sky as everything else, so dusk tints it and night keeps it
+    // dark), then it re-evaporates: thins and fades while still widening.
+    float wakeAge = vFacing;
+    alpha *= 1.0 - smoothstep(55.0, 138.0, wakeAge) * (.55 + .45 * smoothstep(.55, 1.0, t));
+    vec3 wakeAlb = mix(vec3(0.095, 0.088, 0.092), vec3(0.46, 0.45, 0.44), smoothstep(0.5, 9.0, wakeAge));
+    float white = smoothstep(8.0, 40.0, wakeAge);
+    wakeAlb = mix(wakeAlb, vec3(0.74, 0.75, 0.77), white);
+    // Bright condensate must not clip: it carries the sky and sun colour
+    // (dusk peach, night dark), so the soot's extra direct gain fades out.
+    colour = wakeAlb * (shadowL * 1.04 + directL * mix(1.18, .86, white) + fireBounce);
     colour += vec3(2.8, .50, .05) * exp(-vFacing * 3.0) * mass * (.18 + .16 * night);
   }
   if (kind == 12) {
@@ -297,10 +304,10 @@ vec4 cloud(vec2 uv, float chord, int kind) {
     vec3 fireC = mix(vec3(1.7,.17,.012), vec3(3.6,1.15,.22), smoothstep(.62,1.25,heat));
     fireC = mix(fireC, vec3(4.8,3.2,1.7), smoothstep(1.35,2.0,heat));
     colour += fireC * min(2.8, heat * heat) * (1. - collar);
-    // Crisp backlit atmospheric condensate for the pileus/vortex collar.
-    vec3 pearl = vec3(.84,.85,.88)*(.55*skyCol + sunCol*sun*.88 + .042);
-    pearl += vec3(.48,.28,.16)*min(1., max(0.,vPos.x));
-    colour = mix(colour,pearl*(.52+.48*sun),collar*.90*(1.-intake));
+    // Dusty cloud-grey atmospheric condensate for the pileus/vortex collar (matches desktop raymarch).
+    vec3 pearl = mix(vec3(.42,.43,.45), vec3(.60,.61,.63), clamp(sun,0.,1.))*(.50*skyCol + sunCol*sun*.76 + .030);
+    pearl += vec3(.34,.19,.10)*min(1., max(0.,vPos.x));
+    colour = mix(colour,pearl*(.46+.54*sun),collar*.90*(1.-intake));
   }
   if (kind == 0 || kind == 11) alpha = 1. - pow(max(0.,1.-alpha), 1.48);
   if (kind == 10) {

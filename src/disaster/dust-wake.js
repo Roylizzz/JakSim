@@ -1,6 +1,7 @@
 import { DataTexture, LinearFilter } from 'three';
 import { arrival, impactEnergy } from './energy.js';
 import { blastFlow, blastWeight, ambientWeight } from './nuclear-blast.js';
+import { nuclearSweepOf } from './nuclear-tuning.js';
 
 const unit = x => Math.max(0, Math.min(1, x));
 const smooth = x => (x = unit(x), x*x*(3-2*x));
@@ -82,11 +83,20 @@ export function createDustWake(ctx, sim, scope, weather, curl, shear = () => 1, 
     // The newest four wakes keep their full, independently advected grids.
     if (fields.length === slots) {
       const old = fields.shift();
-      release?.(old);
+      // A wake the GPU fluid drew never showed: nothing of it to hand on.
+      if (!old.hidden) release?.(old);
     }
     const f = makeField(e, n);
     obstacles(f);
     fields.push(f);
+    dirty = true;
+    return f;
+  }
+  // The GPU fluid (meteor-field.js) draws this burst's sweep: the grid keeps
+  // running for densityAt and the column's foot, but is not drawn.
+  function hide(f, hidden) {
+    if (!f || f.hidden === !!hidden) return;
+    f.hidden = !!hidden;
     dirty = true;
   }
 
@@ -177,12 +187,13 @@ export function createDustWake(ctx, sim, scope, weather, curl, shear = () => 1, 
       const ai = Math.round((x0+i*cell-f.ax0)/cell), aj = Math.round((z0+j*cell-f.az0)/cell);
       at[j*N+i] = ai > 0 && aj > 0 && ai < A-1 && aj < A-1 ? aj*A+ai : -1;
     }
-    const stem = (e.radius || 24)*2.2, life = t/e.lifetime;
+    const K = nuclearSweepOf(e);
+    const stem = (e.radius || 24)*K.feed, life = t/e.lifetime;
     const feeding = 1-smooth((life-.5)/.45);
     const tkeBase = Math.exp(-Math.max(0, behindFront)/(e.energy.duration*8));
     const rs = surgeRadius(e, t), T = surgeTime(e), inner = innerSurge(e,t);
     const innerSpeed = (inner-innerSurge(e,t-dt))/dt;
-    const vs = t < T ? Math.min(e.regional ? 140 : 110, e.reach*SURGE_K/T*Math.max(.05, t/T)**(SURGE_K-1)) : 0;
+    const vs = t < T ? Math.min(K.head, e.reach*SURGE_K/T*Math.max(.05, t/T)**(SURGE_K-1)) : 0;
 
     // Pass 1: velocities, turbulence and blast share per cell (shared by
     // the layers).
@@ -215,7 +226,7 @@ export function createDustWake(ctx, sim, scope, weather, curl, shear = () => 1, 
       }
       const drag = 1-.55*smooth(h/40);
       vx[k] = ux*drag; vz[k] = uz*drag;
-      turb[k] = (tkeBase*(e.regional ? 9 : 7)+.8)*(1+Math.min(2.5, g*1.6));
+      turb[k] = (tkeBase*K.turbulence+.8)*(1+Math.min(2.5, g*1.6));
       f.wb[k] = Math.max(blastWeight(e, Math.max(0, t-arrival(e, d))), .3);
       curl(x, z, t, turb[k], swirl);
       f.sx[k] = swirl[0]; f.sz[k] = swirl[1];
@@ -252,7 +263,7 @@ export function createDustWake(ctx, sim, scope, weather, curl, shear = () => 1, 
         // building over the next seconds, strongest close in.
         const scour = smooth(age/.9)*Math.exp(-Math.max(0, age-3)/(e.energy.duration*5));
         const close = 1-.55*smooth(d/e.reach);
-        const target = (f.supply[s]+f.lost[s])*close*feeding;
+        const target = (f.supply[s]+f.lost[s])*close*feeding*K.dust;
         a += dt*Math.max(0,target-a)*(.21+1.6*scour+.34*foot);
       }
       const b = Math.min(B-1, Math.floor(d*rscale)), up = Math.max(0, f.lift[b]);
@@ -305,13 +316,13 @@ export function createDustWake(ctx, sim, scope, weather, curl, shear = () => 1, 
     const data = texture.image.data;
     u.uDustCount.value = fields.length;
     fields.forEach((f, index) => {
-      const [low, mid, high] = f.layers;
+      const [low, mid, high] = f.layers, show = f.hidden ? 0 : 255;
       u.uDustBox.value[index].set(f.ox, f.e.y, f.oz, f.half);
       for (let k=0; k<n*n; k++) {
         const o = 4*(index*n*n+k);
-        data[o] = Math.round(255*Math.sqrt(low[k]));
-        data[o+1] = Math.round(255*Math.sqrt(mid[k]));
-        data[o+2] = Math.round(255*Math.sqrt(high[k]));
+        data[o] = Math.round(show*Math.sqrt(low[k]));
+        data[o+1] = Math.round(show*Math.sqrt(mid[k]));
+        data[o+2] = Math.round(show*Math.sqrt(high[k]));
         const s = f.at[k], g = s >= 0 && f.known[s] ? f.ground[s] : 0;
         data[o+3] = Math.round(255*unit(.5+g/(f.half*.42)));
       }
@@ -335,5 +346,5 @@ export function createDustWake(ctx, sim, scope, weather, curl, shear = () => 1, 
     dirty = false;
   }
   scope.trackCleanup(() => { if (texture && u.tDustWake.value === texture) u.tDustWake.value = null; });
-  return { start, step, render, reset, densityAt, fields };
+  return { start, hide, step, render, reset, densityAt, fields };
 }

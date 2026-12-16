@@ -1,5 +1,6 @@
 import { rng } from './random.js';
 import { CROWN } from './vfx-view.js';
+import { nuclearCloudOf, nuclearRoll } from './nuclear-tuning.js';
 
 const tau = Math.PI * 2;
 // Live thermal columns by event, read by optics to light the city.
@@ -61,7 +62,7 @@ export function circulate(p, dt, tick, weather, shear, reduced) {
   if (role === 0) {
     // Base: dust spirals in toward the foot and starts to climb.
     const u = (level + c.feed * .6) % 1;
-    const R = e.crater * .5 + c.stemR * 1.6;
+    const R = e.crater * .72 + c.stemR * 2.2;
     r = (R * (1.25 - .9 * u) + c.span * .06 * Math.sin(spin)) * (1 + wob);
     y = c.stemR * (.15 + .9 * u * u) + e.depth * -.3 * (1 - u);
     az += 1.6 * u;
@@ -96,10 +97,10 @@ export function circulate(p, dt, tick, weather, shear, reduced) {
       r = inner + (outer - inner) * (.15 + .7 * across);
       y = (c.ringY ?? c.collarY) + (c.ringBulge || 0) * Math.exp(-((r / Math.max(1, c.ringBulgeR || 1)) ** 2)) + tube * .35 * turn;
       p.radius = Math.max(tube * 1.5, (outer - inner) * .24) * width;
-      // Thermodynamic vaporization: inner hot rim & outer thin skirt evaporate first.
-      const edgeBias = across < .22 ? .28 * (1 - across / .22) : across > .72 ? .22 * ((across - .72) / .28) : 0;
-      const evap = smooth(((c.ringEvap || 0) + edgeBias - .18 - .48 * jitter) / .34);
-      p.intensity = (c.ringOn || 0) * (c.ringMass ?? 0) * c.source * (1 - evap) / (1 + .45 * grow);
+      // Thermodynamic vaporization: inner hot rim & outer thin skirt thin smoothly first.
+      const edgeBias = across < .22 ? .24 * (1 - across / .22) : across > .72 ? .18 * ((across - .72) / .28) : 0;
+      const evap = smooth(((c.ringEvap || 0) + edgeBias - .22 - .44 * jitter) / .42);
+      p.intensity = (c.ringOn || 0) * (c.ringMass ?? 0) * c.source * (1 - .82 * evap) / (1 + .45 * grow);
       intake = .99 * (1 - (c.collarWhite ?? 1));
       shade = .82 + .16 * turn;
       heat = c.glow * .18 + c.ember * .12;
@@ -170,24 +171,27 @@ export function circulate(p, dt, tick, weather, shear, reduced) {
 // Advance independently of sprite-pool eviction so a later event cannot
 // freeze an older raymarched cloud.
 export function advanceColumn(c,t,dt,tick,weather,shear) {
-  const { e } = c, scale = e.altitude;
+  const { e } = c, scale = e.altitude, K = nuclearCloudOf(e);
+  // Re-rolled when the ranges are edited, so a ?dev replay shows the change.
+  if (!c.dice || c.dice.k !== K.stemMin + 7 * K.stemMax + 13 * K.layerMin + 17 * K.layerMax)
+    c.dice = { ...nuclearRoll(e), k: K.stemMin + 7 * K.stemMax + 13 * K.layerMin + 17 * K.layerMax };
   if (c.tick !== tick) {
     c.tick = tick;
     weather(c);
-    c.heat *= Math.exp(-dt * (.095 + .04 * c.rain));
+    c.heat *= Math.exp(-dt * (K.heatDecay + .04 * c.rain));
     // Phase 1: Blazing hemispherical detonation dome sits flush on ground zero
     // (~2.3s localized / ~3.2s regional) before buoyant lift-off draws up the
     // stem and rolls the cap into a toroidal mushroom.
-    const domeDur = e.regional ? 3.2 : 2.3;
+    const domeDur = Math.max(.1, K.domeDur);
     c.domeHold = 1 - smooth((t - domeDur * .55) / (domeDur * 1.15));
     const liftDrive = .22 + .78 * smooth((t - domeDur * .35) / (domeDur * .95));
     // Buoyancy relative to the neutral level (height 1): momentum carries
     // the head past it (overshoot), the stable layer above pushes it back.
     const above = Math.max(0, c.height - 1);
-    c.speed += dt * (.088 * c.growth * c.heat * liftDrive * (1 - c.height) - .9 * above - .34 * c.speed - 2 * c.speed * Math.abs(c.speed));
+    c.speed += dt * (K.lift * c.growth * c.heat * liftDrive * (1 - c.height) - .9 * above - .34 * c.speed - 2 * c.speed * Math.abs(c.speed));
     c.height = Math.min(1.16, c.height + c.speed * dt);
     // At the neutral level the plume can only go sideways: the umbrella.
-    c.spread += dt * scale * .026 * Math.exp(-c.spread/(scale*.24)) * smooth((c.height - .82) / .18) * (.4 + .6 * c.heat);
+    c.spread += dt * scale * K.umbrella * Math.exp(-c.spread/(scale*.24)) * smooth((c.height - .82) / .18) * (.4 + .6 * c.heat);
     // A continuously fed base relaxes toward the moving air, while the
     // older material above it integrates the full wind history.
     const spin = c.phase + t*.36;
@@ -202,17 +206,18 @@ export function advanceColumn(c,t,dt,tick,weather,shear) {
     c.dz += (wind * (c.wz+c.twist*c.wx) - c.dz) * blend;
     c.x += c.dx * dt;
     c.z += c.dz * dt;
-    // The ring spins fast while hot, then slows as it cools and mixes.
-    c.rotation += dt * (.12 + 1.1 * c.heat) * (e.regional ? .78 : 1);
-    // Feeding: material keeps climbing the stem, fastest while it is hot.
-    c.feed += dt * (.035 + .9 * c.speed + .05 * c.heat);
+    // The ring spins fast while hot, then settles into steady residual vortex roll.
+    c.rotation += dt * (.20 + 1.1 * c.heat) * K.spin;
+    // Feeding: buoyant core keeps climbing the stem throat continuously (never
+    // stalling or reversing when head overshoot makes c.speed briefly negative).
+    c.feed += dt * (.16 + 1.05 * Math.max(0, c.speed) + .38 * c.heat + .22 * c.domeHold);
     c.source = (1 - unit((t / e.lifetime - .54) / .44)) * (1 - .38 * c.rain);
     // Sedov-like fireball dome growth (~t^0.42): snaps explosively to a massive
     // blazing hemisphere on ground zero before buoyancy lifts it off.
-    const ignition = (e.radius || 24) * (e.regional ? 4.2 : 4.35) * Math.pow(-Math.expm1(-t * (e.regional ? 2.6 : 3.1)), .44);
+    const ignition = (e.radius || 24) * K.fireball * Math.pow(-Math.expm1(-t * K.fireballRate), .44);
     c.span = ignition + scale * (.51 * c.growth * c.height + .12 * Math.sqrt(t / e.lifetime));
     // Toroidal roll-up & stem suction start ONLY as the glowing dome detaches.
-    c.roll = smooth((t - domeDur * .72) / (e.regional ? 5.8 : 4.8));
+    c.roll = smooth((t - domeDur * .72) / Math.max(.1, K.roll));
     c.wide = c.span*(1+(c.breadth-1)*c.roll) + c.spread;
     c.flat = c.span / c.wide;
     // Head centre, minor (tube) radius of the ring, column radius.
@@ -221,7 +226,7 @@ export function advanceColumn(c,t,dt,tick,weather,shear) {
     // reads as an incandescent hemisphere grounded on the city, then rise cleanly.
     c.capY = scale * c.height + c.span * (.12 - .02 * c.roll);
     c.top = c.capY + Math.max(c.minor, c.span * .46 * (1 - c.roll));
-    c.stemR = c.span * ((e.regional ? .19 : .168) + .055 * c.heat) * (c.roll * Math.sqrt(Math.max(0, c.roll)));
+    c.stemR = c.span * (c.dice.stem + .055 * c.heat) * Math.pow(Math.max(0, c.roll), 1.05);
     // Keep this shoulder anchor in step with mushField in post/dust-wake.js.
     c.collarY = c.capY - .9*c.minor - c.stemR*(.72 + .08*Math.sin(c.phase+c.feed*2.2));
     // Condensation layer (tight pileus -> curled vortex collar -> thermodynamic vaporization).
@@ -233,7 +238,7 @@ export function advanceColumn(c,t,dt,tick,weather,shear) {
     //    radiation re-warm the parcel above dew point so all liquid condensate vaporizes
     //    completely (faster in dry air, slower in humid/rainy air) while drifting downwind
     //    at true layer-altitude wind shear.
-    const layer = scale * (e.regional ? .76 : .74);
+    const layer = scale * c.dice.layer;
     const headTop = c.capY + c.minor, headR = c.wide * .57 + .5 * c.minor;
     const near = headTop - (layer - 1.25 * c.minor);
     if (c.ringT0 == null && near > 0 && c.roll > .25) {
@@ -257,6 +262,7 @@ export function advanceColumn(c,t,dt,tick,weather,shear) {
       c.ringOut = Math.max(c.ringTube * 2, headR * .52);
       c.ringBulge = 0;
       c.ringBulgeR = Math.max(1, headR * .85);
+      c.ringBand = c.ringBaseOut = undefined;
     } else {
       const rAge = Math.max(0, t - c.ringT0);
       const refR = Math.max(c.ringBaseR || headR, headR * .92);
@@ -271,41 +277,63 @@ export function advanceColumn(c,t,dt,tick,weather,shear) {
       c.collarDZ += dt * layerWind * (c.wz + c.twist * c.wx * .5);
       const liftY = (1 - cleared) * .22 * c.minor * smooth(rAge / 2.2) - cleared * .16 * c.minor * smooth((rAge - 4) / 14);
       c.ringY = layer + liftY;
-      // Bounded divergent vortex outflow: accelerates during punch-through, decays via drag.
-      const outPush = pen * (1 - cleared * .85) * (e.regional ? 15 : 11);
+      // Divergent vortex outflow: a push during punch-through that drag decays,
+      // then the cleared ring keeps widening outward along the humid layer as
+      // wind & turbulent mixing stretch, dilute and evaporate it continuously
+      // until it dissolves cleanly into thin air.
+      const outPush = pen * (1 - cleared * .85) * K.ringPush;
       c.ringVel = (c.ringVel || 0) * Math.exp(-dt * .48) + outPush * dt;
-      c.ringSpread = Math.min(refR * .48, (c.ringSpread || 0) + c.ringVel * dt);
+      const windSpd = Math.hypot(c.wx || 0, c.wz || 0);
+      const windMix = 1 + .06 * Math.min(12, windSpd);
+      const drift = K.ringGrow * cleared * (0.48 + 0.52 * (1 - .45 * (c.ringEvap || 0))) * windMix / (1 + rAge / 115);
+      // Smoothly decelerate only as it approaches ringMax so widening stays continuous during fade-out.
+      const room = Math.max(1, refR * Math.max(K.ringBase, K.ringMax) - refR * K.ringBase);
+      const rem = Math.max(0, 1 - (c.ringSpread || 0) / room);
+      c.ringSpread = Math.min(room, (c.ringSpread || 0) + (c.ringVel + drift) * dt * Math.pow(rem, .65));
       c.collarGrow = unit(c.ringSpread / Math.max(1, refR * .48));
-      // Tight pileus before punch (~0.52..0.94 headR), bounded collar after (~1.16..1.52 headR).
+      // Tight pileus before punch (~0.52..0.94 headR), widening vortex collar after.
       const pileusOut = headR * (.52 + .42 * smooth(rAge / 2.4));
       c.ringHole = Math.max(c.ringHole || 0, pen * headR * .86);
-      c.ringIn = c.ringHole + c.ringSpread * .42;
-      c.ringTube = c.minor * (.19 + .07 * pen) * (1 - .38 * (c.ringEvap || 0));
-      const collarOut = Math.max(c.ringIn + 2.1 * c.ringTube, headR * 1.14 + c.ringSpread);
-      c.ringOut = Math.min(headR * 1.56, pileusOut * (1 - pen) + collarOut * pen);
+      c.ringTube = c.minor * (.19 + .07 * pen) * (1 - .32 * (c.ringEvap || 0)) * K.ringTube;
+      // Band width is fixed at punch-through scale; the ring's radius keeps widening.
+      let band = Math.max(c.ringTube * 2.4, refR * K.ringBand);
+      if (cleared > .5) band = c.ringBand ??= band;
+      const baseOut = c.ringBand ? (c.ringBaseOut ??= refR * K.ringBase) : refR * K.ringBase;
+      const collarOut = baseOut + c.ringSpread;
+      c.ringOut = pileusOut * (1 - pen) + collarOut * pen;
+      // An unbroken pileus veil until the head punches through.
+      c.ringIn = Math.max(c.ringHole * (1 - cleared), (c.ringOut - band) * pen);
       c.ringOut = Math.max(c.ringIn + Math.max(2, c.ringTube * 1.6), c.ringOut);
-      // Thermodynamic condensation/vaporization balance:
-      // Condenses during active adiabatic lifting; re-evaporates once cap passes due to
-      // adiabatic subsidence, dry entrainment, and fireball thermal radiation.
-      const condRate = (1 - cleared * .92) * (.85 + .45 * hum) * (.35 + .65 * smooth(rAge / .7));
-      const evapTau = (e.regional ? 42 : 28) * hum;
-      const evapRate = (cleared * (1.05 + .45 * c.glow) + .10 * pen) / Math.max(8, evapTau);
-      if (cleared < .85) c.ringMass = unit((c.ringMass || 0) + dt * (.68 * condRate * (1 - (c.ringMass || 0)) - evapRate * .45));
-      else c.ringMass = unit((c.ringMass || 0) - dt * evapRate * (1.0 + .55 * (1 - (c.ringMass || 0))));
-      c.ringEvap = unit((c.ringEvap || 0) + dt * evapRate * (cleared > .2 ? .95 : .18));
-      if (cleared > .25 && c.ringEvap > .5 && c.ringMass < .004) { c.ringMass = 0; c.ringEvap = 1; }
+      // Thermodynamic condensation/vaporization balance coupled with radial dilution
+      // and wind entrainment: widens + shifts downwind + thins continuously to 0.
+      const condRate = (1 - cleared * .94) * (.85 + .45 * hum) * (.35 + .65 * smooth(rAge / .7));
+      const evapTau = K.evapTau * hum;
+      const evapRate = (cleared * (1.12 + .35 * c.glow) * windMix + .08 * pen) / Math.max(8, evapTau);
+      const prevMass = c.ringMass || 0;
+      if (cleared < .85) {
+        c.ringMass = unit(prevMass * Math.exp(-dt * evapRate * .42) + dt * .72 * condRate * (1 - prevMass));
+        c.ringEvap = unit((c.ringEvap || 0) + dt * evapRate * (cleared > .2 ? .45 : .10) * (1 - (c.ringEvap || 0)));
+      } else {
+        // Pure first-order exponential decay; ringEvap tracks the exact evaporated water
+        // fraction (mass conservation: ringMass + ringEvap -> 1 smoothly with zero snap).
+        c.ringMass = prevMass * Math.exp(-dt * evapRate * 1.55);
+        c.ringEvap = unit(Math.max(c.ringEvap || 0, 1 - c.ringMass));
+      }
+      if (cleared > .5 && c.ringMass < .0004) c.ringMass = 0;
       c.collarAge = c.ringEvap;
       c.collarWhite = 1;
-      const appear = smooth(rAge / 1.8);
-      const vanish = smooth(c.ringMass / .16) * (1 - smooth((c.ringEvap - .82) / .18));
-      c.ringOn = appear * vanish;
+      const appear = smooth((rAge - K.ringDelay) / Math.max(.05, K.ringFade));
+      // Mass conservation on a widening circumference: optical density falls continuously
+      // as both circumference grows (baseOut / ringOut) AND liquid condensate evaporates!
+      const spreadDilute = Math.min(1, baseOut / Math.max(1, c.ringOut));
+      c.ringOn = appear * Math.pow(unit(c.ringMass), .68) * (.22 + .78 * spreadDilute);
       // Smooth upward dome bulge of the pileus while draped over the emerging head.
       c.ringBulge = Math.max(0, headTop + c.minor * .65 - layer) * (1 - pen);
       c.ringBulgeR = headR * .92;
     }
     // Incandescence: blazing plasma during dome hold, bright molten orange through lift-off,
     // lingering deep red embers inside occluded folds long after.
-    c.glow = Math.max(c.domeHold, Math.exp(-Math.max(0, t - domeDur * .4) / (e.regional ? 24 : 18)));
-    c.ember = .38 * Math.exp(-t / (e.regional ? 95 : 65));
+    c.glow = Math.max(c.domeHold, Math.exp(-Math.max(0, t - domeDur * .4) / Math.max(.1, K.glowTau)));
+    c.ember = .38 * Math.exp(-t / Math.max(.1, K.emberTau));
   }
 }

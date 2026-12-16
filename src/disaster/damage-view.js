@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CELL, ENVELOPE, FID_PAGES, WIDTH, damageUniforms, envelopeClass, packSeed } from './damage-gpu.js';
+import { meteorFellRadius, meteorThermalRadius } from './energy.js';
 
 const PAGE = 16 * CELL;
 const roundY = y => Math.max(0, Math.min(65535, Math.round((y + 128) * 64)));
@@ -251,14 +252,14 @@ export function createDamageView(ctx, sim) {
       // Primary meteors use 0.44..0.85 (directional kinetic blast push, topple & crater scorch).
       const strength = e.nuclear ? (e.regional ? 1.35 : 1)
         : e.secondary ? .22 : e.size === 'raksasa' ? .85 : e.size === 'besar' ? .64 : .44;
-      const flat = e.nuclear ? flatRadius(e) : e.reach * (e.size === 'raksasa' ? .68 : e.size === 'besar' ? .62 : .56);
+      const flat = e.nuclear ? flatRadius(e) : meteorFellRadius(e);
       const hv = Math.hypot(e.vx || 0, e.vz || 0), v3 = Math.hypot(e.vx || 0, e.vy || 0, e.vz || 0);
       const skew = !e.nuclear && v3 > 0 ? Math.min(1, hv / v3) : 0;
       u.uBlastDir.value[n].set(hv > 1e-3 ? e.vx / hv : 1, hv > 1e-3 ? e.vz / hv : 0, skew, e.crater || 0);
       u.uDamageFront.value[n].set(e.nuclear ? Math.max(0, sim?.wave?.(e) ?? 0) : Math.max(0, sim?.wave?.(e) ?? 0), flat, strength, (sim?.time ?? 0) - (e.time ?? 0));
       // Thermal fluence outruns the blast: third-degree-burn range is ~1.6-1.7x
       // the 5 psi range for small to mid yields (Glasstone & Dolan 1977, ch. 7).
-      u.uDamageBlast.value[n++].set(e.x, e.z, e.reach, e.nuclear ? e.reach * THERMAL_REACH : e.reach * .45);
+      u.uDamageBlast.value[n++].set(e.x, e.z, e.reach, e.nuclear ? e.reach * THERMAL_REACH : meteorThermalRadius(e));
     }
     u.uDamageBlastN.value = n;
   }

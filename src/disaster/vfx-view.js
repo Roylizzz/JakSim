@@ -5,14 +5,18 @@ import { vertexShader, fragmentShader } from './vfx-shader.js';
 
 export const SMOKE = 0, DUST = 1, MIST = 2, FLAME = 3, SPARK = 4, SPRAY = 5, FIREBALL = 10, WAKE = 11, SURGE = 12, CROWN = 14;
 const ROCK = 6, PLASMA = 7, FRONT = 8, HALO = 9, BOW = 13, LAST_WAVE = 15, FINES = 16;
-const INITIAL_BODIES = 8 * (1 + Math.max(...Object.values(PROFILES).map(p => p.fragments)));
+const INITIAL_BODIES = 8 * (1 + Math.max(...Object.values(PROFILES).map(p => Math.max(p.fragments, p.fragmentsMax ?? 0))));
 const SEGMENTS = 80, STRIDE = 12;
 const fieldHidden = p => p.sheetFlash?.visual || !!p.sheet?.visual;
 
-// Crosswind variance grows with elapsed time, independent of the
-// meteor diameter. Pass the same radius to shading and the LOD budget.
+// Crosswind variance grows with elapsed time, independent of the meteor
+// diameter: diffusive at first (variance ~ t), then the trail is caught by
+// ever larger eddies and spreads faster (Richardson, variance ~ t^2 here,
+// kept gentle for a diorama). Pass the same radius to shading and the LOD
+// budget; post/meteor-field.js uses the same law for the in-dust trail.
+export const WAKE_SPREAD = Object.freeze({ k1: 3.2, k2: .022 });
 export function wakeRadius(p) {
-  return Math.sqrt((.85 * p.radius) ** 2 + 1.6 * p.age);
+  return Math.sqrt((.85 * p.radius) ** 2 + WAKE_SPREAD.k1 * p.age + WAKE_SPREAD.k2 * p.age * p.age);
 }
 
 function stone() {

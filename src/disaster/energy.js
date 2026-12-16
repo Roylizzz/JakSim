@@ -9,6 +9,14 @@ const clamp01 = x => Math.min(1, Math.max(0, x));
 // 0 for a kecil primary, 1 for a raksasa; fragments fall below 0.
 export const sizeOf = e => e.nuclear ? (e.regional ? 1 : .62) : Number.isFinite(e.crater) ? clamp01((e.crater - 19) / 83) : .36;
 
+// One footprint per meteor strike, shared by every responder so the city
+// answers the sweep the same way at every size: whatever the ground sweep
+// crosses is felled (GPU forest in damage-view.js, CPU records in
+// vegetation.js); inside the thermal zone near the crater foliage browns to
+// char and trees catch, standing or down.
+export const meteorFellRadius = e => e.reach * .95;
+export const meteorThermalRadius = e => Math.max((e.crater || 19) * 2.4, e.reach * (.42 + .30 * sizeOf(e)));
+
 export function impactEnergy(e) {
   const s = sizeOf(e), base = e.strength ?? 1;
   const v = Math.hypot(e.vx || 0, e.vy || 0, e.vz || 0);

@@ -1,4 +1,5 @@
 import { arrival, impactEnergy, peakPressure } from './energy.js';
+import { nuclearSweepOf } from './nuclear-tuning.js';
 
 // Surface-burst blast flow, independent of the meteor curtain. One radial
 // velocity field drives every dust parcel:
@@ -7,14 +8,15 @@ import { arrival, impactEnergy, peakPressure } from './energy.js';
 //   afterwind once the fireball rises, air is drawn back toward ground zero
 //             along the surface and up into the stem;
 //   updraft   inside the stem radius the inflow turns upward.
-// Gameplay tuning, not a hydrocode, but continuous in space and time.
+// Gameplay tuning, not a hydrocode, but continuous in space and time. The
+// numbers live in nuclear-tuning.js SWEEP (the ?dev panel edits them).
 
 const unit = x => Math.max(0, Math.min(1, x));
 const smooth = x => (x = unit(x), x * x * (3 - 2 * x));
 
 export function blastFlow(e, x, z, t, out) {
   const dx = x - e.x, dz = z - e.z, d = Math.max(1, Math.hypot(dx, dz));
-  const E = e.energy ??= impactEnergy(e);
+  const E = e.energy ??= impactEnergy(e), K = nuclearSweepOf(e);
   const behind = t - e.time - arrival(e, d);
   let radial = 0, up = 0;
   if (behind > 0) {
@@ -23,16 +25,17 @@ export function blastFlow(e, x, z, t, out) {
     // Blocks, avenues and open ground pass the flow unevenly: the surge
     // reaches further along some bearings, so its edge is never a circle.
     const th = Math.atan2(dz, dx), ph = (e.seed || 0) * .7;
-    const lobes = 1 + .22 * Math.sin(3 * th + ph) + .14 * Math.sin(7 * th + 2.3 * ph) + .08 * Math.sin(13 * th - ph);
-    const vmax = (e.regional ? 110 : 80) * lobes;
+    const lk = K.lobes / .22;
+    const lobes = 1 + lk * (.22 * Math.sin(3 * th + ph) + .14 * Math.sin(7 * th + 2.3 * ph) + .08 * Math.sin(13 * th - ph));
+    const vmax = K.surge * Math.max(.1, lobes);
     radial = vmax * Math.min(1, peakPressure(e, x, z)) * Math.exp(-behind / E.duration) * Math.min(1, behind * 10);
   }
-  const age = t - e.time, stem = (e.radius || 24) * 2.2;
-  const draw = smooth((age - E.travel * 1.1) / 6) * Math.exp(-Math.max(0, age - E.travel * 1.1) / (e.regional ? 110 : 70));
+  const age = t - e.time, stem = (e.radius || 24) * K.feed;
+  const draw = smooth((age - E.travel * K.drawDelay) / 6) * Math.exp(-Math.max(0, age - E.travel * K.drawDelay) / Math.max(1, K.drawLife));
   if (draw > 0) {
     const reachIn = unit(1.15 - d / e.reach);
-    radial -= (e.regional ? 22 : 15) * draw * reachIn * Math.min(1, (stem / d) ** .45) * smooth(d / stem);
-    up = (e.regional ? 18 : 13) * draw * Math.exp(-((d / (stem * 1.4)) ** 2));
+    radial -= K.inflow * draw * reachIn * Math.min(1, (stem / d) ** .45) * smooth(d / stem);
+    up = K.updraft * draw * Math.exp(-((d / (stem * 1.4)) ** 2));
   }
   out.x = radial * dx / d;
   out.z = radial * dz / d;

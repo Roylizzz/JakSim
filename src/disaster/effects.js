@@ -4,35 +4,44 @@ import { dustArrival, sizeOf } from './energy.js';
 import { meteorDustPlan, meteorDustWind, createDustSheet, advanceDustSheet, createLastWave, advanceLastWave } from './meteor-dust.js';
 import { createDustWake } from './dust-wake.js';
 import { createMeteorField } from './meteor-field.js';
+import { PROFILES } from './meteor.js';
 import { seedThermal, circulate, advanceColumn } from './nuclear-cloud.js';
 import { writeScars } from './nuclear-blast.js';
+import { nuclearSweepOf } from './nuclear-tuning.js';
 import { craterUniforms } from './crater-shader.js';
 import { createVfxView, CROWN, DUST, FIREBALL, FLAME, MIST, SMOKE, SPARK, SPRAY, WAKE, SURGE } from './vfx-view.js';
 
 const TAU = Math.PI * 2;
 // An entry wake is a column of soot and condensate kilometres long. It hangs,
 // shears downwind and thins out over minutes, not seconds.
-export const WAKE_LIFE = 70;
+export const WAKE_LIFE = 140;
 const WAKE_RESPONSE = .92; // relaxation rate toward the local air velocity, per second
 // Fragment wakes hang for over half a minute, thinner than the main wake.
-const WAKE_SECONDARY_LIFE = 36;
+// Fragment ribbons hang as long as the parent trail (Alex: same trail); kept
+// under WAKE_LIFE - 20 so the pools still tell primary from fragment.
+const WAKE_SECONDARY_LIFE = 110;
 // Crater haze: settling dust and smoulder trapped below the rim.
 export const HAZE_LIFE = 150;
 const saturate = x => Math.min(1, Math.max(0, x));
 
 // Keep the ledger arrays dense. A particle has exactly one owner, even at saturation.
+// Several pools may share one live array (each particle returns to its own
+// pool, and count is the pool's own share of it).
 function pool(live, capacity) {
-  const free = Array.from({ length: capacity }, (_, slot) => ({
+  const P = { live, capacity, count: 0, add, remove, reset };
+  const free = Array.from({ length: capacity }, (_, slot) => Object.defineProperty({
     slot, kind: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wz: 0, rain: 0,
     heat: 0, radius: 0, age: 0, life: 0, seed: 0, intensity: 0, next: 0, event: null, entityId: null,
     sweep: null, sheet: null, sheetFlash: null, lastWave: null,
     coarse: false, vent: false, birthX: 0, birthY: 0, birthZ: 0, haze: 0, cx: 0, cz: 0, spread: 0,
     tier: 0, windScale: 1, plumeLife: 38, buoy: 1.4, cadence: 1, capH: 140, sizeK: 0, fuelKind: 'building',
-  }));
+  // Not enumerable: ledger snapshots (structuredClone, deepEqual) see particles only.
+  }, 'home', { value: P }));
   function add() {
     const p = free.pop();
     if (p) {
       live.push(p);
+      P.count++;
       p.coarse = p.vent = false;
       p.birthX = p.birthY = p.birthZ = p.spread = 0;
       p.heat = p.age = p.next = p.wx = p.wz = p.rain = p.haze = p.cx = p.cz = 0;
@@ -44,14 +53,16 @@ function pool(live, capacity) {
     const p = live[i], last = live.pop();
     if (i < live.length) live[i] = last;
     p.event = p.entityId = p.sweep = p.lastWave = p.sheet = p.sheetFlash = null;
-    free.push(p);
+    p.home.count--;
+    p.home.free.push(p);
   }
   function reset() {
     while (live.length) remove(live.length - 1);
     // Restore the original stagger of weather samples on replay.
     free.sort((a, b) => a.slot - b.slot);
   }
-  return { live, capacity, add, remove, reset };
+  P.free = free;
+  return P;
 }
 
 // Fuel load by structural archetype: timber roofs and shophouse contents burn,
@@ -118,15 +129,19 @@ export function createEffects(ctx, sim) {
   root.userData.dyn = true;
   const lite = ctx.CFG?.mobileLite;
   const clouds = pool(sim.ledger.smoke, lite ? 512 : 2560);
+  // Entry trails have their own slots in the same smoke ledger: crater smoke,
+  // sheets and dust never starve a new strike's trail, and repeated strikes
+  // from one spot each draw theirs (only older trails give way).
+  const trails = pool(sim.ledger.smoke, lite ? 384 : 2048);
   const motes = pool([], lite ? 448 : 1280);
   const fires = pool(sim.ledger.fires, lite ? 48 : 144);
   const fronts = pool([], 12);
   const vents = pool([], lite ? 32 : 96);
-  const capacity = clouds.capacity + motes.capacity + fires.capacity;
+  const capacity = clouds.capacity + trails.capacity + motes.capacity + fires.capacity;
   const view = createVfxView(ctx, root, scope, capacity, fronts.capacity);
   ctx.scene.add(root);
   const wind = [0, 0], eddy = [0, 0], blast = {}, sweepWind = {};
-  let tick = 0, serial = 0;
+  let tick = 0, serial = 0, lastLaunch = -Infinity;
   const meteorField = createMeteorField(ctx, sim, scope, weather);
   const wake = createDustWake(ctx,sim,scope,weather,curlNoise,windShear,releaseWake);
   const burning = new Set(), exposed = new Map();
@@ -139,7 +154,7 @@ export function createEffects(ctx, sim) {
   function scheduleMassFires(e) {
     if (!e.nuclear || e.water || e.secondary) return;
     const rand = rng(e.seed ^ 0x5f3a), R = e.reach * THERMAL_REACH * .8;
-    const want = Math.floor(fires.capacity * MASS_SHARE);
+    const want = Math.floor(fires.capacity * MASS_SHARE * Math.min(1, Math.max(0, e.fires ?? 1)));
     for (let k = 0, tries = 0; k < want && tries < want * 4; tries++) {
       // Area-uniform disc sample, golden-angle spread so sites never clump.
       const q = Math.sqrt((k + .5) / want) * (.92 + .08 * rand()), a = tries * 2.39996 + rand() * .5;
@@ -183,7 +198,7 @@ export function createEffects(ctx, sim) {
   }
 
   function emit(kind, x, y, z, vx, vy, vz, radius, life, intensity) {
-    const p = (kind === SPARK || kind === SPRAY ? motes : clouds).add();
+    const p = (kind === SPARK || kind === SPRAY ? motes : kind === WAKE ? trails : clouds).add();
     if (!p) return;
     p.kind = kind;
     p.x = x; p.y = y; p.z = z;
@@ -411,31 +426,47 @@ export function createEffects(ctx, sim) {
     }
   }
 
-  // During saturation replace spent dust/mist and oldest vent tail puffs before
-  // cutting into ANY meteor's finite entry WAKE trail or active dust sheets.
+  // During saturation replace spent dust/mist and oldest vent tail puffs
+  // before active dust sheets. Entry trails live in their own pool.
   function reserveClouds(count) {
-    while (clouds.live.length > Math.max(0, clouds.capacity - count)) {
-      let oldest = 0, score = -Infinity;
+    while (clouds.count > Math.max(0, clouds.capacity - count)) {
+      let oldest = -1, score = -Infinity;
       for (let i = 0; i < clouds.live.length; i++) {
         const p = clouds.live[i];
+        if (p.home !== clouds) continue;
         const ageF = p.age / Math.max(1e-3, p.life);
-        const primaryWake = p.kind === WAKE && p.life >= 50;
         let guard = 0;
         if (p.kind === CROWN || (p.sheet && p.sheet.density > .01)) guard = 4.8;
-        else if (primaryWake && ageF < .96) guard = 4.2;
         else if (p.kind === FIREBALL && p.age < 2) guard = 3.2;
         else if (p.vent && ageF < .68) guard = 2.1;
         else if (p.kind === DUST && p.haze && ageF < .55) guard = 1.6;
-        else if (primaryWake) guard = 1.9;
         else if (p.vent) guard = .6;
-        else if (p.kind === WAKE) guard = .25;
         const detail = p.kind === CROWN ? (p.event.jitter-.5)*.6 : 0;
         const spent = p.sheet ? .18 - .3 * p.sheet.density
           : ageF + (p.kind === DUST && !p.haze ? .35 : 0);
         const faded = detail + spent - guard;
         if (faded > score) { score = faded; oldest = i; }
       }
+      if (oldest < 0) return;
       clouds.remove(oldest);
+    }
+  }
+
+  // Trails laid before the latest launch go first, then the most spent; a
+  // primary trail's first 66 s outlasts fragment ribbons of the same strike.
+  function reserveTrails(count) {
+    while (trails.count > Math.max(0, trails.capacity - count)) {
+      let oldest = -1, score = -Infinity;
+      for (let i = 0; i < trails.live.length; i++) {
+        const p = trails.live[i];
+        if (p.home !== trails) continue;
+        const primary = p.life >= WAKE_LIFE - 20;
+        const faded = (sim.time - p.age < lastLaunch - 1e-6 ? 4 : 0) + p.age / Math.max(1e-3, p.life)
+          - (primary && p.age < 66 ? 1 : 0);
+        if (faded > score) { score = faded; oldest = i; }
+      }
+      if (oldest < 0) return;
+      trails.remove(oldest);
     }
   }
 
@@ -471,7 +502,7 @@ export function createEffects(ctx, sim) {
         emit(splash ? MIST : jet ? SMOKE : DUST, x, e.y, z, dx * speed, lift, dz * speed,
           radius, (splash ? 3 : jet ? 14 : 8) * (0.65 + rand()), jet ? 1 : 0.83);
       }
-      for (let j = 0; j < (e.nuclear ? (i%4 === 0 ? 3 : 0) : 5); j++) {
+      for (let j = 0; j < (e.nuclear ? (i%4 === 0 ? 3 : 0) : Math.round(5 * (PROFILES[e.size]?.sparks ?? 1))); j++) {
         const v = force * (3 + rand() * 12) * bias;
         const vy = force * (1 + rand() * (splash ? 8 : 6));
         const dir = a + rand() * 0.12;
@@ -486,20 +517,32 @@ export function createEffects(ctx, sim) {
       columns.push(column);
       const full = Math.floor((ctx.GRADE?.uniforms?.uMush?.value.length ?? 0)/8);
       if (columns.length > full) columns[columns.length-1-full].volume = false;
-      wake.start(e);
+      const ground = wake.start(e);
+      // Desktop: the base surge and afterwind run in the 3D dust fluid
+      // (nuclear-volume.js). Handed back to the 2.5D grid if another strike
+      // takes the slot early; at the fluid's own end of life it stays gone.
+      if (ground && !e.secondary) {
+        const life = Math.min(nuclearSweepOf(e).life, e.lifetime ?? Infinity);
+        meteorField.start(e, { set visual(v) { wake.hide(ground, v || sim.time - e.time >= life - 1e-3); } });
+      }
     }
     if (wet) return;
     if (!e.secondary && !e.nuclear) {
-      meteorField.start(e, sheet);
+      // The 3D dust volume carries the whole sweep when the GPU can run it;
+      // otherwise the sprite carriers draw it.
+      const volume = meteorField.start(e, sheet);
       excavate(e, sheet);
-      curtain(e, bearing, skew, sheet);
-      seedMeteorDust(e, f?.lastWave, sheet);
+      if (!volume) {
+        curtain(e, bearing, skew, sheet);
+        seedMeteorDust(e, f?.lastWave, sheet);
+      }
     }
     // Hot incandescent ejecta rain downrange & around the rim, scaling distinctly per meteor size
     // (small: localized spots; large: spreading downrange clusters; giant: sweeping incendiary rain).
     // Bare asphalt roads never spontaneously burn (fuel comes from buildings, trees, vehicles, props).
     const sE = sizeOf(e);
-    const count = e.nuclear ? 0 : e.secondary ? 1 : (lite ? Math.round(2 + 6 * sE) : Math.round(3 + 13 * sE));
+    const fireK = e.nuclear ? 1 : PROFILES[e.size]?.fires ?? 1;
+    const count = e.nuclear ? 0 : e.secondary ? Math.round(fireK) : Math.round((lite ? 2 + 6 * sE : 3 + 13 * sE) * fireK);
     for (let i = 0; i < count; i++) {
       const a = bearing + (rand() - rand()) * Math.PI * (1.85 - .75 * skew);
       const frac = .12 + .88 * ((i + rand()) / Math.max(1, count));
@@ -523,7 +566,7 @@ export function createEffects(ctx, sim) {
     const dx = b.x - e.x, dz = b.z - e.z;
     const k = 18 * pressure / Math.max(1, Math.hypot(dx, dz));
     const r = Math.min(12, Math.max(2, (b.x1 - b.x0 + b.z1 - b.z0) * 0.12));
-    if (clouds.live.length < clouds.capacity * 0.8) {
+    if (clouds.count < clouds.capacity * 0.8) {
       emit(DUST, b.x, cutY + 1, b.z, dx * k, 3 + state, dz * k, r, 4 + state, pressure);
     }
     const roll = ((Math.imul(seed ^ 0x9e37, 2654435761) >>> 0) % 1000) / 1000;
@@ -567,7 +610,7 @@ export function createEffects(ctx, sim) {
   // Collapse dust: a ground-hugging skirt pushed out of the crush plane,
   // heavier on the downwind side the body is falling toward.
   function billow(x, y, z, width, dx, dz, intensity) {
-    if (clouds.live.length > clouds.capacity * 0.86) return;
+    if (clouds.count > clouds.capacity * 0.86) return;
     const n = lite ? 2 : 4, r = Math.min(14, 2.5 + width * 0.32);
     for (let i = 0; i < n; i++) {
       const a = (serial + i) * 2.39996, ox = Math.cos(a), oz = Math.sin(a);
@@ -579,12 +622,13 @@ export function createEffects(ctx, sim) {
   }
 
   function launch(p) {
+    lastLaunch = sim.time;
     // The shot starts mid-flight. Extend the incoming tangent backwards,
     // including gravity, pre-age the deposit and feather the thin-air end.
     const speed = Math.hypot(p.vx, p.vy, p.vz);
     const span = Math.max(1.25, 24*p.radius/speed);
     const n = Math.ceil(speed*span / (1.02*p.radius));
-    reserveClouds(n);
+    reserveTrails(n);
     p.wake = 0;
     for (let i = 1; i <= n; i++) {
       const f = i/n, age = span*f;
@@ -617,18 +661,20 @@ export function createEffects(ctx, sim) {
       p.wake = (p.wake ?? 0);
       while (p.wake < length) {
         const f = p.wake / length, a = phase + 2.1*f, c = Math.cos(a), s = Math.sin(a);
+        reserveTrails(1);
         emit(WAKE, p.px + dx*f, p.py + dy*f, p.pz + dz*f, 0, 1 + s*.12, 0,
           Math.max(r*(1.25 + .17*c), gap*1.35), WAKE_SECONDARY_LIFE + 3*s, .44 + .4*p.heat);
         p.wake += gap;
       }
       p.wake -= length;
+      if (final) reserveTrails(1);
       if (final) emit(WAKE, p.x, p.y + r, p.z, 0, 1, 0, Math.max(r * 1.25, gap * .95), WAKE_SECONDARY_LIFE, .44 + .4 * p.heat);
     } else {
       // Carry remaining metres across ticks even as ablation changes radius.
       while (p.wake < length) {
         const f = p.wake / length, a = phase + 1.7*f;
         const c = Math.cos(a), s = Math.sin(a);
-        reserveClouds(1);
+        reserveTrails(1);
         emit(WAKE, p.px + dx*f, p.py + dy*f, p.pz + dz*f,
           0, 1.7 + .12*s, 0, r*(1.64 + .06*c),
           WAKE_LIFE + 2*s, .48 + .43*p.heat);
@@ -970,7 +1016,7 @@ export function createEffects(ctx, sim) {
       emit(SPARK, p.x, p.y + r, p.z, p.wx * 0.35, 9 + r, p.wz * 0.35, r * 0.065, 1.17, p.intensity);
     }
     for (const p of sim.projectiles) trail(p);
-    meteorField.step(clouds.live);
+    meteorField.step();
   }
 
   function render(alpha = 1) {
@@ -985,7 +1031,7 @@ export function createEffects(ctx, sim) {
     meteorField.reset();
     burning.clear();
     exposed.clear();
-    clouds.reset(); motes.reset(); fires.reset(); fronts.reset(); vents.reset(); massFires.length = 0;
+    clouds.reset(); trails.reset(); motes.reset(); fires.reset(); fronts.reset(); vents.reset(); massFires.length = 0;
     scarU.uScarCount.value = 0;
     view.reset();
   }
@@ -995,7 +1041,7 @@ export function createEffects(ctx, sim) {
     for (const p of motes.live) if (p.kind === SPRAY) spray++;
     return {
       particles: clouds.live.length + motes.live.length + fires.live.length,
-      capacity, smoke: clouds.live.length, sparks: motes.live.length - spray, spray, fires: fires.live.length,
+      capacity, trailSlots: trails.capacity, trails: trails.count, smoke: clouds.live.length, sparks: motes.live.length - spray, spray, fires: fires.live.length,
       fronts: fronts.live.length, vents: vents.live.length,
     };
   }
@@ -1036,5 +1082,7 @@ export function createEffects(ctx, sim) {
     }
     return n;
   }
-  return { launch, airburst, impact, damage, billow, landed, lastWave, writePlumeShadows, igniteFuel, emitSparks, step, render, reset, dispose: scope.dispose, stats, dustAt: wake.densityAt };
+  return { launch, airburst, impact, damage, billow, landed, lastWave, writePlumeShadows, igniteFuel, emitSparks, step, render, reset, dispose: scope.dispose, stats, dustAt: wake.densityAt,
+    // Probes: the GPU dust solver's targets and slots (read-only).
+    fluid: meteorField.debug };
 }

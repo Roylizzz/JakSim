@@ -1,3 +1,4 @@
+import './meteor-fixed-flight.mjs';
 import { createLastWave, lastWaveTime } from '../src/disaster/meteor-dust.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';

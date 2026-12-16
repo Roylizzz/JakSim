@@ -1,3 +1,4 @@
+import './meteor-fixed-flight.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Scene, OrthographicCamera, Vector4 } from 'three';
