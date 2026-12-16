@@ -64,7 +64,7 @@ export function planter(ctx,k,m,_leaf,f,u,v,y,width,depth,h=.44) {
   else((globalThis.window??globalThis).__EXTRA_SHRUBS??=[]).push(...rows);
 }
 
-function table(k,m,wood,f,u,v,y) {
+export function table(k,m,wood,f,u,v,y) {
   k.box(wood,f,u,v,y+.72,1.03,.075,.67);
   for(const x of [-.42,.42])for(const z of [-.23,.23])k.box(m,f,u+x,v+z,y,.05,.72,.05);
   for(const s of [-1,1]){
@@ -74,55 +74,130 @@ function table(k,m,wood,f,u,v,y) {
   }
 }
 
-// Topas: Marriott exterior, DKI premises data, driveway/flag and canopy in
-// street-facing photo. Building holds hotel and offices: one ownership ID.
-export function buildTopas(ctx,b,m) {
-  const k=kit(ctx,b.fid), { ring,fid,scaleR }=b, { ext,LMK,FT }=ctx;
-  const a=Math.atan2(89,-5);
-  const f=k.frame(-538.45,517.25,a);
-  const H=56;
-  const box=(...x)=>k.box(...x);
-  const slab=(u,w,h)=>{
-    box(m.blue,f,u,0,6,w-.16,h-7.25,21.6);
-    for(let y=6.24;y<h-1.5;y+=3.45)box(m.stone,f,u,0,y,w,1.48,22);
-    box(m.stone,f,u,0,h-1.68,w,1.85,22);
-    box(m.roof,f,u,0,h+.18,w-.35,.16,21.45);
-  };
-  // Tall hotel/office shaft; southern street-facing shoulder and low cap.
-  // The intermediate slit is a façade recess, never a detached tower.
-  box(m.stone,f,0,0,-.18,88.0,6.24,22.0);
-  slab(-14.5,58.1,H);
-  slab(21,10.90,49.1);
-  box(m.blue,f,15.15,-7.5,6,1.7,42.0,6);
-  slab(35.1,17.4,19.8);
-  box(m.roof,f,-21,1.8,H+.34,14,1.52,6.1);
-  for(const u of [-30,-26,-22,-18,-14]) k.cyl(m.metal,f,u,7.1,H+.36,1.1,.81);
-  const award=f.P(-43.63,0);
-  const north=[-f.u[0],-f.u[1]];
-  put3DText(LMK,m.letters,'FOUR   POINTS',award[0],H-1.27,award[1],...north,1.24,.12,fid,.10,.04);
-  const mark=f.P(-43.66,.31);
-  const logo=k.frame(mark[0],mark[1],a+Math.PI/2);
-  for(const [i,c] of m.burst.entries())
-    box(c,logo,(i%2-.5)*.32,0,H-1.22+Math.floor(i/2)*.34,.27,.30,.10);
-  const small=f.P(-43.65,-3.7);
-  put3DText(LMK,m.letters,'BY SHERATON',small[0],H-1.95,small[1],...north,.55,.075,fid,.09,.028);
-
-  // Portals flank the existing service lane; entrance is tucked under the
-  // canopy, not in the public sidewalk. Ground props stay against the wall.
-  const e=edgeSite(ctx,b,[1,.06],.017,25);
-  if(e){
-    const {fr,s,o,len}=e, south=fr.u[1]>0?1:-1, u=south*len*.35;
-    box(m.dark,fr,u,-s*.05,0,11,4.35,.30);
-    box(m.blue,fr,u,s*.145,.25,9.32,3.6,.13);
-    for(const q of [-4.68,-2.32,0,2.32,4.68])box(m.dark,fr,u+q,s*.24,.25,.11,3.68,.17);
-    glazedCanopy(k,m.metal,m.canopy,fr,u,s*1.61,4.58,12.8,3.68,s);
-    box(m.paving,fr,u,s*.36,-.06,11.5,.19,.77);
-    box(m.dark,fr,u-south*7.4,s*.55,.07,1.6,3.65,.38);
-    k.label(m.letters,fr,u-south*7.4,s*.77,2.91,'FOUR',...o,.31);
-    k.label(m.letters,fr,u-south*7.4,s*.77,2.51,'POINTS',...o,.31);
-    planter(ctx,k,m.dark,m.leaf,fr,u+south*7.2,s*.40,.03,2.22,.55,.32);
+// Menara Topas and the Four Points hotel share a host, not a single slab.
+// See docs/research/topas-lippo-frame.md. u points south; -v faces Thamrin.
+export function buildTopas(ctx,{fid},m) {
+  const k=kit(ctx,fid), {LMK,LK,FT}=ctx;
+  const f=k.frame(-538.45,517.25,Math.atan2(89,-5));
+  const box=(mat,...args)=>k.box(mat,f,...args);
+  const {stone,blue,dark,metal,roof}=m;
+  const end=28.8, joint=2.42, h=56, start=6.2, crown=h-2.55;
+  const pitch=(crown-start)/15;
+  // Panelled crown with an inset equipment deck instead of a solid lid.
+  function cap(u,v,y,w,d) {
+    box(roof,u,v,y-.95,w-.54,.40,d-.54);
+    poolRim(k,stone,f,u,v,y-.95,w,d,.27,.95);
   }
-  if(FT[fid])Object.assign(FT[fid],{hTxt:'56 m · hotel dan kantor',hSrc:'Menara Topas · Four Points by Sheraton Jakarta, Thamrin. Lobby hotel memakai jalur servis Thamrin yang sudah ada.'});
+  function lettering(s) {
+    const out=f.u.map(a=>s*a);
+    const text=(offset,y,string,height)=>k.label(m.letters,f,s*end,.6-s*offset,y,string,...out,height);
+    text(-5.03,h-1.68,'FOUR',1.42);
+    text(3.94,h-1.68,'POINTS',1.42);
+    text(3.94,h-2.38,'BY SHERATON',.51);
+    // Four swept petals in the gap, each seated in the stone sign band.
+    for(const [i,color] of m.burst.entries()) {
+      const a=i*Math.PI/2;
+      const p=(x,y,t)=>f.P3(s*(end+t),.6-s*(-1.61+x*Math.cos(a)-y*Math.sin(a)),
+        h-.97+x*Math.sin(a)+y*Math.cos(a));
+      const ribbon=t=>[p(.02,.04,t),p(.19,.55,t),p(.65,.62,t),p(.52,.21,t)];
+      const face=ribbon(.115),base=ribbon(-.04), petals=LK.quad(...face);
+      for(let j=0;j<4;j++){
+        const next=(j+1)%4;
+        petals.push(...LK.quad(face[j],face[next],base[next],base[j]));
+      }
+      LMK.put(color,LK.tris(petals,true),fid);
+    }
+  }
+
+  // Preserve a glazed shadow joint down to the double-height lobby. Both
+  // wings have wrapping vision bands, not a stripe texture over a cuboid.
+  box(stone,0,.5,-.17,88,.45,21.45);
+  box(m.glass,0,1,.28,87.3,5.92,16.7);
+  box(blue,0,.2,start,2*joint,h-start-1.4,17.9);
+  box(roof,0,.2,h-1.4,2*joint,.15,17.9);
+  for(const u of [-2.32,-.8,.8,2.32])box(dark,u,-8.875,start+.1,.12,h-start-1.4,.25);
+  for(let i=1;i<15;i++)box(metal,0,-8.78,start+i*pitch,2*joint,.095,.13);
+  for(const s of [-1,1]) {
+    const u=s*(joint+end)/2, w=end-joint;
+    for(let i=0;i<15;i++){
+      const y=start+i*pitch;
+      box(stone,u,.6,y,w,1.44,21.4);
+      box(blue,u-s*.235,.6,y+1.44,w-.47,pitch-1.44,20.46);
+      box(roof,u,-10.13,y+.72,w-.15,.043,.071);
+      if(i>4)box(roof,s*(end+.03),.6,y+.72,.071,.043,21.25);
+    }
+    for(let j=1;j<9;j++)box(dark,u-w/2+j*w/9,-9.66,start,.061,crown-start,.17);
+    for(let j=1;j<8;j++)box(dark,s*(end-.4),.6-10.7+j*21.4/8,start,.17,crown-start,.09);
+    box(stone,u,.6,crown,w,1.6,21.4);
+    cap(u,.6,h,w,21.4);
+    lettering(s);
+
+    // The low end blocks have blind panel returns and just one high
+    // ribbon of glass. Keep a dark recessed link between each pair.
+    const low=s*37.25, H=s<0?20.7:21.2;
+    box(m.glass,s*29.65,.7,start,1.7,H-start-1.4,17.4);
+    box(stone,low,.75,start,13.5,H-start-3.7,20.46);
+    box(blue,low-.24*s,.75,H-3.7,13.02,1.9,19.46);
+    box(stone,low,.75,H-1.8,13.5,.85,20.46);
+    cap(low,.75,H,13.5,20.46);
+    for(let y=start+1.5;y<H-4.15;y+=1.5){
+      box(roof,low,-9.51,y,13.29,.045,.082);
+      box(roof,s*44.03,.75,y,.082,.045,20.28);
+    }
+    for(let j=-2;j<=2;j++)box(roof,s*44.02,.75+j*3.4,start+.09,.09,H-start-3.89,.054);
+    for(let j=-1;j<=1;j++)box(roof,low+j*3.38,-9.50,start+.09,.053,H-start-3.89,.09);
+  }
+  // Roof plant sits on a common western service curb. Leave the north
+  // and south end setbacks visible from the game's high camera angles.
+  box(dark,-15.4,5.1,h-.55,19.4,.31,8.1);
+  box(metal,-15.4,5.1,h-.24,18.8,1.02,7.55);
+  for(const u of [-22,-17.6,-13.2,-8.8]){
+    k.cyl(roof,f,u,5.84,h+.78,.34,1.62);
+    k.cyl(dark,f,u,5.84,h+1.12,.09,1.32);
+    k.cyl(metal,f,u,5.84,h+1.21,.07,.38);
+  }
+  box(stone,11.6,6.4,h-.55,14.7,2.03,5.45);
+  box(roof,11.6,6.4,h+1.48,14.9,.19,5.68);
+  for(let j=0;j<6;j++)box(dark,11.6,3.65,h-.27+j*.28,13.8,.1,.14);
+  for(let i=0;i<9;i++)box(metal,37.21,-6.7+1.84*i,20.65,11.6,.18,.51);
+
+  // Recessed colonnade. Ground stays behind the filleted service loop,
+  // including both planted thresholds and the dark Four Points pylon.
+  box(dark,0,-8.63,5.82,87.9,.38,2.56);
+  for(let u=-43;u<=43;u+=5.375){
+    if(Math.abs(u)>2&&Math.abs(u-27)>2)box(stone,u,-8.95,.28,.43,5.54,.58);
+  }
+  for(let i=0;i<7;i++)box(metal,-28,-8.75,3.52+.305*i,31.5,.12,.45);
+  for(const u of [-4,-2,0,2,4,23,25,27,29,31])box(metal,u,-7.39,.28,.14,5.54,.16);
+  for(const u of [-17.4,-8.6,16.5,36.8])planter(ctx,k,dark,m.leaf,f,u,-9.71,.28,4.7,.78,.48);
+  for(const u of [0,27]) {
+    box(m.paving,u,-8.79,.28,10.08,.065,2.86);
+    if(u===0) {
+      box(m.canopy,0,-10.72,4.69,10.16,.13,6.82);
+      for(const q of [-5.14,5.14])box(metal,q,-10.72,4.53,.12,.33,6.97);
+      for(let j=-5;j<=5;j++)box(metal,j*.92,-10.72,4.49,.093,.20,6.88);
+      box(metal,0,-14.19,4.53,10.16,.33,.113);
+    }
+    for(const q of [-4.24,4.24])box(dark,u+q,-9.01,4.48,.17,.17,4.28);
+  }
+  // Arched shade over the hotel entrance; edge beams spring from the
+  // facade. No extra support in the service lane or artificial road.
+  for(let i=0;i<14;i++) {
+    const a=i/14,b=(i+1)/14;
+    const arch=(u,s,dy)=>f.P3(27+u,-7.35-s*6.81,4.52+2.56*s*(1-s)+dy);
+    const shade=LK.quad(arch(-5,a,0),arch(5,a,0),arch(5,b,0),arch(-5,b,0)),ribs=[];
+    for(const u of [-4.78,-2.5,0,2.5,4.78])ribs.push(...LK.quad(
+      arch(u,a,0),arch(u,a,-.15),arch(u,b,-.15),arch(u,b,0)));
+    LMK.put(metal,LK.tris(shade,true),fid);
+    LMK.put(dark,LK.tris(ribs,true),fid);
+  }
+  box(metal,27,-14.16,4.39,10.12,.17,.15);
+  box(dark,33,-9.59,.28,.53,3.03,.61);
+  box(dark,33,-9.59,3.31,2.41,1.91,.52);
+  for(const [y,txt,size] of [[4.59,'FOUR',.36],[4.08,'POINTS',.36],[3.71,'BY SHERATON',.181]])
+    k.label(m.letters,f,33,-9.85,y,txt,-f.v[0],-f.v[1],size);
+
+  if(FT?.[fid])Object.assign(FT[fid],{top:h+1.67,hTxt:'56 m · hotel dan kantor',hSrc:'Menara Topas · Four Points by Sheraton Jakarta, Thamrin. Tinggi perkiraan; satu tapak dengan dua sayap dan lobi di jalur servis Thamrin.'});
 }
 
 export function buildMorrissey(ctx,b,m) {
@@ -262,7 +337,7 @@ export function buildKosenda(ctx,b,m) {
 
 
 // Pullman Jakarta: pool is on the courtyard side of Fit & Spa (level 2);
-// rooftop UNA (level 15) is a separate narrow open terrace facing HI.
+// rooftop UNA (level 15) is on the north tower in pullman-thamrin.js.
 // See operator Fit & Spa / UNA photos, and Esri z19 271180/417717.
 export const PULLMAN_COURT = Object.freeze({ x:-396.6,z:996.7,y:4.5,w:25,d:19.6 });
 export function buildPullmanCourtyard(ctx,b,m) {
@@ -271,35 +346,26 @@ export function buildPullmanCourtyard(ctx,b,m) {
   k.box(m.paving,f,0,0,y,c.w,.17,c.d);
   poolRim(k,m.stone,f,0,-1.6,y+.17,17.9,11.7,.43,.25);
   k.box(m.water,f,0,-1.6,y+.29,17.1,.08,10.8);
-  k.box(m.stone,f,0,10.83,y-.15,8,.27,3.82); // level threshold to the main hotel north side
+  // Keep a continuous threshold from the south pool edge to Fit & Spa.
+  k.box(m.stone,f,-5.25,11.17,-.05,7.47,y+.22,2.71);
+  k.box(m.metal,f,-5.25,11.25,y+.17,7.49,.05,2.87);
+  for(const u of [-12.27,12.27]){
+    k.box(m.metal,f,u,0,y+1.27,.085,.085,19.3);
+    for(let j=-3;j<=3;j++)k.box(m.metal,f,u,3.16*j,y+.17,.093,1.1,.095);
+  }
+  for(const u of [-10.1,-3.7,2.7,9.1])k.box(m.stone,f,u,8.93,y+.17,.17,2.86,.17);
+  k.box(m.stone,f,-.5,7.17,y+3.03,20.9,.16,4.45);
+  k.box(m.metal,f,-.5,7.17,y+3.19,20.34,.08,3.91);
   for(const u of [-9.9,-7.65,-5.4,-3.15,-.9,1.35,3.6,5.85,8.1]) {
     k.box(m.stone,f,u,6.05,y+.17,.72,.36,1.67);
     k.box(m.dark,f,u,6.63,y+.52,.69,.29,.42);
   }
   for(const u of [-10.83,10.84])planter(ctx,k,m.dark,m.leaf,f,u,-1.25,y+.17,1.20,11.6,.67);
   for(const [u,v] of [[-6,-8.07],[6,-8.07]])planter(ctx,k,m.stone,m.leaf,f,u,v,y+.17,4.25,.66,.62);
-  for(const u of [-5,0,5]) {
-    k.box(m.metal,f,u,9.4,y+.15,.11,1.0,.11);
-    k.box(m.metal,f,u,9.4,y+1.15,4.99,.08,.11);
+  for(const [u,w] of [[-10.6,2.98],[6.08,11.74]]){
+    k.box(m.metal,f,u,9.51,y+1.27,w,.085,.085);
+    for(const s of [-.49,0,.49])k.box(m.metal,f,u+s*w,9.51,y+.17,.092,1.1,.093);
   }
-}
-export function buildUna(ctx,b,m,fr,l,w,H) {
-  const k=kit(ctx,b.fid), y=H+.31;
-  const side=fr.v[0]<0?1:-1; // westward side of the real tower frame
-  const span=l*.82,v=side*(w*.28),pole=side*(w*.408);
-  const width=w*.29;
-  k.box(m.deck,fr,0,v,y,span,.105,width);
-  // Keep an enclosed core and glazed bar service line behind the walk.
-  k.box(m.dark,fr,-l*.14,-side*w*.095,y,l*.41,2.58,w*.33);
-  k.box(m.glass,fr,-l*.14,side*w*.078,y+.26,l*.382,2.08,.24);
-  for(let j=-l*.33;j<l*.068;j+=1.36)k.box(m.metal,fr,j,side*w*.087,y+.21,.062,2.22,.11);
-  for(let u=-span/2;u<=span/2+.02;u+=span/5)
-    k.box(m.stone,fr,u,pole,y,.29,2.65,.31);
-  k.box(m.stone,fr,0,pole,y+2.62,span+.22,.23,.94);
-  k.box(m.light,fr,0,pole-side*.356,y+2.53,span-.20,.058,.09);
-  planter(ctx,k,m.dark,m.leaf,fr,0,pole,y+2.85,span*.99,.74,.26);
-  for(let u=-span*.42;u<=span*.42;u+=2.67)table(k,m.dark,m.deck,fr,u,side*(w*.269),y+.105);
-  for(const u of [l*.22,l*.325])k.box(m.dark,fr,u,-side*w*.23,y,3.40,1.24,2.17);
 }
 
 export const MERCURE_ELEV = 19.9;

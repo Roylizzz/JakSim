@@ -1,3 +1,4 @@
+import { buildPullmanMain, buildPullmanTower, PULLMAN_PALMS } from '../src/world/landmarks/pullman-thamrin.js';
 import {WAHID_HOTEL_HOSTS,buildAshleySabang,buildSwissBelinn,buildVerseLuxe,buildHolidayExpress,buildAone} from '../src/world/landmarks/wahid-hasyim-hotels-26.js';
 import {SABANG_CURATION,isAloftArrivalFill,isVerseArrivalFill} from '../src/world/landmarks/sabang-plan.js';
 import {readFileSync} from 'node:fs';
@@ -5,10 +6,11 @@ import {gunzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {initMath} from '../src/core/math.js';
+import {createGeoAuditSession,runGeoAudit} from '../src/world/arch/geo-audit.js';
 import {initLandmarkToolkit} from '../src/world/landmarks/toolkit.js';
 import {createRoadCorridorIndex} from '../src/world/road-corridor-intel.js';
 import {filletGroundRoad} from '../src/world/roads.js';
-import {buildTopas,buildMorrissey,buildJambuluwuk,buildKosenda,MORRISSEY_LEVEL6,TOPAS_ACCESS,buildUna,buildPullmanCourtyard,PULLMAN_COURT,buildMercureSabang,MERCURE_ELEV,MERCURE_BASIN,buildTamarin,TAMARIN_TERRACE,buildHorison,buildAloft,ALOFT_DRIVE,buildAshleyWahid,buildAkmani,buildOria} from '../src/world/landmarks/thamrin-hotel-passes.js';
+import {buildTopas,buildMorrissey,buildJambuluwuk,buildKosenda,MORRISSEY_LEVEL6,TOPAS_ACCESS,PULLMAN_COURT,buildMercureSabang,MERCURE_ELEV,MERCURE_BASIN,buildTamarin,TAMARIN_TERRACE,buildHorison,buildAloft,ALOFT_DRIVE,buildAshleyWahid,buildAkmani,buildOria} from '../src/world/landmarks/thamrin-hotel-passes.js';
 
 test("Aloft driveway removes only the synthetic canopy fill",()=>{
   const raw=JSON.parse(gunzipSync(readFileSync('public/compiled/world.json.gz')));
@@ -43,7 +45,7 @@ for(const atlas of ['expanded','canonical']){
     const scaleR=(p,k)=>p.map(([x,z])=>[cx+(x-cx)*k,cz+(z-cz)*k]);
     return {r:record,fid:0,ring,cx,cz,scaleR};
   }
-  function run(id,fn){
+  function run(id,fn,inspect){
     const geom=[];
     ctx.LMK={put(mat,g,fid){
       assert.equal(fid,0);
@@ -51,6 +53,7 @@ for(const atlas of ['expanded','canonical']){
       g.computeBoundingBox();const lo=g.boundingBox.min,hi=g.boundingBox.max;
       assert.ok([...lo,...hi].every(Number.isFinite),String(mat));
       assert.ok(g.getAttribute('position').count>0);
+      inspect?.(mat,g);
       geom.push({mat,lo:lo.toArray(),hi:hi.toArray(),vertices:g.getAttribute('position').count});g.dispose();
     }};
     globalThis.__EXTRA_SHRUBS=[];ctx.FT[0]={};
@@ -65,10 +68,34 @@ for(const atlas of ['expanded','canonical']){
     }finally{delete globalThis.__EXTRA_SHRUBS;}
   }
   test(atlas+': Topas preserves the Thamrin service loop and only one hotel/office host',()=>{
-    const g=run('w120691385',buildTopas);
     const lane=raw.filter(r=>['w458631478','w774954235'].includes(r.id));
     assert.equal(lane.length,2);
     const idx=createRoadCorridorIndex(lane.map(r=>({r,pl:new ctx.PL(filletGroundRoad(r,pts2(r.p),false))})));
+    const audit=createGeoAuditSession(), f=ctx.LK.frame(-538.45,517.25,Math.atan2(89,-5));
+    const signedEnds=new Set(), shoulderMax=[0,0];
+    let throat=Infinity, tri=0, glassJoint=false;
+    const g=run('w120691385',buildTopas,(mat,geo)=>{
+      const p=geo.attributes.position;
+      tri+=(geo.index?.count??p.count)/3;
+      audit.record(geo,{fid:0,matKey:mat});
+      for(let i=0;i<p.count;i++) {
+        const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+        const u=(x-f.cx)*f.u[0]+(z-f.cz)*f.u[1];
+        const v=(x-f.cx)*f.v[0]+(z-f.cz)*f.v[1];
+        if(y<4.25)throat=Math.min(throat,idx.minGroundEdgeClearance(x,z,{driveOnly:true,maxDist:60}));
+        if(mat==='letters'&&y>54&&Math.abs(u)>26)signedEnds.add(Math.sign(u));
+        if(mat==='blue'&&y>50&&Math.abs(u)<3&&v< -8&&v> -9)glassJoint=true;
+        if(Math.abs(u)>32)shoulderMax[+(u>0)]=Math.max(shoulderMax[+(u>0)],y);
+      }
+    });
+    const report=runGeoAudit(audit);
+    assert.deepEqual(report.byCode,{},report.defects[0]?.message);
+    assert.ok(throat>.2,'entry obstructs the live lane: '+throat);
+    assert.ok(shoulderMax.every(h=>h>18&&h<23),'low shoulders at both ends, not one long tower');
+    assert.ok(glassJoint,'centre vision glass recessed between the elevated wings');
+    assert.equal(signedEnds.size,2,'channel signs on both end faces');
+    assert.ok(Math.abs(Math.max(...g.map(r=>r.hi[1]))-ctx.FT[0].top)<.02);
+    assert.ok(tri<10500,'Topas triangle budget '+tri);
     const mid=TOPAS_ACCESS[2];
     assert.ok(idx.minGroundEdgeClearance(...mid,{driveOnly:true,maxDist:10})<0);
     assert.ok(g.some(x=>x.mat==='letters'&&x.hi[1]>55));
@@ -99,19 +126,54 @@ for(const atlas of ['expanded','canonical']){
     assert.ok(g.filter(x=>x.mat==='deck'&&x.lo[1]>24.9).length>=5);
   });
   test(atlas+': Pullman has distinct L2 pool and open L15 rooftop, supported by the real tower envelope',()=>{
-    const g=run('w120691230',(c,b,m)=>{
-      const o=c.LK.obbOf(b.ring),f=c.LK.frame(o.cx,o.cz,o.a);
-      buildUna(c,b,m,f,o.L*.86,o.W*.54,45);
-      buildPullmanCourtyard(c,b,m);
-    });
+    const lanes=raw.filter(r=>['w452675874','w203858767','w121870887','w974945516'].includes(r.id));
+    assert.equal(lanes.length,4);
+    const idx=createRoadCorridorIndex(lanes.map(r=>({r,pl:new ctx.PL(filletGroundRoad(r,pts2(r.p),false))})));
+    for(const [x,z] of PULLMAN_PALMS){
+      assert.ok(idx.minGroundEdgeClearance(x,z,{driveOnly:true,maxDist:10})>1.0,'palm inside service drive');
+    }
+    const audit=createGeoAuditSession();
+    let margin=Infinity, tri=0;
+    function inspect(mat,geo){
+      const p=geo.attributes.position;
+      audit.record(geo,{fid:0,matKey:mat});
+      tri+=(geo.index?.count??p.count)/3;
+      if(geo.boundingBox.max.y<.25)return; // surface paving is intentionally flush
+      for(let i=0;i<p.count;i++){
+        if(p.getY(i)>4)continue;
+        margin=Math.min(margin,idx.minGroundEdgeClearance(p.getX(i),p.getZ(i),{driveOnly:true,maxDist:10}));
+      }
+    }
+    const g=run('w120691230',buildPullmanMain,inspect);
+    assert.ok(g.every(x=>x.hi[1]<49));
+    assert.ok(g.filter(x=>x.mat==='letters').every(x=>x.lo[1]>45.5&&x.hi[2]<1080));
+    assert.ok(g.filter(x=>x.mat==='letters').length>=7);
+    assert.ok(g.some(x=>x.mat==='glass'&&x.lo[1]<1&&x.hi[1]>10&&Math.abs(x.hi[2]-1115)<.35));
+    assert.equal(g.filter(x=>x.mat==='deck').length,0,'no UNA on the old hotel roof');
+    const tower=run('w120691255',buildPullmanTower,inspect);
+    assert.ok(Math.abs(Math.max(...tower.map(x=>x.hi[1]))-68.90)<.01);
+    assert.ok(tower.filter(x=>x.mat==='letters').length>=7);
+    assert.ok(!tower.some(x=>x.mat==='water'));
+    assert.ok(tower.filter(x=>x.mat==='deck').every(x=>x.lo[2]>1003&&x.hi[2]<1012&&x.lo[1]>58));
+    const excluded=(x,z)=>ctx.CUSTOM_NO_TREE_RECTS.some(([x0,x1,z0,z1])=>x>x0&&x<x1&&z>z0&&z<z1);
+    assert.ok(excluded(-447,1074),'block procedural palms through the glass porte cochere');
+    for(const [x,z] of PULLMAN_PALMS){
+      const row=ctx.state.EXTRA_TREES.find(t=>t[0]===x&&t[1]===z);
+      assert.ok(row&&row[4]<1&&!excluded(x,z),'native palm rejected by Stage 1 '+[x,z]);
+      assert.ok(g.some(el=>el.mat==='paving'&&Math.abs(el.hi[1]-row[6])<.01&&el.lo[0]<x&&el.hi[0]>x&&el.lo[2]<z&&el.hi[2]>z),'palm outside planter');
+    }
+    const report=runGeoAudit(audit);
+    assert.deepEqual(report.byCode,{},report.defects[0]?.message);
+    assert.ok(tri<22500,'Pullman complex triangle budget '+tri);
+    assert.ok(margin>.05,'service lane obstruction '+margin);
     const [water]=g.filter(x=>x.mat==='water');
     assert.equal(g.filter(x=>x.mat==='water').length,1);
     assert.ok(water.lo[1]>PULLMAN_COURT.y&&water.hi[1]<PULLMAN_COURT.y+.5);
     assert.ok(water.hi[2]<1006&&water.lo[2]>985);
     const [wx,wz]=[(water.hi[0]+water.lo[0])/2,(water.hi[2]+water.lo[2])/2];
     assert.ok(!g.some(b=>b.mat==='stone'&&b.hi[1]>water.hi[1]&&wx>b.lo[0]&&wx<b.hi[0]&&wz>b.lo[2]&&wz<b.hi[2]),'pool coping must never occlude basin');
-    assert.ok(g.some(x=>x.mat==='light'&&x.lo[1]>47));
-    assert.ok(g.filter(x=>x.mat==='deck'&&x.lo[1]>45).length>5);
+    assert.ok(tower.some(x=>x.mat==='light'&&x.lo[1]>47));
+    assert.ok(tower.filter(x=>x.mat==='deck'&&x.lo[1]>45).length>5);
   });
   test(atlas+': Mercure Sabang courtyard water stays wholly inside mapped opening',()=>{
     const g=run('r8386148',buildMercureSabang);

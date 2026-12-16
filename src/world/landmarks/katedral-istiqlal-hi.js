@@ -1875,8 +1875,11 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
       const pi3dGold    = mk3DChannelMat(patch, rep, 't3dGold',  0xe8c474, 'vec3(1.32, 1.00, 0.42)', { dayGlow: 0.22, nightGlow: 1.98, metalness: 0.56 });
       const piHyattMark = mk3DChannelMat(patch, rep, 'pi3dBrz',  0x761e2a, 'vec3(1.22, 1.08, 0.86)', { dayGlow: 0.01, nightGlow: 1.65, metalness: 0.36 });
       const pi3dWhite   = mk3DChannelMat(patch, rep, 'pi3dWht',  0xf8f9fc, 'vec3(1.42, 1.44, 1.50)', { dayGlow: 0.28, nightGlow: 2.15, metalness: 0.18 });
-      /* Logo script reads rich royal teal-blue in daylight photos (Shutterstock 2613888599, Apr 2025 SV); corner band letters are brushed silver. */
-      const piPlazaTeal = mk3DChannelMat(patch, rep, 'piPlzTeal', 0x0c5c96, 'vec3(0.24, 0.78, 1.28)', { dayGlow: 0.14, nightGlow: 1.68, metalness: 0.34 });
+      // South lobby: follow the logo, not the tower or silver corner-band palette.
+      const piPlazaBlue = mk3DChannelMat(patch,rep,'piSouthBlue',0x197bad,'vec3(0.04, 0.60, 1.06)',
+        {dayGlow:.042,nightGlow:1.12,metalness:.19,roughness:.33});
+      const piPlazaGold = mk3DChannelMat(patch,rep,'piSouthGold',0xb88b48,'vec3(1.05, 0.64, 0.16)',
+        {dayGlow:.034,nightGlow:.93,metalness:.30,roughness:.37});
       const pi3dSilver  = mk3DChannelMat(patch, rep, 'pi3dSlv',  0xd6dadd, 'vec3(1.10, 1.12, 1.18)', { dayGlow: 0.10, nightGlow: 1.5, metalness: 0.72 });
       const pi3dDior    = mk3DChannelMat(patch, rep, 'pi3dDior', 0x26282c, 'vec3(0.85, 0.85, 0.88)', { dayGlow: 0.04, nightGlow: 0.85, metalness: 0.42 });
 
@@ -2086,9 +2089,9 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
         // Edge 8: South Jl. H.M. Saleh Ishak Tripartite Luxury Elevation (DIOR + 2-story planted loggia + tie-rod canopy + Plaza INDONESIA + The Dancers!)
         if (Math.hypot(mx + 655.8, mz - 1164.3) < 4.0) {
           LMK.put(piLimestone, box(frP, 11.0, outDir * 0.22, -0.15, 22.0, PIH + 0.95, 0.55), piFid);
-          const [plX, plZ] = frP.P(11.0, outDir * 0.54);
-          put3DPlazaIndonesiaLogo(LMK, piPlazaTeal, pi3dGold, plX, 17.6, plZ, nx, nz,
-            Math.min(1.3, 16.5 / measureSerifCaps('INDONESIA', 1, 0.22)), 0.3, piFid, 0.24);
+          const [plX, plZ] = frP.P(11.0, outDir * 0.494);
+          put3DPlazaIndonesiaLogo(LMK, piPlazaBlue, piPlazaGold, plX, 18.0, plZ, nx, nz,
+            1.18, 0.135, piFid, 0.056);
 
           // "The Dancers" dark-bronze stylized sculpture on stepped granite & boxwood retaining plinth
           LMK.put(gg.matGraniteCurb, box(frP, 10.5, outDir * 2.4, -0.10, 14.8, 1.45, 4.0), piFid);

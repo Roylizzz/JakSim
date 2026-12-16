@@ -1,4 +1,6 @@
 import { pitchBox } from '../arch/pitch-frame.js';
+import { buildMtaMedia } from './taman-anggrek-media.js';
+import { plantMtaBanks } from './taman-anggrek-banks.js';
 import * as THREE from 'three';
 import { initKolongTolAndGates } from './kolong-tol-gates.js';
 import { initJakselIconicVenues } from './jaksel-iconic-venues.js';
@@ -7,13 +9,16 @@ import { initTanahAbangHubWaterfront } from './tanah-abang-hub-waterfront.js';
 import { mkOfficialLogoMat, mountLogoFlushOnRing } from './official-logos.js';
 import { put3DText, mk3DChannelMat } from './text-3d.js';
 import { tubeBetween } from '../arch/tectonic-kernel.js';
+import { buildMtaFrontage } from './taman-anggrek-frontage.js';
+import { MTA_PARK, cutMtaPodium } from '../streetscape/mta-access.js';
+import { createRoadCorridorIndex } from '../road-corridor-intel.js';
 import { buildMtaSwRooftopGarden } from './taman-anggrek-sw-roof.js';
 import { emitSteppedPlanterBowl } from '../arch/component-builders.js';
 
 export async function initTamanAnggrekTrisakti(ctx) {
   const { frame, hip, safeInset, hollowParapet, polyLimasan } = ctx.LK;
   const {
-    LATTICE, LMK, REC, ROADS, addDet, archGlassPBR, archSolidPBR, areaR, box, cyl, edges, ext, getB, hoverable, lbGlow, loaderSet, matAndesite, matBpGrn, matBrassPBR, matCyanGlass, matLeafD, matLeafL, matMaroon, matPadel, matSolar, matTerra, matWhiteClean, mkArchSign, mkCanvasPBR, obbOf, orient, patch, pts2, putArchSign, quad, rep, scene, setMeta, slopedPrism, spbuBlu, spbuRed, spbuYel, stoneLM, tick0, toXZ, tris, w1Bronze, w1Champ, w1Green, w1Pool, w1SkyGlass, woodLM
+    LATTICE, LMK, REC, ROADS, addDet, archGlassPBR, archSolidPBR, areaR, box, cyl, edges, ext, getB, hoverable, lbGlow, loaderSet, matAndesite, matBpGrn, matBrassPBR, matCyanGlass, matLeafD, matLeafL, matMaroon, matPadel, matSolar, matTerra, matWhiteClean, mkArchSign, mkCanvasPBR, obbOf, orient, patch, pts2, putArchSign, quad, rep, scene, setMeta, spbuBlu, spbuRed, spbuYel, stoneLM, tick0, toXZ, tris, w1Bronze, w1Champ, w1Green, w1Pool, w1SkyGlass, woodLM
   } = ctx;
 
   /* Material 3D Channel Lettering & Sunlit Rooftop Travertine khusus kawasan Taman Anggrek + Orange Box #1 */
@@ -21,6 +26,7 @@ export async function initTamanAnggrekTrisakti(ctx) {
   const matMta3DGold  = mk3DChannelMat(patch, rep, 'mta3dGold',  0xe8c468, 'vec3(1.20, 0.96, 0.42)', { roughness: 0.22, metalness: 0.56, dayGlow: 0.14, nightGlow: 1.45 });
   const matIkeaYellow = mk3DChannelMat(patch, rep, 'ikea3dYel',  0xffda1a, 'vec3(1.25, 1.08, 0.16)', { roughness: 0.22, metalness: 0.12, dayGlow: 0.20, nightGlow: 1.65 });
   const matIkeaBlue   = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x0051ba, roughness: 0.36, metalness: 0.12 }), 'ikeaSignBlu', { scale: 0.35, wetK: 0.20 });
+  const matDecathlonBlue = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x0079bb, roughness: .41, metalness: .08 }), 'mtaDecathlonPanel', { scale: .4, wetK: .21 });
   /* Basis dek atap podium Mall Taman Anggrek: beton-travertine lapuk hangat realistis agar bayangan pagi tetap terbaca jelas */
   const matMtaRoofDeck = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x7d7a72, roughness: 0.84, metalness: 0.03 }), 'mtaRoofDeck', { scale: 0.38, wetK: 0.24 });
   const matMtaTravLight = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xe4dbcb, roughness: 0.66, metalness: 0.02 }), 'mtaTravLgt', { scale: 0.32, wetK: 0.20 });
@@ -71,8 +77,18 @@ addDet('w156924651', ({ r, fid, ring, scaleR }) => {
             float mflr = mix(0.84, smoothstep(0.08 - _mfFw, 0.20 + _mfFw, abs(fract(_mfC + 0.5) - 0.5)), 1.0 - smoothstep(0.12, 0.34, _mfFw));
             totalEmissiveRadiance += vec3(1.55, 1.06, 0.56) * mrib * mflr * (0.14 + 1.25 * uNight);`);
         });
-        LMK.put(matAndesite,    ext([scaleR(ring, 1.008)], 0, 1.6), fid);
-        LMK.put(matMtaWarmGal,  ext([scaleR(ring, 0.992)], 1.6, 9.4), fid);
+        if (ROADS?.some(({r})=>r.id===MTA_PARK)) {
+          // The lower skin is cut around both real parking mouths. The
+          // unobstructed ground transfer lies below the separate upper deck.
+          for (const poly of cutMtaPodium(ring)) {
+            LMK.put(matAndesite,ext(poly,-.15,1.6),fid);
+            LMK.put(matMtaWarmGal,ext(poly,1.6,4.12),fid);
+          }
+          LMK.put(matMtaWarmGal,ext([scaleR(ring,.992)],4.12,9.4),fid);
+        } else {
+          LMK.put(matAndesite,ext([scaleR(ring,1.008)],0,1.6),fid);
+          LMK.put(matMtaWarmGal,ext([scaleR(ring,.992)],1.6,9.4),fid);
+        }
         LMK.put(w1Champ,        ext([scaleR(ring, 1.016)], 9.2, 10.0), fid);
         LMK.put(w1SkyGlass,     ext([scaleR(ring, 0.992)], 10.0, H - 0.8), fid);
         for (let y = 14.5; y < H - 2.0; y += 5.2) LMK.put(w1Champ, ext([scaleR(ring, 1.014)], y, y + 0.68), fid);
@@ -81,114 +97,10 @@ addDet('w156924651', ({ r, fid, ring, scaleR }) => {
         LMK.put(w1Champ,        hollowParapet(scaleR(ring, 1.018), H - 1.2, H + 1.45, 0.25, 1.75), fid);
         LMK.put(w1Bronze,       hollowParapet(scaleR(ring, 1.022), H + 1.45, H + 1.72, 0.25, 1.85), fid);
 
-        /* 1) 354m CURVED CANTILEVERED LED ILLUMINATED MEDIA FACADE (Custom 3D Curved Ribbon Geometry + Time-of-Day Blade Shader!) */
-        {
-          /* Kontur kurva timur asli ring[48..70]: ~335m menerus dari ujung NE (-3777,-700) melewati lobi cekung (-3842,-535) hingga SE (-3822,-455.5) */
-          const ePts = [];
-          for (let i = 48; i <= Math.min(70, ring.length - 1); i++) ePts.push(ring[i]);
-          if (ePts.length >= 6) {
-            /* Subdivisi halus kurva timur tiap <= 6m agar ribbon lengkung 3D & bilah LED benar-benar mulus */
-            const cPts = [ePts[0]];
-            for (let i = 0; i < ePts.length - 1; i++) {
-              const a = ePts[i], b = ePts[i + 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
-              const nSub = Math.max(1, Math.ceil(d / 6.0));
-              for (let k = 1; k <= nSub; k++) cPts.push([a[0] + (b[0] - a[0]) * (k / nSub), a[1] + (b[1] - a[1]) * (k / nSub)]);
-            }
-            const arcS = [0], outN = [];
-            for (let i = 1; i < cPts.length; i++) arcS.push(arcS[i - 1] + Math.hypot(cPts[i][0] - cPts[i - 1][0], cPts[i][1] - cPts[i - 1][1]));
-            for (let i = 0; i < cPts.length; i++) {
-              const p0 = cPts[Math.max(0, i - 1)], p1 = cPts[Math.min(cPts.length - 1, i + 1)];
-              const dx = p1[0] - p0[0], dz = p1[1] - p0[1], l = Math.hypot(dx, dz) || 1;
-              outN.push([dz / l, -dx / l]); // normal luar menghadap TIMUR (+X ke Jl. S. Parman!)
-            }
-            const yBot = 9.4, yTop = 26.8, cant = 2.35;
-            const pos = [], nrm = [], uvs = [], idx = [];
-            /* Jendela cekung lobi tengah (s sekitar 160..192m -> z sekitar -556..-524) diberi celah untuk Hero Jumbotron */
-            for (let i = 0; i < cPts.length; i++) {
-              const px = cPts[i][0] + outN[i][0] * cant, pz = cPts[i][1] + outN[i][1] * cant;
-              pos.push(px, yBot, pz, px, yTop, pz);
-              nrm.push(outN[i][0], 0, outN[i][1], outN[i][0], 0, outN[i][1]);
-              uvs.push(arcS[i], 0, arcS[i], 1);
-            }
-            for (let i = 0; i < cPts.length - 1; i++) {
-              const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
-              idx.push(a, c, d, a, d, b);
-            }
-            const gLed = new THREE.BufferGeometry();
-            gLed.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-            gLed.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-            gLed.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-            gLed.setIndex(idx);
+        // Full east media skin above the entry, not a stack of billboards.
+        buildMtaMedia(ctx, ring, fid);
 
-            /* Shader Fasad LED 354m Terkupling Penuh Matahari/Bulan/Malam (bilah kisi aluminium fisik siang + gelombang media art biru-orchid-koral malam!) */
-            const matMtaLedSkin = patch(new THREE.MeshStandardMaterial({
-              color: 0x3b485c, roughness: 0.34, metalness: 0.44, side: THREE.DoubleSide
-            }), 'mtaLed354', sh => {
-              sh.vertexShader = rep(sh.vertexShader, '#include <common>', '#include <common>\nvarying vec2 vMtaUv;');
-              sh.vertexShader = rep(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nvMtaUv = uv;');
-              sh.fragmentShader = rep(sh.fragmentShader, '#include <common>', '#include <common>\nvarying vec2 vMtaUv;');
-              sh.fragmentShader = rep(sh.fragmentShader, '#include <color_fragment>', `#include <color_fragment>
-                float uS = vMtaUv.x, vY = vMtaUv.y;
-                /* Bilah kisi aluminium vertikal khas 28.000 bilah LED Mall Taman Anggrek (anti-moire dengan fwidth!) */
-                float bFw = fwidth(uS / 0.85);
-                float blade = mix(0.68, smoothstep(0.18, 0.34, abs(fract(uS / 0.85) - 0.5)), 1.0 - smoothstep(0.16, 0.52, bFw));
-                float pFrame = smoothstep(0.02, 0.04, vY) * (1.0 - smoothstep(0.96, 0.98, vY));
-                float w1 = sin(uS * 0.055 - uTime * 0.72 + sin(vY * 4.2 + uTime * 0.35) * 1.4);
-                float w2 = cos(uS * 0.095 + uTime * 0.48 - vY * 3.1);
-                float w3 = sin((uS * 0.032 + vY * 2.4) - uTime * 0.28);
-                vec3 cBlue = srgb(vec3(0.16, 0.44, 0.96));
-                vec3 cCyan = srgb(vec3(0.24, 0.78, 0.96));
-                vec3 cOrch = srgb(vec3(0.92, 0.32, 0.62));
-                vec3 cCoral = srgb(vec3(0.98, 0.58, 0.38));
-                vec3 art = mix(cBlue, cCyan, smoothstep(-0.3, 0.6, w1));
-                art = mix(art, cOrch, smoothstep(0.28, 0.82, w2) * 0.72);
-                art = mix(art, cCoral, smoothstep(0.52, 0.92, w1 * w3) * 0.65);
-                /* Siang hari: kisi aluminium metalik memantulkan matahari dengan jejak warna media halus; senja/malam penuh vibran! */
-                vec3 aluBase = srgb(vec3(0.26, 0.31, 0.39)) * (0.72 + 0.35 * blade);
-                diffuseColor.rgb = mix(aluBase, mix(aluBase, art, 0.55), pFrame) * (0.78 + 0.22 * blade);`);
-              sh.fragmentShader = rep(sh.fragmentShader, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-                float uS2 = vMtaUv.x, vY2 = vMtaUv.y;
-                float bFw2 = fwidth(uS2 / 0.85);
-                float blade2 = mix(0.75, smoothstep(0.14, 0.32, abs(fract(uS2 / 0.85) - 0.5)), 1.0 - smoothstep(0.16, 0.52, bFw2));
-                float pFrame2 = smoothstep(0.025, 0.05, vY2) * (1.0 - smoothstep(0.95, 0.975, vY2));
-                float e1 = sin(uS2 * 0.055 - uTime * 0.72 + sin(vY2 * 4.2 + uTime * 0.35) * 1.4);
-                float e2 = cos(uS2 * 0.095 + uTime * 0.48 - vY2 * 3.1);
-                float e3 = sin((uS2 * 0.032 + vY2 * 2.4) - uTime * 0.28);
-                vec3 mCol = mix(srgb(vec3(0.18, 0.48, 1.0)), srgb(vec3(0.28, 0.82, 0.98)), smoothstep(-0.3, 0.6, e1));
-                mCol = mix(mCol, srgb(vec3(0.96, 0.34, 0.64)), smoothstep(0.28, 0.82, e2) * 0.75);
-                mCol = mix(mCol, srgb(vec3(1.0, 0.62, 0.38)), smoothstep(0.52, 0.92, e1 * e3) * 0.68);
-                /* Inter-relasi otomatis Siang -> Golden Hour -> Senja -> Malam (bukan neon silau di terik siang!) */
-                float todGain = mix(0.26, 1.85, smoothstep(0.04, 0.78, uNight));
-                totalEmissiveRadiance += mCol * blade2 * pFrame2 * todGain * (1.0 - uCel * 0.45);`);
-            });
-            const mLed = new THREE.Mesh(gLed, matMtaLedSkin);
-            mLed.castShadow = true; mLed.receiveShadow = true; scene.add(mLed);
-
-            /* Bingkai baja mega-frame (top soffit, bottom soffit, & rusuk kantilever vertikal gelap tiap ~12m — persis teknik Davy Sukamta!) */
-            for (let i = 0; i < cPts.length - 1; i++) {
-              const a = cPts[i], b = cPts[i + 1], nA = outN[i], nB = outN[i + 1];
-              const aOut = [a[0] + nA[0] * (cant + 0.12), a[1] + nA[1] * (cant + 0.12)];
-              const bOut = [b[0] + nB[0] * (cant + 0.12), b[1] + nB[1] * (cant + 0.12)];
-              const gTopB = slopedPrism(aOut, bOut, yTop, yTop + 0.55, yTop, yTop + 0.55, 2.55);
-              const gBotB = slopedPrism(aOut, bOut, yBot - 0.52, yBot + 0.04, yBot - 0.52, yBot + 0.04, 2.55);
-              if (gTopB) LMK.put(matAndesite, gTopB, fid);
-              if (gBotB) LMK.put(matAndesite, gBotB, fid);
-              if (i % 2 === 0) {
-                const mx = a[0] + nA[0] * (cant * 0.52), mz = a[1] + nA[1] * (cant * 0.52);
-                const fRib = frame(mx, mz, Math.atan2(nA[1], nA[0]));
-                LMK.put(matAndesite, box(fRib, 0, 0, yBot - 0.45, cant + 0.25, 0.42, 0.36), fid);
-                LMK.put(matAndesite, box(fRib, 0, 0, yTop + 0.05, cant + 0.25, 0.42, 0.36), fid);
-                /* Kolom batu gelap galeri ritel bawah kantilever (y = 0 -> 9.2m) */
-                LMK.put(matAndesite, box(fRib, -cant * 0.25, 0, 0.18, 0.65, 9.1, 0.65), fid);
-              }
-            }
-          }
-        }
-
-        /* 2) CENTRAL CONCAVE GRAND ENTRANCE (ring[62..66], (-3838, -540)):
-              - TULISAN RAKSASA "TAMAN ANGGREK" menyala putih di atas atap (1:1 foto senja!)
-              - LAYAR JUMBOTRON HERO MELENGKUNG di tengah celah
-              - LOBI KACA UTAMA 3 LANTAI + KANOPI PORTE-COCHÈRE + 8 LAMPU PLAZA Y-BRANCH & PALEM! */
+        /* 2) Recessed central entry with separate white mall lettering. */
         {
           /* Arah lobi cekung menghadap langsung ke Timur (+X ke Jl. S. Parman): u = [0.09, -0.996] (N-S), +v = [+0.996, +0.09] (Timur!) */
           const fEnt = frame(-3837.5, -541.5, -1.48);
@@ -203,50 +115,41 @@ addDet('w156924651', ({ r, fid, ring, scaleR }) => {
           const [taSx, taSz] = fEnt.P(0, 2.49);
           put3DText(LMK, matMta3DWhite, 'TAMAN ANGGREK', taSx, 28.82, taSz, fEnt.v[0], fEnt.v[1], 2.92, 0.56, fid, 0.16, 0.14);
 
-          /* a2) NE CORNER ANCHOR "IKEA" (lokasi akurat Photo #1 di sudut NE -3777.5, -667.5 — kotak fascia biru IKEA + huruf 3D kuning-emas tertanam rapat!) */
-          {
-            const fIkea = frame(-3777.5, -667.5, Math.atan2(-31.5, 17.0));
-            /* Braket baja penyangga dari dinding podium menembus fasad kantilever */
-            for (const du of [-7.5, -2.5, 2.5, 7.5]) {
-              LMK.put(matAndesite, box(fIkea, du, 1.5, 21.6, 0.55, 5.4, 3.2), fid);
-            }
-            LMK.put(matIkeaBlue,   box(fIkea, 0, 2.85, 21.5, 18.8, 5.4, 1.05), fid);
-            LMK.put(matIkeaYellow, box(fIkea, 0, 3.38, 21.55, 18.9, 0.24, 0.16), fid);
-            LMK.put(matIkeaYellow, box(fIkea, 0, 3.38, 26.68, 18.9, 0.24, 0.16), fid);
-            const [ix, iz] = fIkea.P(0, 3.38);
-            put3DText(LMK, matIkeaYellow, 'IKEA', ix, 22.62, iz, fIkea.v[0], fIkea.v[1], 3.15, 0.54, fid, 0.18, 0.14);
+          // North Wing sign on the opaque return shown by the site photo,
+          // not floating in front of the LED skin. Sign dimensions inferred.
+          // https://static.getoccupi.com/uploads/mall_photo/photo/61251/caption.jpg
+          // https://www.ikea.co.id/in/ruang-berita/berita/umum/detail/ikea-indonesia-resmi-bangun-konsep-toko-baru-di-mall-taman-anggrek
+          for(const e of edges(ring,7)){
+            const wx=(e.a[0]+e.b[0])/2,wz=(e.a[1]+e.b[1])/2;
+            if(wx<-3811||wx>-3774||wz>-703||wz<-728)continue;
+            let yaw=Math.atan2(e.b[1]-e.a[1],e.b[0]-e.a[0]);
+            if(Math.cos(yaw)>0)yaw+=Math.PI;
+            const f=frame(wx,wz,yaw), w=e.l-.27;
+            LMK.put(matMtaTravLight, box(f,0,.19,9.99,w,17.8,1.98), fid);
+            for(let y=11.5;y<27.5;y+=1.3) LMK.put(matMtaTravDark,box(f,0,1.181,y,w,.025,.036),fid);
+            for(let u=-w/2+.86;u<w/2;u+=1.35) LMK.put(matMtaTravDark,box(f,u,1.192,10.15,.025,17.47,.036),fid);
+            if(wx<-3792||wz<-714)continue;
+            LMK.put(matIkeaBlue,box(f,0,1.31,22.92,w*.82,3.5,.26),fid);
+            const [ix,iz]=f.P(0,1.46);
+            put3DText(LMK,matIkeaYellow,'IKEA',ix,23.47,iz,f.v[0],f.v[1],2.26,.24,fid,.18,.10);
+            LMK.put(matDecathlonBlue,box(f,0,1.31,20.18,w*.82,2.55,.26),fid);
+            const [dx,dz]=f.P(0,1.46);
+            put3DText(LMK,matMta3DWhite,'DECATHLON',dx,20.86,dz,f.v[0],f.v[1],1.20,.10,fid,.10,.12);
           }
 
-          /* b) Layar Jumbotron Hero Melengkung di Tengah (22m x 13.8m, y = 11.2 -> 25.0m) berbingkai baja hitam */
-          LMK.put(matAndesite, box(fEnt, 0, 2.8, 10.7, 23.4, 14.8, 1.35), fid);
-          const matHeroJumbo = patch(new THREE.MeshStandardMaterial({ color: 0x262834, roughness: 0.24, metalness: 0.12 }), 'mtaHeroJumbo', sh => {
-            sh.vertexShader = rep(sh.vertexShader, '#include <common>', '#include <common>\nvarying vec2 vJUv;');
-            sh.vertexShader = rep(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nvJUv = uv;');
-            sh.fragmentShader = rep(sh.fragmentShader, '#include <common>', '#include <common>\nvarying vec2 vJUv;');
-            sh.fragmentShader = rep(sh.fragmentShader, '#include <color_fragment>', `#include <color_fragment>
-              vec2 q = vJUv * 2.0 - 1.0;
-              float r = length(q * vec2(1.15, 0.95));
-              float sw = sin(q.x * 3.8 - uTime * 1.1 + q.y * 2.6) * 0.5 + 0.5;
-              vec3 bg = mix(srgb(vec3(0.08, 0.14, 0.36)), srgb(vec3(0.24, 0.44, 0.92)), (1.0 - smoothstep(0.15, 1.15, r)));
-              vec3 rib = mix(srgb(vec3(0.96, 0.46, 0.62)), srgb(vec3(1.0, 0.84, 0.52)), sw);
-              vec3 col = mix(bg, rib, (1.0 - smoothstep(0.12, 0.62, abs(q.y - sin(q.x * 2.4 + uTime * 0.85) * 0.38))));
-              diffuseColor.rgb = col;`);
-            sh.fragmentShader = rep(sh.fragmentShader, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-              totalEmissiveRadiance += diffuseColor.rgb * mix(0.42, 2.15, smoothstep(0.05, 0.78, uNight));`);
-          });
-          const gJumbo = new THREE.PlaneGeometry(22.0, 13.6);
-          gJumbo.rotateY(fEnt.ry);
-          const [jx, jz] = fEnt.P(0, 3.60);
-          gJumbo.translate(jx, 18.1, jz);
-          const mJumbo = new THREE.Mesh(gJumbo, matHeroJumbo);
-          scene.add(mJumbo);
-
-          /* c) Lobi Kaca Utama 3 Lantai + Kanopi Porte-Cochère Kipas Emas Melengkung (1:1 Foto Drone @IRWANCE2020!) + 3D "MALL TAMAN ANGGREK" + Antrean Taksi + Halte Bus + Palem Raja! */
-          LMK.put(matMtaWarmGal, box(fEnt, 0, 1.4, 0.2, 26.0, 10.4, 2.6), fid);
-          for (const du of [-12.5, -6.2, 0, 6.2, 12.5]) LMK.put(w1Champ, box(fEnt, du, 2.8, 0.2, 0.54, 10.4, 0.68), fid);
+          // Main entrance is set against the concave frontage; the mapped
+          // drop-off is asphalt, not a static taxi queue or a second bus stop.
+          const drive = ctx.roadIntel ?? createRoadCorridorIndex((ROADS||[]).filter(({pl})=>pl.p.some(([x,z])=>x> -3880&&x< -3770&&z> -580&&z< -491)));
+          const fDrop = frame(-3840.9,-541.2,-1.24);
+          (ctx.CUSTOM_NO_TREE_RECTS ||= []).push([-3843,-3830,-555,-529]);
+          for (const u of [-3.5,-1.75,0,1.75,3.5]) {
+            LMK.put(w1SkyGlass,box(fDrop,u,.32,.24,1.69,3.54,.16),fid);
+            LMK.put(w1Bronze,box(fDrop,u-.86,.44,.23,.065,3.62,.11),fid);
+          }
+          LMK.put(matAndesite,box(fDrop,0,.31,3.78,9.0,.24,.53),fid);
           /* Kanopi kipas baja-kaca keemasan melengkung dengan 11 rusuk radial 3D + 3 busur purlin konsentris + pendar hangat! */
           {
-            const nFan = 10, fanSpan = 28.4, vWall = 2.4, vEdgeBase = 10.6, vArcBulge = 3.2, yCan = 5.35;
+            const nFan = 10, fanSpan = 17.2, vWall = 0.55, vEdgeBase = 7.95, vArcBulge = 1.1, yCan = 4.95;
             const rimPts = [];
             for (let fi = 0; fi <= nFan; fi++) {
               const t = fi / nFan, u = -fanSpan * 0.5 + t * fanSpan;
@@ -257,8 +160,8 @@ addDet('w156924651', ({ r, fid, ring, scaleR }) => {
             for (let fi = 0; fi < nFan; fi++) {
               const a = rimPts[fi], b = rimPts[fi + 1];
               const aIn = [a[0] * 0.86, vWall, yCan + 1.05], bIn = [b[0] * 0.86, vWall, yCan + 1.05];
-              const pA = fEnt.P(a[0], a[1]), pB = fEnt.P(b[0], b[1]);
-              const pAi = fEnt.P(aIn[0], aIn[1]), pBi = fEnt.P(bIn[0], bIn[1]);
+              const pA = fDrop.P(a[0], a[1]), pB = fDrop.P(b[0], b[1]);
+              const pAi = fDrop.P(aIn[0], aIn[1]), pBi = fDrop.P(bIn[0], bIn[1]);
               /* Panel kaca kanopi miring per sektor kipas */
               const gSec = tris([
                 [pAi[0], aIn[2], pAi[1]], [pBi[0], bIn[2], pBi[1]], [pB[0], b[2], pB[1]],
@@ -269,389 +172,38 @@ addDet('w156924651', ({ r, fid, ring, scaleR }) => {
               LMK.put(w1Bronze,    tubeBetween([pA[0], a[2], pA[1]], [pB[0], b[2], pB[1]], 0.24, 6), fid);
               LMK.put(matMta3DGold, tubeBetween([pA[0], a[2] - 0.16, pA[1]], [pB[0], b[2] - 0.16, pB[1]], 0.11, 5), fid);
               for (const rt of [0.38, 0.70]) {
-                const mA = fEnt.P(aIn[0] + (a[0] - aIn[0]) * rt, aIn[1] + (a[1] - aIn[1]) * rt);
-                const mB = fEnt.P(bIn[0] + (b[0] - bIn[0]) * rt, bIn[1] + (b[1] - bIn[1]) * rt);
+                const mA = fDrop.P(aIn[0] + (a[0] - aIn[0]) * rt, aIn[1] + (a[1] - aIn[1]) * rt);
+                const mB = fDrop.P(bIn[0] + (b[0] - bIn[0]) * rt, bIn[1] + (b[1] - bIn[1]) * rt);
                 const yM = aIn[2] + (a[2] - aIn[2]) * rt;
                 LMK.put(lbGlow, tubeBetween([mA[0], yM - 0.10, mA[1]], [mB[0], yM - 0.10, mB[1]], 0.08, 5), fid);
               }
             }
             /* 11 Rusuk baja radial menyapu dari dinding lobi ke bibir kipas emas */
             for (let fi = 0; fi <= nFan; fi++) {
-              const a = rimPts[fi], pOut = fEnt.P(a[0], a[1]), pIn = fEnt.P(a[0] * 0.86, vWall);
+              const a = rimPts[fi], pOut = fDrop.P(a[0], a[1]), pIn = fDrop.P(a[0] * 0.86, vWall);
               LMK.put(w1Bronze, tubeBetween([pIn[0], yCan + 1.02, pIn[1]], [pOut[0], a[2] - 0.04, pOut[1]], 0.13, 6), fid);
               LMK.put(lbGlow,   tubeBetween([pIn[0], yCan + 0.88, pIn[1]], [pOut[0], a[2] - 0.16, pOut[1]], 0.06, 5), fid);
             }
             /* 4 Kolom penyangga ramping berumpak batu pada tepian teluk drop-off */
-            for (const fi of [1, 3, 7, 9]) {
-              const a = rimPts[fi], [cxP, czP] = fEnt.P(a[0] * 0.96, a[1] - 1.15);
+            for (const fi of [1, 9]) {
+              const a = rimPts[fi], [cxP, czP] = fDrop.P(a[0] * 0.96, a[1] - .36);
+              if (drive.isOnGroundCarriageway(cxP, czP, 0.66)) continue;
               LMK.put(matAndesite, cyl(cxP, czP, 0.18, 0.65, 0.44, 0.48, 10), fid);
               LMK.put(w1Champ,     cyl(cxP, czP, 0.82, a[2] - 0.78, 0.28, 0.32, 10), fid);
             }
             /* Papan fascia tipis di pusat busur depan + 3D "MALL TAMAN ANGGREK" */
-            LMK.put(w1Bronze, box(fEnt, 0, vEdgeBase + vArcBulge + 0.08, yCan + 0.18, 13.8, 0.88, 0.26), fid);
-            const [pcx, pcz] = fEnt.P(0, vEdgeBase + vArcBulge + 0.22);
-            put3DText(LMK, matMta3DGold, 'MALL TAMAN ANGGREK', pcx, yCan + 0.28, pcz, fEnt.v[0], fEnt.v[1], 0.64, 0.20, fid, 0.14, 0.08);
-          }
-          /* Antrean Taksi Biru & Sedan Drop-off persis di teluk kanopi Lobby Utama (bebas badan jalan utama!) */
-          for (let ci = 0; ci < 5; ci++) {
-            const du = -16 + ci * 7.8;
-            const [cx0, cz0] = fEnt.P(du, 9.2);
-            putTaCar(cx0, cz0, fEnt.a, ci % 2 === 0 ? matTaxiBlue : taCarPalette[ci], 0.22);
-          }
-          /* Halte Bus TransJakarta / Pengumpan "Mal Taman Anggrek" di utara kanopi (du=+28) + Selter Ojol Hijau (du=+44) + Zebra Cross + PJU Boulevard! */
-          LMK.put(matAndesite,   box(fEnt, 28, 7.6, 0.22, 12.0, 0.20, 3.6), -1);
-          LMK.put(matAndesite,   box(fEnt, 22.8, 6.2, 0.40, 0.24, 3.05, 0.24), -1);
-          LMK.put(matAndesite,   box(fEnt, 33.2, 6.2, 0.40, 0.24, 3.05, 0.24), -1);
-          LMK.put(w1SkyGlass,    box(fEnt, 28, 6.05, 0.48, 10.2, 2.75, 0.12), -1);
-          LMK.put(spbuBlu,       box(fEnt, 28, 7.3, 3.45, 12.4, 0.34, 3.5), -1);
-          LMK.put(lbGlow,        box(fEnt, 28, 8.8, 3.34, 11.2, 0.10, 0.14), -1);
-          LMK.put(w1Bronze,      box(fEnt, 28, 6.9, 0.42, 5.2, 0.44, 0.54), -1);
-          /* Selter Pick-up Ojol / Grab-Gojek Berkanopi Hijau khas Mal Jakarta (du=+44) */
-          LMK.put(matAndesite,   box(fEnt, 44, 7.6, 0.22, 9.6, 0.18, 3.2), -1);
-          LMK.put(matAndesite,   box(fEnt, 39.8, 6.4, 0.40, 0.22, 2.9, 0.22), -1);
-          LMK.put(matAndesite,   box(fEnt, 48.2, 6.4, 0.40, 0.22, 2.9, 0.22), -1);
-          LMK.put(matBpGrn,      box(fEnt, 44, 7.3, 3.25, 10.0, 0.30, 3.3), -1);
-          LMK.put(w1Bronze,      box(fEnt, 44, 6.9, 0.40, 4.4, 0.44, 0.52), -1);
-          /* Marka Zebra Cross Pejalan Kaki + Hidran Merah + Tong Sampah Pilah Ganda + Papan Gantry Penunjuk Arah Dishub Jakarta! */
-          for (let zi = -4; zi <= 4; zi++) {
-            LMK.put(matWhiteClean, box(fEnt, -16.5 + zi * 1.15, 14.5, 0.245, 0.58, 0.03, 4.6), -1);
-          }
-          for (const du of [-36, -14, 16, 37, 52]) {
-            const [hx, hz] = fEnt.P(du, 5.8);
-            LMK.put(spbuRed,       cyl(hx, hz, 0.26, 0.92, 0.15, 0.17, 8), -1); // Hidran kebakaran merah Jakarta
-            const [tx, tz] = fEnt.P(du + 2.2, 5.6);
-            LMK.put(matBpGrn,      box(fEnt, du + 2.2, 5.6, 0.28, 0.48, 0.95, 0.44), -1); // Tong sampah Organik
-            LMK.put(spbuYel,       box(fEnt, du + 2.75, 5.6, 0.28, 0.48, 0.95, 0.44), -1); // Tong sampah Anorganik
-          }
-          /* Portal Gantry Truss RPPJ Dishub DKI Jakarta melintasi penuh kedua lajur Jl. Tanjung Duren Timur II (w742088803 NB + w566885184 SB):
-             kedua kaki berdiri 100% di trotoar luar (W-leg clr=+1.62 m, E-leg clr=+1.98 m -> 0.000 m intrusi aspal!) dengan papan label jalan OSM nyata dua arah! */
-          {
-            const fGan = frame(-3809.2, -572.9, -0.18);
-            const halfMtaG = 12.4;
-            for (const sd of [-1, 1]) {
-              const [px, pz] = fGan.P(sd * halfMtaG, 0);
-              LMK.put(matAndesite, box(fGan, sd * halfMtaG, 0, -0.15, 0.98, 1.05, 0.98), -1);
-              LMK.put(spbuYel,     box(fGan, sd * halfMtaG, 0,  0.18, 1.02, 0.42, 1.02), -1);
-              LMK.put(stoneLM,     cyl(px, pz, 0.85, 6.85, 0.24, 0.28, 10), -1);
-              LMK.put(matAndesite, box(fGan, sd * halfMtaG, 0, 7.62, 0.72, 0.22, 0.72), -1);
-            }
-            /* Rangka balok truss ganda baja galvanis (vertical clearance >= 6.0 m di atas badan jalan) */
-            LMK.put(stoneLM, box(fGan, 0, 0, 6.18, halfMtaG * 2 + 0.5, 0.22, 0.30), -1);
-            LMK.put(stoneLM, box(fGan, 0, 0, 7.42, halfMtaG * 2 + 0.5, 0.22, 0.30), -1);
-            for (let u = -halfMtaG + 1.4; u <= halfMtaG - 1.4; u += 2.2) {
-              LMK.put(stoneLM, box(fGan, u, 0, 6.40, 0.11, 1.02, 0.22), -1);
-            }
-            /* Kabinet baja gelap solid untuk 2 papan RPPJ dua muka (mencegah bidang hijau polos atau teks tembus bolak-balik!) */
-            LMK.put(matAndesite, box(fGan, -4.1, 0, 5.82, 6.95, 2.26, 0.30), -1);
-            LMK.put(matAndesite, box(fGan,  4.1, 0, 5.82, 6.95, 2.26, 0.30), -1);
-            LMK.put(lbGlow,      box(fGan,  0.0,  0.38, 8.22, 15.2, 0.10, 0.16), -1);
-            LMK.put(lbGlow,      box(fGan,  0.0, -0.38, 8.22, 15.2, 0.10, 0.16), -1);
-
-            const drawRppjBoard = (c, w, h, bg, hdrBg, hdr, l1, l2, arrows) => {
-              c.fillStyle = bg; c.fillRect(0, 0, w, h);
-              c.strokeStyle = '#ffffff'; c.lineWidth = 8; c.strokeRect(10, 10, w - 20, h - 20);
-              c.fillStyle = hdrBg; c.fillRect(20, 20, w - 40, 46);
-              c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-              c.font = '900 24px "Helvetica Neue", Arial, sans-serif'; c.fillText(hdr, w * 0.5, 43);
-              c.textAlign = 'left';
-              c.font = '800 34px "Helvetica Neue", Arial, sans-serif'; c.fillText(l1, 32, 110);
-              c.fillStyle = '#e8f5ee';
-              c.font = '700 28px "Helvetica Neue", Arial, sans-serif'; c.fillText(l2, 32, 160);
-              c.textAlign = 'center'; c.fillStyle = '#ffffff';
-              c.font = '900 40px "Helvetica Neue", Arial, sans-serif'; c.fillText(arrows, w * 0.5, 214);
-            };
-            /* Sisi SELATAN (+v, menghadap kendaraan arah UTARA di Jl. Tanjung Duren Timur II menuju Central Park / Jl. Letjen S. Parman!) */
-            const matMtaNbL = mkArchSign(640, 256, 'mtaRppjNbL', (c, w, h) =>
-              drawRppjBoard(c, w, h, '#0f6a3e', '#0a4a2b', 'JL. TANJUNG DUREN TIMUR II', '↑  JL. LETJEN S. PARMAN', '←  Mall Taman Anggrek · Grogol', '←     ↑'),
-              'vec3(0.94, 1.0, 0.96)', 1.10);
-            const matMtaNbR = mkArchSign(640, 256, 'mtaRppjNbR', (c, w, h) =>
-              drawRppjBoard(c, w, h, '#1246a6', '#0c3075', 'CENTRAL PARK · TOL DALAM KOTA', '↗  Slipi · Semanggi · Tomang', '↑  Podomoro City · Pluit', '↑     ↗'),
-              'vec3(0.92, 0.96, 1.0)', 1.15);
-            /* Sisi UTARA (-v, menghadap kendaraan arah SELATAN di Jl. Tanjung Duren Timur II menuju Jl. Arjuna Utara / Tomang!) */
-            const matMtaSbL = mkArchSign(640, 256, 'mtaRppjSbL', (c, w, h) =>
-              drawRppjBoard(c, w, h, '#0f6a3e', '#0a4a2b', 'JL. TANJUNG DUREN TIMUR II', '↑  JL. ARJUNA UTARA', '←  Jl. Tomang Raya · Kebon Jeruk', '←     ↑'),
-              'vec3(0.94, 1.0, 0.96)', 1.10);
-            const matMtaSbR = mkArchSign(640, 256, 'mtaRppjSbR', (c, w, h) =>
-              drawRppjBoard(c, w, h, '#1246a6', '#0c3075', 'MALL TAMAN ANGGREK', '→  Lobby Utama · Parkir Timur', '↓  Tanjung Duren · Hublife', '↓     →'),
-              'vec3(0.92, 0.96, 1.0)', 1.15);
-
-            putArchSign(matMtaNbL, 6.75, 2.14, fGan, -4.1,  0.20, 6.95, 0);
-            putArchSign(matMtaNbR, 6.75, 2.14, fGan,  4.1,  0.20, 6.95, 0);
-            putArchSign(matMtaSbL, 6.75, 2.14, fGan,  4.1, -0.20, 6.95, Math.PI);
-            putArchSign(matMtaSbR, 6.75, 2.14, fGan, -4.1, -0.20, 6.95, Math.PI);
-          }
-          /* 4 Lampu Plaza Y-Branch Modern + Barisan Tiang PJU Cobra Jalan Raya sepanjang Koridor Boulevard MTA (semua tiang 100% di atas trotoar >= 1.25 m dari aspal!) */
-          for (const du of [-26, -18, 18, 26]) {
-            const dv = 9.0, [lx, lz] = fEnt.P(du, dv);
-            LMK.put(matWhiteClean, cyl(lx, lz, 0.2, 7.2, 0.12, 0.18, 8), -1);
-            LMK.put(matWhiteClean, box(fEnt, du, dv, 6.9, 2.2, 0.16, 0.22), -1);
-            LMK.put(lbGlow,        box(fEnt, du, dv, 6.75, 2.0, 0.14, 0.28), -1);
-          }
-          for (const [px, pz, pang] of [
-            [-3762.0, -672, -1.12], [-3777.0, -644, -1.18], [-3798.0, -614, -1.25], [-3816.5, -584, -1.38],
-            [-3822.5, -554, -1.48], [-3818.5, -520, -1.48], [-3815.0, -486, -1.52], [-3815.5, -452, -1.55],
-            [-3794.0, -568,  1.66], [-3789.0, -534,  1.66], [-3788.0, -498,  1.62], [-3786.0, -464,  1.60],
-          ]) {
-            const fPju = frame(px, pz, pang);
-            LMK.put(matAndesite,   cyl(px, pz, 0.20, 8.6, 0.11, 0.17, 7), -1);
-            LMK.put(matAndesite,   box(fPju, 0, 1.35, 8.55, 0.14, 0.16, 2.8), -1);
-            LMK.put(lbGlow,        box(fPju, 0, 2.55, 8.42, 0.42, 0.14, 0.92), -1);
-          }
-          /* Barisan Palem Raja (sp=3, bukan beringin!) fisik berangin (Stage 1 EXTRA_TREES protMode=2) di promenade timur Mall Taman Anggrek (100% bebas jalan!) */
-          ctx.state.EXTRA_TREES = ctx.state.EXTRA_TREES || [];
-          if (!window.__EXTRA_SHRUBS) window.__EXTRA_SHRUBS = [];
-          for (const [px, pz, sp] of [
-            [-3763, -685, 3], [-3778, -650, 3], [-3792, -622, 3], [-3809, -595, 3],
-            [-3828, -572, 3], [-3826, -504, 3], [-3817, -476, 3], [-3815, -448, 3],
-          ]) {
-            ctx.state.EXTRA_TREES.push([px, pz, sp, 0.96, 1.05, 2]);
-          }
-          /* 2 Pulau Taman Arrival Forecourt Berbibir Andesit Mengapit Porte-Cochère Kipas Emas MTA (100% TERVERIFIKASI BEBAS JALAN: S=[-3824,-514] clr=+5.7m, N=[-3826.5,-568] clr=+5.0m!) */
-          (ctx.CUSTOM_NO_TREE_RECTS ||= []).push([-3842, -3820, -560, -523]); // Bebaskan kanopi kipas porte-cochere MTA dari pohon liar menembus atap kaca!
-          LMK.put(matMtaTravLight, box(fEnt, 0, 8.2, 0.175, 34.0, 0.09, 11.2), -1);
-          for (const [ix, iz, iAng] of [[-3824.0, -514.0, -1.48], [-3826.5, -568.0, -1.42]]) {
-            const fIsl = frame(ix, iz, iAng);
-            LMK.put(matAndesite,     box(fIsl, 0, 0, 0.20, 12.2, 0.42, 4.4), -1);
-            LMK.put(matMtaTravLight, box(fIsl, 0, 0, 0.62, 12.4, 0.08, 4.6), -1);
-            LMK.put(matMtaLawn,      box(fIsl, 0, 0, 0.64, 11.2, 0.09, 3.5), -1);
-            for (const du of [-3.6, 0, 3.6]) {
-              const [px, pz] = fIsl.P(du, 0);
-              if (du === 0) ctx.state.EXTRA_TREES.push([px, pz, 3, 0.94, 1.05, 2]);
-              else ctx.state.EXTRA_TREES.push([px, pz, 15, 0.50, 0, 2]);
-              window.__EXTRA_SHRUBS.push([px, 0.74, pz, iAng + du * 0.2, 1.55, 0.95, 1.40, du === 0 ? 0.84 : 0.19, du === 0 ? 0.30 : 0.54, du === 0 ? 0.48 : 0.20, du === 0 ? 'shrubBloom' : 'shrubPalm']);
-            }
+            LMK.put(w1Bronze, box(fDrop, 0, vEdgeBase + vArcBulge + 0.08, yCan + 0.18, 8.1, 0.48, 0.17), fid);
+            const [pcx, pcz] = fDrop.P(0, vEdgeBase + vArcBulge + 0.22);
+            put3DText(LMK, matMta3DGold, 'MALL TAMAN ANGGREK', pcx, yCan + 0.28, pcz, fDrop.v[0], fDrop.v[1], 0.34, 0.10, fid, 0.11, 0.08);
           }
 
-          /* d) GROUND STREETSCAPE & ELEMEN PELENGKAP SEKITAR MALL TAMAN ANGGREK (Promenade travertine 335 m, planter bertingkat,
-                bollard granit, selter Taxi/Ojol drop-off, Monolith Totem Pylon "MALL TAMAN ANGGREK", gardu palang parkir, & taman saku MTA-Hublife!) */
-          if (!window.__EXTRA_SHRUBS) window.__EXTRA_SHRUBS = [];
-          const waSeatsMta = ctx.WORLD_ANCHORS ? ctx.WORLD_ANCHORS.seats : null;
-          /* 1) Promenade trotoar travertine lengkung menyusuri seluruh fasad timur 335 m + planter beton bertingkat & bollard granit! */
-          const ePtsProm = [];
-          for (let i = 48; i <= Math.min(70, ring.length - 1); i++) ePtsProm.push(ring[i]);
-          if (ePtsProm.length >= 6) {
-            const cProm = [ePtsProm[0]];
-            for (let i = 0; i < ePtsProm.length - 1; i++) {
-              const a = ePtsProm[i], b = ePtsProm[i + 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
-              const nSub = Math.max(1, Math.ceil(d / 6.5));
-              for (let k = 1; k <= nSub; k++) cProm.push([a[0] + (b[0] - a[0]) * (k / nSub), a[1] + (b[1] - a[1]) * (k / nSub)]);
-            }
-            for (let i = 0; i < cProm.length - 1; i++) {
-              const a = cProm[i], b = cProm[i + 1];
-              const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
-              const nx = dz / l, nz = -dx / l; // normal timur (+X)
-              const mx = (a[0] + b[0]) * 0.5 + nx * 4.6, mz = (a[1] + b[1]) * 0.5 + nz * 4.6;
-              const angSeg = Math.atan2(dz, dx);
-              const fSeg = frame(mx, mz, angSeg);
-              /* Pelat promenade granit-travertine tepi fasad (y = 0.24 m, bebas z-fighting terhadap aspal jalan!) */
-              LMK.put(w1Champ, box(fSeg, 0, 0, 0.16, l + 0.55, 0.12, 6.4), -1);
-              /* Planter bertingkat + semak botani + bollard pengaman + bangku pejalan kaki (lewati celah kanopi lobby z=-556..-526) */
-              if (mz > -556 && mz < -526) continue;
-              if (i % 3 === 1) {
-                LMK.put(matAndesite,   box(fSeg, 0, 1.35, 0.26, Math.min(4.8, l * 0.86), 0.52, 1.85), -1);
-                LMK.put(matWhiteClean, box(fSeg, 0, 1.35, 0.78, Math.min(5.0, l * 0.88), 0.10, 2.02), -1);
-                const [sx, sz] = fSeg.P(0, 1.35);
-                window.__EXTRA_SHRUBS.push([sx, 0.84, sz, angSeg, 1.38, 0.88, 1.12, 0.20, 0.54, 0.22]);
-                if (i % 6 === 1) {
-                  /* Bangku plaza elegan + registrasi NPC duduk */
-                  const [bx, bz] = fSeg.P(0, -1.25);
-                  LMK.put(matAndesite, box(fSeg, 0, -1.25, 0.28, 2.2, 0.42, 0.56), -1);
-                  LMK.put(w1Bronze,    box(fSeg, 0, -1.25, 0.70, 2.3, 0.08, 0.60), -1);
-                  if (waSeatsMta) waSeatsMta.push({ x: bx, z: bz, dir: angSeg + Math.PI * 0.5, y: 0.74 });
-                }
-              }
-              /* Bollard granit tiap segmen di tepi luar promenade */
-              const [blx, blz] = fSeg.P(0, 2.85);
-              LMK.put(matAndesite, cyl(blx, blz, 0.26, 0.78, 0.12, 0.12, 8), -1);
-              LMK.put(lbGlow,      cyl(blx, blz, 0.94, 0.09, 0.125, 0.125, 8), -1);
-            }
-          }
+          buildMtaFrontage(ctx,ring,fid,{
+            stone:matAndesite,soil:matMtaSoil,dark:matAndesite,metal:w1Bronze,light:lbGlow,text:matMta3DWhite,
+          });
 
-          /* 2) Selter Drop-Off Taxi & Ojol Berkanopi Kaca + Marka Kuning di selatan Porte-Cochère */
-          LMK.put(matAndesite,   box(fEnt, -28, 7.6, 0.22, 11.5, 0.18, 3.6), -1);
-          LMK.put(matAndesite,   box(fEnt, -33.0, 6.2, 0.40, 0.26, 3.10, 0.26), -1);
-          LMK.put(matAndesite,   box(fEnt, -23.0, 6.2, 0.40, 0.26, 3.10, 0.26), -1);
-          LMK.put(w1Champ,       box(fEnt, -28, 7.2, 3.45, 11.8, 0.24, 3.4), -1);
-          LMK.put(w1SkyGlass,    box(fEnt, -28, 7.2, 3.69, 10.8, 0.10, 2.8), -1);
-          LMK.put(lbGlow,        box(fEnt, -28, 8.6, 3.36, 10.6, 0.10, 0.14), -1);
-          LMK.put(spbuYel,       box(fEnt, -28, 10.2, 0.25, 10.8, 0.03, 0.28), -1);
-          const [tbx, tbz] = fEnt.P(-28, 6.8);
-          LMK.put(w1Bronze, box(fEnt, -28, 6.8, 0.40, 4.6, 0.44, 0.56), -1);
-          if (waSeatsMta) waSeatsMta.push({ x: tbx, z: tbz, dir: fEnt.a + Math.PI * 0.5, y: 0.84 });
-
-          /* 3) 2 Monolith Totem Pylon "MALL TAMAN ANGGREK" Menyala (sudut NE & SE Jl. S. Parman!) */
-          const matMtaTotem = mkArchSign(384, 896, 'mtaTotemPylon', (c, w, h) => {
-            c.fillStyle = '#1e222b'; c.fillRect(0, 0, w, h);
-            c.fillStyle = '#d4af5e'; c.fillRect(0, 0, w, 18); c.fillRect(0, h - 18, w, 18);
-            c.fillStyle = '#f8f7f2'; c.textAlign = 'center'; c.textBaseline = 'middle';
-            c.font = '700 48px Georgia, serif';
-            c.fillText('MALL', w * 0.5, 115);
-            c.fillText('TAMAN', w * 0.5, 182);
-            c.fillText('ANGGREK', w * 0.5, 249);
-            c.fillStyle = '#d4af5e'; c.fillRect(48, 305, w - 96, 6);
-            c.fillStyle = '#cbd5e1'; c.font = '700 28px sans-serif';
-            const rows = ['LOBBY UTAMA', 'ICE RINK · XXI', 'RESIDENCES', 'PARKIR P1–P6', 'HUBLIFE LINK', 'CENTRAL PARK'];
-            rows.forEach((txt, idx) => c.fillText(txt, w * 0.5, 385 + idx * 74));
-          }, 'vec3(1.0, 0.94, 0.82)', 1.55);
-          matMtaTotem.side = THREE.FrontSide;
-          for (const [tx, tz, tang] of [[-3764.5, -678.0, -1.12], [-3808.0, -456.0, -1.52]]) {
-            const fTot = frame(tx, tz, tang);
-            LMK.put(matAndesite, box(fTot, 0, 0, 0.22, 3.4, 0.56, 2.2), -1);
-            LMK.put(matAndesite, box(fTot, 0, 0, 0.78, 2.35, 7.6, 0.68), -1);
-            LMK.put(w1Champ,     box(fTot, 0, 0, 8.38, 2.52, 0.24, 0.80), -1);
-            LMK.put(lbGlow,      box(fTot, -1.20, 0, 1.0, 0.08, 7.2, 0.22), -1);
-            LMK.put(lbGlow,      box(fTot,  1.20, 0, 1.0, 0.08, 7.2, 0.22), -1);
-            putArchSign(matMtaTotem, 2.15, 6.4, fTot, 0,  0.37, 4.55, 0);
-            putArchSign(matMtaTotem, 2.15, 6.4, fTot, 0, -0.37, 4.55, Math.PI);
-            /* Planter mengelilingi kaki monolith pylon */
-            window.__EXTRA_SHRUBS.push([tx + 1.8, 0.55, tz, tang, 1.15, 0.78, 1.10, 0.20, 0.54, 0.24]);
-            window.__EXTRA_SHRUBS.push([tx - 1.8, 0.55, tz, tang + 1.1, 1.15, 0.78, 1.10, 0.22, 0.52, 0.22]);
-          }
-
-          /* 4) Pos Palang Parkir Masuk/Keluar MTA (NE & SE) + Taman Saku Teduh Penghubung MTA <-> Hublife! */
-          for (const [px, pz, pang] of [[-3782.0, -692.0, 0.45], [-3824.0, -438.0, -0.18]]) {
-            const fPk = frame(px, pz, pang);
-            LMK.put(matWhiteClean, box(fPk, 0, 0, 0.24, 1.75, 2.45, 2.35), -1);
-            LMK.put(w1SkyGlass,    box(fPk, 0, 0, 1.35, 1.82, 0.98, 2.15), -1);
-            LMK.put(w1Bronze,      box(fPk, 0, 0, 2.68, 2.45, 0.28, 3.15), -1);
-            LMK.put(spbuYel,       box(fPk, 1.45, 0, 0.24, 0.34, 1.05, 0.34), -1);
-            LMK.put(spbuRed,       box(fPk, 2.75, 0, 1.08, 2.65, 0.09, 0.08), -1);
-          }
-          /* Taman saku sudut SE MTA (dipindah bersih ke sudut -3834, -424 di sebelah utara jalan w842908050 -> NOL bentrok aspal!) */
-          {
-            const fPkt = frame(-3835.0, -424.0, 0.18);
-            LMK.put(w1Champ,     box(fPkt, 0, 0, 0.18, 15.0, 0.14, 8.2), -1);
-            LMK.put(matAndesite, box(fPkt, -4.5, 0, 0.32, 3.6, 0.54, 3.2), -1);
-            LMK.put(matAndesite, box(fPkt,  4.5, 0, 0.32, 3.6, 0.54, 3.2), -1);
-            for (const uSh of [-4.5, 4.5]) {
-              const [sx, sz] = fPkt.P(uSh, 0);
-              window.__EXTRA_SHRUBS.push([sx, 0.86, sz, 0.18, 1.35, 0.90, 1.25, 0.22, 0.54, 0.22]);
-            }
-            for (const du of [-2.4, 2.4]) for (const dv of [-1.6, 1.6]) {
-              LMK.put(matAndesite, box(fPkt, du, dv, 0.32, 0.24, 3.15, 0.24), -1);
-            }
-            LMK.put(w1Bronze, box(fPkt, 0, 0, 3.45, 5.6, 0.20, 4.0), -1);
-            LMK.put(lbGlow,   box(fPkt, 0, 0, 3.35, 4.4, 0.08, 0.20), -1);
-            for (const [du, dv] of [[0, -1.2], [0, 1.2]]) {
-              const [bx, bz] = fPkt.P(du, dv);
-              LMK.put(w1Bronze, box(fPkt, du, dv, 0.32, 2.2, 0.44, 0.50), -1);
-              if (waSeatsMta) waSeatsMta.push({ x: bx, z: bz, dir: fPkt.a + (dv > 0 ? -Math.PI * 0.5 : Math.PI * 0.5), y: 0.76 });
-            }
-          }
-          /* 5) BANTARAN HIJAU KALI GROGOL + 2 JEMBATAN ASLI PHOTO #1 (menggantikan rthEastRing lama yang menabrak kompleks w500590663/w521160138/w521160139!) */
-          {
-            /* Lahan dasar hijau tepian sungai & tepi Jl. Tj. Duren Timur II (di bawah gedung & aspal) */
-            const riverParkWest = [
-              [-3795, -455], [-3774, -444], [-3728, -445], [-3704, -478], [-3696, -532],
-              [-3694, -595], [-3706, -650], [-3740, -686], [-3756, -668], [-3780, -622],
-              [-3796, -576], [-3798, -518]
-            ];
-            LMK.put(w1Green, ext([riverParkWest], 0.140, 0.162), -1);
-            const riverParkEast = [
-              [-3676, -456], [-3588, -458], [-3584, -530], [-3598, -604], [-3652, -648],
-              [-3678, -622], [-3672, -562], [-3678, -504]
-            ];
-            LMK.put(w1Green, ext([riverParkEast], 0.140, 0.162), -1);
-            /* TAMAN SAKU & JALUR JOGGING TEPIAN TIMUR KALI GROGOL (-3628, -520): menghilangkan 100% terrain botak antara w521160138 & Tol Dalam Kota! */
-            {
-              const eastPath = [[-3636, -616], [-3628, -578], [-3624, -540], [-3624, -502], [-3630, -468]];
-              for (let ei = 0; ei < eastPath.length - 1; ei++) {
-                const a = eastPath[ei], b = eastPath[ei + 1];
-                const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
-                const fEp = frame((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, Math.atan2(dz, dx));
-                LMK.put(matMtaRoofDeck, box(fEp, 0, 0, 0.168, l + 1.0, 0.06, 2.8), -1);
-                const [lx, lz] = fEp.P(0, 2.1);
-                LMK.put(matAndesite, cyl(lx, lz, 0.18, 3.4, 0.08, 0.10, 7), -1);
-                LMK.put(lbGlow,      cyl(lx, lz, 3.50, 0.22, 0.16, 0.16, 8), -1);
-              }
-              /* Plaza bundar teduh berpergola kayu, 4 bangku, tong sampah, & dinding semak tropis berlapis di sepanjang tanggul Tol Dalam Kota! */
-              const fPlzE = frame(-3624, -522, 0.12);
-              LMK.put(matMtaRoofDeck, cyl(-3624, -522, 0.168, 0.12, 7.2, 7.4, 18), -1);
-              for (const du of [-2.8, 2.8]) for (const dv of [-2.8, 2.8]) {
-                LMK.put(matAndesite, box(fPlzE, du, dv, 0.28, 0.26, 3.1, 0.26), -1);
-              }
-              LMK.put(w1Bronze, box(fPlzE, 0, 0, 3.35, 6.8, 0.22, 6.8), -1);
-              LMK.put(lbGlow,   box(fPlzE, 0, 0, 3.26, 4.4, 0.08, 4.4), -1);
-              for (const sd of [-1, 1]) {
-                const [bx, bz] = fPlzE.P(0, sd * 2.2);
-                LMK.put(w1Bronze, box(fPlzE, 0, sd * 2.2, 0.28, 3.2, 0.44, 0.54), -1);
-                if (waSeatsMta) waSeatsMta.push({ x: bx, z: bz, dir: 0.12 + (sd > 0 ? -Math.PI * 0.5 : Math.PI * 0.5), y: 0.72 });
-              }
-              /* Dinding semak tropis rapat (hijau, bougainvillea magenta, pucuk merah) sepanjang tanggul Tol Dalam Kota agar nol tanah botak! */
-              for (let sz = -624; sz <= -464; sz += 6.5) {
-                const sx = -3606 + Math.sin(sz * 0.025) * 4.5;
-                const col = (Math.abs(Math.round(sz)) % 3 === 0) ? [0.68, 0.24, 0.42] : (Math.abs(Math.round(sz)) % 3 === 1 ? [0.76, 0.58, 0.18] : [0.18, 0.53, 0.21]);
-                window.__EXTRA_SHRUBS.push([sx, 0.22, sz, sz * 0.15, 2.1, 1.25, 1.9, col[0], col[1], col[2]]);
-                window.__EXTRA_SHRUBS.push([sx - 5.2, 0.22, sz + 2.5, sz * 0.1, 1.75, 1.0, 1.65, 0.19, 0.54, 0.21]);
-              }
-            }
-
-            /* Tanggul beton bantaran barat & timur Kali Grogol menyusuri garis sungai asli w28931504 */
-            const kaliPts = [[-3709, -454], [-3691, -496], [-3686, -535], [-3680, -578], [-3684, -625], [-3696, -662]];
-            for (let ki = 0; ki < kaliPts.length - 1; ki++) {
-              const a = kaliPts[ki], b = kaliPts[ki + 1];
-              const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
-              const nx = dz / l, nz = -dx / l;
-              const fK = frame((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, Math.atan2(dz, dx));
-              for (const sd of [-1, 1]) {
-                LMK.put(stoneLM,     box(fK, 0, sd * 8.2, 0.15, l + 0.8, 1.05, 0.85), -1);
-                LMK.put(matAndesite, box(fK, 0, sd * 8.2, 1.20, l + 0.8, 0.14, 0.95), -1);
-              }
-              /* Semak riparian alami sepanjang tanggul (aman di luar footprint gedung) */
-              const [sxW, szW] = [(a[0] + b[0]) * 0.5 - nx * 10.0, (a[1] + b[1]) * 0.5 - nz * 10.0];
-              window.__EXTRA_SHRUBS.push([sxW, 0.22, szW, Math.atan2(dz, dx), 1.35, 0.85, 1.15, 0.19, 0.52, 0.20]);
-            }
-
-            /* JEMBATAN #1 (Photo #1: jembatan penyeberangan lurus melintasi Kali Grogol di z=-504 antara kompleks barat & timur!) */
-            {
-              const fBrS = frame(-3691.5, -504.0, -0.14);
-              LMK.put(stoneLM,     box(fBrS, 0, 0, 2.35, 34.0, 0.42, 4.4), -1);
-              LMK.put(matTaAsphalt,box(fBrS, 0, 0, 2.77, 34.0, 0.08, 3.2), -1);
-              LMK.put(matAndesite, box(fBrS, 0, -2.05, 2.75, 34.0, 1.02, 0.24), -1);
-              LMK.put(matAndesite, box(fBrS, 0,  2.05, 2.75, 34.0, 1.02, 0.24), -1);
-              for (const du of [-14, -7, 0, 7, 14]) {
-                LMK.put(w1Champ, box(fBrS, du, -2.05, 2.75, 0.36, 1.25, 0.36), -1);
-                LMK.put(w1Champ, box(fBrS, du,  2.05, 2.75, 0.36, 1.25, 0.36), -1);
-              }
-              /* Abutmen & ramp pendek ke daratan */
-              LMK.put(stoneLM, box(fBrS, -16.5, 0, 0.15, 3.2, 2.5, 4.8), -1);
-              LMK.put(stoneLM, box(fBrS,  16.5, 0, 0.15, 3.2, 2.5, 4.8), -1);
-            }
-            /* JEMBATAN #2 (Photo #1: jembatan akses lingkar utara melintasi Kali Grogol di z=-620!) */
-            {
-              const fBrN = frame(-3686.0, -621.0, -0.10);
-              LMK.put(stoneLM,     box(fBrN, 0, 0, 2.45, 44.0, 0.55, 6.2), -1);
-              LMK.put(matTaAsphalt,box(fBrN, 0, 0, 3.00, 44.0, 0.08, 4.8), -1);
-              LMK.put(w1Champ,     box(fBrN, 0, -2.95, 2.95, 44.0, 0.95, 0.32), -1);
-              LMK.put(w1Champ,     box(fBrN, 0,  2.95, 2.95, 44.0, 0.95, 0.32), -1);
-              LMK.put(stoneLM,     box(fBrN, -21.0, 0, 0.15, 3.8, 2.6, 6.6), -1);
-              LMK.put(stoneLM,     box(fBrN,  21.0, 0, 0.15, 3.8, 2.6, 6.6), -1);
-              for (const du of [-12, 0, 12]) {
-                const [lx, lz] = fBrN.P(du, -2.8);
-                LMK.put(matAndesite, cyl(lx, lz, 3.9, 3.4, 0.08, 0.10, 7), -1);
-                LMK.put(lbGlow,      cyl(lx, lz, 7.25, 0.22, 0.16, 0.16, 8), -1);
-              }
-            }
-            /* Pohon rindang & dinding semak tropis bebas gedung di Orange Box #1 (seluruh titik diverifikasi bebas tapak gedung!) */
-            const box1Trees = [
-              [-3782, -600, 11], [-3776, -578, 1], [-3772, -552, 13], [-3778, -528, 7],
-              [-3782, -462, 11], [-3765, -450, 6], [-3740, -452, 1], [-3722, -460, 14],
-              [-3746, -636, 11], [-3728, -648, 1], [-3716, -626, 7], [-3758, -654, 13],
-              [-3662, -596, 11], [-3656, -578, 1], [-3620, -566, 7], [-3614, -540, 11],
-              [-3614, -510, 13], [-3616, -482, 1], [-3630, -466, 11], [-3656, -618, 14],
-              [-3636, -596, 1], [-3628, -492, 6], [-3604, -524, 11], [-3604, -496, 7],
-            ];
-            for (const [tx, tz, sp] of box1Trees) {
-              ctx.state.EXTRA_TREES.push([tx, tz, sp, 0.96, 1.15, 2]);
-              window.__EXTRA_SHRUBS.push([tx + 2.4, 0.22, tz + 1.8, tx * 0.2, 1.55, 0.95, 1.40, 0.20, 0.54, 0.22]);
-            }
-            /* Baji RTH Hijau di antara Kali Grogol & GT Tomang (-3846..-3780, -258..-176) */
-            const tomangWedge = [[-3846, -242], [-3834, -182], [-3788, -196], [-3792, -256]];
-            LMK.put(w1Green, ext([tomangWedge], 0.145, 0.168), -1);
-            for (const [sx, sz] of [[-3830, -215], [-3814, -225], [-3802, -208], [-3822, -242], [-3836, -200], [-3810, -238]]) {
-              window.__EXTRA_SHRUBS.push([sx, 0.20, sz, sx * 0.3, 1.65, 1.0, 1.50, 0.20, 0.55, 0.22]);
-            }
-          }
+          // The mapped river and bridges come from base hydrography/roads.
+          // No speculative flyovers, hard green polygons or pergola across the channel.
+          plantMtaBanks(ctx);
         }
 
         /* 3) BESPOKE PODIUM ROOFTOP ARCHITECTURE (yR = 28.16m — 100% SATELIT & DRONE VERIFIED, 100% INSIDE 77-PT MTA RING & CLEAR OF ALL 8 TOWERS!
@@ -1235,122 +787,37 @@ addDet('w156924651', ({ r, fid, ring, scaleR }) => {
       });
 
       await ctx.tick0?.();
-      /* ===== ORANGE BOX #1 (PHOTO #1 ALEX): KOMPLEKS TEPIAN KALI GROGOL TIMUR MTA + KPP PRATAMA GROGOL PETAMBURAN =====
-         1) w500590663 (Kompleks Komersial & Gudang Modern Tepian Barat Kali Grogol, 16.5m)
-         2) w521160138 (Gedung Slab Komersial/Kantor Tepian Timur Kali Grogol sejajar Tol Dalam Kota, 15.5m)
-         3) w521160139 (Kompleks Beratap Limasan Terakota SW persis Photo #1!)
-         4) w521160140 (Gedung Showroom & Komersial Tepi Jl. Tj. Duren Timur II, 12.5m)
-         5) w156926469 (KPP Pratama Jakarta Grogol Petamburan — pojok kanan atas Orange Box #1 + 3D "KPP PRATAMA"!) */
-      addDet('w500590663', ({ fid, ring, scaleR, cx, cz }) => {
-        const H = 16.5;
-        /* Pelataran aspal parkir di sisi barat gedung + marka garis putih + pos sekuriti & palang + kanopi parkir motor + 10 mobil terparkir */
-        const fP = frame(cx - 24.0, cz + 2.0, -1.40);
-        LMK.put(matTaAsphalt, box(fP, 0, 0, 0.165, 58.0, 0.08, 15.5), -1);
-        LMK.put(stoneLM,      box(fP, 0, -7.8, 0.18, 58.4, 0.22, 0.55), -1);
-        for (let ci = 0; ci < 10; ci++) {
-          const du = -23.5 + ci * 5.2;
-          LMK.put(matWhiteClean, box(fP, du - 2.6, -2.6, 0.246, 0.12, 0.02, 5.0), -1);
-          const [px, pz] = fP.P(du, -2.6);
-          putTaCar(px, pz, fP.a + Math.PI * 0.5, taCarPalette[ci % taCarPalette.length], 0.24);
-        }
-        /* Pos sekuriti gerbang masuk + palang otomatis + kanopi parkir motor beratap spandek di utara halaman w500590663 */
-        LMK.put(matWhiteClean, box(fP, -27.5, 4.2, 0.24, 2.6, 2.5, 2.4), -1);
-        LMK.put(w1Bronze,      box(fP, -27.5, 4.2, 2.74, 3.2, 0.24, 3.0), -1);
-        LMK.put(spbuYel,       box(fP, -25.8, 5.8, 0.24, 0.30, 0.96, 0.30), -1);
-        LMK.put(spbuRed,       box(fP, -24.5, 5.8, 1.02, 2.6, 0.08, 0.08), -1);
-        LMK.put(ctx.matCoolGrey || stoneLM, box(fP, 23.0, 4.2, 2.65, 11.5, 0.14, 3.4), -1);
-        for (const du of [17.8, 23.0, 28.2]) LMK.put(matAndesite, cyl(...fP.P(du, 4.2), 0.24, 2.42, 0.09, 0.09, 6), -1);
-        for (let mi = 0; mi < 8; mi++) {
-          LMK.put(mi % 2 ? matCarBlack : spbuRed, box(fP, 18.8 + mi * 1.15, 4.2, 0.28, 0.52, 0.92, 1.75), -1);
-        }
-        /* Badan gedung utama bertingkat krem-putih + pita kaca gelap + pilaster struktural vertikal */
-        LMK.put(matAndesite,    ext([scaleR(ring, 1.008)], 0, 1.4), fid);
-        LMK.put(w1Champ,        ext([safeInset(scaleR(ring, 1.008), 0.50)], 1.4, H - 0.6), fid);
-        for (let y = 2.0; y < H - 1.5; y += 3.6) {
-          LMK.put(w1SkyGlass,   ext([scaleR(ring, 1.008)], y, y + 1.85), fid);
-          LMK.put(matWhiteClean,ext([scaleR(ring, 1.016)], y - 0.35, y), fid);
-        }
-        for (const e of edges(ring, 10)) {
-          const nP = Math.max(3, Math.floor(e.l / 6.2));
-          for (let k = 0; k <= nP; k++) LMK.put(matWhiteClean, box(e.fr, (k / nP) * e.l, -0.25, 1.4, 0.52, H - 2.0, 0.58), fid);
-        }
-        /* Atap datar putih-travertine terang persis Photo #1 + parapet berongga + skylight + unit HVAC */
-        LMK.put(matMtaRoofDeck, ext([safeInset(ring, 0.85)], H - 0.6, H + 0.14), fid);
-        LMK.put(matWhiteClean,  hollowParapet(scaleR(ring, 1.016), H - 0.6, H + 1.15, 0.25, 0.95), fid);
-        const fR = frame(cx, cz, -1.40);
-        LMK.put(matWhiteClean,  box(fR, -14, 0, H + 0.14, 18.0, 2.2, 10.0), fid);
-        LMK.put(w1SkyGlass,     box(fR, -14, 0, H + 2.34, 16.0, 0.45, 8.2), fid);
-        for (const du of [6, 14, 22]) {
-          LMK.put(matAndesite,  box(fR, du, 0, H + 0.14, 5.2, 1.4, 6.2), fid);
-          LMK.put(matWhiteClean,cyl(...fR.P(du, -1.6), H + 1.54, 0.8, 0.95, 1.05, 10), fid);
-          LMK.put(matWhiteClean,cyl(...fR.P(du,  1.6), H + 1.54, 0.8, 0.95, 1.05, 10), fid);
+      // Kali Grogol: OSM ways 500590663, 521160138, 521160139 are
+      // still tagged construction. The older aerial cannot confirm completion.
+      // Keep mapped footprints and provisional masses, no invented HVAC,
+      // rooftop amenities, finished shops or public car parks on these parcels.
+      for (const [id,H,inset] of [
+        ['w500590663',14,.46], ['w521160138',14,.47], ['w521160139',10.5,.37],
+      ]) addDet(id, ({fid,ring})=>{
+        LMK.put(matAndesite,ext([ring],-.15,.36),fid);
+        const core=safeInset(ring,inset)||ring;
+        LMK.put(matMtaTravDark,ext([core],.36,H-.3),fid);
+        for (let y=3.4;y<H-.4;y+=3.25) LMK.put(matMtaTravLight,ext([ring],y,y+.28),fid);
+        LMK.put(matMtaRoofDeck,ext([ring],H-.46,H),fid);
+        for (const e of edges(ring,5.5)){
+          const n=Math.ceil(e.l/4.2);
+          for(let j=0;j<n;j++)LMK.put(matMtaTravLight,box(e.fr,(j+.5)*e.l/n,0,.36,.27,H-.79,.5),fid);
         }
       });
 
-      addDet('w521160138', ({ fid, ring, scaleR, cx, cz }) => {
-        const H = 15.5;
-        /* Jalan servis & parkir tepi timur gedung sejajar Tol Dalam Kota */
-        const fP = frame(cx + 18.5, cz, -1.48);
-        LMK.put(matTaAsphalt, box(fP, 0, 0, 0.165, 64.0, 0.08, 11.0), -1);
-        for (let ci = 0; ci < 9; ci++) {
-          const du = -24 + ci * 6.0;
-          const [px, pz] = fP.P(du, 1.8);
-          putTaCar(px, pz, fP.a + Math.PI * 0.5, taCarPalette[(ci + 3) % taCarPalette.length], 0.24);
+      // Existing mapped low building; use its low roof and known footprint,
+      // not the former five bay car park that projected into the verge.
+      addDet('w521160140', ({fid,ring})=>{
+        const H=12.5;
+        LMK.put(matAndesite,ext([ring],-.15,.55),fid);
+        LMK.put(w1SkyGlass,ext([safeInset(ring,.48)||ring],.55,H-.52),fid);
+        const step=2.92;
+        for(let i=0;i<4;i++)LMK.put(matMtaTravLight,ext([ring],i*step+.55,i*step+1.25),fid);
+        for(const e of edges(ring,5.5)){
+          const n=Math.ceil(e.l/3.65);
+          for(let j=0;j<n;j++)LMK.put(matMtaTravLight,box(e.fr,(j+.5)*e.l/n,0,.55,.33,H-1.08,.63),fid);
         }
-        /* Gedung slab komersial modern krem-abu ber-sirip matahari horizontal + lobi kaca bawah */
-        LMK.put(matAndesite,    ext([scaleR(ring, 1.008)], 0, 1.2), fid);
-        LMK.put(w1SkyGlass,     ext([scaleR(ring, 1.006)], 1.2, 4.4), fid);
-        LMK.put(w1Champ,        ext([safeInset(scaleR(ring, 1.008), 0.50)], 4.4, H - 0.5), fid);
-        for (let y = 5.0; y < H - 1.2; y += 3.4) {
-          LMK.put(matCyanGlass, ext([scaleR(ring, 1.008)], y, y + 1.75), fid);
-          LMK.put(w1Bronze,     ext([scaleR(ring, 1.022)], y + 1.75, y + 2.02), fid);
-        }
-        LMK.put(matMtaRoofDeck, ext([safeInset(ring, 0.80)], H - 0.5, H + 0.14), fid);
-        LMK.put(w1Champ,        hollowParapet(scaleR(ring, 1.016), H - 0.5, H + 1.05, 0.25, 0.90), fid);
-        const fR = frame(cx, cz, -1.48);
-        for (const du of [-20, -6, 8, 22]) {
-          LMK.put(stoneLM,     box(fR, du, 0, H + 0.14, 7.5, 1.2, 7.2), fid);
-          LMK.put(matAndesite, box(fR, du, 0, H + 1.34, 4.2, 0.55, 4.2), fid);
-        }
-      });
-
-      addDet('w521160139', ({ fid, ring, scaleR, cx, cz }) => {
-        /* Kompleks beratap limasan terakota cerah persis terlihat di sisi SW tepian barat Kali Grogol pada Photo #1! */
-        const H = 9.2;
-        LMK.put(stoneLM,       ext([scaleR(ring, 1.01)], 0, 1.0), fid);
-        LMK.put(matWhiteClean, ext([safeInset(scaleR(ring, 1.008), 0.50)], 1.0, H), fid);
-        for (let y = 1.6; y < H - 1.2; y += 3.4) {
-          LMK.put(w1SkyGlass,  ext([scaleR(ring, 1.008)], y, y + 1.65), fid);
-        }
-        LMK.put(w1Bronze,      ext([scaleR(ring, 1.028)], 4.2, 4.75), fid);
-        LMK.put(matTerra,      polyLimasan(scaleR(ring, 1.05), H, 3.8), fid);
-        /* Karport teduh & halaman parkir paving kecil di sisi timur-selatan */
-        const fCp = frame(cx + 11.5, cz + 6.0, 0.10);
-        LMK.put(matTaAsphalt,  box(fCp, 0, 0, 0.168, 12.0, 0.08, 14.0), -1);
-        for (let ci = 0; ci < 3; ci++) {
-          const [px, pz] = fCp.P(0, -4.0 + ci * 4.0);
-          putTaCar(px, pz, 0.10, taCarPalette[(ci + 1) % taCarPalette.length], 0.24);
-        }
-      });
-
-      addDet('w521160140', ({ fid, ring, scaleR, cx, cz }) => {
-        /* Bangunan ruko / showroom 3 lantai fronting langsung Jl. Tj. Duren Timur II di batas barat Orange Box #1 */
-        const H = 12.5;
-        LMK.put(matAndesite,    ext([scaleR(ring, 1.012)], 0, 0.9), fid);
-        LMK.put(w1Champ,        ext([safeInset(scaleR(ring, 1.010), 0.50)], 0.9, H - 0.6), fid);
-        LMK.put(w1SkyGlass,     ext([scaleR(ring, 1.012)], 1.0, 4.2), fid);
-        LMK.put(w1Bronze,       ext([scaleR(ring, 1.042)], 4.2, 4.85), fid);
-        LMK.put(w1SkyGlass,     ext([scaleR(ring, 1.010)], 5.6, 8.2), fid);
-        LMK.put(w1SkyGlass,     ext([scaleR(ring, 1.010)], 9.0, 11.2), fid);
-        LMK.put(matMtaRoofDeck, ext([safeInset(ring, 0.70)], H - 0.6, H + 0.14), fid);
-        LMK.put(w1Bronze,       hollowParapet(scaleR(ring, 1.018), H - 0.6, H + 0.95, 0.25, 0.85), fid);
-        /* Forecourt parkir depan Jl. Tj. Duren Timur II (sisi barat x = cx - 10) */
-        const fFk = frame(cx - 10.5, cz, -1.52);
-        LMK.put(matTaAsphalt,   box(fFk, 0, 0, 0.17, 26.0, 0.08, 7.6), -1);
-        for (let ci = 0; ci < 5; ci++) {
-          const [px, pz] = fFk.P(-10 + ci * 5.0, 0);
-          putTaCar(px, pz, fFk.a + Math.PI * 0.5, taCarPalette[(ci + 2) % taCarPalette.length], 0.24);
-        }
+        LMK.put(matMtaRoofDeck,ext([ring],H-.53,H),fid);
       });
 
       /* KPP PRATAMA JAKARTA GROGOL PETAMBURAN (w156926469, pojok kanan atas Orange Box #1 Photo #1!)

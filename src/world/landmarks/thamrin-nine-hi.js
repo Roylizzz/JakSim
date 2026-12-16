@@ -1,7 +1,8 @@
-import { buildUna, buildPullmanCourtyard } from './thamrin-hotel-passes.js';
+import { buildPullmanMain } from './pullman-thamrin.js';
 import * as THREE from 'three';
 import { pickEdgeFacing } from './official-logos.js';
 import { buildHotelIndonesia } from './hotel-indonesia.js';
+import { buildWismaNusantara } from './wisma-nusantara.js';
 import { put3DText, put3DTextOnRing, put3DStandingSign, mk3DChannelMat, measure3DText } from './text-3d.js';
 
 /**
@@ -13,8 +14,8 @@ export const THAMRIN_NINE_HI_CURATION = {
   w120691276: { n: 'Hotel Indonesia Kempinski Jakarta', h: 52, st: 3, t: 'hotel', own: true, note: 'Sayap Ramayana 14 lantai dan Ganesha 8 lantai. Akses Sky Pool dari lantai 17 Ramayana ke atap Grand Indonesia. Posisi detail dek diperkirakan dari foto.' },
   w1340527906:{ n: 'Kempinski Private Residences', h: 215, st: 3, t: 'apartments', own: true, note: 'Kempinski Private Residences (57 lantai, 215 m): menara hunian ultra-mewah sampanye-kaca hangat di kompleks Grand Indonesia / Hotel Indonesia.' },
   w374263985: { n: 'Mandarin Oriental Jakarta', h: 114, st: 3, t: 'hotel', own: true, note: 'Mandarin Oriental Jakarta (27 lantai, 114 m, Bundaran HI): menara grid beton putih-krem 11-bay jendela gelap, kipas emas 3D 11 bilah & huruf timbul MANDARIN ORIENTAL, podium kisi diamond putih 3D, 3 panel LED sudut, & taman kolam tropis Level 5.' },
-  w120691360: { n: 'Wisma Nusantara', h: 117.5, st: 3, t: 'office', own: true, note: 'Wisma Nusantara (1972, 30 lantai, 117,5 m): pencakar langit rangka baja pertama Jakarta berpanel komposit putih-krem bersih, dinding geser samping putih pejal, 3 modul bertingkat, & huruf berdiri 3D WISMA NUSANTARA.' },
-  w120691230: { n: 'Pullman Jakarta Indonesia Thamrin CBD', h: 45, st: 3, t: 'hotel', own: true, note: 'Pullman Jakarta Indonesia (14 lantai, 45 m, Jl. M.H. Thamrin): fasad putih-perak berpita sunshade horizontal tipis, podium kaca lebar bertiang putih, & huruf timbul 3D PULLMAN di atap & kanopi.' },
+  w120691360: { n: 'Wisma Nusantara', h: 117.5, st: 3, t: 'office', own: true, note: 'Wisma Nusantara (1972), Jl. M.H. Thamrin 59. Menara berundak dengan panel aluminium, kanopi lobi barat dan penghubung ke Pullman. Dimensi detail diperkirakan dari foto.' },
+  w120691230: { n: 'Pullman Jakarta Indonesia Thamrin CBD', h: 44.7, st: 3, t: 'hotel', own: true, note: 'Sayap tahun 1972, 11 lantai. Lobi kaca menuju Wisma Nusantara, kanopi dan kolam lantai dua di halaman utara. Ukuran atap servis diperkirakan.' },
   w851599141: { n: 'Autograph Tower · Thamrin Nine', h: 383, st: 3, t: 'office', own: true, note: 'Autograph Tower Thamrin Nine (KPF, 383 m, 75 lantai, gedung tertinggi di Indonesia & Belahan Bumi Selatan): fasad kaca Low-E biru-gelap ber-sirip vertikal & horizontal, kotak kaca observatorium kantilever UP at Thamrin Nine menjorok selatan, & mahkota puncak asimetris.' },
   w851599140: { n: 'Luminary Tower · Pan Pacific Jakarta / PARKROYAL Serviced Suites', h: 304, st: 3, t: 'office', own: true, note: 'Menara multifungsi Thamrin Nine: perkantoran, hotel Pan Pacific Jakarta dan PARKROYAL Serviced Suites. Kolam semi-terbuka di lantai 71, terpisah dari podium Agora.' },
   w851599137: { n: 'Le Parc Terrace · Thamrin Nine', h: 32, st: 3, t: 'residential', own: true, note: 'Le Parc Terrace at Thamrin Nine (WATG): hunian mewah berlanggam klasik Paris krem batu kapur, balkon besi tempa, atap mansard gelap, & taman halaman pribadi.' },
@@ -588,164 +589,22 @@ export function initThamrinNineHI(ctx) {
     if (fid >= 0) Object.assign(FT[fid], { top: H + 8, hTxt: '114 m (27 lantai)', hSrc: 'Mandarin Oriental Jakarta: menara segitiga chamfer 11-bay tergrounded penuh + kipas emas 3D & MANDARIN ORIENTAL horizontal + podium V-prow kisi diamond 3D + layar sudut flush + kolam & pergola Level 5.' });
   });
 
-  /* ============================================================================
-     3) WISMA NUSANTARA (w120691360, 117.5 m, 1972)
-        - Crisp off-white composite panels, solid side shear walls, 3 stepped modules
-        - TRUE 3D STANDING CHANNEL LETTERS `WISMA NUSANTARA` bolted directly onto entrance canopy!
-     ============================================================================ */
-  addDet('w120691360', ({ r, fid, ring, o, cx, cz, scaleR }) => {
-    const Lw = o.L, Ww = o.W, fWN = frame(o.cx, o.cz, o.a);
-    const POD = 10.5, MIDH = 85.0, TOPH = 117.5;
-    LMK.put(matAndesite,  ext([scaleR(ring, 1.005)], 0, 1.0), fid);
-    LMK.put(matWismaBlueG,ext([scaleR(ring, 0.965)], 1.0, POD - 1.2), fid);
-    LMK.put(matPureWhite, ext([scaleR(ring, 1.015)], POD - 1.2, POD + 0.4), fid);
-    for (const e of edges(ring, 12)) {
-      const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-      const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-      for (let s = 2.0; s < e.l - 1.5; s += 5.0) {
-        LMK.put(matPureWhite, box(e.fr, s, -0.35 * outS, 1.0, 0.48, POD - 2.0, 0.48), fid);
-      }
-    }
-    const bodyL = Lw - 1.6, bodyW = Ww - 1.4, cL = bodyL * 0.48;
-    LMK.put(matWismaBlueG, box(fWN, 0, 0, POD, bodyL - 0.6, MIDH - POD, bodyW - 0.4), fid);
-    for (const su of [-1, 1]) {
-      LMK.put(matPureWhite, box(fWN, su * (bodyL * 0.5 - bodyL * 0.13), 0, POD, bodyL * 0.26, MIDH - POD, bodyW + 0.25), fid);
-    }
-    for (const sv of [-1, 1]) {
-      for (let y = POD + 3.2; y < MIDH; y += 3.35) {
-        LMK.put(matCreamWhite, box(fWN, 0, sv * (bodyW * 0.5 + 0.12), y, cL + 0.8, 1.15, 0.46), fid);
-      }
-      for (let u = -cL * 0.44; u <= cL * 0.44; u += 3.2) {
-        LMK.put(matPureWhite, box(fWN, u, sv * (bodyW * 0.5 + 0.18), POD, 0.34, MIDH - POD, 0.44), fid);
-      }
-    }
-    LMK.put(matWismaBlueG, box(fWN, 0, 0, MIDH, cL - 0.4, TOPH - MIDH, bodyW - 0.4), fid);
-    for (const sv of [-1, 1]) {
-      for (let y = MIDH + 3.2; y < TOPH; y += 3.35) {
-        LMK.put(matPureWhite, box(fWN, 0, sv * (bodyW * 0.5 + 0.12), y, cL + 0.6, 1.15, 0.46), fid);
-      }
-      for (let u = -cL * 0.44; u <= cL * 0.44; u += 3.0) {
-        LMK.put(matPureWhite, box(fWN, u, sv * (bodyW * 0.5 + 0.18), MIDH, 0.34, TOPH - MIDH, 0.44), fid);
-      }
-    }
-    /* Narrow end ribbon mullions on upper central shaft (1:1 Photo #4!) */
-    for (const su of [-1, 1]) {
-      for (let y = MIDH + 3.2; y < TOPH; y += 3.35) {
-        LMK.put(matPureWhite, box(fWN, su * (cL * 0.5 + 0.10), 0, y, 0.46, 1.15, bodyW + 0.25), fid);
-      }
-      for (let v = -bodyW * 0.44; v <= bodyW * 0.44; v += 3.0) {
-        LMK.put(matPureWhite, box(fWN, su * (cL * 0.5 + 0.16), v, MIDH, 0.44, TOPH - MIDH, 0.34), fid);
-      }
-    }
-    /* Crisp vertical white structural ribs + recessed dark-slate roof wells & MEP caps on flanking 85m side core piers! */
-    for (const su of [-1, 1]) {
-      for (let v = -bodyW * 0.44; v <= bodyW * 0.44; v += 3.6) {
-        LMK.put(matCreamWhite, box(fWN, su * (bodyL * 0.5 + 0.08), v, POD, 0.32, MIDH - POD, 0.28), fid);
-      }
-      const wCx = su * (bodyL * 0.5 - bodyL * 0.13), wLen = bodyL * 0.26;
-      LMK.put(matSlateRoof,  box(fWN, wCx, 0, MIDH - 0.05, wLen - 1.2, 0.25, bodyW - 1.2), fid);
-      for (const sv of [-(bodyW * 0.5 - 0.2), bodyW * 0.5 - 0.2]) LMK.put(matPureWhite, box(fWN, wCx, sv, MIDH, wLen + 0.2, 1.15, 0.55), fid);
-      for (const du of [-(wLen * 0.5 - 0.2), wLen * 0.5 - 0.2]) LMK.put(matPureWhite, box(fWN, wCx + du, 0, MIDH, 0.55, 1.15, bodyW + 0.2), fid);
-      LMK.put(matAluSilver,  box(fWN, wCx, 0, MIDH + 0.20, wLen * 0.58, 1.85, bodyW * 0.52), fid);
-      LMK.put(matDarkSteel,  box(fWN, wCx, 0, MIDH + 2.05, wLen * 0.54, 0.20, bodyW * 0.48), fid);
-    }
-    /* Central 117.5m crown: hollow perimeter parapet, recessed dark-slate roof well, mechanical penthouse & twin chiller shrouds (ZERO bare white top!) */
-    LMK.put(matSlateRoof, box(fWN, 0, 0, TOPH - 0.05, cL - 0.4, 0.28, bodyW - 0.4), fid);
-    for (const sv of [-(bodyW * 0.5 + 0.05), bodyW * 0.5 + 0.05]) LMK.put(matPureWhite, box(fWN, 0, sv, TOPH, cL + 0.9, 1.35, 0.65), fid);
-    for (const su of [-(cL * 0.5 + 0.05), cL * 0.5 + 0.05]) LMK.put(matPureWhite, box(fWN, su, 0, TOPH, 0.65, 1.35, bodyW + 0.7), fid);
-    LMK.put(matCreamWhite, box(fWN, 0, 0, TOPH + 0.22, cL * 0.48, 2.45, bodyW * 0.52), fid);
-    LMK.put(matDarkSteel,  box(fWN, 0, 0, TOPH + 2.67, cL * 0.44, 0.22, bodyW * 0.48), fid);
-    for (const du of [-cL * 0.34, cL * 0.34]) {
-      LMK.put(matAluSilver, cyl(...fWN.P(du, 0), TOPH + 0.22, 1.45, 1.65, 1.55, 12), fid);
-      LMK.put(matDarkSteel, cyl(...fWN.P(du, 0), TOPH + 1.65, 0.16, 1.35, 1.35, 12), fid);
-    }
-    putCrownLed(matCoolLed, fWN, 0, 0, TOPH + 1.32, cL + 0.5, bodyW + 0.3, 0.28, fid);
-    LMK.put(spireM, cyl(o.cx, o.cz, TOPH + 2.85, 15, 0.32, 0.12, 8), fid);
-    const eWest = pickEdgeFacing(edges, ring, cx, cz, -1, 0, 14);
-    if (eWest) {
-      const fCan = frame(eWest.mx + eWest.ox * 2.6, eWest.mz + eWest.oz * 2.6, Math.atan2(-eWest.ox, eWest.oz));
-      LMK.put(matPureWhite, box(fCan, 0, 0, 5.2, 20.0, 0.68, 7.2), fid);
-      LMK.put(matWarmLed,   box(fCan, 0, 0, 4.98, 18.0, 0.14, 6.2), fid);
-      for (const du of [-8.4, -2.8, 2.8, 8.4]) LMK.put(matPureWhite, cyl(...fCan.P(du, 2.8), -0.2, 5.45, 0.24, 0.22, 8), fid);
-      const [wnX, wnZ] = fCan.P(0, 3.15);
-      put3DStandingSign(LMK, mat3dWhite, matDarkSteel, 'WISMA NUSANTARA', wnX, 5.88, wnZ, eWest.ox, eWest.oz, 1.15, 0.28, fid, { track: 0.14 });
-      for (const dk of [-14, -5, 5, 14]) {
-        addPalm(eWest.mx + eWest.ox * 9.5 - eWest.oz * dk, eWest.mz + eWest.oz * 9.5 + eWest.ox * dk, 0.12, 10.5, fid);
-      }
-    }
-    if (fid >= 0) Object.assign(FT[fid], { top: TOPH + 16, hTxt: '117,5 m (30 lantai, 1972)', hSrc: 'Wisma Nusantara (1972): panel komposit putih-krem bersih, dinding samping pejal putih, 3 modul bertingkat, & huruf timbul 3D WISMA NUSANTARA.' });
-  });
+  // 3) Wisma Nusantara and the upper-level lobby connection to Pullman.
+  addDet('w120691360', b => buildWismaNusantara(ctx, b, {
+    white: matPureWhite, metal: matAluSilver, glass: matWismaBlueG, roof: matSlateRoof,
+    stone: matAndesite, dark: matDarkSteel, pave: matPlazaPave, light: matWarmLed,
+    letters: mat3dWhite, red: matMoFlagRed,
+  }));
 
   /* ============================================================================
-     4) PULLMAN JAKARTA INDONESIA (w120691230, 45 m)
-        - Crisp 14-story white hotel slab with horizontal aluminum sunshade bands
-        - TRUE 3D EXTRUDED STANDING `PULLMAN` LETTERS bolted to roof cornice & entrance canopy!
+     4) Pullman Jakarta Indonesia, original wing. Tange's north wing has a
+        separate pick and damage owner on w120691255 in thamrin-corridor.
      ============================================================================ */
-  addDet('w120691230', ({ r, fid, ring, o, cx, cz, scaleR }) => {
-    const fPM = frame(o.cx, o.cz, o.a), POD = 11.2, HPM = 45.0;
-    LMK.put(matAndesite,  ext([scaleR(ring, 1.004)], 0, 0.9), fid);
-    LMK.put(matWismaBlueG,ext([scaleR(ring, 0.970)], 0.9, POD - 1.1), fid);
-    LMK.put(matPureWhite, ext([scaleR(ring, 1.012)], POD - 1.1, POD + 0.35), fid);
-    for (const e of edges(ring, 12)) {
-      const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-      const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-      for (let s = 2.0; s < e.l - 1.5; s += 4.6) {
-        LMK.put(matPureWhite, box(e.fr, s, -0.35 * outS, 0.9, 0.42, POD - 1.8, 0.42), fid);
-      }
-    }
-    const pL = o.L * 0.86, pW = o.W * 0.54;
-    LMK.put(matMoDarkG, box(fPM, 0, 0, POD, pL - 0.4, HPM - POD, pW - 0.4), fid);
-    for (const sv of [-1, 1]) {
-      for (let y = POD + 0.3; y < HPM; y += 2.95) {
-        LMK.put(matCreamWhite, box(fPM, 0, sv * (pW * 0.5 + 0.14), y, pL + 0.8, 1.38, 0.55), fid);
-        LMK.put(matAluSilver,  box(fPM, 0, sv * (pW * 0.5 + 0.42), y + 0.45, pL + 1.0, 0.24, 0.42), fid);
-      }
-      for (let u = -pL * 0.46; u <= pL * 0.46; u += 4.4) {
-        LMK.put(matCreamWhite, box(fPM, u, sv * (pW * 0.5 + 0.08), POD, 0.72, HPM - POD, 0.42), fid);
-      }
-    }
-    for (const su of [-1, 1]) LMK.put(matCreamWhite, box(fPM, su * (pL * 0.5 + 0.1), 0, POD, 1.2, HPM - POD + 0.6, pW + 0.6), fid);
-    /* Hollow perimeter parapet + recessed dark slate roof deck + mechanical penthouse & cooling units on Pullman (nol slab putih polos!) */
-    for (const sv of [-(pW * 0.5 + 0.25), pW * 0.5 + 0.25]) LMK.put(matPureWhite, box(fPM, 0, sv, HPM, pL + 1.2, 1.35, 0.65), fid);
-    for (const su of [-(pL * 0.5 + 0.25), pL * 0.5 + 0.25]) LMK.put(matPureWhite, box(fPM, su, 0, HPM, 0.65, 1.35, pW + 1.1), fid);
-    LMK.put(matSlateRoof, box(fPM, 0, 0, HPM - 0.05, pL - 0.2, 0.35, pW - 0.2), fid);
-    const pullmanSite = { fid, ring, cx, cz };
-    const pullmanMats = {
-      stone: matPureWhite, dark: matDarkSteel, metal: matAluSilver,
-      glass: matMoDarkG, light: matWarmLed, leaf: ctx.matLeafL, water: w1Pool,
-      paving: matAndesite, deck: matTeakDeck,
-    };
-    buildUna(ctx, pullmanSite, pullmanMats, fPM, pL, pW, HPM);
-    buildPullmanCourtyard(ctx, pullmanSite, pullmanMats);
-    putCrownLed(matWarmLed, fPM, 0, 0, HPM + 1.35, pL + 0.8, pW + 0.6, 0.16, fid);
-    const eWest = pickEdgeFacing(edges, ring, cx, cz, -1, 0, 14);
-    if (eWest) {
-      const fCan = frame(eWest.mx + eWest.ox * 2.6, eWest.mz + eWest.oz * 2.6, Math.atan2(-eWest.ox, eWest.oz));
-      LMK.put(matPureWhite, box(fCan, 0, 0, 5.4, 24.0, 0.68, 7.2), fid);
-      LMK.put(matWarmLed,   box(fCan, 0, 0, 5.18, 22.0, 0.14, 6.2), fid);
-      for (const du of [-10, -3.5, 3.5, 10]) LMK.put(matPureWhite, cyl(...fCan.P(du, 2.8), -0.2, 5.65, 0.24, 0.22, 8), fid);
-      const [pcX, pcZ] = fCan.P(0, 3.10);
-      put3DStandingSign(LMK, mat3dDark, matDarkSteel, 'PULLMAN', pcX, 6.08, pcZ, eWest.ox, eWest.oz, 1.45, 0.34, fid, { track: 0.22 });
-      for (const dk of [-22, -11, 0, 11, 22]) {
-        addPalm(eWest.mx + eWest.ox * 9.8 - eWest.oz * dk, eWest.mz + eWest.oz * 9.8 + eWest.ox * dk, 0.12, 10.2, fid);
-      }
-    }
-    /* Standing 3D extruded `PULLMAN` rooftop letters bolted directly onto tower cornice slab `fPM` (West Thamrin + South Bundaran HI!) */
-    const vDotW = -fPM.v[0], uDotW = -fPM.u[0];
-    if (Math.abs(vDotW) >= Math.abs(uDotW)) {
-      const sgn = vDotW >= 0 ? 1 : -1;
-      const [rx, rz] = fPM.P(0, sgn * (pW * 0.5 - 0.15));
-      put3DStandingSign(LMK, mat3dNavy, matDarkSteel, 'PULLMAN', rx, HPM + 1.25, rz, fPM.v[0] * sgn, fPM.v[1] * sgn, 2.85, 0.58, fid, { track: 0.24 });
-      const sgnS = fPM.u[1] >= 0 ? 1 : -1;
-      const [sxR, szR] = fPM.P(sgnS * (pL * 0.5 - 0.25), 0);
-      put3DStandingSign(LMK, mat3dNavy, matDarkSteel, 'PULLMAN', sxR, HPM + 1.25, szR, fPM.u[0] * sgnS, fPM.u[1] * sgnS, 2.55, 0.55, fid, { track: 0.22 });
-    } else {
-      const sgn = uDotW >= 0 ? 1 : -1;
-      const [rx, rz] = fPM.P(sgn * (pL * 0.5 - 0.15), 0);
-      put3DStandingSign(LMK, mat3dNavy, matDarkSteel, 'PULLMAN', rx, HPM + 1.25, rz, fPM.u[0] * sgn, fPM.u[1] * sgn, 2.85, 0.58, fid, { track: 0.24 });
-    }
-    if (fid >= 0) Object.assign(FT[fid], { top: HPM + 8, hTxt: '±45 m · teras UNA L15', hSrc: 'Pullman Jakarta Indonesia · UNA menghadap Bundaran HI di L15; kolam Fit & Spa L2 di dek sisi utara, bukan di rooftop.' });
-  });
+  addDet('w120691230', b=>buildPullmanMain(ctx,b,{
+    stone:matPureWhite, tile:matCreamWhite, dark:matDarkSteel, metal:matAluSilver,
+    glass:matMoDarkG, light:matWarmLed, leaf:matLeafL, water:w1Pool, roof:matSlateRoof,
+    paving:matAndesite, red:matMoFlagRed, letters:mat3dDark,
+  }));
 
   /* ============================================================================
      5) AUTOGRAPH TOWER THAMRIN NINE (w851599141, 383 m — 1:1 ALEX PHOTO #4, KPF!)

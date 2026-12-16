@@ -534,6 +534,19 @@ const GROUND_FRAG = {
         float dashSym = abs(fract(al / 9.0) - 0.5);
         float dashPat = mix(0.46, 1.0 - smoothstep(max(0.0, 0.23 - dashFw * 0.75), 0.23 + dashFw * 0.75, dashSym), dashFade);
         float mk = (1.0 - smoothstep(stripeW, stripeW + aaAc, abs(ac - 0.3))) * (1.0 - muteNeg) + (1.0 - smoothstep(stripeW, stripeW + aaAc, abs(ac - (wR - 0.3)))) * (1.0 - mutePos);
+        if (finish > 11.5 && finish < 13.5) {
+          // Saleh Ishak mall-side green edge. Keep it on this asphalt
+          // triangle; the former second surface fought the painted dashes.
+          float d = finish < 12.5 ? wR-ac : ac;
+          float m = finish < 12.5 ? mutePos : muteNeg;
+          float gap = abs(vWPos.x+641.8);
+          gap = min(gap,min(abs(vWPos.x+708.7),min(abs(vWPos.x+628.9),abs(vWPos.x+606.3))));
+          float run = smoothstep(2.0,3.4,gap) * endF * (1.0-m) * detP;
+          float bike = smoothstep(0.24,0.3 + aaAc,d) * (1.0-smoothstep(1.02,1.13 + aaAc,d));
+          c = mix(c,srgb(vec3(0.15,0.45,0.30)),0.79*bike*run);
+          float bikeDash = 1.0 - smoothstep(0.054,0.054 + aaAc,abs(d-1.19));
+          mk = max(mk,bikeDash*dashPat*run);
+        }
         if (finish > 10.5 && finish < 11.5) {
           // Veteran I runs north. The east/canal edge is the negative
           // normal. Paint on the existing ribbon, never a second road.
@@ -618,9 +631,16 @@ const GROUND_FRAG = {
       vec3 c = srgb(mix(vec3(0.38,0.35,0.32), vec3(0.50,0.46,0.41), vnoise(vWPos.xz*3.0)));
       float rail = 0.0, slp = 0.0;
       float slpPat = mix(0.38, (1.0 - smoothstep(0.38 - rFwL * 0.5, 0.38 + rFwL * 0.5, fract(al/0.65))), slpFade);
-      for (int k=0;k<2;k++){ float tc = k==0 ? -2.1 : 2.1; float d = abs(ac - tc);
-        slp = max(slp, step(d, 1.35) * slpPat); rail = max(rail, (1.0 - smoothstep(0.06, 0.12 + rFwC * 0.5, abs(d - 0.72))) * (0.28 + 0.72 * railFade)); }
-      c = mix(c, srgb(vec3(0.30,0.28,0.27)), slp*0.9); c = mix(c, srgb(vec3(0.74,0.74,0.76)), rail); wetMask = 0.6; isRoadF = rail*0.8;`,
+      if (vRoad.z > 1.5) {
+        // Gambir: a single native track per mapped way, two real railhead
+        // strips. The clipped ballast shader only paints its own sleepers.
+        if (vRoad.z < 2.5) slp = (1.0-smoothstep(1.1,1.23,abs(ac))) * slpPat;
+        else rail = 1.0;
+      } else {
+        for (int k=0;k<2;k++){ float tc = k==0 ? -2.1 : 2.1; float d = abs(ac - tc);
+          slp = max(slp, step(d, 1.35) * slpPat); rail = max(rail, (1.0 - smoothstep(0.06, 0.12 + rFwC * 0.5, abs(d - 0.72))) * (0.28 + 0.72 * railFade)); }
+      }
+      c = mix(c, srgb(vec3(0.30,0.28,0.27)), slp*0.9); c = mix(c, srgb(vRoad.z>2.5 ? vec3(0.68,0.69,0.72) : vec3(0.74,0.74,0.76)), rail); wetMask = 0.6; isRoadF = rail*0.8;`,
   5: `vec2 q = vWPos.xz - uPlazaC; float an = atan(q.y, q.x), rd = length(q);
       float plFw = fwidth(rd / 3.0), anFw = min(fwidth(an * 8.0 / 3.14159), 1.0);
       float plFade = 1.0 - smoothstep(0.14, 0.38, max(plFw, anFw));

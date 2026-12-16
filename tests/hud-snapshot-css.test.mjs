@@ -7,18 +7,17 @@ import { sheetBounds } from '../src/ui/liquid-reveal.js';
 // writes a var() shorthand that shares a rule with one of its own longhands
 // (font: 400 11px var(--sans); font-variant-numeric: ...) as empty longhands,
 // so the captured panel lost those sizes and the text jumped at the handoff.
-// Prefixed properties that are not longhands of the shorthand (Chrome
-// serialises these rules intact, checked against live CSSOM).
+// Prefixed properties that are genuinely NOT longhands of their prefix shorthand
+// (verified empirically against Chrome CSSOM `rule.cssText` — note `font-optical-sizing`,
+// `font-size-adjust`, and `font-language-override` ARE longhands of `font` in Blink and MUST NOT be listed here!).
 const NOT_LONGHAND = new Set(['border-radius', 'border-image', 'outline-offset', 'background-blend-mode',
-  'font-optical-sizing', 'font-size-adjust', 'font-language-override', 'font-palette', 'font-synthesis']);
+  'stroke-linecap', 'stroke-linejoin']);
 
-test('HUD rules never mix a var() shorthand with its own longhand', () => {
+test('HUD and loader rules never mix a var() shorthand with any of its own longhands', () => {
   const css = readFileSync(new URL('../src/styles/main.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const bad = [];
   for (const [, selector, body] of css.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
     const sel = selector.trim();
-    // Boot loader and map scale are never captured.
-    if (/^#(loader|scale)\b/.test(sel)) continue;
     const decls = body.split(';').map(d => d.split(':')[0].trim()).filter(Boolean);
     for (const d of body.split(';')) {
       const [name, ...rest] = d.split(':');

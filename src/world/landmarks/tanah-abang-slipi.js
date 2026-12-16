@@ -4,10 +4,13 @@ import { civicKit } from './civic-kit.js';
 import { roofGear } from './roof-gear.js';
 import { flowerKit } from './street-lots.js';
 import { tubeBetween } from '../arch/tectonic-kernel.js';
+import { buildPusenlis, buildTubunOffice } from './pusenlis-ks-tubun.js';
 import { put3DText } from './text-3d.js';
 import { mkOfficialLogoMat, mountLogoOnFrame } from './official-logos.js';
+import { TEXTILE_ID, BATIK_GALLERY_ID, buildTextileMuseum, buildBatikGallery } from './museum-tekstil.js';
 import { initTanahAbangCore } from './tanah-abang-core.js';
 import { initTanahAbangDistrict } from './tanah-abang-district.js';
+import { buildRusunKSTubun, initRusunKSTubunParcel, buildTubunTaxBlock, buildTubunSchool } from './ks-tubun-neighbors.js';
 
 export function initTanahAbangSlipi(ctx) {
   const { frame, hip, tris, quad, offR, safeInset, hollowParapet, polyLimasan, dominantWallAngle } = ctx.LK;
@@ -26,7 +29,7 @@ export function initTanahAbangSlipi(ctx) {
   const matRusunYel     = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xe5be4e, roughness: 0.56, metalness: 0.03 }), 'rusunYel',     { scale: 0.40, wetK: 0.22 });
   const matRusunBlue    = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x79b4e0, roughness: 0.58, metalness: 0.03 }), 'rusunBlue',    { scale: 0.40, wetK: 0.22 });
   const matRoofBlue     = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x3f6fa3, roughness: 0.42, metalness: 0.46 }), 'taRoofBlue',   { scale: 0.44, wetK: 0.18 });
-  const matCourtBrick   = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xa8523f, roughness: 0.80, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 2 }), 'taCourtBrick', { scale: 0.46, wetK: 0.26 });
+
   const matVerandaBlu   = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x617a8c, roughness: 0.54, metalness: 0.24 }), 'verandaBlu',   { scale: 0.48, wetK: 0.22 });
   const matShutterTeal  = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x1e5c5a, roughness: 0.60, metalness: 0.06 }), 'shutterTeal',  { scale: 0.48, wetK: 0.24 });
   const matBlackMarble  = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x1a1c21, roughness: 0.18, metalness: 0.22 }), 'blackMarble',  { scale: 0.30, wetK: 0.12, floodK: 1.05 });
@@ -128,147 +131,30 @@ export function initTanahAbangSlipi(ctx) {
     }
   });
 
-  /* ============================================================================
-     2. RUSUNAWA KS TUBUN (w505444563, 16 lantai): 2 bar + tulang tengah = 3 tower. Cat biru-putih-kuning dan
-        dinding ujung putih dari Street View Apr 2025; atap beton datar, overrun tangga/lift, tangki dan lapangan
-        olahraga dari citra satelit 2026; lantai 1-3 = pengelola + 113 ruang usaha (Kompas 2018).
-     ============================================================================ */
-  addDet('w505444563', ({ r, fid, ring, cx, cz }) => {
-    const H = r.h, FL = H / 16, yPod = 3 * FL, core = safeInset(ring, 0.5);
-    let a = dominantWallAngle(ring);
-    if (Math.abs(Math.cos(a)) < 0.7) a += Math.PI / 2;
-    if (Math.cos(a) < 0) a += Math.PI;
-    const f = frame(cx, cz, a); // +u = timur sepanjang bar, +v = selatan
-    const pts = ring.map(p => [(p[0] - cx) * f.u[0] + (p[1] - cz) * f.u[1], (p[0] - cx) * f.v[0] + (p[1] - cz) * f.v[1]]);
-
-    LMK.put(matAndesite, ext([offR(ring, 0.12)], -0.15, 0.6), fid);
-    LMK.put(matDarkCharc, ext([core], 0.6, yPod), fid);
-    for (let k = 1; k <= 3; k++) LMK.put(matWhiteClean, hollowParapet(ring, k * FL - 0.5, k * FL, 0.10, 0.5), fid);
-    for (const e of edges(ring, 5)) {
-      const n = Math.max(1, Math.round(e.l / 6));
-      for (let k = 0; k <= n; k++) LMK.put(matCoolGrey, box(e.fr, k * e.l / n, 0.2, 0.6, 0.6, yPod - 1.1, 0.52), fid);
-    }
-
-    /* Menara: inti kaca mundur 0.5 m di balik pita dinding per lantai */
-    LMK.put(w1SkyGlass, ext([core], yPod, H - 0.3), fid);
-    LMK.put(matCoolGrey, ext([core], H - 0.3, H), fid);
-    for (let i = 0; i <= 13; i++) {
-      const y0 = i ? yPod + i * FL - 1.35 : yPod, y1 = i === 13 ? H + 1.0 : yPod + i * FL + 0.95;
-      LMK.put(matWhiteClean, hollowParapet(ring, y0, y1, 0, 0.42), fid);
-    }
-    const yTop = H + 0.4 - yPod;
-    for (const e of edges(ring, 9)) {
-      if (Math.abs(e.t[0] * f.u[0] + e.t[1] * f.u[1]) < 0.5 && e.l < 20) {
-        /* Dinding ujung bar: putih masif, dua kolom jendela kecil */
-        for (const [s0, s1] of [[0, e.l * 0.3 - 0.7], [e.l * 0.3 + 0.7, e.l * 0.7 - 0.7], [e.l * 0.7 + 0.7, e.l]]) LMK.put(matWhiteClean, box(e.fr, (s0 + s1) / 2, 0.15, yPod, s1 - s0, yTop, 0.42), fid);
-        continue;
-      }
-      const n = Math.max(1, Math.round(e.l / 6)), w = e.l / n;
-      for (let k = 0; k < n; k++) {
-        LMK.put(matRusunBlue, box(e.fr, (k + 0.5) * w, 0.15, yPod, 2.4, yTop, 0.42), fid);
-        LMK.put(matRusunYel,  box(e.fr, (k + 0.5) * w + 1.5, 0.15, yPod, 0.4, yTop, 0.42), fid);
-      }
-    }
-
-    /* Atap: overrun tangga/lift di pertemuan bar-tulang, tangki di ujung utara tulang tengah */
-    const spine = [...pts].sort((p, q) => Math.abs(p[1]) - Math.abs(q[1])).slice(0, 8).sort((p, q) => Math.abs(p[0]) - Math.abs(q[0])).slice(0, 4);
-    const su = spine.map(p => p[0]), sv = spine.map(p => p[1]), uS = (Math.min(...su) + Math.max(...su)) / 2, vs0 = Math.min(...sv), vs1 = Math.max(...sv);
-    const vN = Math.min(...pts.map(p => p[1])), vS = Math.max(...pts.map(p => p[1])), uE = Math.max(...pts.map(p => p[0]));
-    for (const vB of [(vN + vs0) / 2, (vs1 + vS) / 2]) for (const du of [-3.4, 3.4]) LMK.put(matCoolGrey, box(f, uS + du, vB, H, 4.6, 3.4, 5.2), fid);
-    LMK.put(matCoolGrey, box(f, uS, vs0 + 5.0, H, 8.6, 0.5, 8.0), fid);
-    for (const du of [-2.2, 2.2]) for (const dv of [3.2, 6.8]) LMK.put(matAluSilver, cyl(...f.P(uS + du, vs0 + dv), H + 0.5, 2.4, 1.3, 1.3, 12), fid);
-
-    /* Tapak: halaman parkir di antara dua bar (timur tulang) + lapangan basket/futsal merah bata di timur jalan lingkar */
-    LMK.put(stoneLM, box(f, (Math.max(...su) + uE) / 2, (vs0 + vs1) / 2 - 1.75, 0.04, uE - Math.max(...su) - 1.6, 0.08, vs1 - vs0 - 6.5), fid);
-    const fc = frame(-1933.2, 331.5, 0);
-    LMK.put(matCourtBrick, box(fc, 0, 0, 0.04, 15.2, 0.10, 34.0), fid);
-    for (const sg of [-1, 1]) LMK.put(matCourtBlue, box(fc, 0, sg * 13.9, 0.10, 4.9, 0.05, 5.8), fid);
-    LMK.put(matWhiteClean, box(fc, 0, 0, 0.10, 15.2, 0.05, 0.12), fid);
+  /* Kota Bambu Selatan: cross-lane landmarks have independent atlas ownership. */
+  const tubunColor = (hex, key, roughness=.58)=>archSolidPBR(new THREE.MeshStandardMaterial({color:hex,roughness,metalness:.025}),key,{scale:.41,wetK:.23});
+  const tubun = {
+    body:tubunColor(0xa7adb0,'tubunConcrete'), deck:tubunColor(0xb9b6aa,'tubunDeck',.81),
+    plinth:tubunColor(0x515757,'tubunPlinth'), trim:matWhiteClean, metal:matAluSilver,
+    panel:tubunColor(0x858d8d,'tubunPanel'), mint:matRusunMint, coral:matRusunCoral, orange:matTaOrange,
+    dark:matDarkCharc, glass:w1SkyGlass, blueRoof:matRoofBlue, paver:stoneLM, roofTerra:matTerra,
+    courtRed:tubunColor(0x9b4a4b,'tubunCourtRed',.89), courtBlue:matCourtBlue, courtEdge:matCoolGrey,
+  };
+  addDet('w505444563', b=>{
+    buildRusunKSTubun(ctx,b,tubun);
+    initRusunKSTubunParcel(ctx,b.ring);
   });
+  addDet('w121706041', b=>buildTubunTaxBlock(ctx,b,{...tubun,body:matTaCream}));
+  addDet('w505471949', b=>buildTubunTaxBlock(ctx,b,tubun,true));
+  addDet('w495395064', b=>buildTubunSchool(ctx,b,{...tubun,body:matTaCream}));
 
-  /* ============================================================================
-     3. MUSEUM TEKSTIL JAKARTA (w121706048): vila Indies 1 lantai. Atap limasan majemuk, galeri samping beratap seng,
-        veranda depan dan planter bundar dari citra satelit 2026; gerbang, palem raja dan fasad dari Street View Mei 2025
-        dan foto Commons 2017. Taman depan mengisi loop driveway OSM w557190458. Posisi Pendopo Batik: belum terverifikasi.
-     ============================================================================ */
-  addDet('w121706048', ({ fid, ring, cx, cz }) => {
-    let a = dominantWallAngle(ring);
-    if (Math.abs(Math.sin(a)) < 0.7) a += Math.PI / 2;
-    if (Math.sin(a) < 0) a += Math.PI;
-    const f0 = frame(cx, cz, a);
-    const U = ring.map(p => (p[0] - cx) * f0.u[0] + (p[1] - cz) * f0.u[1]), V = ring.map(p => (p[0] - cx) * f0.v[0] + (p[1] - cz) * f0.v[1]);
-    const f = frame(...f0.P((Math.min(...U) + Math.max(...U)) / 2, (Math.min(...V) + Math.max(...V)) / 2), a); // +u = selatan (muka), +v = barat
-    const hl = (Math.max(...U) - Math.min(...U)) / 2, hw = (Math.max(...V) - Math.min(...V)) / 2;
-    const hwc = hw - 4.6, uN = -hl + 0.8, uF = hl - 7.8, Lc = uF - uN, yW = 7.05, yE = 7.45;
-
-    LMK.put(stoneLM,       ext([ring], -0.15, 0.9), fid);
-    LMK.put(matWhiteClean, box(f, (uN + uF) / 2, 0, 0.9, Lc, yW - 0.9, hwc * 2), fid);
-    LMK.put(matWhiteClean, box(f, (uN + uF) / 2, 0, yW, Lc + 0.5, 0.4, hwc * 2 + 0.5), fid);
-    /* Limasan utama searah sumbu, limasan depan lebih rendah, limasan silang + bay menonjol ke timur, lantern seng di utara */
-    LMK.put(matTerra, hip(f, uN - 0.4, uF - 7.0, -hwc - 0.5, hwc + 0.5, yE, 11.4), fid);
-    LMK.put(matTerra, hip(f, uF - 9.0, uF + 0.4, -hwc - 0.5, hwc + 0.5, yE, 10.3), fid);
-    const fE = frame(...f.P(-9, 0), a - Math.PI / 2);
-    LMK.put(matWhiteClean, box(fE, hwc + 1.7, 0, 0.9, 3.4, yW - 0.9, 8.4), fid);
-    LMK.put(matTerra, hip(fE, 0, hwc + 3.9, -4.6, 4.6, yE, 10.4), fid);
-    LMK.put(matVerandaBlu, box(f, uN + 6.5, 0, 10.4, 3.4, 1.5, 2.6), fid);
-
-    /* Galeri samping: lembar seng bertumpu di balok tepi dan tiang */
-    const gallery = (u0, u1, sg) => {
-      const vPost = sg * (hw - 0.6), n = Math.max(1, Math.round((u1 - u0) / 3.6));
-      LMK.put(matVerandaBlu, tris(quad(f.P3(u0, sg * hwc, 6.1), f.P3(u1, sg * hwc, 6.1), f.P3(u1, sg * (hw - 0.35), 5.0), f.P3(u0, sg * (hw - 0.35), 5.0)), true), fid);
-      LMK.put(matWhiteClean, box(f, (u0 + u1) / 2, vPost, 4.75, u1 - u0, 0.3, 0.22), fid);
-      for (let k = 0; k <= n; k++) LMK.put(matWhiteClean, cyl(...f.P(u0 + 0.2 + k * (u1 - u0 - 0.4) / n, vPost), 0.9, 3.85, 0.13, 0.11, 8), fid);
-    };
-    gallery(-4, uF - 0.5, 1);
-    gallery(-3, 11, -1);
-
-    /* Veranda depan: atap seng, balok + 6 kolom bulat, krepyak toska, parapet bertulisan, anak tangga */
-    const uV = hl - 0.6;
-    LMK.put(matVerandaBlu, tris(quad(f.P3(uF, -8.6, 6.3), f.P3(uF, 8.6, 6.3), f.P3(uV + 0.5, 8.6, 5.35), f.P3(uV + 0.5, -8.6, 5.35)), true), fid);
-    LMK.put(matWhiteClean, box(f, uV, 0, 4.85, 0.3, 0.5, 17.2), fid);
-    for (let k = 0; k < 6; k++) {
-      const [px, pz] = f.P(uV, -8.4 + k * 3.36);
-      LMK.put(matWhiteClean, cyl(px, pz, 0.9, 3.95, 0.22, 0.20, 10), fid);
-      LMK.put(matWhiteClean, cyl(px, pz, 0.9, 0.35, 0.30, 0.26, 10), fid);
-    }
-    for (const dv of [-6.8, -3.4, 0, 3.4, 6.8]) LMK.put(matShutterTeal, box(f, uF + 0.06, dv, 1.6, 0.12, 3.2, 1.55), fid);
-    LMK.put(matWhiteClean, box(f, uV, 0, 5.3, 0.4, 1.7, 11.2), fid);
-    const mtSign = makeLabelSign('musTekstilSign', 'MUSEUM TEKSTIL', 'JAKARTA · EST. 1976', '#f2efe6', '#1e423d', '#a84b36');
-    putArchSign(mtSign, 10.6, 1.25, f, uV + 0.23, 0, 6.25, Math.PI * 0.5);
-    for (let k = 0; k < 2; k++) LMK.put(stoneLM, box(f, hl + 0.2 + k * 0.4, 0, -0.15, 0.4, 0.75 - 0.3 * k, 6.0), fid);
-
-    /* Taman depan: rumput di dalam loop driveway, planter bundar di sumbu veranda, palem raja di belakang pagar */
-    const drv = REC.r.find(q => q.id === 'w557190458');
-    if (drv) {
-      const loop = [];
-      for (const p of pts2(drv.p)) if (!loop.length || Math.hypot(p[0] - loop.at(-1)[0], p[1] - loop.at(-1)[1]) >= 3.5) loop.push(p);
-      let area2 = 0;
-      loop.forEach((p, i) => { const q = loop[(i + 1) % loop.length]; area2 += p[0] * q[1] - q[0] * p[1]; });
-      if (area2 < 0) loop.reverse();
-      LMK.put(matCemLawn, ext([safeInset(loop, drv.w / 2 + 0.9)], 0.04, 0.16), fid);
-      const [gx, gz] = f.P(hl + 15.5, 0);
-      LMK.put(stoneLM,  cyl(gx, gz, -0.15, 0.6, 3.5, 3.5, 24), fid);
-      LMK.put(matLeafD, cyl(gx, gz, 0.45, 0.22, 3.15, 2.6, 24), fid);
-      const pA = pts2(drv.p)[0], pB = pts2(drv.p).at(-1), mx = (pA[0] + pB[0]) / 2, mz = (pA[1] + pB[1]) / 2, dn = Math.hypot(gx - mx, gz - mz);
-      ctx.state.EXTRA_TREES = ctx.state.EXTRA_TREES || [];
-      for (const t of [0.2, 0.4, 0.6, 0.8]) ctx.state.EXTRA_TREES.push([pA[0] + (pB[0] - pA[0]) * t + (gx - mx) / dn * 3.6, pA[1] + (pB[1] - pA[1]) * t + (gz - mz) / dn * 3.6, 'palem', 0.95, 0.8, 2]);
-    }
-    /* Pendopo Batik di barat driveway */
-    {
-      const px = -1995.6, pz = 536;
-      LMK.put(stoneLM, box(frame(px, pz, 0), 0, 0, 0.08, 9.6, 0.45, 9.6), fid);
-      for (const dx of [-3.8, 3.8]) for (const dz of [-3.8, 3.8]) LMK.put(woodLM, cyl(px + dx, pz + dz, 0.5, 3.6, 0.18, 0.16, 8), fid);
-      const gJoglo = new THREE.CylinderGeometry(1.1, 6.8, 3.2, 4).rotateY(Math.PI * 0.25).translate(px, 5.65, pz);
-      LMK.put(matTerra, gJoglo, fid);
-      pushOccRect(px, pz, 5.2, 5.2);
-    }
-    if (waSeats) {
-      for (const [sx, sz, syaw] of [[-1976, 526, Math.PI], [-1976, 538, Math.PI], [-1976, 548, Math.PI]]) {
-        LMK.put(woodLM, box(frame(sx, sz, syaw), 0, 0, 0.14, 0.56, 0.46, 2.0), fid);
-        waSeats.push({ x: sx, y: 0.16, z: sz, yaw: syaw, kind: 'bench', occ: -1 });
-      }
-    }
-  });
+  // 3. Museum Tekstil heritage villa, grounds and detached east Batik gallery.
+  const museumMats = {
+    white:matWhiteClean, lime:matTaCream, grey:matVerandaBlu, stone:matAndesite,
+    tile:matTerra, dark:matDarkCharc, teal:matShutterTeal, lawn:matCemLawn,
+  };
+  addDet(TEXTILE_ID, site=>buildTextileMuseum(ctx,site,museumMats));
+  addDet(BATIK_GALLERY_ID, site=>buildBatikGallery(ctx,site,museumMats));
 
   /* ============================================================================
      4. TPU PETAMBURAN & MAUSOLEUM O.G. KHOUW (x = -2625..-2475, z = 1600..1876)
@@ -1797,27 +1683,16 @@ export function initTanahAbangSlipi(ctx) {
       }
     });
   };
-  /* E2) PT PLN PUSENLIS (w122152161): 5 lantai (OSM building:levels=5; tender PLN 2018 "Lantai 5 Sayap Barat"), putih
-         berpita jendela horizontal (Street View Apr 2025), atap metal biru di sayap utara + siku dan atap datar bermesin
-         di sayap barat (citra udara Nov 2024). Bentuk atap metal dan detail bay fasad: belum terverifikasi (tertutup pohon). */
-  addDet('w122152161', ({ r, fid, ring }) => {
-    const H = r.h - 1.0, FL = (H - 1.2) / 5, core = safeInset(ring, 0.5);
-    LMK.put(matAndesite, ext([offR(ring, 0.12)], -0.15, 1.2), fid);
-    LMK.put(w1SkyGlass,  ext([core], 1.2, H - 0.3), fid);
-    LMK.put(matCoolGrey, ext([core], H - 0.3, H), fid);
-    for (let i = 0; i <= 5; i++) LMK.put(matWhiteClean, hollowParapet(ring, i ? 1.2 + i * FL - 1.5 : 1.2, i === 5 ? H + 1.0 : 1.2 + i * FL + 1.0, 0, 0.42), fid);
-    /* Sayap barat = 4 titik sudut OSM di barat daya; sisanya sayap utara + siku */
-    const at = (x, z) => ring.reduce((b, p) => (Math.hypot(p[0] - x, p[1] - z) < Math.hypot(b[0] - x, b[1] - z) ? p : b));
-    const westIds = [at(-2132, 408), at(-2132, 381), at(-2097.5, 381), at(-2070, 407)];
-    const westWing = ring.filter(p => westIds.includes(p)), northElbow = ring.filter(p => p !== westIds[0] && p !== westIds[1]);
-    LMK.put(matRoofBlue, polyLimasan(safeInset(northElbow, 0.6), H + 0.05, 1.6, 0, 9, 4), fid);
-    const eW = longestEdges(westWing, 10)[0];
-    if (eW) {
-      const fw = frame(westWing.reduce((t, p) => t + p[0], 0) / westWing.length, westWing.reduce((t, p) => t + p[1], 0) / westWing.length, eW.fr.a);
-      for (const du of [-12, -4, 4]) LMK.put(matAluSilver, box(fw, du, 0, H, 5.2, 1.9, 3.2), fid);
-      LMK.put(matDarkCharc, box(fw, 13, 0, H, 6.0, 2.6, 5.0), fid);
-    }
-  });
+  // Public exterior and grounds only. One FID across all roof sections.
+  addDet('w122152161', site=>buildPusenlis(ctx,site,{
+    body:matTaCream, trim:matAluSilver, blue:matRoofBlue,
+    stone:matAndesite, dark:matDarkCharc, roof:matVerandaBlu,
+    glass:matW77DarkG, pave:stoneLM,
+  }));
+  addDet('w495395305', site=>buildTubunOffice(ctx,site,{
+    body:matTaCream, trim:matAluSilver, stone:matAndesite,
+    roof:matVerandaBlu, glass:matW77DarkG,
+  }));
   buildPlnCampus('w121239712', 'UPDL JAKARTA · PLN', 'PLN CORPORATE UNIVERSITY · SLIPI');
 
   /* F) DINAS PERTAMANAN & HUTAN KOTA PROVINSI DKI JAKARTA (w155112811, 18 m — biofilik rimbun!) */
@@ -2069,7 +1944,7 @@ export function initTanahAbangSlipi(ctx) {
     [-2648, -2568, 1252, 1310], // Lapangan Apel Sat Brimob & Kompleks Bhayangkara
     [-2006, -1956,  505,  560], // Halaman Taman Pewarna Alam Museum Tekstil
     [-2172, -2136, 1620, 1656], // Lapangan Olahraga Rusun Petamburan
-    [-1941.5, -1925, 313.5, 349.5], // Lapangan olahraga Rusunawa KS Tubun
+
   ]);
   ctx.CUSTOM_NO_TREE_RECTS = (ctx.CUSTOM_NO_TREE_RECTS || []).concat([
     [-2648, -2568, 1252, 1310], // Lapangan Apel Sat Brimob & Kompleks Bhayangkara (0 pohon di tengah lapangan upacara!)
@@ -2077,7 +1952,7 @@ export function initTanahAbangSlipi(ctx) {
     [-2538, -2504, 1675, 1709], // Mausoleum O.G. Khouw
     [-1895, -1815, -145,   70], // Kanopi peron Stasiun Tanah Abang Baru
     [-2172, -2136, 1620, 1656], // Lapangan Olahraga Rusun Petamburan
-    [-1941.5, -1925, 313.5, 349.5], // Lapangan olahraga Rusunawa KS Tubun
+
     ...SUTT_TOWERS.map(([x, z]) => [x - 3.4, x + 3.4, z - 3.4, z + 3.4]), // Kaki menara SUTT 150 kV
   ]);
 

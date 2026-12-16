@@ -2410,8 +2410,8 @@ class CloudOverlayPass extends Pass {
     this.blitQ = new FullScreenQuad(this.blitMat);
     this._savedProj = new THREE.Matrix4();
     this._savedInvProj = new THREE.Matrix4();
-    this._clCam = [NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN];
-    this._cirCam = [NaN, NaN, NaN, NaN, NaN, NaN];
+    this._clCam = [NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN];
+    this._cirCam = [NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN];
   }
   setScale(sc) {
     const clamped = THREE.MathUtils.clamp(sc, 0.55, 1.0);
@@ -2480,6 +2480,8 @@ class CloudOverlayPass extends Pass {
       }
       this.invProj.copy(ctx.state.cam.projectionMatrixInverse);
       this.camWorld.copy(ctx.state.cam.matrixWorld);
+      const cwe = this.camWorld.elements;
+      const zoomTol = Math.min(1e-4, Math.max(1e-5, (ctx.CAM.cur.zoom || 1) * 1e-4));
       const vu = this.volCloudMat.uniforms;
       vu.uIsOrthoC.value = isOrthoNow;
       vu.uCumOn.value = cloudMesh.visible ? 1 : 0;
@@ -2493,14 +2495,20 @@ class CloudOverlayPass extends Pass {
         const stArr0 = cloudU.uClState.value;
         let sumSt = 0;
         for (let si = 0; si < 12; si++) sumSt += stArr0[si].x + stArr0[si].y;
-        /* Exact numeric delta: 0ms lockstep when camera moves, 60Hz double-buffered cross-fade when stationary! */
+        /* Exact numeric delta (incl. live camWorld shake): 0ms lockstep when camera moves, 60Hz double-buffered cross-fade when stationary! */
         const camMoved = !(
           Math.abs(cc.x - lc[0]) < 1e-3 &&
           Math.abs(cc.z - lc[1]) < 1e-3 &&
-          Math.abs(cc.zoom - lc[2]) < 1e-4 &&
+          Math.abs(cc.zoom - lc[2]) < zoomTol &&
           Math.abs(cc.yaw - lc[3]) < 1e-4 &&
-          Math.abs(cc.proj - lc[4]) < 1e-4 &&
-          Math.abs(nightV - lc[5]) < 2e-3
+          Math.abs(cc.proj - lc[4]) < 2e-5 &&
+          Math.abs(nightV - lc[5]) < 2e-3 &&
+          Math.abs(cwe[12] - lc[9]) < 1e-3 &&
+          Math.abs(cwe[13] - lc[10]) < 1e-3 &&
+          Math.abs(cwe[14] - lc[11]) < 1e-3 &&
+          Math.abs(cwe[8] - lc[12]) < 1e-4 &&
+          Math.abs(cwe[9] - lc[13]) < 1e-4 &&
+          Math.abs(cwe[10] - lc[14]) < 1e-4
         );
         const wxMorphing = !(
           Math.abs(stormV - lc[6]) < 5e-3 &&
@@ -2544,6 +2552,7 @@ class CloudOverlayPass extends Pass {
           this._cloudHasValid = true;
           this._cloudRenderCount++;
           lc[0] = cc.x; lc[1] = cc.z; lc[2] = cc.zoom; lc[3] = cc.yaw; lc[4] = cc.proj; lc[5] = nightV; lc[6] = stormV; lc[7] = ovV; lc[8] = sumSt;
+          lc[9] = cwe[12]; lc[10] = cwe[13]; lc[11] = cwe[14]; lc[12] = cwe[8]; lc[13] = cwe[9]; lc[14] = cwe[10];
           /* CPU-precompute nearest coalescence neighbor (temporal low-pass + hysteresis) + 41x12 lobe table once/frame! */
         const clArr = U.uCl.value, metaArr = cloudU.uClMeta.value, stArr = cloudU.uClState.value, animArr = cloudU.uClAnim.value, exArr = cloudU.uClExtra.value, mgArr = this.clMerge;
         const viewMask = cloudViewMask(ctx.state.cam, clArr, metaArr, stArr, this.cloudVP);
@@ -2748,33 +2757,32 @@ class CloudOverlayPass extends Pass {
         const nowCir = performance.now();
         const cc = ctx.CAM.cur, lr = this._cirCam;
         const nightV = U.uNight.value;
-        /* Lockstep 0ms update whenever camera moves so screen-space cirrus NEVER lags/jitters against moving buildings! */
+        /* Lockstep 0ms update whenever camera moves (1:1 parity with cumulus, incl. live camWorld shake) so screen-space cirrus NEVER lags, snaps, or layer-pops! */
         const cirMoved = !(
           Math.abs(cc.x - lr[0]) < 1e-3 &&
           Math.abs(cc.z - lr[1]) < 1e-3 &&
-          Math.abs(cc.zoom - lr[2]) < 1e-4 &&
+          Math.abs(cc.zoom - lr[2]) < zoomTol &&
           Math.abs(cc.yaw - lr[3]) < 1e-4 &&
-          Math.abs(cc.proj - lr[4]) < 1e-4 &&
-          Math.abs(nightV - lr[5]) < 2e-3
+          Math.abs(cc.proj - lr[4]) < 2e-5 &&
+          Math.abs(nightV - lr[5]) < 2e-3 &&
+          Math.abs(cwe[12] - lr[6]) < 1e-3 &&
+          Math.abs(cwe[13] - lr[7]) < 1e-3 &&
+          Math.abs(cwe[14] - lr[8]) < 1e-3 &&
+          Math.abs(cwe[8] - lr[9]) < 1e-4 &&
+          Math.abs(cwe[9] - lr[10]) < 1e-4 &&
+          Math.abs(cwe[10] - lr[11]) < 1e-4
         );
         const curFC = ctx.state?.frame || 0;
         const cirPeriod = 4;
-        /* During active pan/zoom, update ultra-soft 10km cirrus veil on alternating frames (single layer) to halve GPU overhead without lagging clouds! */
-        const immediateCir = U.uClPtr.value.w > 0.02 || cloudU.uAirPower.value.lengthSq() > 0 || cloudU.uMeteorEntryK.value.x > 0.005 || cloudU.uAirClearP.value.z > 0.005 || !this._cirHasValid || !this.rtCirrusPrev || (cirMoved && (curFC & 1) === 0);
-        if (cirMoved) vu.uCirLayers.value = 1;
+        const immediateCir = cirMoved || U.uClPtr.value.w > 0.02 || cloudU.uPlume.value[0].w > 0 || cloudU.uAirPower.value.lengthSq() > 0 || cloudU.uMeteorEntryK.value.x > 0.005 || cloudU.uAirClearP.value.z > 0.005 || !this._cirHasValid || !this.rtCirrusPrev;
         let doCirRender = false;
         let cirBlend = 1.0;
         if (immediateCir) {
-          /* Update cirrus every 2nd moving frame (no stale idle cross-fade!) */
+          /* Lockstep 1:1 update every moving frame with full CFG.cirrusLayers (matches cumulus rtCloud; zero half-rate jitter or layer-2 pop!) */
           doCirRender = true;
           cirBlend = 1.0;
           this._cirPrevValid = false;
           this._cirIdlePhase = 0;
-        } else if (cirMoved) {
-          /* Alternate moving frame: keep latest rtCirrus directly without blending stale rtCirrusPrev */
-          doCirRender = false;
-          cirBlend = 1.0;
-          this._cirPrevValid = false;
         } else if ((!this._cirPrevValid || this._cirIdlePhase >= cirPeriod) && !(didCloudIdleRender && this._cirPrevValid)) {
           /* Stagger idle cirrus keyframes off cloud raymarch frames to keep frame pacing razor-flat! */
           const tmpCir = this.rtCirrusPrev;
@@ -2793,6 +2801,7 @@ class CloudOverlayPass extends Pass {
         this.blitMat.uniforms.uCirBlend.value = cirBlend;
         if (doCirRender) {
           lr[0] = cc.x; lr[1] = cc.z; lr[2] = cc.zoom; lr[3] = cc.yaw; lr[4] = cc.proj; lr[5] = nightV;
+          lr[6] = cwe[12]; lr[7] = cwe[13]; lr[8] = cwe[14]; lr[9] = cwe[8]; lr[10] = cwe[9]; lr[11] = cwe[10];
           this._lastCirT = nowCir;
           this._lastCirF = curFC;
           this._cirHasValid = true;
@@ -4333,8 +4342,9 @@ const GRADE = new ShaderPass({
           _fuseClA = _fCl.a;
         }
         if (uFuseVeilOn > 0.5 && uFuseVeilK > 0.01 && _fCl.a < 0.96) {
-          vec4 _fCirCur = texture2D(tFuseCirrus, vUv + sunW);
-          vec4 _fCir = uFuseCirBlend >= 0.999 ? _fCirCur : mix(texture2D(tFuseCirrusPrev, vUv + sunW), _fCirCur, uFuseCirBlend);
+          vec2 _fCirUv = clamp(vUv + sunW + airOffset, px, vec2(1.) - px);
+          vec4 _fCirCur = texture2D(tFuseCirrus, _fCirUv);
+          vec4 _fCir = uFuseCirBlend >= 0.999 ? _fCirCur : mix(texture2D(tFuseCirrusPrev, _fCirUv), _fCirCur, uFuseCirBlend);
           float _fVis = 1.0 - _fCl.a * 0.90;
           hdr0 = hdr0 * (1.0 - _fCir.a * _fVis) + _fCir.rgb * _fVis;
           _fuseClA = clamp(_fuseClA + _fCir.a * _fVis, 0.0, 1.0);

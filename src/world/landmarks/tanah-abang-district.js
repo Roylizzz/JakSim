@@ -1,8 +1,10 @@
+import { BUDI_WINGS, CIDENG_ROW, createBudiCideng, buildBudiCidengParcel } from './budi-kemuliaan-cideng.js';
 import { kampungBaliSchool, hatiSuciPark, wismaSakura, hatiSuciWing } from './hati-suci.js';
 import * as THREE from 'three';
 import { createFachrudinWest } from './fachrudin-west.js';
 import { createJakartaUrbanProps } from './jakarta-urban-props.js';
 import { initTanahAbangSurroundings } from './tanah-abang-surroundings.js';
+import { initSaranaPrecinct } from './sarana-jaya-precinct.js';
 
 /**
  * Full-District Tanah Abang Architectural & Environmental Polish Module
@@ -679,128 +681,29 @@ export function initTanahAbangDistrict(ctx, shared) {
      (100% Unowned buildings — zero overlap with monas-park-bi.js or kebon-sirih-hotels.js!)
      ============================================================================ */
 
-  /* 9A) RS Budi Kemuliaan Complex (4 wings: w497570470 24.5m main tower w/ MEP penthouse & helipad + w497570471/472/473) */
-  const buildBudiKemuliaanWing = (id, H, isMain = false) => {
-    addDet(id, ({ fid, ring, cx, cz }) => {
-      const a = dominantWallAngle(ring);
-      const rb = roofRectLW(ring, 0.8) || roofRectLW(ring, 0.35);
-      LMK.put(stoneLM,       ext([offR(ring, 0.08)], -0.15, 0.9), fid);
-      LMK.put(w1SkyGlass,    ext([safeInset(ring, 0.52)], 0.85, 4.4), fid);
-      LMK.put(matWhiteClean, ext([safeInset(ring, 0.78)], 4.4, H - 0.5), fid);
-      LMK.put(matDistDeck,   ext([safeInset(ring, 0.30)], H - 0.5, H), fid);
-      LMK.put(matDistTeal,   hollowParapet(ring, H - 1.5, H - 0.4, 0.24, 0.52), fid);
-      LMK.put(matWhiteClean, hollowParapet(ring, H - 0.4, H + 1.2, 0.20, 0.56), fid);
-      for (let y = 4.4; y < H - 1.6; y += 3.6) {
-        LMK.put(w1SkyGlass,  ext([safeInset(ring, 0.28)], y + 0.65, y + 2.45), fid);
-        LMK.put(matDistTeal, hollowParapet(ring, y, y + 0.44, 0.16, 0.42), fid);
-      }
-      const es = longestEdges(ring, 10);
-      for (const e of es.slice(0, 4)) {
-        const sOut = outSign(e, cx, cz);
-        for (let s = 0; s <= e.l + 0.1; s += Math.max(5.2, e.l / 6)) {
-          LMK.put(matWhiteClean, box(e.fr, Math.min(e.l, s), sOut * 0.20, -0.15, 0.52, H + 0.4, 0.52), fid);
-        }
-      }
-      if (isMain && es[0]) {
-        const e0 = es[0], sOut = outSign(e0, cx, cz);
-        LMK.put(spbuRed,       box(e0.fr, e0.l * 0.45, sOut * 2.4, 4.4, 12.5, 0.58, 4.6), fid);
-        LMK.put(matWhiteClean, box(e0.fr, e0.l * 0.45, sOut * 2.4, 4.95, 12.8, 0.22, 4.8), fid);
-        for (const du of [-5.0, 5.0]) LMK.put(matWhiteClean, cyl(...e0.fr.P(e0.l * 0.45 + du, sOut * 4.2), -0.15, 4.6, 0.24, 0.24, 8), fid);
-        const bkSign = makeLabelSign('taRsBk25', 'RS BUDI KEMULIAAN', 'EST. 1917 · JL. BUDI KEMULIAAN', '#0e6f68', '#ffffff', '#e6c24a', 896, 176);
-        placeSignOnEdge(e0, cx, cz, H + 0.2, 18.0, 2.1, bkSign, 0.85);
-      }
-      if (rb && rb.L > 9 && rb.W > 7) {
-        const fR = frame(rb.cx, rb.cz, rb.a);
-        LMK.put(matWhiteClean, box(fR, -rb.L * 0.18, 0, H, rb.L * 0.34, 2.8, rb.W * 0.46), fid);
-        LMK.put(matDistTeal,   box(fR, -rb.L * 0.18, 0, H + 2.8, rb.L * 0.36, 0.32, rb.W * 0.48), fid);
-        if (isMain && rb.L > 18 && rb.W > 14) {
-          /* Elevated hospital helipad deck on 24.5m main tower */
-          LMK.put(matCoolGrey,   cyl(...fR.P(rb.L * 0.22, 0), H, 0.36, 6.4, 6.2, 20), fid);
-          LMK.put(matDistMark,   cyl(...fR.P(rb.L * 0.22, 0), H + 0.36, 0.06, 5.4, 5.4, 20), fid);
-          LMK.put(matDistDeck,   cyl(...fR.P(rb.L * 0.22, 0), H + 0.41, 0.05, 4.8, 4.8, 20), fid);
-          LMK.put(matDistMark,   box(fR, rb.L * 0.22 - 1.35, 0, H + 0.46, 0.48, 0.06, 3.8), fid);
-          LMK.put(matDistMark,   box(fR, rb.L * 0.22 + 1.35, 0, H + 0.46, 0.48, 0.06, 3.8), fid);
-          LMK.put(matDistMark,   box(fR, rb.L * 0.22,        0, H + 0.46, 2.70, 0.06, 0.48), fid);
-        } else {
-          LMK.put(tileM, hip(fR, -rb.L * 0.38, rb.L * 0.38, -rb.W * 0.36, rb.W * 0.36, H + 0.1, H + 2.5), fid);
-        }
-        putHvacCluster(fR, -rb.L * 0.24, rb.L * 0.06, rb.W * 0.32, H, fid);
-      } else if (!isMain) {
-        LMK.put(tileM, polyLimasan(ring, H + 0.08, 2.6, 0.45, 5, 4), fid);
-      }
-    });
+  /* Budi Kemuliaan and the Kali Cideng row. See budi-kemuliaan-cideng.md. */
+  const precinctMat=(name,color,roughness=.7)=>archSolidPBR(new THREE.MeshStandardMaterial({
+    color,roughness,metalness:.06,
+  }), name,{scale:.52,wetK:.2});
+  const bkM={
+    cream:matDistIvory, mint:precinctMat('bkSage',0xbacd91), olive:precinctMat('bkRoofGreen',0x778264),
+    neutral:matDistDeck,paleRoof:precinctMat('bkPaleRoof',0xc9c5aa),solar:ctx.matSolar ?? matDistMandNv,
+    charcoal:matDarkCharc,clay:tileM,clayDark:precinctMat('bkOldClay',0x874939), stone:matAndesite,
+    timber:matDistTimber,glass:w1SkyGlass,letters:matDistEmer,pave:stoneLM,green:matCemLawn,
   };
-  buildBudiKemuliaanWing('w497570470', 24.5, true);
-  buildBudiKemuliaanWing('w497570471', 14.0, false);
-  buildBudiKemuliaanWing('w497570472', 14.0, false);
-  buildBudiKemuliaanWing('w497570473', 14.0, false);
+  const bk=createBudiCideng(ctx,bkM);
+  buildBudiCidengParcel(ctx,bkM);
+  addDet(BUDI_WINGS[0],bk.main);
+  for(let i=1;i<BUDI_WINGS.length;i++) addDet(BUDI_WINGS[i],b=>bk.wing(b,i-1));
+  addDet(CIDENG_ROW[0],bk.longClay);
+  addDet(CIDENG_ROW[1],b=>bk.courtyard({...b,rings:b.r.r.map(pts2)}));
+  addDet(CIDENG_ROW[2],bk.solarRoof);
+  addDet(CIDENG_ROW[3],bk.insetRoof);
 
-  /* 9B) Tanah Abang Timur / Abdul Muis Heritage Civic Hall (w497570558 — replaces blocky terracotta cube in Shot B!) */
-  addDet('w497570558', ({ fid, ring, cx, cz }) => {
-    const H = 13.5;
-    const a = dominantWallAngle(ring);
-    const fH = frame(cx, cz, a);
-    LMK.put(stoneLM,       ext([offR(ring, 0.16)], -0.15, 1.05), fid);
-    LMK.put(matDistIvory,  ext([safeInset(ring, 0.92)], 1.05, H), fid);
-    LMK.put(w1SkyGlass,    ext([safeInset(ring, 0.42)], 2.2, 4.8), fid);
-    LMK.put(w1SkyGlass,    ext([safeInset(ring, 0.42)], 6.4, 9.2), fid);
-    LMK.put(w1SkyGlass,    ext([safeInset(ring, 0.42)], 10.4, 12.6), fid);
-    for (const y of [5.2, 9.6, H - 0.5]) LMK.put(matDistSand, hollowParapet(ring, y, y + 0.58, 0.18, 0.52), fid);
-    const es = longestEdges(ring, 10);
-    for (const e of es.slice(0, 8)) {
-      const sOut = outSign(e, cx, cz);
-      const step = Math.max(4.8, e.l / Math.max(4, Math.round(e.l / 5.4)));
-      for (let s = 0; s <= e.l + 0.1; s += step) {
-        LMK.put(matWhiteClean, box(e.fr, Math.min(e.l, s), sOut * 0.24, -0.15, 0.58, H + 0.2, 0.62), fid);
-      }
-      LMK.put(matDistTimber, box(e.fr, e.l * 0.5, sOut * 0.85, 5.15, e.l - 1.2, 0.24, 1.55), fid);
-    }
-    /* Articulated two-tier Nusantara terracotta hipped roof + raised ventilated clerestory ridge monitor! */
-    LMK.put(tileM,         polyLimasan(ring, H + 0.05, 5.2, 0.72, 6, 4), fid);
-    LMK.put(matDistIvory,  box(fH, 0, 0, H + 4.3, 24.0, 1.65, 12.0), fid);
-    LMK.put(w1SkyGlass,    box(fH, 0, 0, H + 4.5, 24.4, 0.95, 9.6), fid);
-    LMK.put(tileM,         hip(fH, -13.2, 13.2, -7.2, 7.2, H + 5.9, H + 8.6), fid);
-    LMK.put(matWhiteClean, box(fH, 0, 0, H + 8.55, 12.5, 0.26, 0.36), fid);
-  });
-
-  /* 9C) True Hollow-Courtyard Heritage Building r9117637 (strictly preserves open central courtyard void + landscaped inner garden!) */
-  addDet('r9117637', ({ r, fid, ring, cx, cz }) => {
-    const H = 10.5;
-    const fullRings = r.r.map(pts2);
-    const a = dominantWallAngle(ring);
-    const fC = frame(cx, cz, a);
-    LMK.put(stoneLM,       ext(fullRings, -0.15, 0.85), fid);
-    LMK.put(matDistIvory,  ext(fullRings, 0.85, H), fid);
-    LMK.put(matDistSlate,  hollowParapet(ring, H - 0.55, H + 0.85, 0.16, 0.48), fid);
-    for (const y of [3.8, 7.2]) LMK.put(matDistSand, hollowParapet(ring, y, y + 0.45, 0.18, 0.42), fid);
-    const es = longestEdges(ring, 12);
-    for (const e of es.slice(0, 4)) {
-      const sOut = outSign(e, cx, cz);
-      const step = Math.max(4.6, e.l / Math.max(4, Math.round(e.l / 5.2)));
-      for (let s = 0; s <= e.l + 0.1; s += step) {
-        LMK.put(matWhiteClean, box(e.fr, Math.min(e.l, s), sOut * 0.22, -0.15, 0.48, H + 0.5, 0.52), fid);
-      }
-      /* Continuous pitched terracotta wing roofs capping ONLY the 4 solid perimeter wings, keeping inner courtyard 100% open air! */
-      const eAng = Math.atan2(e.b[1] - e.a[1], e.b[0] - e.a[0]);
-      const [wx, wz] = e.fr.P(e.l * 0.5, -sOut * 4.4);
-      const fW = frame(wx, wz, eAng);
-      const gW = gable(fW, -e.l * 0.48, e.l * 0.48, 4.4, H + 0.15, H + 2.75, 0.35);
-      LMK.put(tileM,        gW.roof, fid);
-      LMK.put(matDistIvory, gW.ends, fid);
-    }
-    /* Landscaped inner courtyard garden strictly inside the open courtyard hole! */
-    LMK.put(stoneLM,    box(fC, 0, 0, -0.15, 11.5, 0.32, 16.5), fid);
-    LMK.put(matCemLawn, box(fC, 0, 0,  0.18,  8.8, 0.10, 13.2), fid);
-    LMK.put(matLeafD,   box(fC, 0, -3.5, 0.28, 4.2, 0.48, 3.6), fid);
-    LMK.put(matLeafL,   box(fC, 0,  3.5, 0.28, 4.2, 0.48, 3.6), fid);
-  });
-
-  /* 9D) Surrounding Tanah Abang Timur / Abdul Muis / Petojo Selatan Civic, Bank & Mosque Buildings (Shot B) */
-  buildCivicOrSchool('w497570556', { wallMat: matDistIvory, accentMat: matDistEmer, label: 'SEKOLAH TANAH ABANG TIMUR', sub: 'GAMBIR · JAKARTA PUSAT', minH: 9.2 });
+  /* 9D) Other Tanah Abang Timur / Abdul Muis / Petojo Selatan buildings. */
   buildCivicOrSchool('w155110863', { wallMat: matDistIvory, accentMat: matDistBcaBlu, label: 'SDN PETOJO SELATAN 01', sub: 'DINAS PENDIDIKAN DKI JAKARTA', hasFlag: true, minH: 10.5 });
   buildCivicOrSchool('w155110865', { wallMat: matDistSand,  accentMat: matDistEmer, label: 'SMP NEGERI 94 JAKARTA', sub: 'PETOJO SELATAN · GAMBIR', hasFlag: true, minH: 10.5 });
   addDet('w497048607', b=>hatiSuciWing(ctx,shared,b,matDistEmer));
-  buildWholesaleCommercial('w497570567', { wallMat: matWhiteClean, accentMat: matDistMandNv, awnMat: matDistMandNv, roofMat: matDistSlate, label: 'GEDUNG PERBANKAN ABDUL MUIS', sub: 'TANAH ABANG TIMUR · JAKARTA PUSAT', signBg: '#0b2e5e' });
   buildWholesaleCommercial('w655652497', { wallMat: matDistIvory,  accentMat: matDistSlate,  awnMat: matDistTeal,   roofMat: tileM });
   buildWholesaleCommercial('w497570559', { wallMat: matTaCream,    accentMat: matRusunCoral, awnMat: matRusunCoral, roofMat: tileM });
   buildWholesaleCommercial('w497570560', { wallMat: matDistSand,   accentMat: matDistSlate,  awnMat: matDistEmer,   roofMat: tileM });
@@ -853,47 +756,10 @@ export function initTanahAbangDistrict(ctx, shared) {
       RS Budi Kemuliaan North Heritage Cluster & Cideng Timur — 47 new bespoke IDs!)
      ============================================================================ */
 
-  /* 11A) Gedung Sarana Jaya (w497547356, 56 m — flagship 15-story Tanah Abang Timur / Budi Kemuliaan tower!) */
-  addDet('w497547356', ({ r, fid, ring, cx, cz }) => {
-    const POD = 11.5, H = Math.max(56.0, r.h || 56.0);
-    const a = dominantWallAngle(ring);
-    const fTop = frame(cx, cz, a);
-    LMK.put(matBlackMarble, ext([offR(ring, 0.10)], -0.15, 1.4), fid);
-    LMK.put(w1SkyGlass,     ext([safeInset(ring, 0.58)], 1.3, POD - 0.6), fid);
-    LMK.put(matAluSilver,   hollowParapet(ring, POD - 0.8, POD + 0.8, 0.22, 0.66), fid);
-    LMK.put(w1SkyGlass,     ext([safeInset(ring, 0.52)], POD + 0.6, H - 0.8), fid);
-    LMK.put(matDistDeck,    ext([safeInset(ring, 0.38)], H - 0.9, H), fid);
-    for (let y = POD + 3.8; y < H - 2.4; y += 3.8) LMK.put(matAluSilver, hollowParapet(ring, y, y + 0.56, 0.16, 0.52), fid);
-    LMK.put(matDistMandNv,  hollowParapet(ring, H - 2.6, H + 2.2, 0.24, 0.72), fid);
-    LMK.put(matDistGold,    hollowParapet(ring, H + 1.8, H + 2.45, 0.28, 0.64), fid);
-    const es = longestEdges(ring, 14);
-    for (const e of es.slice(0, 6)) {
-      const sOut = outSign(e, cx, cz);
-      for (let s = 3.2; s < e.l - 2.2; s += 4.8) {
-        LMK.put(matAluSilver, box(e.fr, s, sOut * 0.22, -0.15, 0.34, H + 1.4, 0.54), fid);
-      }
-    }
-    if (es[0]) {
-      const e0 = es[0], sOut = outSign(e0, cx, cz);
-      LMK.put(matDistMandNv, box(e0.fr, e0.l * 0.5, sOut * 2.8, 5.2, 18.0, 0.60, 5.4), fid);
-      LMK.put(matDistGold,   box(e0.fr, e0.l * 0.5, sOut * 5.4, 5.38, 18.4, 0.26, 0.36), fid);
-      for (const du of [-7.2, 0, 7.2]) LMK.put(matAluSilver, cyl(...e0.fr.P(e0.l * 0.5 + du, sOut * 4.8), -0.15, 5.4, 0.32, 0.32, 8), fid);
-      const sjSign = makeLabelSign('taSaranaJaya', 'GEDUNG SARANA JAYA', 'JL. BUDI KEMULIAAN · JAKARTA PUSAT', '#0b2e5e', '#ffffff', '#e6b62e', 896, 176);
-      placeSignOnEdge(e0, cx, cz, H + 0.4, 22.0, 2.4, sjSign, 0.92);
-    }
-    /* Articulated Fifth-Facade Mechanical Penthouse + Glazed Sky-Atrium + Dual Chiller Yards + Comms Mast */
-    LMK.put(matDistSlate,  box(fTop, -8.0, 0, H, 26.0, 4.4, 16.0), fid);
-    LMK.put(w1SkyGlass,    box(fTop, -8.0, 0, H + 1.2, 26.5, 1.8, 11.4), fid);
-    LMK.put(matAluSilver,  box(fTop, -8.0, 0, H + 4.35, 27.6, 0.38, 17.2), fid);
-    LMK.put(matWhiteClean, box(fTop, 16.0, 0, H, 12.5, 3.0, 12.5), fid);
-    LMK.put(matDistMandNv, box(fTop, 16.0, 0, H + 2.95, 13.0, 0.32, 13.0), fid);
-    LMK.put(matAluSilver,  cyl(...fTop.P(-18.0, -6.5), H + 4.4, 10.5, 0.18, 0.07, 6), fid);
-    putHvacCluster(fTop, -14, 12,  13.5, H, fid);
-    putHvacCluster(fTop, -14, 12, -13.5, H, fid);
-  });
+  // Sarana Jaya, adjoining lower roof plate and the Praja civic face.
+  initSaranaPrecinct(ctx,w1SkyGlass,matAndesite);
 
-  /* 11B) Civic Office Tower beside Sarana Jaya (w499205079, 24.5 m) & Rumah Pompa Suku Dinas Tata Air Jakpus (w497570479) */
-  buildWholesaleCommercial('w499205079', { wallMat: matDistIvory, accentMat: matDistEmer, awnMat: matDistEmer, roofMat: tileM, label: 'KANTOR LAYANAN JAKPUS', sub: 'BUDI KEMULIAAN · TANAH ABANG', signBg: '#165a3c' });
+  /* Rumah Pompa Dinas SDA, separate existing owner. */
   addDet('w497570479', ({ fid, ring, cx, cz }) => {
     const H = 5.4;
     const a = dominantWallAngle(ring);
@@ -915,7 +781,6 @@ export function initTanahAbangDistrict(ctx, shared) {
   buildWholesaleCommercial('w497570463', { wallMat: matTaCream,    accentMat: matDistSlate,  awnMat: matDistEmer,   roofMat: tileM });
   buildWholesaleCommercial('w497570466', { wallMat: matWhiteClean, accentMat: matDistBcaBlu, awnMat: matDistBcaBlu, roofMat: matDistSlate });
   buildWholesaleCommercial('w497570573', { wallMat: matDistSand,   accentMat: matRusunCoral, awnMat: matRusunCoral, roofMat: tileM });
-  buildWholesaleCommercial('w497547360', { wallMat: matTaCream,    accentMat: matDistMandNv, awnMat: matDistMandNv, roofMat: matDistSlate });
   buildWholesaleCommercial('w497101087', { wallMat: matDistIvory,  accentMat: matDistTeal,   awnMat: matDistTeal,   roofMat: tileM });
   buildWholesaleCommercial('w153748597', { wallMat: matDistSand,   accentMat: matRusunCoral, awnMat: matTaOrange,   roofMat: tileM, label: 'SENTRA KULINER TANAH ABANG I', sub: 'RUMAH MAKAN & KANTIN PERKANTORAN', signBg: '#8c2d23' });
   buildWholesaleCommercial('w497547367', { wallMat: matDistIvory,  accentMat: matDistSlate,  awnMat: matDistEmer,   roofMat: tileM });
@@ -1229,13 +1094,10 @@ export function initTanahAbangDistrict(ctx, shared) {
 
       /* (c) Shot 2 — Upgraded Taman Kota Kali Cideng (RPTRA + Fitness + Playground), RS Budi Kemuliaan Parking & Civic Precinct Props! */
       jup.putTamanRPTRA(-1214.0, -340.0, 0.14, 28.0, 20.0, { withPlayground: true, withFitness: true });
-      jup.putOffStreetParkingBay(-1046.0, -280.0, 0.22, 18.0, 11.0, { withGate: true });
-      jup.putParkirGateAndMotoShelter(-1070.0, -292.0, 0.22, { withMotoShelter: true, shelterLen: 9.0 });
       jup.putBilikAtmAndKiosk(-1214.0, -292.0, 0.14, { withKiosk: true });
       jup.putHalteFeeder(-1178.0, -292.0, 0.14);
       jup.putWudhuPavilion(-1118.0, -326.0, 0.12);
       jup.putPosKamling(-1238.0, -388.0, 0.12);
-      jup.putGarduPLN(-1010.0, -340.0, 0.22);
       jup.putHeritageLamp(-1094.0, -520.0, 0.20, 0.12);
       jup.putHeritageLamp(-1076.0, -408.0, 0.20, 0.12);
 
@@ -1325,7 +1187,6 @@ export function initTanahAbangDistrict(ctx, shared) {
       [-1220,-300, 'ketapang_tier', 0.96, 0.3, 3], [-1220,-260, 'tabebuya_yel',  0.94, 0.7, 3],
       [-1220,-220, 'palem',         1.02, 1.4, 3],
       [-1172,-294, 'tabebuya_yel',  0.94, 0.8, 3], [-1172, -70, 'ketapang_tier', 0.96, 0.4, 3],
-      [-1068,-296, 'ketapang_tier', 0.96, 0.3, 3],
       /* Zone 11: Shot 2, Shot 3 & North Tanah Abang I–III Mathematically Verified Canopy Shade Trees (rd>=2.6, bd>=3.8, wd>=3.6!) */
       [-1580,-436, 'ketapang_tier', 0.96, 0.2, 3], [-1538,-352, 'tabebuya_yel',  0.94, 0.7, 3],
       [-1524,-352, 'palem',         1.02, 1.1, 3], [-1524,-268, 'ketapang_tier', 0.96, 0.4, 3],
@@ -1351,7 +1212,6 @@ export function initTanahAbangDistrict(ctx, shared) {
       [-1160,-310, 'palem',         1.02, 0.7, 3], [-1160,-156, 'tabebuya_yel',  0.94, 1.0, 3],
       [-1146,-198, 'ketapang_tier', 0.96, 0.5, 3], [-1118,-184, 'palem',         1.02, 0.1, 3],
       [-1090,-520, 'tabebuya_yel',  0.94, 0.9, 3], [-1076,-408, 'ketapang_tier', 0.96, 0.4, 3],
-      [-1062,-268, 'palem',         1.02, 1.3, 3],
     ];
     for (const t of DIST_TREES) ctx.state.EXTRA_TREES.push(t);
 
@@ -1368,7 +1228,6 @@ export function initTanahAbangDistrict(ctx, shared) {
       [-1384, -1264, -334, -252], // Shot 3 Taman RPTRA Tanah Abang II-III + Civic Connector + Parking Courts + ATM/Kiosk
       [-1476, -1448, -272, -252], // Shot 3 Lapangan Warga Kampung Bali Futsal/Badminton Court
       [-1526, -1494, -304, -276], // Shot 3 West Commercial Parking Court
-      [-1060, -1032, -294, -268], // RS Budi Kemuliaan Off-Street Parking Bay
       [-1518, -1498, 2, 18],      // Fachrudin West Pocket Court
       [-1430, -1410, -21, -7],    // Tanah Abang II-III Pocket Court
     ]);

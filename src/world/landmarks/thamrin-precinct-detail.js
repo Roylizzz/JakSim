@@ -39,7 +39,7 @@ export const THAMRIN_PRECINCT_CURATION = {
   w313773638: { n: 'Kosenda Hotel & Awan Lounge Rooftop', h: 24.0, st: 3, t: 'hotel', own: true, note: 'Kosenda Hotel (Jl. K.H. Wahid Hasyim No. 127): fasad lipit geometris arang ikonik, 127 Cafe di lantai dasar, & taman bar atap Awan Lounge.' },
   w484874640: { n: 'Verse Luxe Hotel Wahid Hasyim', h: 26.8, st: 3, t: 'hotel', own: true, note: 'Verse Luxe No. 131: delapan deret jendela ber-chamfer, kanopi kaca dan tangga. Tinggi dari deret fasad, bukan pengukuran resmi.' },
   w292990655: { n: 'Swiss-Belinn Wahid Hasyim Jakarta', h: 25.9, st: 3, t: 'hotel', own: true, note: 'Swiss-Belinn No. 135–137: satu host eks Favehotel/ARTOTEL, sayap pendek bersirip horizontal, sayap tinggi terpisah secara visual, dan BANG BANG Bar & Restaurant di dasar.' },
-  w492944985: { n: 'SD Negeri Kebon Kacang 05 Pagi', h: 11.0, st: 3, t: 'school', own: true, note: 'SD Negeri Kebon Kacang 05 Pagi: gedung sekolah 3 lantai berkoridor teduh, atap limasan genteng terakota, gapura gerbang, lapangan upacara & tiang bendera Merah-Putih.' },
+  w492944985: { n: 'SD Negeri Kebon Kacang 05 Pagi', h: 12.7, st: 3, t: 'school', own: true, note: 'Tiga lantai dan halaman menghadap selatan. Bentuk atap, posisi tiang bendera dan tinggi merupakan perkiraan.' },
   w162538834: { n: 'Masjid Al-Amin · Kebon Kacang', h: 10.5, st: 3, t: 'mosque', own: true, note: 'Masjid Al-Amin Kebon Kacang berkubah hijau zamrud, beranda putih, & halaman teduh.' },
   w491571630: { n: 'Masjid Al-Ihsan · Kampung Bali', h: 11.0, st: 3, t: 'mosque', own: true, note: 'Masjid Al-Ihsan Kampung Bali berkubah hijau zamrud, kolom lengkung putih, & pelataran batu alam.' },
 };
@@ -456,18 +456,20 @@ export function initThamrinPrecinctDetail(ctx) {
       const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
       for (let s = 2.0; s < e.l - 1.5; s += 3.6) LMK.put(matCream, box(e.fr, s, -0.25 * outS, 0.8, 0.42, H - 1.0, 0.45), fid);
     }
-    LMK.put(matTerraRoof, polyLimasan(scaleR(ring, 1.06), H - 0.1, 3.2, 0.25, 3.6, 4), fid);
+    LMK.put(matCream, ext([ring], H - 0.65, H - 0.08), fid);
+    LMK.put(matDarkSlate, polyLimasan(ring, H - 0.1, 2.2, 0.32, 3.6, 3), fid);
     /* School upacara courtyard apron, Merah-Putih flagpole & official Tut Wuri Handayani school signage */
-    const eN = pickEdgeFacing(edges, ring, cx, cz, 0, -1, 10);
-    if (eN) {
-      const [fx, fz] = [eN.mx + eN.ox * 5.2, eN.mz + eN.oz * 5.2];
+    // The former north-facing apron crossed the hotel. Use the open south court.
+    const eS = pickEdgeFacing(edges, ring, cx, cz, 0, 1, 10);
+    if (eS) {
+      const [fx, fz] = [-607.25,441.77];
       LMK.put(matHerring, box(frame(fx, fz, 0), 0, 0, 0.10, 14.0, 0.08, 7.5), fid);
-      putFlagpole(fx, fz, 0.18, 8.8, fid);
+      putFlagpole(fx-5.4, fz-2.3, 0.18, 8.8, fid);
       const sSch = mkOfficialLogoMat(ctx, 'tut-wuri-handayani', {
         mode: 'badge-text', title: 'SDN KEBON KACANG 05', sub: 'TANAH ABANG · JAKARTA PUSAT',
         bg: '#f6f5f0', fg: '#143866', accent: '#c82026', badgeFrac: 0.22, wPx: 1024, hPx: 240,
       });
-      mountLogoFlushOnRing(ctx, scaleR(ring, 1.006), cx, cz, 0, -1, 8.2, 11.5, 2.0, sSch, { minL: 10, backing: { mat: matWhiteClean, fid }, label: 'SDN_KebonKacang05' });
+      mountLogoFlushOnRing(ctx, scaleR(ring, 1.006), cx, cz, 0, 1, 8.2, 11.5, 2.0, sSch, { minL: 10, backing: { mat: matWhiteClean, fid }, label: 'SDN_KebonKacang05' });
     }
   });
 

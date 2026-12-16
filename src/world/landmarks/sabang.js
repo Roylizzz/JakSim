@@ -1,3 +1,4 @@
+import { buildKacangXI } from './kebon-kacang-xi.js';
 import { buildWave3Hotel } from './thamrin-seven-hotels.js';
 import { buildAone } from './wahid-hasyim-hotels-26.js';
 import { buildTamarin, buildHorison, buildAloft, buildOria } from './thamrin-hotel-passes.js';
@@ -14,7 +15,9 @@ import * as SB from './sabang-plan.js';
 export function initSabang(ctx) {
   const { LMK, LK, REC, addDet, box, cyl, pts2, scene, stoneLM } = ctx, { frame } = LK, { car, hedge, iron, solid } = civicKit(ctx);
   const roads = REC.r.map(r => ({ w: r.w || 3, c: r.c, n: r.n, l: pts2(r.p) })), blds = REC.b.map(b => pts2(b.r[0])).filter(l => l.length > 2), lots = REC.a.filter(a => /^(pa|pi|pv)$/.test(a.t)).map(a => pts2(a.r[0]));
-  const P = SB.planSabang(roads, blds, lots, ctx.theresiaSideAprons), C = P.K, KIT = midriseKit(ctx, C), { bed, pot } = flowerKit(ctx), { moto } = streetKit(ctx), site = (m, g) => LMK.put(m, g, -1);
+  const channels = (REC.w || []).filter(r => (r.id === 'w28908008' || r.id === 'w492263529') && r.p)
+    .map(r => ({ w: r.w || 7.5, l: pts2(r.p) }));
+  const P = SB.planSabang(roads, blds, lots, ctx.theresiaSideAprons, channels), C = P.K, KIT = midriseKit(ctx, C), { bed, pot } = flowerKit(ctx), { moto } = streetKit(ctx), site = (m, g) => LMK.put(m, g, -1);
   const tarp = solid(0x2f6f9f, 'jbTarp', 0.7), wood = solid(0x6f4a30, 'jbWood', 0.8), red = solid(0xb32227, 'maRed', 0.6);
 
   const archive = {
@@ -49,7 +52,7 @@ export function initSabang(ctx) {
   addDet('w155111950', b => buildWave3Hotel(ctx,b));
   addDet('w483401797', b => buildWave3Hotel(ctx,b));
   addDet('w483401803', b => buildWave3Hotel(ctx,b));
-  SB.RUSUN.forEach((id, i) => addDet(id, b => KIT.rusun(b, { H: 13.2, fl: 4, i })));
+  buildKacangXI(ctx,C);
   const rows = new Map();
   for (const [id, d] of Object.entries(SB.SHOPS)) addDet(id, b => { const k = d.face + ''; if (!rows.has(k)) rows.set(k, shopRow(ctx, C, d.face)); rows.get(k).shops(b, d.units); });
   for (const [brand, gs] of KIT.logos) { const m = new THREE.Mesh(mergeGeometries(gs), mkOfficialLogoMat(ctx, brand, { mode: 'fascia', bg: '#ffffff', wPx: 384, hPx: 160 })); m.matrixAutoUpdate = false; m.updateMatrix(); m.userData.staticFreeze = true; m.receiveShadow = true; scene.add(m); }

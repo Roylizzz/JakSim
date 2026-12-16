@@ -1,3 +1,5 @@
+import { aplJpoClear, APL_CROWN_CLEARANCE } from '../streetscape/apl-jpo.js';
+import { tubunJpoClear } from '../streetscape/ks-tubun-public-plan.js';
 import { CIDENG_WORKS_PAVING, isCidengWorksiteFill } from '../landmarks/cideng-thamrin-plan.js';
 import { onSugbkPaving } from '../landmarks/sugbk-loop.js';
 import { paninStalls } from '../streetscape/panin-plan.js';
@@ -2218,7 +2220,12 @@ const WIDE_HIGHWAY_BAN_SP = new Set([0, 1, 6, 7, 10, 14]);
 // A final guard after the push-out passes: neither OSM nor synthetic trees
 // belong on the mapped playing surfaces. Keep the separate park/paths intact.
 let gbkPlayingSurfaceDrop = 0, gbkParkingStripDrop = 0;
-compactTrees(([x,z]) => {
+compactTrees(([x,z,sp,src,sc]) => {
+  // After all position nudges, test the swept crown regardless of protection.
+  if (x>-3948 && x<-3810 && z>-952 && z<-781 &&
+      aplJpoClear(x,z,effectiveCrownRadius(resolveTreeSpeciesIndex(sp),computeTreeInstanceScale(src,hj(x,z),sc || 1,isMonasZone(x,z)))+APL_CROWN_CLEARANCE)) return true;
+  if (x> -2160 && x< -2110 && z>294 && z<365 && tubunJpoClear(x,z,
+      effectiveCrownRadius(resolveTreeSpeciesIndex(sp),computeTreeInstanceScale(src,hj(x,z),sc || 1,isMonasZone(x,z)))+.48)) return true;
   if (gbkPlayingSurface.contains(x, z, 1.15)) { gbkPlayingSurfaceDrop++; return true; }
   if (onSugbkPaving(x,z) || paninStalls(x,z,.6)) return true;
   if (isGbkSouthParkingStrip(x,z)) { gbkParkingStripDrop++; return true; }
@@ -2581,8 +2588,12 @@ let _stage1TreesDone = false;
       if (!item) continue;
       const [px, pz, sp, sc = 1.0, rPad = 1.1, protMode = 2, yBase = 0.08] = item;
       if (!Number.isFinite(px) || !Number.isFinite(pz)) continue;
+      if (px>-3948 && px<-3810 && pz>-952 && pz<-781 &&
+          aplJpoClear(px,pz,effectiveCrownRadius(resolveTreeSpeciesIndex(sp),computeTreeInstanceScale(0,hj(px,pz),sc || 1,isMonasZone(px,pz)))+APL_CROWN_CLEARANCE)) continue;
       if (px < SX0 + 6 || px > SX1 - 6 || pz < SZ0 + 6 || pz > SZ1 - 6) continue;
       const sp0 = resolveTreeSpeciesIndex(sp);
+      if(px> -2160 && px< -2110 && pz>294 && pz<365 && tubunJpoClear(px,pz,
+         effectiveCrownRadius(sp0,computeTreeInstanceScale(0,hj(px,pz),sc || 1,isMonasZone(px,pz)))+.48))continue;
       if (yBase > 1.0) {
         fresh.push([px, pz, sp0, 0, sc || 1.0, 3, yBase]);
         continue;

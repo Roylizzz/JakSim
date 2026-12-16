@@ -1,3 +1,4 @@
+import { UNA_TERRACE, PULLMAN_ROOF_PLANT } from '../src/world/landmarks/pullman-thamrin.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -147,24 +148,18 @@ test('Wave 2 Plaza Indonesia roof zones sit strictly inside w538319726 parapet w
     }
   }
 
-  // 3) Plasa Permata (w120691255) circular rooftop disc + BOTH MEP housings strictly inside parapet ring & non-overlapping
-  const ppRing = ringOf('w120691255');
-  let ppCx = 0, ppCz = 0;
-  for (const [x, z] of ppRing) { ppCx += x; ppCz += z; }
-  ppCx /= ppRing.length; ppCz /= ppRing.length;
-  const ppInset = ppRing.map(([x, z]) => [ppCx + (x - ppCx) * 0.94, ppCz + (z - ppCz) * 0.94]);
-  const discX = ppCx + 0.5, discZ = ppCz - 5.0, discR = 7.8;
-  for (let a = 0; a < 24; a++) {
-    const th = (a / 24) * Math.PI * 2;
-    const dx = discX + Math.cos(th) * discR, dz = discZ + Math.sin(th) * discR;
-    assert.ok(inPoly(dx, dz, ppInset) && distToRing(dx, dz, ppInset) >= 2.0, `Plasa Permata disc clips parapet at (${dx.toFixed(1)}, ${dz.toFixed(1)})`);
-  }
-  for (const [name, mu, mv, mw, md] of [['PP_MEP_NW', -11.5, -12.5, 4.8, 4.2], ['PP_MEP_SE', 15.5, 11.5, 6.0, 4.6]]) {
-    const mObb = mkObb(ppCx + mu, ppCz + mv, 0, mw, md);
-    for (const [x, z] of sampleObbBoundary(mObb, 6)) {
-      assert.ok(inPoly(x, z, ppInset) && distToRing(x, z, ppInset) >= 1.5, `${name} clips Plasa Permata parapet (${distToRing(x, z, ppInset).toFixed(2)} m)`);
-      assert.ok(Math.hypot(x - discX, z - discZ) >= discR + 1.5, `${name} clips Plasa Permata circular disc`);
+  // 3) This stepped footprint belongs to the hotel. Check the actual
+  // lounge and mechanical zones, not a test-only replica of a circular disc.
+  const northRing = ringOf('w120691255');
+  const t = UNA_TERRACE;
+  const nZones = [mkObb(t.x,t.z,0,t.w,t.d), ...PULLMAN_ROOF_PLANT.map(([x,z,w,d])=>mkObb(x,z,0,w,d))];
+  assert.equal(nZones.length,3);
+  for(const [i,zone] of nZones.entries()){
+    for(const [x,z] of sampleObbBoundary(zone,12)) {
+      assert.ok(inPoly(x,z,northRing) && distToRing(x,z,northRing) > (i===0 ? .28 : 1.5),
+        'Pullman Tower roof clips parapet at '+[x,z]);
     }
+    for(const prev of nZones.slice(0,i))assert.ok(!obbOverlap(zone,prev),'Plant overlaps lounge or second housing');
   }
   // 4) Zero legacy sloped sail crown burying The Plaza's 208 m rooftop helipad in thamrin-cfd-showcase.js
   const cfdSrc = fs.readFileSync(new URL('../src/world/landmarks/thamrin-cfd-showcase.js', import.meta.url), 'utf8');

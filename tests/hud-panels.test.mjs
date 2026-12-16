@@ -336,3 +336,58 @@ test('Body-only liquid reveal mounts synchronous GPU hold frame via .liquid-body
   ctx.revealHudSheet(null);
   assert.ok(!dock.classes.has('liquid-body'));
 });
+
+test('Cold-cache body liquid reveal uses data:image/svg+xml (no canvas-tainting Blob URL) and never aborts on slow decode', async t => {
+  const srcs = [];
+  const mkNode = (id) => Object.assign(new Control(), {
+    id, offsetWidth: 316,
+    getBoundingClientRect: () => ({ left: 24, top: 680, right: 340, bottom: 876, width: 316, height: 196 }),
+    cloneNode: () => ({
+      classList: { contains: () => false, remove() {} },
+      style: { removeProperty() {} },
+      prepend() {},
+      removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [],
+    }),
+    querySelector: () => null, querySelectorAll: () => [],
+  });
+  const dock = mkNode('dock'), mini = mkNode('mini');
+  const canvas = Object.assign(new EventTarget(), { width: 2880, height: 1800 });
+  globalThis.window = new EventTarget();
+  globalThis.document = Object.assign(new EventTarget(), {
+    hidden: false, styleSheets: [], body: new Control(),
+    createElement: () => ({ getContext: () => ({ drawImage() {} }) }),
+  });
+  globalThis.getComputedStyle = () => ({ getPropertyValue: () => '#c9f23b' });
+  globalThis.matchMedia = () => Object.assign(new EventTarget(), { matches: false });
+  globalThis.XMLSerializer = class { serializeToString() { return '<div/>'; } };
+  globalThis.Image = class {
+    set src(v) { srcs.push(v); }
+    decode() { return new Promise(resolve => setTimeout(resolve, 55)); }
+  };
+  const resources = createResourceRegistry();
+  t.after(() => {
+    resources.disposeAll();
+    for (const k of ['window', 'document', 'getComputedStyle', 'matchMedia', 'XMLSerializer', 'Image']) delete globalThis[k];
+  });
+  const ctx = { renderer: { isWebGLRenderer: true, domElement: canvas, getContext: () => ({ isContextLost: () => false }), getPixelRatio: () => 2 } };
+  createLiquidReveal(ctx, resources.createScope('hud-cold-test'), dock, mini, false);
+  const outgoing = ctx.captureHudSheet(dock, 'city');
+  assert.equal(outgoing.syncBitmap, null, 'cold cache starts with syncBitmap=null');
+  ctx.revealHudSheet(dock, null, null, outgoing, { clipTop: 46, dir: 1, cacheKey: 'dis:meteor:kecil' });
+  await new Promise(resolve => setTimeout(resolve, 90));
+  assert.ok(srcs.length >= 2 && srcs.every(s => s.startsWith('data:image/svg+xml;charset=utf-8,')), 'snapshots must use safe data:image/svg+xml URLs (never Blob URLs)');
+  assert.equal(typeof ctx.renderHudLiquid, 'function', 'slow (>36ms) cold-cache decode must still play the WebGL liquid sweep instead of aborting');
+  ctx.revealHudSheet(null);
+});
+
+test('embedHudFonts deduplicates WOFF2 URLs, locks live computed typography, samples mip-0 resting glyphs, and keys disaster cache by status text', () => {
+  const src = readFileSync(new URL('../src/ui/liquid-reveal.js', import.meta.url), 'utf8');
+  assert.match(src, /if \(hudFontsConfigured\(\) && \(!bmp\._fonted \|\| !pageFontsReady\(\)\)\) return;/, 'fallback-face or pre-fonts-ok bitmaps must never enter the snapshot cache');
+  assert.match(src, /\[old, \.\.\.images\]\.some\(b => b && b\._fonted === false\)\) return stop\(\)/, 'a fallback-face snapshot must hand back to live DOM instead of sweeping wrong type');
+  assert.match(src, /const byUrl = new Map\(\);/, 'embedHudFonts must deduplicate repeated variable-font WOFF2 URLs');
+  assert.match(src, /src:url\("\$\{data\}"\) format\("woff2"\)/, 'embedded @font-face must quote data URLs cleanly');
+  assert.match(src, /<defs><style type="text\/css"><!\[CDATA\[/, 'SVG snapshot must register @font-face inside <defs><style> ahead of <foreignObject>');
+  assert.match(src, /dst\.style\.fontFamily = look\.fontFamily;/, 'snapshot must lock live computed fontFamily directly onto cloned text elements');
+  assert.match(src, /ink=textureLod\(panel,loc,0\.\);/, 'resting incoming panel glyphs must sample mip 0 directly without trilinear mip-1 blur');
+  assert.match(src, /key\.startsWith\('dis:'\)[\s\S]*#disaster-status/, 'disaster cache key must include #disaster-status text so Preparing simulation never poisons cache');
+});

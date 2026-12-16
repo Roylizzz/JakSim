@@ -76,8 +76,9 @@ export function initCentralPark(ctx) {
     [-4035, -4016, -969, -945], // North Kali Grogol exit bridge (w515415620) deck & clear sightline
   );
   const gg = createGroundGrammar(ctx);
+  const matCp3DEmerald = arrivalMaterials(ctx).jade;
+  const cssCpGreen = '#4b9035'; // Laguna mint for the flat directory on graphite
   const matCpRetailGreen = mk3DChannelMat(patch, rep, 'cp3dEmer', 0x168a48, 'vec3(0.20, 1.15, 0.56)', { roughness: 0.22, metalness: 0.24, dayGlow: 0.14, nightGlow: 1.45 });
-  const matCp2White3D  = mk3DChannelMat(patch, rep, 'cp2Wht3d', 0xf6faf7, 'vec3(1.15, 1.24, 1.18)', { roughness: 0.20, metalness: 0.18, dayGlow: 0.18, nightGlow: 1.75 });
   const matTrans3DWhite = mk3DChannelMat(patch, rep, 'trans3dWht', 0xfaf8f4, 'vec3(1.15, 1.12, 1.08)', { roughness: 0.20, metalness: 0.16, dayGlow: 0.16, nightGlow: 1.55 });
   /* Light-tan stepped concrete/metal mall roof (VERIFIED: 2026 Google Maps Satellite step_73!) */
   const matCpRoofMembr = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xd0c8b8, roughness: 0.74, metalness: 0.05 }), 'cpRoofMem', { scale: 0.42, wetK: 0.24 });
@@ -822,7 +823,6 @@ export function initCentralPark(ctx) {
             LMK.put(matAplGlass,   mkRingArc(28.6, 35.8, 5.85, 6.22, -0.28, -2.12, 40), fid);
             LMK.put(matWhiteClean, mkRingArc(27.5, 28.8, 5.65, 6.38, -0.28, -2.12, 40), fid);
             emitLagunaCrest(ctx, fid, channels);
-            const matCp3DEmerald = channels.jade;
             put3DTextOnArc(LMK, matCp3DEmerald, matDarkCharc, 'Central Park', rx, 11.82, rz, 28.4, -0.74, 4.15, 0.56, fid, { track: 0.10, railH: 0.24 });
             emitLagunaArrival(ctx, fid, gg, channels, mkRingArc);
             {
@@ -1135,9 +1135,9 @@ export function initCentralPark(ctx) {
               c.fillText('APL', 63, 104);
               c.fillStyle = '#18a358'; c.fillRect(118, 14, 5, 100);
               c.textAlign = 'left';
-              c.fillStyle = '#26b868'; c.font = '700 40px Georgia, "Times New Roman", serif';
+              c.fillStyle = cssCpGreen; c.font = '700 40px Georgia, "Times New Roman", serif';
               c.fillText('Central', 138, 42);
-              c.fillStyle = '#ffffff'; c.font = '700 44px Georgia, "Times New Roman", serif';
+              c.fillStyle = cssCpGreen; c.font = '700 44px Georgia, "Times New Roman", serif';
               c.fillText('Park 2', 138, 92);
               /* Baris 2: UNIQLO */
               c.fillStyle = '#e01e26'; c.fillRect(216, 138, 52, 52); c.fillRect(276, 138, 52, 52);
@@ -1292,8 +1292,7 @@ export function initCentralPark(ctx) {
                 const nl = Math.hypot(nx, nz) || 1;
                 const ux = nx / nl, uz = nz / nl;
                 const sx = px + ux * offSign, sz = pz + uz * offSign;
-                const letterMat = (ch === '2') ? matCp2White3D : matCpRetailGreen;
-                put3DStandingSign(LMK, letterMat, matDarkCharc, ch, sx, 6.24, sz, ux, uz, charH, depth, fid, { track: 0.0, railH });
+                put3DStandingSign(LMK, matCp3DEmerald, matDarkCharc, ch, sx, 6.24, sz, ux, uz, charH, depth, fid, { track: 0.0, railH });
               }
               const railPts = arcPts.slice(2, 14), railNorms = arcNorms.slice(2, 14);
               LMK.put(matDarkCharc, mkArcRibbon(railPts, railNorms, offSign - 0.18, offSign + 0.22, 6.20, 6.44, false), fid);

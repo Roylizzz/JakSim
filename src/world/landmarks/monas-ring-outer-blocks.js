@@ -1,3 +1,4 @@
+import { MAJAPAHIT_FRAME_CURATION, initMajapahitFrame } from './harmoni-majapahit-frame.js';
 import { gambirPublicRealm } from './gambir-public-realm.js';
 import { veteranFrontage } from './veteran-frontage.js';
 import { prasastiSurroundings } from './prasasti-surroundings.js';
@@ -40,7 +41,7 @@ export const MONAS_RING_OUTER_BLOCKS_CURATION = {
   w28706209:   { n: 'Gedung II Kementerian Sekretariat Negara RI', h: 14.5, st: 3, t: 'government_office', own: true, note: 'Gedung II kompleks Sekretariat Negara RI dengan fasad krem-putih ber-jendela menjorok & atap limasan terakota.' },
   w493617061:  { n: 'Graha Berdikari · Sudut Majapahit–Merdeka Barat', h: 12.5, st: 3, t: 'office', own: true, note: 'Graha Berdikari di sudut Jl. Majapahit–Medan Merdeka Barat: gedung kantor 3 lantai ber-fasad batu terang, pita kaca biru gelap, & dak parapet rongga.' },
   w493617064:  { n: 'Grha PPI (PT Perusahaan Perdagangan Indonesia)', h: 14.5, st: 3, t: 'office', own: true, note: 'Grha PPI (Jl. Abdul Muis No. 6, Petojo Selatan): gedung cagar budaya 4 lantai berdenah segiempat beratap limasan genteng marun-terakota mengelilingi atrium skylight tengah, beranda kaca Covare Cafe, & huruf 3D GRHA PPI di taman depan.' },
-  w493626355:  { n: 'Gedung AOSET · Kompleks Majapahit–Harmoni', h: 17.5, st: 3, t: 'office', own: true, note: 'Gedung perkantoran memanjang kawasan Majapahit–Harmoni (5 lantai) ber-sirip vertikal krem & kaca gelap.' },
+  ...MAJAPAHIT_FRAME_CURATION,
   w448433532:  { n: 'Gedung Sayap Barat Sekretariat Negara RI', h: 12.0, st: 3, t: 'government_office', own: true, note: 'Sayap barat kompleks Sekretariat Negara RI menghadap Jl. Majapahit ber-atap limasan terakota & fasad putih klasik.' },
 
   /* ---- 4) NORTH VETERAN / MABES TNI AD / KEMENDAGRI REAR GOVERNMENT BLOCK ---- */
@@ -633,7 +634,7 @@ export function initMonasRingOuterBlocks(ctx) {
       LMK.put(lbGlow,     box(fCov, -4.5, -0.3, 3.98, 5.4, 0.08, 3.2), fid);
     }
   });
-  buildCivicModern('w493626355',    17.5, matCream, matDarkGls, { bay: 3.6, accentMat: matNavy, solar: true });
+  initMajapahitFrame(ctx);
   buildHeritageVilla('w448433532',  12.0, matWhite, tileM, { rise: 3.4 });
 
   /* ============================================================================

@@ -4,7 +4,7 @@ import { isTheresiaCourtFill } from '../landmarks/theresia-fill.js';
 import { restoreHatiSuciCourt } from '../landmarks/hati-suci-plan.js';
 import { isBiRoofFill, useBiRoofGroup } from '../landmarks/thamrin-precinct-plan.js';
 import { isJuandaForecourtFill } from '../landmarks/juanda-forecourt.js';
-import { isCidengWorksiteFill } from '../landmarks/cideng-thamrin-plan.js';
+import { isCidengWorksiteFill, isTopasServiceRoof } from '../landmarks/cideng-thamrin-plan.js';
 import { sariPacificStaleFootprint } from '../landmarks/sari-pacific-26.js';
 import { SkyGB, SKY_FLAT, createOverviewSkylineMaterial } from './overview-skyline.js';
 import { isKemendagriPlazaFill } from '../streetscape/kemendagri-square.js';
@@ -72,6 +72,7 @@ import { PEJAMBON_RSPAD_KKP_CURATION } from '../landmarks/pejambon-rspad-kkp.js?
 import { JUANDA_CORRIDOR_CURATION } from '../landmarks/juanda-corridor-plan.js?curation-only';
 import { JATIBARU_CURATION } from '../landmarks/jatibaru-plan.js?curation-only';
 import { SABANG_CURATION, isAloftArrivalFill, isVerseArrivalFill } from '../landmarks/sabang-plan.js';
+import { SARANA_PRECINCT_CURATION } from '../landmarks/sarana-jaya-plan.js';
 import { THAMRIN_SEVEN_HOTELS_CURATION } from '../landmarks/thamrin-seven-hotels-plan.js';
 import { MABESAD_CURATION } from '../landmarks/mabesad-plan.js?curation-only';
 import { veteranStreetFootprint, VETERAN_SHOPS } from '../landmarks/veteran-i-plan.js';
@@ -668,9 +669,9 @@ const PETOJO_CURATION = {
   w521157074: { n: 'Taman Anggrek Residences · Tower Daffodil', h: 140, mh: 14, st: 3, t: 'apartments', own: true, note: 'Menara hunian Taman Anggrek Residences bergaya modern minimalis putih-champagne di atas podium resor Hublife.' },
   w785807799: { n: 'Taman Anggrek Residences · Tower Espiritu', h: 140, mh: 14, st: 3, t: 'apartments', own: true, note: 'Menara hunian Taman Anggrek Residences bergaya modern minimalis putih-champagne di atas podium resor Hublife.' },
   w521154254:  { n: 'Taman Anggrek Residences · Courtyard Commercial Pavilion', h: 13.5, st: 3, t: 'commercial', own: true, note: 'Kompleks komersial & galeri berk halaman taman tengah di Jl. Tanjung Duren Timur I.' },
-  w500590663:  { n: 'Kompleks Tepian Kali Grogol · Sayap Barat', h: 16.5, st: 3, t: 'commercial', own: true, note: 'Gedung komersial & pengembangan tepi barat Kali Grogol seberang Mall Taman Anggrek.' },
-  w521160138:  { n: 'Kompleks Tepian Kali Grogol · Sayap Timur', h: 15.5, st: 3, t: 'commercial', own: true, note: 'Gedung komersial tepi timur Kali Grogol sejajar Tol Dalam Kota.' },
-  w521160139:  { n: 'Paviliun Niaga Tepian Kali Grogol Selatan', h: 10.5, st: 3, t: 'commercial', own: true, note: 'Kompleks layanan & niaga beratap genteng terakota di tepi Kali Grogol.' },
+  w500590663: { n: 'Tapak Konstruksi Kali Grogol Barat', h: 14, st: 3, t: 'construction', own: true, note: 'OSM masih mencatat konstruksi. Tinggi perkiraan dari atlas; status penyelesaian belum terverifikasi.' },
+  w521160138: { n: 'Tapak Konstruksi Kali Grogol Timur', h: 14, st: 3, t: 'construction', own: true, note: 'OSM masih mencatat konstruksi. Tinggi perkiraan dari atlas; status penyelesaian belum terverifikasi.' },
+  w521160139: { n: 'Tapak Konstruksi Kali Grogol Selatan', h: 10.5, st: 3, t: 'construction', own: true, note: 'OSM masih mencatat konstruksi. Tinggi perkiraan dari atlas; status penyelesaian belum terverifikasi.' },
   w521160140:  { n: 'Ruko Komersial Jl. Tanjung Duren Timur 2', h: 12.5, st: 3, t: 'commercial', own: true, note: 'Gedung niaga rendah tepi Jl. Tanjung Duren Timur 2 di depan Taman Anggrek.' },
   w500590681:  { n: 'Kompleks Komersial Tanjung Duren Timur A', h: 11.5, st: 3, t: 'commercial', own: true, note: 'Deretan ruko & showroom komersial selatan Westmark Apartment.' },
   w500590682:  { n: 'Kompleks Komersial Tanjung Duren Timur B', h: 11.0, st: 3, t: 'commercial', own: true, note: 'Deretan ruko & layanan komersial Tanjung Duren Timur.' },
@@ -884,7 +885,10 @@ const PETOJO_CURATION = {
   w751814035: { n: 'Gedung Postspaarbank (Heritage Harmoni)', h: 9.5, st: 3, t: 'government_office', own: true, note: 'Gedung bersejarah Postspaarbank di depan Menara BTN, Simpang Harmoni: fasad kolonial putih berkolom & atap perisai terakota.' },
   w493626345: { n: 'Nitour Indo · Sudut Barat Daya Simpang Harmoni', h: 11.2, st: 3, t: 'commercial', own: true, note: 'Gedung komersial sudut Jl. Suryopranoto – Jl. Majapahit (Nitour Indo / Harmoni SW): fasad krem-putih berpilaster, selasar toko bawah, & atap limasan terakota.' },
   w493626393: { n: 'Kompleks Komersial Jl. Suryopranoto – Harmoni', h: 11.2, st: 3, t: 'commercial', own: true, note: 'Deret komersial & perkantoran modern-klasik sisi selatan Jl. Suryopranoto ber-pilaster krem & atap terakota.' },
-  w121986306: { n: 'Wisma Sarinah Harmoni', h: 24.5, st: 3, t: 'office', note: 'Wisma Sarinah di sisi barat Simpang Harmoni (Jl. Majapahit / Suryopranoto).' },
+  w121986306: { n: 'Wisma Sarinah Majapahit', h: 24.5, st: 3, t: 'office', own: true, note: 'Jl. Majapahit No. 8, terkonfirmasi PT Sarinah. 7 lantai dari atlas; atap biru dan tinggi merupakan interpretasi citra.' },
+  w493626347: { h: 10.5, st: 0, own: true, note: 'Massa terbelah dekat Kali Krukut. Nama penghuni belum terverifikasi.' },
+  w493626389: { h: 10.5, st: 0, own: true, note: 'Deret persil atap terang dan gelap ke Majapahit. Nama penghuni belum terverifikasi.' },
+  w493626390: { h: 10.5, st: 0, own: true, note: 'Persil sempit di sisi selatan Wisma. Nama penghuni belum terverifikasi.' },
   w121986299: { n: 'Kompleks Ruko Gajah Mada / Harmoni Exchange', h: 14, st: 3, t: 'commercial', note: 'Kawasan komersial & kuliner Jl. Gajah Mada – Harmoni.' },
   /* Kawasan Transit Hub Tanah Abang 2025/2026 (Stasiun Tanah Abang Baru DJKA/KAI, Skybridge JPM Jl. Jatibaru, & Stasiun Karet):
      own:true mencegah ekstrusi balok beton masif 14-21 m yang sebelumnya mengubur 6 jalur rel KRL, Flyover Jatibaru, & Jl. Jatibaru Raya! */
@@ -952,8 +956,9 @@ const PETOJO_CURATION = {
   w506860507: { n: 'Menara Tekno Tanah Abang', h: 34, st: 3, t: 'office', own: true, note: 'Gedung perkantoran Menara Tekno Jl. Fachrudin: kaca tirai biru-toska dengan pita spandrel krem-tan & layar MEP atap.' },
   w491571682: { n: 'Plaza Simas · Bank Sinarmas Fachrudin', h: 40.2, st: 3, t: 'office', own: true, note: 'Sepuluh lantai. Kaca di sisi jalan, bukaan kecil di sayap utara, kanopi masuk dan deret panel atap. Tinggi serta tata panel perkiraan.' },
   w497105903: { n: 'The Boulevard · Kantor dan Apartemen', h: 98.116, lv: 24, st: 3, t: 'apartments', own: true, note: 'Jl. H. Fachrudin No. 5. Kantor lantai 1–10, fasilitas dengan kolam tertutup di lantai 11, hunian lantai 12–24. Tinggi termasuk kubah merupakan perkiraan.' },
-  w505444563: { n: 'Rusunawa KS Tubun', h: 56, st: 3, t: 'apartments', own: true, note: 'Rusunawa KS Tubun (Kota Bambu Selatan, selesai April 2017): 3 tower 16 lantai berdenah I (2 bar + tulang tengah), 524 unit, lantai 1–3 pengelola dan ruang usaha. Cat biru-putih beraksen kuning dan dinding ujung putih per Street View April 2025; atap beton datar.' },
-  w121706048: { n: 'Museum Tekstil Jakarta', h: 10, st: 3, t: 'museum', own: true, note: 'Museum Tekstil Jakarta (Jl. Aipda KS Tubun No. 2–4, bekas rumah bangsawan Prancis abad ke-19): vila kolonial Indies putih murni, atap limasan terakota cerah, beranda atap seng biru-abu berlisplang gigi balang Betawi putih, kolom Doria kembar, krepyak toska gelap, pediment MUSEUM TEKSTIL, Taman Pewarna Alam, & Pendopo Batik.' },
+  w505444563: { n: 'Rusunawa KS Tubun', h: 56, st: 3, t: 'apartments', own: true, note: 'Rusunawa KS Tubun (Kota Bambu Selatan, selesai April 2017): 3 tower 16 lantai berdenah I (2 bar + tulang tengah), 524 unit, lantai 1–3 pengelola dan ruang usaha. Fasad beton abu-abu dengan aksen hijau, jingga, dan koral; atap beton datar. Foto lapangan 2025 dan denah Vitruvian Maret 2026.' },
+  w121706048: { n: 'Museum Tekstil Jakarta', h: 9.98, lv: 1, st: 3, t: 'museum', own: true, note: 'Vila Indies beratap terakota, serambi putih bertiang dan berlis ukir. Halaman depan dan kedua akses mobil mengacu pada foto April 2026 dan OSM; dimensi diperkirakan.' },
+  w495332761: { n: 'Galeri Batik · Museum Tekstil', h: 6.68, lv: 1, st: 3, t: 'museum', own: true, note: 'Galeri krem dengan pelana terakota, krepyak hijau dan tangga serambi. Tapak timur diperkirakan dari foto April 2026 dan denah kawasan publik.' },
   w487378284: { n: 'RS Pelni · Merial Tower', h: 36, st: 3, t: 'hospital', own: true, note: 'RS Pelni Petamburan — Merial Tower (IHC, 9 lantai, Jl. KS Tubun No. 92–94): menara medis putih modern dengan kisi brise-soleil egg-crate aluminium penuh, kanopi kaca-aluminium kantilever, & menara lift putih bertuliskan IHC RUMAH SAKIT PELNI.' },
   w487378282: { n: 'RS Pelni · Paviliun Heritage 1918 (KPM Ziekenhuis)', h: 12, st: 3, t: 'hospital', own: true, note: 'Paviliun bersejarah RS Pelni (KPM Ziekenhuis 1918): bangunan kolonial Hindia Belanda putih bersih beratap perisai genteng terakota cerah & serambi teduh.' },
   w487378302: { n: 'RS Pelni · Gedung Rawat Inap', h: 16, st: 3, t: 'hospital', own: true, note: 'Gedung Rawat Inap Rumah Sakit Pelni Petamburan (4 lantai modern putih-toska).' },
@@ -982,7 +987,8 @@ const PETOJO_CURATION = {
   w492512013: { n: 'Gedung Parkir & Pelayanan Teknis Jatibaru', h: 36, st: 3, t: 'parking', own: true, note: 'Gedung Parkir Bertingkat & Pelayanan Teknis Pemprov DKI Jakarta (Jl. Taman Jatibaru No. 1).' },
   w492512041: { n: 'Masjid Al-Amanah Jatibaru', h: 11, st: 3, t: 'mosque', own: true, note: 'Masjid Al-Amanah Kompleks Dinas Teknis Jatibaru: masjid modern putih berkubah hijau zamrud beriga & menara ramping.' },
   w497089957: { n: 'Polres Metro Jakarta Barat', h: 38, st: 3, t: 'police', own: true, note: 'Markas Komando Polres Metro Jakarta Barat (Jl. Letjen S. Parman No. 31, Slipi): sayap depan Satreskrim 4 lantai krem-putih berfasi kuning + kanopi lengkung putih & menara utama Mako 10 lantai perak-biru.' },
-  w122152161: { n: 'PT PLN (Persero) · Pusat Enjiniring Ketenagalistrikan (PUSENLIS)', h: 22, st: 3, t: 'office', own: true, note: 'Kantor Pusat Enjiniring Ketenagalistrikan PT PLN (Persero), Jl. KS Tubun I No. 2, Kota Bambu Selatan: 5 lantai (OSM; tender PLN 2018 menyebut Lantai 5 Sayap Barat), fasad putih berpita jendela horizontal, atap metal biru di sayap utara. Tinggi 22 m adalah perkiraan dari jumlah lantai.' },
+  w122152161: { n: 'Gedung PUSENLIS · PLN Enjiniring', h: 24.35, lv: 7, st: 3, t: 'office', own: true, note: 'Jl. KS Tubun I No. 2, Kota Bambu Selatan, Palmerah. Profil gedung: tujuh lantai; laporan PLN Enjiniring 2023 menyebut lantai 6. Sayap barat berteras datar dan bagian utara berselubung metal biru. Tinggi dan pembagian lantai antar-sayap perkiraan.' },
+  w495395305: { n: 'PLN Indonesia Power · KS Tubun', h: 11.8, st: 3, t: 'office', own: true, note: 'Nama berdasarkan OSM; alamat kantor KS Tubun No. 8 dikonfirmasi di sumber publik. Fasad dan tinggi ditafsirkan dari citra.' },
   w495395080: { n: 'Pos Pemadam Kebakaran Kota Bambu Selatan', h: 7.6, st: 3, t: 'fire_station', own: true, note: 'Pos pemadam kebakaran 2 lantai (Jl. KS Tubun I No. 5): tiga bay truk terbuka menghadap timur berkolom merah, atap limasan terakota, tandon air di menara baja merah (Street View April 2025).' },
   w495395308: { n: 'Hall Futsal (tanpa nama di OSM)', h: 9.5, st: 3, t: 'sports_centre', own: true, note: 'Hall futsal terbuka rangka baja beratap metal di Jl. KS Tubun I (Street View April 2025), bersebelahan dengan Liga Futsal Sani. Tinggi bubungan 9,5 m adalah perkiraan.' },
   w121239712: { n: 'UPDL Jakarta · PLN Corporate University', h: 24, st: 3, t: 'college', own: true, note: 'Unit Pelaksana Pendidikan dan Pelatihan (UPDL) Jakarta — PLN Corporate University (Jl. Letjen S. Parman No. 27 / Jl. Anggrek Garuda, Slipi).' },
@@ -1119,17 +1125,17 @@ const PETOJO_CURATION = {
   w491571531:  { n: 'Kompleks Sekolah Kampung Bali', h: 11, st: 3, t: 'school', own: true, note: 'Kompleks gedung sekolah Kampung Bali, Tanah Abang.' },
   w491571527:  { n: 'SD Negeri Kampung Bali 03 Pagi', h: 9.62, st: 3, t: 'school', own: true, note: 'Jl. Hati Suci 7. Dua lantai dan halaman terbuka di sisi barat. Tinggi atap perkiraan.' },
   /* Tanah Abang I–III, RS Budi Kemuliaan, Kali Cideng & Fachrudin North (owned by tanah-abang-district.js) */
-  w497570470:  { n: 'RS Budi Kemuliaan · Gedung Utama', h: 24.5, st: 3, t: 'hospital', own: true, note: 'RS Budi Kemuliaan (est. 1917, Jl. Budi Kemuliaan No. 25): gedung utama 7 lantai berfasad putih-toska, kanopi IGD 24 Jam, & helipad atap.' },
-  w497570471:  { n: 'RS Budi Kemuliaan · Sayap Timur', h: 14, st: 3, t: 'hospital', own: true, note: 'Sayap rawat jalan & poliklinik RS Budi Kemuliaan.' },
-  w497570472:  { n: 'RS Budi Kemuliaan · Sayap Utara', h: 14, st: 3, t: 'hospital', own: true, note: 'Sayap medis utara RS Budi Kemuliaan.' },
-  w497570473:  { n: 'RS Budi Kemuliaan · Sayap Rawat Inap', h: 14, st: 3, t: 'hospital', own: true, note: 'Gedung rawat inap RS Budi Kemuliaan.' },
-  w497570558:  { n: 'Gedung Lembaga & Balai Tanah Abang Timur', h: 14, st: 3, t: 'government_office', own: true, note: 'Kompleks gedung institusional beratap limasan terakota dua susun & monitor clerestory di Jl. Tanah Abang Timur.' },
-  r9117637:    { n: 'Kompleks Halaman Dalam Tanah Abang Timur', h: 10.5, st: 3, t: 'government_office', own: true, note: 'Gedung ber-courtyard terbuka tengah beratap genteng pelana mengelilingi taman dalam.' },
-  w497570556:  { n: 'Sekolah Tanah Abang Timur', h: 9.5, st: 3, t: 'school', own: true, note: 'Gedung sekolah beratap perisai terakota di koridor Tanah Abang Timur.' },
+  w497570470: { n: 'RS Budi Kemuliaan · Gedung Utama', h: 24.4, st: 3, t: 'hospital', own: true, note: 'RS Budi Kemuliaan di Jl. Budi Kemuliaan No. 25. Panel muka hijau muda dan kanopi lengkung dari foto luar; atap utama hijau mengikuti citra udara.' },
+  w497570471: { n: 'RS Budi Kemuliaan · Sayap Barat', h: 10.8, st: 3, t: 'hospital', own: true, note: 'Sayap barat beratap perisai terakota; tinggi perkiraan dari citra udara.' },
+  w497570472: { n: 'RS Budi Kemuliaan · Sayap Barat Laut', h: 8.2, st: 3, t: 'hospital', own: true, note: 'Volume terpisah yang lebih rendah di sayap barat laut; tinggi perkiraan.' },
+  w497570473: { n: 'RS Budi Kemuliaan · Gedung Sisi Budi Kemuliaan', h: 10.8, st: 3, t: 'hospital', own: true, note: 'Sayap beratap perisai merah dan serambi muka, berdasarkan foto luar; posisi dan tinggi rincian adalah perkiraan.' },
+  w497570558: { n: 'Gedung Atap Surya · Tanah Abang Timur', h: 16.9, st: 3, own: true, note: 'Atap perisai warna terang dengan panel surya di kedua lereng. Nama atau fungsi bangunan tidak terverifikasi.' },
+  r9117637: { n: 'Gedung Berpelataran · Tanah Abang Timur', h: 10.2, st: 3, own: true, note: 'Pelataran terbuka sesuai cincin dalam OSM. Sayap beratap gelap dengan bagian terakota. Penyewa belum terverifikasi.' },
+  w497570556: { n: 'Gedung Atap Genteng Panjang · Tanah Abang Timur', h: 11.4, st: 3, own: true, note: 'Atap perisai memanjang warna merah sesuai citra udara. Nama atau fungsi tidak terverifikasi.' },
   w155110863:  { n: 'SD Negeri Petojo Selatan 01', h: 10.5, st: 3, t: 'school', own: true, note: 'SD Negeri Petojo Selatan 01, Gambir / Tanah Abang I–III.' },
   w155110865:  { n: 'SMP Negeri 94 Jakarta', h: 10.5, st: 3, t: 'school', own: true, note: 'SMP Negeri 94 Jakarta, Petojo Selatan.' },
   w497048607:  { n: 'Sekolah Hati Suci · Sayap Timur', h: 9.5, st: 3, t: 'school', own: true, note: 'Sayap timur dua lantai. Tinggi atap perkiraan.' },
-  w497570567:  { n: 'Gedung Perbankan Abdul Muis', h: 31.5, st: 3, t: 'bank', own: true, note: 'Menara perkantoran & perbankan di koridor Jl. Abdul Muis / Tanah Abang Timur.' },
+  w497570567: { n: 'Gedung Dak Ceruk · Tanah Abang Timur', h: 19.1, st: 3, own: true, note: 'Tapak L dan atap dak berbingkai terang dengan ceruk gelap, berdasarkan citra udara. Penyewa belum terverifikasi.' },
   w655652497:  { n: 'Gedung Perkantoran Budi Kemuliaan', h: 14, st: 3, t: 'commercial', own: true, note: 'Gedung perkantoran koridor Budi Kemuliaan.' },
   w497570559:  { n: 'Gedung Perkantoran Tanah Abang Timur A', h: 14, st: 3, t: 'commercial', own: true, note: 'Gedung perkantoran koridor Tanah Abang Timur.' },
   w497570560:  { n: 'Gedung Perkantoran Tanah Abang Timur B', h: 14, st: 3, t: 'commercial', own: true, note: 'Gedung perkantoran koridor Tanah Abang Timur.' },
@@ -1158,8 +1164,7 @@ const PETOJO_CURATION = {
   w497048871:  { n: 'Gedung Layanan Warga Tanah Rendah', h: 7.5, st: 3, t: 'commercial', own: true, note: 'Bangunan beratap perisai terakota di Jl. Tanah Rendah.' },
   w491571765:  { n: 'Balai RW 05 Kampung Bali', h: 7, st: 3, t: 'community_group_office', own: true, note: 'Balai RW 05 Kelurahan Kampung Bali, Tanah Abang.' },
   /* Zone 11: Full Tanah Abang I–III, Gedung Sarana Jaya, Pompa Kali Cideng & Petojo Selatan (47 bespoke IDs, owned by tanah-abang-district.js) */
-  w497547356:  { n: 'Gedung Sarana Jaya', h: 56, st: 3, t: 'commercial', own: true, note: 'Gedung Sarana Jaya (15 lantai, Jl. Budi Kemuliaan / Tanah Abang Timur): menara kaca tirai biru-perak ber-sirip vertikal, mahkota navy-emas & penthouse MEP.' },
-  w499205079:  { n: 'Kantor Layanan Publik Jakarta Pusat', h: 24.5, st: 3, t: 'village_office', own: true, note: 'Gedung perkantoran layanan publik di Jl. Budi Kemuliaan.' },
+  ...SARANA_PRECINCT_CURATION,
   w497570479:  { n: 'Pompa Suku Dinas Tata Air Jakarta Pusat', h: 5.4, st: 3, t: 'pumping_station', own: true, note: 'Rumah Pompa pengendali banjir Dinas SDA DKI di tepi Kali Cideng / Kali Krukut.' },
   w313773340:  { n: 'Gedung sudut Jati Baru', h: 7, st: 3, t: 'commercial', own: true, note: 'Bangunan dua lantai berbentuk L dengan atap datar.' },
   w497570463:  { n: 'Gedung Perkantoran Budi Kemuliaan Utara A', h: 14, st: 3, t: 'commercial', own: true, note: 'Gedung perkantoran koridor utara RS Budi Kemuliaan.' },
@@ -1169,7 +1174,6 @@ const PETOJO_CURATION = {
   w497570467:  { n: 'Gedung Civic Budi Kemuliaan Utara E', h: 9.0, st: 3, t: 'government_office', own: true, note: 'Bangunan institusional utara RS Budi Kemuliaan.' },
   w497570468:  { n: 'Gedung Civic Budi Kemuliaan Utara F', h: 9.0, st: 3, t: 'government_office', own: true, note: 'Bangunan institusional utara RS Budi Kemuliaan.' },
   w497570573:  { n: 'Gedung Niaga Tanah Abang Timur Utara', h: 14, st: 3, t: 'commercial', own: true, note: 'Gedung komersial tepi Jl. Tanah Abang Timur.' },
-  w497547360:  { n: 'Kompleks Perkantoran Sarana Jaya Utara', h: 14, st: 3, t: 'commercial', own: true, note: 'Kompleks perkantoran utara Gedung Sarana Jaya.' },
   w497101087:  { n: 'Deretan Rukan Tanah Abang I', h: 14, st: 3, t: 'commercial', own: true, note: 'Deretan rukan koridor Jl. Tanah Abang I.' },
   w153748597:  { n: 'Sentra Kuliner & Rumah Makan Tanah Abang I', h: 14, st: 3, t: 'commercial', own: true, note: 'Sentra kuliner perkantoran Jl. Tanah Abang I.' },
   w497547367:  { n: 'Gedung Niaga Petojo Selatan A', h: 14, st: 3, t: 'commercial', own: true, note: 'Gedung komersial Petojo Selatan.' },
@@ -1549,11 +1553,21 @@ for (const r of REC.b) { if (r.n === 'Menara BCA' || r.n === 'Kempinski Private 
   if (r.id==='ov_dddf173149' && r.cf==='low' && !r.n && !r.lv &&
       r.heightSource==='missing_procedural_estimate') { r._skipOverlap=true; continue; }
   if (ashtaDuplicate(r)) { r._skipOverlap = true; continue; }
+  // Rusun KS Tubun's open entrance court has a low freestanding sign, not
+  // a full 7 m gabled house. Keep the separate east footprint under shadow.
+  if (r.id === 'ov_62cd3408a5' && r.cf === 'low' && !r.n && !r.lv &&
+      r.heightSource === 'missing_procedural_estimate' &&
+      REC.b.some(b => b.id === 'w505444563')) { r._skipOverlap = true; continue; }
   // Cakrawala: the adjacent annex is already owned by the Al-Hikmah hall.
   if (r.id === 'ov_6aa26d29e4' && r.heightSource === 'missing_procedural_estimate' &&
       !r.n && REC.b.some(b => b.id === 'w483591600')) { r._skipOverlap = true; continue; }
   if (biRoofs && isBiRoofFill(r)) { r._skipOverlap = true; continue; }
   if (isCidengWorksiteFill(r)) { r._skipOverlap = true; continue; }
+  if (isTopasServiceRoof(r,Qd)) {
+    Object.assign(r,{rf:2,mh:3.15,h:3.65,t:'roof',heightSource:'curated_bespoke_override',
+      hNote:'Tepi Topas/Lippo: jejak atap Overture. Kanopi terbuka dan tinggi perkiraan.'});
+    continue;
+  }
   if ((aloftOwnsArrival && isAloftArrivalFill(r)) || (verseOwnsArrival && isVerseArrivalFill(r))) { r._skipOverlap = true; continue; }
   if (isJuandaForecourtFill(r, REC.b, Qd)) { r._skipOverlap = r._juandaForecourtFill = true; continue; }
   // The Boulevard portico & tennis court and Millennium's service canopy
@@ -1590,7 +1604,7 @@ for (const r of REC.b) { if (r.n === 'Menara BCA' || r.n === 'Kempinski Private 
   if (isTheresiaCourtFill(r,REC.b)) { r._skipOverlap=true; continue; }
   if (isBalitungCourtGapfill(r)) { r._skipOverlap = true; continue; }
   if (r.n === 'Hotel Indonesia Kempinski') { r.h = 52; r.hs = 3; r.heightSource = 'curated_bespoke_override'; r.hNote = 'Ramayana Wing 14 lantai 52 m, Ganesha Wing 8 lantai (Wikipedia/setiapgedung.id); lobi 2 lantai: asumsi.'; }
-  if (NOTABLE_LANDMARK_CURATION[r.id]) { const p = NOTABLE_LANDMARK_CURATION[r.id], pv = inferCuratedProvenance(p); if (p.lv !== undefined && (MANGGALA_GP_CURATION[r.id] || DPR_SENAYAN_PALMERAH_CURATION[r.id] || PEJOMPONGAN_CURATION[r.id] || PEJOMPONGAN_BPK_CURATION[r.id] || MONAS_RING_CURATION[r.id] || THERESIA_CURATION[r.id] || THERESIA_SIDEPARCELS_CURATION[r.id])) r.lv = p.lv; r.n = p.n; r.h = p.h; if (p.mh) r.mh = p.mh; r.st = p.st; r.t = p.t; r.hs = pv.hs; r.heightSource = pv.heightSource; r.hNote = p.note; if (p.own) r.lm = { kind: 'own', note: p.note }; continue; }
+  if (NOTABLE_LANDMARK_CURATION[r.id]) { const p = NOTABLE_LANDMARK_CURATION[r.id], pv = inferCuratedProvenance(p); if (p.lv !== undefined && (MANGGALA_GP_CURATION[r.id] || DPR_SENAYAN_PALMERAH_CURATION[r.id] || PEJOMPONGAN_CURATION[r.id] || PEJOMPONGAN_BPK_CURATION[r.id] || MONAS_RING_CURATION[r.id] || THERESIA_CURATION[r.id] || THERESIA_SIDEPARCELS_CURATION[r.id] || SABANG_CURATION[r.id] === p || THAMRIN_CORRIDOR_CURATION[r.id] === p || SARANA_PRECINCT_CURATION[r.id] === p || r.id === 'w122152161')) r.lv = p.lv; r.n = p.n; r.h = p.h; if (p.mh) r.mh = p.mh; r.st = p.st; r.t = p.t; r.hs = pv.hs; r.heightSource = pv.heightSource; r.hNote = p.note; if (p.own) r.lm = { kind: 'own', note: p.note }; continue; }
   if (PETOJO_CURATION[r.id]) { const p = PETOJO_CURATION[r.id], pv = inferCuratedProvenance(p); if (p.lv !== undefined) r.lv = p.lv; r.n = p.n; r.h = p.h; if (p.mh) r.mh = p.mh; if (p.rf !== undefined) r.rf = p.rf; r.st = p.st; r.t = p.t; r.hs = pv.hs; r.heightSource = pv.heightSource; r.hNote = p.note; if (p.own) r.lm = { kind: 'own', note: p.note }; continue; }
   // Operator-verified identities on existing OSM shells (Blora 23 and 34–35).
   if (r.id === 'w1204238348' && r.n === 'Reeddoorz Plus Thamrin') r.n = 'RedDoorz Plus @ Thamrin';

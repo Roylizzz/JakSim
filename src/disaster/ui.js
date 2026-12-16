@@ -198,6 +198,7 @@ export function createDisasterUI(ctx, sim) {
     focus(trigger);
     // Body-only liquid sweep (clipTop > 0) keeps #timecard & #dockTog live in DOM!
     ctx.revealHudSheet?.(dock, null, null, outgoing, { clipTop, dir: -1, cacheKey: 'city' });
+    ctx.warmHudSheet?.(dock, 'city', 420);
   }
   // Unified dock body switch: keep outer concave shell, #timecard (clock/slider/live)
   // and #dockTog permanently stationary while ONLY the body below clipTop sweeps via WebGL!
@@ -267,7 +268,10 @@ export function createDisasterUI(ctx, sim) {
       failed = true;
     }
     if (ready && queued) submit();
-    else sync();
+    else {
+      sync();
+      if (!panel.hidden) ctx.warmHudSheet?.(dock, `dis:${family}:${size || 'none'}`, 420);
+    }
   }
   function select(button, initial = false, point = null) {
     queued = false;
@@ -283,7 +287,10 @@ export function createDisasterUI(ctx, sim) {
       pick(innerWidth / 2, innerHeight / 2, false);
     } else preview(target, sim.profiles[size]);
     sync();
-    if (!initial) ctx.revealHudSheet?.(dock, button, point, null, { clipTop: dockBodyClipTop() });
+    if (!initial) {
+      ctx.revealHudSheet?.(dock, button, point, null, { clipTop: dockBodyClipTop() });
+      ctx.warmHudSheet?.(dock, `dis:${family}:${size || 'none'}`, 440);
+    }
   }
   function submit() {
     if (!size || !ready || !pinned) return;
@@ -347,6 +354,17 @@ export function createDisasterUI(ctx, sim) {
   ctx.closeDisasters = reset;
   ctx.suspendDisasters = suspend;
   ctx.resumeDisasters = resume;
+  const prewarmSim = () => {
+    if (preparedFn === sim.prepare) return;
+    Promise.resolve().then(() => sim.prepare()).then(res => {
+      if (scope.disposed) return;
+      if (res !== false) {
+        ready = true;
+        preparedFn = sim.prepare;
+      }
+    }).catch(() => {});
+  };
+  listen(trigger, 'pointerenter', prewarmSim);
   listen(trigger, 'click', open);
   for (let i = 0; i < familyTabs.length; i++) {
     const tab = familyTabs[i], fam = familyOrder[i];

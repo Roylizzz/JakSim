@@ -1,8 +1,8 @@
 {
   "version": 1,
   "source": "world-canonical.json.gz",
-  "key": "c58ce4ceb49193500c7d9b6610d4989da1bc53532dd447a7a70ce5e785886bac",
-  "world": "7c14f10344b802075c84ccb22a6433f2d054efe2a2063f991e02dc998abcf351",
+  "key": "d7a145f64263946e2fd1c18a41bc17426d1f4f1cc41c0e05e5ddd8e97b750538",
+  "world": "dbbcd755103eacfac9c2cd7eb02e98e18008506808c121a8d0c1ee0c978609f0",
   "total": 112873,
   "parts": 232,
   "unique": 112873,
@@ -31,18 +31,18 @@
     "addressOnUnnamedWay": 15962
   },
   "routes": {
-    "civic": 8503,
-    "protected": 21530,
-    "identity": 5722,
+    "civic": 8496,
+    "protected": 21569,
+    "identity": 5713,
     "complex": 9319,
-    "access": 43999,
+    "access": 43990,
     "other": 276,
     "estate": 3232,
     "house": 10139,
     "row": 6936,
     "cluster": 1438,
-    "wide": 997,
-    "conflict": 304,
+    "wide": 995,
+    "conflict": 292,
     "strip": 478
   },
   "districts": {
@@ -106,17 +106,17 @@
       "cluster": 8
     },
     "pasar_baru_senen": {
-      "protected": 617,
-      "civic": 152,
-      "identity": 91,
+      "protected": 655,
+      "civic": 146,
+      "identity": 82,
       "house": 31,
       "other": 2,
       "complex": 132,
-      "access": 299,
-      "wide": 15,
+      "access": 290,
+      "wide": 13,
       "cluster": 4,
       "row": 52,
-      "conflict": 47,
+      "conflict": 35,
       "estate": 12,
       "strip": 3
     },
@@ -151,8 +151,8 @@
       "other": 24
     },
     "tanah_abang_kampung": {
-      "civic": 1830,
-      "protected": 4107,
+      "civic": 1829,
+      "protected": 4108,
       "identity": 987,
       "row": 1484,
       "access": 10158,
@@ -195,7 +195,7 @@
       "complex": 281
     }
   },
-  "candidates": 23220,
+  "candidates": 23218,
   "pilot": {
     "access": 239,
     "civic": 43,

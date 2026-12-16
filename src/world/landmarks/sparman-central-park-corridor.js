@@ -1,3 +1,4 @@
+import { aplJpoClear } from '../streetscape/apl-jpo.js';
 import * as THREE from 'three';
 import { createGroundGrammar } from './ground-grammar.js';
 import { getRoadCorridorIntel, samplePolylineAt } from '../road-corridor-intel.js';
@@ -62,6 +63,7 @@ export function initSparmanCentralParkCorridor(ctx) {
 
   /* Mask penghindar platform Halte Tanjung Duren (w732045051..54), seluruh bentang & tikungan JPO, & simpang ramp */
   const skipCorridorObstacle = (x, z) => {
+    if (aplJpoClear(x,z,1.35)) return true;
     if (x > -3924 && x < -3898 && z > -910 && z < -886) return true; // w732045051
     if (x > -3878 && x < -3851 && z > -843 && z < -818) return true; // w732045052
     if (x > -3824 && x < -3799 && z > -872 && z < -849) return true; // w732045053
@@ -273,86 +275,6 @@ export function initSparmanCentralParkCorridor(ctx) {
   };
   placeDecalOnWay('w320147640', 0.35, 'Jl. Letjen S. Parman', 0.578);
   placeDecalOnWay('w320147640', 0.70, 'Jl. Letjen S. Parman', 0.578);
-
-  /* 6) JPO TANJUNG DUREN (w436537361): Talud Batu Kali Sloped Ramps (bebas jalan!),
-        Hammerhead Piers tersolver otomatis di ruang bebas aspal, & Papan Rambu Resmi */
-  {
-    const emitTaludRamp = (pts) => {
-      let acc = 0, totalL = 0;
-      for (let i = 0; i < pts.length - 1; i++) totalL += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
-      for (let i = 0; i < pts.length - 1; i++) {
-        const [rx0, rz0] = pts[i], [rx1, rz1] = pts[i + 1];
-        const dx = rx1 - rx0, dz = rz1 - rz0, L = Math.hypot(dx, dz);
-        const ang = Math.atan2(dz, dx);
-        const nSub = Math.max(3, Math.ceil(L / 4.0));
-        for (let s = 0; s < nSub; s++) {
-          const tMid = (acc + (s + 0.5) * (L / nSub)) / (totalL || 1);
-          const px = rx0 + dx * ((s + 0.5) / nSub), pz = rz0 + dz * ((s + 0.5) / nSub);
-          if (roadIntel && roadIntel.isOnGroundCarriageway(px, pz, 0.35)) continue;
-          const yRamp = 0.55 + tMid * 4.55;
-          const fR = frame(px, pz, ang);
-          LMK.put(matTaludStone, box(fR, 0, 0, 0.4, L / nSub + 0.15, yRamp - 0.35, 3.2), -1, keep);
-          LMK.put(matWhiteClean, box(fR, 0, 0, yRamp, L / nSub + 0.15, 0.28, 3.3), -1, keep);
-          LMK.put(matCoolGrey,   box(fR, 0, -1.55, yRamp + 0.28, L / nSub + 0.1, 0.98, 0.10), -1, keep);
-          LMK.put(matCoolGrey,   box(fR, 0,  1.55, yRamp + 0.28, L / nSub + 0.1, 0.98, 0.10), -1, keep);
-        }
-        acc += L;
-      }
-    };
-    emitTaludRamp([[-3923.5, -791], [-3911, -808], [-3918, -828.5]]);
-    emitTaludRamp([[-3855.5, -921], [-3846.0, -911.0]]);
-
-    const jpoSpanAng = Math.atan2(-905.5 - (-828.5), -3842.5 - (-3918));
-    const safePiers = roadIntel
-      ? roadIntel.findSafePierPositions(-3918.0, -828.5, -3842.5, -905.5, { minClear: 0.65, minSpacing: 11.0 })
-      : [{ x: -3900.8, z: -846.0 }, { x: -3881.9, z: -865.3 }, { x: -3865.8, z: -881.7 }];
-    for (const pier of safePiers) {
-      LMK.put(matAndesite, cyl(pier.x, pier.z, -0.2, 0.55, 0.68, 0.68, 12), -1, keep);
-      LMK.put(matCoolGrey, cyl(pier.x, pier.z, 0.35, 5.15, 0.48, 0.44, 12), -1, keep);
-      const fCap = frame(pier.x, pier.z, jpoSpanAng);
-      LMK.put(matCoolGrey, box(fCap, 0, 0, 5.25, 1.30, 0.72, 4.0), -1, keep);
-    }
-
-    const matJpoSignTJ = mkGlowSignMat(512, 128, 'jpoSignTanjungDuren', (c, w, h) => {
-      c.fillStyle = '#0c5c36'; c.fillRect(0, 0, w, h);
-      c.strokeStyle = '#ffffff'; c.lineWidth = 6; c.strokeRect(6, 6, w - 12, h - 12);
-      c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.font = '800 32px "Helvetica Neue", Arial, sans-serif';
-      c.fillText('HALTE TRANSJAKARTA', w * 0.5, 42);
-      c.font = '900 38px "Helvetica Neue", Arial, sans-serif';
-      c.fillStyle = '#ffd54f';
-      c.fillText('TANJUNG DUREN  \u2192', w * 0.5, 88);
-    }, 0.24);
-    const matJpoWarn = mkGlowSignMat(512, 128, 'jpoWarnBusway', (c, w, h) => {
-      c.fillStyle = '#e8b923'; c.fillRect(0, 0, w, h);
-      c.strokeStyle = '#181818'; c.lineWidth = 7; c.strokeRect(6, 6, w - 12, h - 12);
-      c.fillStyle = '#181818'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.font = '900 30px "Helvetica Neue", Arial, sans-serif';
-      c.fillText('HATI-HATI LINTASAN', w * 0.5, 42);
-      c.font = '900 36px "Helvetica Neue", Arial, sans-serif';
-      c.fillText('BUS TRANSJAKARTA   4.8 m', w * 0.5, 88);
-    }, 0.18);
-
-    /* Mount both JPO signs flush on the actual JPO Tanjung Duren (w436537361) span fascia with dark steel backing box! */
-    const jAx = -3918.0, jAz = -828.5, jBx = -3842.5, jBz = -905.5;
-    const jDx = jBx - jAx, jDz = jBz - jAz, jLen = Math.hypot(jDx, jDz);
-    const jTx = jDx / jLen, jTz = jDz / jLen;
-    const jNx = -jTz, jNz = jTx; // normal perpendicular to JPO span
-    const jMx = jAx + jDx * 0.24, jMz = jAz + jDz * 0.24;
-    const fJpoSign = frame(jMx, jMz, Math.atan2(jDz, jDx));
-    LMK.put(matDarkCharc, box(fJpoSign, 0, 0, 5.42, 7.4, 1.92, 2.55), -1, keep);
-
-    const mountJpoPlate = (px, pz, nx, nz, matPlate, wP, hP, yP) => {
-      const gP = new THREE.PlaneGeometry(wP, hP);
-      gP.rotateY(Math.atan2(nx, nz));
-      gP.translate(px, yP, pz);
-      const mP = new THREE.Mesh(gP, matPlate);
-      mP.receiveShadow = true; mP.renderOrder = 2; mP.userData.staticFreeze = true;
-      scene.add(mP);
-    };
-    mountJpoPlate(jMx + jNx * 1.32, jMz + jNz * 1.32,  jNx,  jNz, matJpoSignTJ, 7.2, 1.8, 6.38);
-    mountJpoPlate(jMx - jNx * 1.32, jMz - jNz * 1.32, -jNx, -jNz, matJpoWarn,   7.2, 1.8, 6.38);
-  }
 
   /* 7) PATOK KM 13+200 (di-snap tepat di atas sampel Center Median terverifikasi!) & OVERHEAD EXIT GANTRY */
   {

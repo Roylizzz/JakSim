@@ -130,6 +130,7 @@ export function buildSarinahLanding({east,x0,z0,yTop,jpoBox,solid,glass,led,buil
   part(1.4,2.07,1.3,lx,1.67,lz,pearl,led);
   buildFlight(...start,yTop,...foot,.24,2.16);
   part(2.59,.16,1.47,foot[0],.189,foot[1]-.68,pearl);
+  part(2.35,.032,.35,foot[0],.225,foot[1]-1.66,gold);
   if(anchors) (anchors.jpoStairs ||= []).push({
     gx:foot[0],gy:.24,gz:foot[1],tx:x0,ty:yTop,tz:z0,
     midX:start[0],midY:yTop,midZ:start[1],name:'JPO Sarinah',jpoId:SARINAH_JPO,

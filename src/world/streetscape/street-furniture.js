@@ -6,6 +6,8 @@ import { GAMBIR_PJ_ID, gambirStopRecord } from './gambir-public-plan.js';
 import { gambirStationKerbs } from './gambir-station-cuts.js';
 import { melatiAvenue, melatiCourt, melatiKerbCuts } from './melati-edges.js';
 import { PlacementPages } from './placement-pages.js';
+import { APL_JPO, aplJpoApproachClear } from './apl-jpo.js';
+import { tubunJpoClear } from './ks-tubun-public-plan.js';
 import { SARINAH_JPO, buildSarinahLanding } from './sarinah-jpo.js';
 import { isThamrinPromenade } from './thamrin-verge.js';
 import { platformEdge } from './thamrin-frontage.js';
@@ -730,7 +732,7 @@ const gunawarmanWays = [], senopatiShops = [];
     const wantSw = swOut && (SW_ROADS.has(r.c) || r._precinctSw) && !r.y && !r.underpass && !/^motorway/.test(r.c || '') && rd.pl.L >= minSwLen;
     if (!wantKerb && !wantSw) continue;
     for (const sd of [1, -1]) {
-      if (sd === -1 && melatiAvenue(r)) continue;
+      if (sd === -1 && (melatiAvenue(r) || r._biOuterWalk)) continue;
       if (sd === -1 && !wantKerb && r.c === 'service' && (r.w || 4) <= 4.6) continue;
       const pts = [], swPts = [];
       for (let s = 0; s <= rd.pl.L + 0.01; s += Math.min(ST, rd.pl.L)) {
@@ -1265,7 +1267,13 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     clusterGate: 280, komplekPortal: 360, posSatpam: 320, culdesacIsland: 160, clusterLamp: 1800, convexMirror: 320, courtHoop: 280, courtNet: 220, parkGazebo: 180, parkPlay: 140,
   }) : { car: T3(6000, 14000, 23500), roadCar: T3(4000, 8800, 14200), moto: T3(6000, 14000, 23000), roadMoto: T3(7400, 16200, 25500), shrub: T3(12000, 27000, 44000), grate: T3(6800, 17000, 27000), bollard: T3(5000, 12000, 20000), fence: T3(10000, 23500, 40000), box: T3(40000, 94000, 155000), clusterLamp: T3(3400, 8000, 13000) };
   const I = {}; for (const k in U) I[k] = new PlacementPages();
-  const add = (u, x, y, z, ang, sx, sy, sz, c) => I[u].add(x, y, z, ang, sx, sy, sz, c[0], c[1], c[2]); // cap diterapkan saat render dengan penipisan merata (bukan potong urutan → bias wilayah)
+  const jpoGroundFurniture = new Set(['bench','bin','shrub','pklTent','warung','tent','cart','planter','dirsign','bollard','fence']);
+  const add = (u, x, y, z, ang, sx, sy, sz, c) => {
+    if(y<2 && x>-3948 && x<-3810 && z>-952 && z<-781 && jpoGroundFurniture.has(u) &&
+       aplJpoApproachClear(x,z,Math.min(2,Math.max(sx,sz)*.5)))return;
+    if(y<2 && jpoGroundFurniture.has(u) && tubunJpoClear(x,z,Math.min(1.5,Math.max(sx,sz)*.5))) return;
+    I[u].add(x, y, z, ang, sx, sy, sz, c[0], c[1], c[2]);
+  }; // cap diterapkan saat render dengan penipisan merata (bukan potong urutan → bias wilayah)
   const CON = [0.74, 0.72, 0.68], STEEL = [0.6, 0.62, 0.64], CARC = [[0.92, 0.92, 0.9], [0.12, 0.13, 0.14], [0.62, 0.64, 0.66], [0.55, 0.08, 0.08], [0.15, 0.25, 0.45], [0.75, 0.72, 0.66], [0.3, 0.32, 0.34]];
 
   /* ---- 1) pilar rinci arsitektural: pile cap tertanam, kolom oktagonal melebar ke atas, hammerhead trapesium, bantalan, talang ---- */
@@ -1341,7 +1349,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     }
     /* TANGGA & LIFT JPO 3 TIPOLOGI JAKARTA: bordes atas datar + kolom ganda + tangga lurus ATAU switchback lipat paralel (0 ujung mengambang!)
        + Lift Kaca Aksesibel Pemprov DKI pada JPO koridor 'dki' + hindari badan jalan, gedung, DAN shelter halte */
-    if (jpo) { const ri = ROADS.indexOf(rd), W = Math.max(w, 2.8), typ = r._jpoTyp || 'std';
+    if (jpo && r.id !== APL_JPO && !r._kotaBambuDeck) { const ri = ROADS.indexOf(rd), W = Math.max(w, 2.8), typ = r._jpoTyp || 'std';
       const onB2 = (x, z) => fastOnModb(x, z);
       const nearStop = (x, z) => fastNearStop(x, z, 7.8, 9.0);
       const _noStairBoxes = ctx.CUSTOM_NO_STAIR_BOXES || [];
@@ -2178,7 +2186,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       const { r: lot, rg, x0, x1, z0, z1 } = PA_AREAS[pi];
       // GBK's lazy landmark owns coherent pavement, paint and native vehicle
       // anchors. Never decimate its bays as a random city-wide roadside row.
-      if (isGbkSouthLot(lot.id) || isPaninLot(lot.id) || lot.id===WISMA_LOT) continue;
+      if (isGbkSouthLot(lot.id) || isPaninLot(lot.id) || lot.id===WISMA_LOT || lot.id==='w203858825') continue;
       const wA = x1 - x0, dA = z1 - z0;
       if (wA < 10 || dA < 10) continue;
       const cxP = (x0 + x1) * 0.5, czP = (z0 + z1) * 0.5;

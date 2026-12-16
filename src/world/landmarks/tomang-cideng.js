@@ -15,6 +15,7 @@ import { createPaspampresCampus } from './paspampres-campus.js';
 import { createPuraWiraSatyaBhuana } from './pura-wira-satya-bhuana.js';
 import { createPaspampresNorthStrip } from './paspampres-north-strip.js';
 import { initPetojoStreets } from './petojo-streets.js';
+import { buildHarmoniEast, dressHarmoniEastParcel } from './harmoni-majapahit-east.js';
 
 export function initTomangCideng(ctx) {
   const { frame, polyLimasan, hip, hollowParapet } = ctx.LK;
@@ -1006,8 +1007,22 @@ export function initTomangCideng(ctx) {
         LMK.put(matWhiteClean, cyl(cx, cz, H + 10.6, 12, 0.12, 0.28, 6), fid);
       });
       initHarmoniPlazaCampus(ctx);
-      /* Wisma Sarinah (w121986306), & Ruko Gajah Mada (w121986299) */
-      for (const hid of ['w121986306', 'w121986299']) addDet(hid, ({ r, fid, ring, scaleR }) => {
+      /* Upper Majapahit parcel; five independent source footprints. */
+      const HM=(hex,key,roughness=.64)=>archSolidPBR(new THREE.MeshStandardMaterial({color:hex,roughness,metalness:.04}),key,{scale:.38,wetK:.22});
+      const eastHarmoni={
+        wall:HM(0xc1bdb0,'majapahitEastWall'), trim:matWhiteClean, glass:w1SkyGlass, plinth:matAndesite,
+        dark:matDarkMil, concrete:HM(0xa3a29a,'majapahitEastConcrete',.83), ground:HM(0x526145,'majapahitEastGround',.91),
+        pave:HM(0xa9a59d,'majapahitEastPave',.86), blue:HM(0x506f9f,'majapahitEastRoofBlue'),
+        blueRib:HM(0x6583ab,'majapahitEastSeamBlue'), slab:HM(0x908e84,'majapahitEastRoofSlab'),
+        metal:HM(0x838889,'majapahitEastRoofMetal'), warm:matTerra, pale:HM(0xe7e2d3,'majapahitEastRoofPale'),
+      };
+      addDet('w121986306', b=>buildHarmoniEast(ctx,b,eastHarmoni,'w121986306'));
+      addDet('w493626347', b=>buildHarmoniEast(ctx,b,eastHarmoni,'w493626347'));
+      addDet('w493626389', b=>buildHarmoniEast(ctx,b,eastHarmoni,'w493626389'));
+      addDet('w493626390', b=>buildHarmoniEast(ctx,b,eastHarmoni,'w493626390'));
+      addDet('w493626393', b=>buildHarmoniEast(ctx,b,eastHarmoni,'w493626393'));
+      dressHarmoniEastParcel(ctx,eastHarmoni);
+      addDet('w121986299', ({ r, fid, ring, scaleR }) => {
         const H = r.h;
         LMK.put(matAndesite, ext([scaleR(ring, 1.02)], -0.15, 3.8), fid);
         LMK.put(w1SkyGlass, ext([scaleR(ring, 0.972)], 3.8, H - 0.6), fid);
@@ -1084,10 +1099,10 @@ export function initTomangCideng(ctx) {
           LMK.put(matLeafD,      box(frame(fx + 2.25, cz + 16.4, 0), 0, 0, 0.0, 4.0, 0.92, 0.95), fid);
         }
       });
-      /* Gedung Postspaarbank Heritage (w751814035) + Sudut SW Nitour Indo (w493626345) & Ruko Suryopranoto (w493626393):
+      /* Gedung Postspaarbank Heritage (w751814035) + Sudut SW Nitour Indo (w493626345):
          Verifikasi Street View Apr 2025: Nitour Indo berplaster putih 3 lantai, fasia lantai dasar pink-koral, jendela porthole bulat,
          huruf vertikal biru NITOUR, billboard atap berbingkai hitam, & atap limasan terakota mulus (polyLimasan)! */
-      for (const [hid, hDef, wallMat] of [['w751814035', 9.5, matWhiteClean], ['w493626345', 11.2, matWhiteClean], ['w493626393', 11.2, stoneLM]]) {
+      for (const [hid, hDef, wallMat] of [['w751814035', 9.5, matWhiteClean], ['w493626345', 11.2, matWhiteClean]]) {
         addDet(hid, ({ r, fid, ring, scaleR, cx, cz }) => {
           const H = r.h || hDef;
           LMK.put(matAndesite, ext([scaleR(ring, 1.008)], -0.15, 1.25), fid);

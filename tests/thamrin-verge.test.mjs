@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { thamrinVerge } from '../src/world/streetscape/thamrin-verge.js';
-import { sarinahBridge, SARINAH_JPO } from '../src/world/streetscape/sarinah-jpo.js';
+import { isTopasServiceRoof } from '../src/world/landmarks/cideng-thamrin-plan.js';
+import { sarinahBridge, sarinahLanding, SARINAH_JPO } from '../src/world/streetscape/sarinah-jpo.js';
 
 function inRing(x,z,p) {
   let inside=false;
@@ -26,6 +27,33 @@ for (const name of ['world','world-canonical']) test(name+': Thamrin bays stay o
   assert(raw.some(b=>b.k==='b' && b.id==='w1226072558'));
   const ctx={Qd,pts2,inRing,ROADS,REC:{b:raw.filter(b=>b.k==='b')}};
   const plan=thamrinVerge(ctx), items=plan.plan(), counts={};
+  const grates=items.filter(it=>it.grate&&!it.civic),civic=items.filter(it=>it.civic);
+  assert.equal(civic.length,3,'supported pits fit both sides of the Bawaslu entrance');
+  for(const {x,z} of [...grates,...civic]){
+    assert.ok(!plan.road(x,z,.62,true),'native tree trunk too close to service traffic');
+    assert.ok(plan.aprons.some(p=>inRing(x,z,p)),'unsupported grate');
+  }
+  const walk=plan.aprons.find(p=>inRing(-532,587.5,p));
+  assert.ok(walk&&inRing(-525,585,walk),'both open service covers connect to the public walk');
+  for(let x=-542.9;x<=-524.5;x+=.21)for(let z=583.6;z<588.6;z+=.2) {
+    if(inRing(x,z,walk))assert.ok(!plan.road(x,z,.39,true),'service walk on a carriageway');
+  }
+  t.diagnostic('Topas supported pits: '+grates.length);
+  assert.ok(grates.length>=2 && grates.every(p=>p.z<541 || p.z>556));
+  for (const east of [false,true]) {
+    const {foot:[x,z]}=sarinahLanding(east,6.77);
+    for (const dx of [-1.16,0,1.16]) {
+      assert.ok(plan.aprons.some(p=>inRing(x+dx,z-1.66,p)), 'supported JPO threshold');
+      assert.ok(!plan.road(x+dx,z-1.66,0,true) && !plan.building(x+dx,z-1.66));
+    }
+  }
+  const covers=ctx.REC.b.filter(b=>isTopasServiceRoof(b,Qd));
+  assert.equal(covers.length,2);
+  for (const b of covers) {
+    for (const change of [{n:'shop'},{h:8},{lv:1},{t:'residential'},{prov:{source:'osm'}},
+      {heightSource:'exact_osm_height'},{r:[b.r[0].map(v=>v+100)]}])
+      assert.ok(!isTopasServiceRoof({...b,...change},Qd));
+  }
   const cross=plan.wahidBays();
   for (const side of [1,-1]) for(const west of [true,false]) {
     const strip=cross.filter(b=>b.side===side && (b.x< -480)===west);

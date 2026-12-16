@@ -1,3 +1,4 @@
+import { aplJpoClear } from '../streetscape/apl-jpo.js';
 import * as THREE from 'three';
 import { mk3DChannelMat, put3DText } from './text-3d.js';
 
@@ -129,11 +130,15 @@ function landscape(ctx, fid, f, gg, apl) {
   const shrubs = [], trees = ctx.state.EXTRA_TREES ??= [];
   const m = gg.mats;
   const slab = (mat, pts, y0, y1) => LMK.put(mat, ext([pts.map(p => f.P(...p))], y0, y1), fid, {keepMacro:true});
-  const tree = (u, v, sp, sc, y) => trees.push([...f.P(u, v), sp, sc, 0.75, 4, y]);
+  const tree = (u, v, sp, sc, y) => {
+    const p=f.P(u,v);
+    if (!aplJpoClear(...p, 4.8)) trees.push([...p, sp, sc, 0.75, 4, y]);
+  };
   const line = (a, b, n, y, kind, ht, width, rgb) => {
     for (let i = 0; i <= n; ++i) {
       const t = i / n, [x, z] = f.P(a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t);
       const h = ht * (0.92 + 0.13 * Math.cos(i * 1.6));
+      if(aplJpoClear(x,z,width*.55 + .15)) continue;
       shrubs.push([x, y, z, f.ry + Math.sin(3.7*i)*0.25, width, h, width*0.85, ...rgb, kind]);
     }
   };
@@ -163,7 +168,7 @@ function landscape(ctx, fid, f, gg, apl) {
     }
     line([16.05,13.42],[16.05,18.72],5,0.53,'shrubBloom',0.9,1.13,wine);
     line([17.6,14.5],[17.6,18.15],4,0.53,'shrubGrass',1.05,1.2,lime);
-    tree(-16.6,15.74,3,0.79,0.5);
+    tree(15.1,15.65,3,0.79,0.53); // palm remains in the pond island, off the JPO approach
     // Entry-side verge stops before the footbridge stair foot and U-turn.
     const verge = [[-30.5,5.74],[-28.42,6.6],[-26.1,9.3],[-25.62,12.7],[-26.5,15.8],[-29.7,16.85],[-30.6,15.8]];
     slab(m.matSoilMulch, verge,-0.12,0.39);

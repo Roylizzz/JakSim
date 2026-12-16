@@ -8,7 +8,7 @@ import { measure3DText, mk3DChannelMat } from './text-3d.js';
    `C` is the clearance lookup ({road, bld}); a spec row is { H, fl, style, face, wall, roof, sign, logo, blade }. */
 export function midriseKit(ctx, C) {
   const { LMK, box, cyl, edges, ext, lampLM, matAndesite, patch, rep } = ctx, { frame, hollowParapet, offR, polyLimasan, safeInset } = ctx.LK;
-  const K = civicKit(ctx), { car, cream, deck, glass, hedge, iron, outward, pave, solid, teal, text, turf, upright, white } = K, { pot } = flowerKit(ctx), props = createJakartaUrbanProps(ctx);
+  const K = civicKit(ctx), { car, cream, deck, glass, hedge, iron, outward, pave, solid, teal, text, turf, white } = K, { pot } = flowerKit(ctx), props = createJakartaUrbanProps(ctx);
   const site = (m, g) => LMK.put(m, g, -1), steel = solid(0xaab2b8, 'reSteel', 0.4, 0.45), shade = solid(0x8c8f8c, 'lbLouver', 0.7), line = solid(0xe9eae4, 'reLine', 0.7), dark = solid(0x2a2725, 'maDark', 0.4, 0.2), wood = solid(0x6f4a30, 'jbWood', 0.8), pool = solid(0x2f86a0, 'mrPool', 0.15);
   const M = { white, cream, dark, wood, grey: solid(0x8d8f8e, 'maGrey', 0.75), sand: solid(0xb79f7c, 'mrSand', 0.7), clay: solid(0xa0623f, 'mrClay', 0.78), brick: K.brick, sage: solid(0x8f9a8c, 'jcSage', 0.75), slate: solid(0x4d555c, 'mrSlate', 0.6, 0.1), blue: solid(0x2b5f95, 'mrBlue', 0.5, 0.1), red: solid(0xb32227, 'maRed', 0.6), green: solid(0x3f6f62, 'jcGreen', 0.6), orange: solid(0xc46a2b, 'mrOrange', 0.6), pink: solid(0xb58a80, 'mrRose', 0.75) };
   const tile = { terra: solid(0x8c4a35, 'juTile', 0.82), brown: solid(0x6b4a3a, 'mrTileB', 0.85), slate: solid(0x34373b, 'maSlate', 0.72), maroon: K.maroon };
@@ -103,19 +103,5 @@ export function midriseKit(ctx, C) {
     if (!o.noForecourt) forecourt(ring, o.face);
   };
 
-  /* Walk-up flats: gallery floors, stair towers, laundry and a brown gable */
-  const rusun = (b, o) => {
-    const { fid, ring } = b, put = (m, g) => LMK.put(m, g, fid), flip = b.o.W > b.o.L, u = flip ? b.o.v : b.o.u, L = Math.max(b.o.L, b.o.W), W = Math.min(b.o.L, b.o.W), G = frame(...b.o.P((b.o.u0 + b.o.u1) / 2, (b.o.v0 + b.o.v1) / 2), Math.atan2(u[1], u[0])), H = o.H, fl = o.fl, fh = H / fl, rise = W * 0.3;
-    put(matAndesite, ext([ring], -0.15, 0.3)); put(M.cream, box(G, 0, 0, 0.2, L - 0.4, H - 0.2, W - 2.2));
-    for (let k = 0; k <= fl; k++) put(M.grey, box(G, 0, 0, k * fh + (k ? -0.15 : 0), L, 0.22, W));
-    for (const s of [-1, 1]) for (let k = 0; k < fl; k++) {
-      put(M.cream, box(G, 0, s * (W / 2 - 0.1), k * fh, L, k ? 1 : 0.7, 0.16)); const n = Math.round(L / 3.6);
-      for (let i = 0; i < n; i++) { const x = -L / 2 + (i + 0.5) * L / n, h = (i * 7 + k * 5 + (s > 0 ? 3 : 0) + o.i * 11) % 13; put(glass, box(G, x + 0.6, s * (W / 2 - 1.1), k * fh + 1, 1.2, 1.2, 0.1)); put(wood, box(G, x - 0.8, s * (W / 2 - 1.1), k * fh + 0.2, 0.85, 2, 0.1)); if (h < 6 && k) put([M.red, M.blue, white, M.orange, M.green, M.pink][h], box(G, x, s * (W / 2 + 0.05), k * fh + 0.45, 1.2, 0.85, 0.05)); else if (h === 7) put(shade, box(G, x, s * (W / 2 + 0.2), k * fh + 1.6, 0.8, 0.55, 0.35)); }
-    }
-    for (const x of [-L / 2 + 0.15, -L / 6, L / 6, L / 2 - 0.15]) for (const s of [-1, 1]) put(M.cream, box(G, x, s * (W / 2 - 0.3), 0, 0.3, H, 0.6));
-    const sl = Math.hypot(W / 2 + 0.6, rise), th = Math.atan2(rise, W / 2 + 0.6), [cx, cz] = G.P(0, 0);
-    for (const s of [-1, 1]) { put(tile.brown, new THREE.BoxGeometry(L + 1, 0.2, sl).rotateX(s * th).translate(0, H + rise / 2, s * (W / 2 + 0.6) / 2).rotateY(G.ry).translate(cx, 0, cz)); const e = front(ring, [G.u[0] * s, G.u[1] * s]); if (e) put(M.cream, upright(e.f, [[-W / 2, H], [W / 2, H], [0, H + rise - 0.1]], 0.2, -0.3)); }
-    for (const t of [-0.3, 0.3]) put(M.orange, cyl(...G.P(t * L, 0), H + rise - 0.3, 1.3, 0.5, 0.5, 10));
-  };
-  return { M, plant: (b, H) => plant(b, (m, g) => LMK.put(m, g, b.fid), b.ring, H, Math.atan2(b.o.u[1], b.o.u[0]), Math.min(b.o.L, b.o.W), white), crown, forecourt, front, logos, midrise, props, rusun, sides, tile };
+  return { M, plant: (b, H) => plant(b, (m, g) => LMK.put(m, g, b.fid), b.ring, H, Math.atan2(b.o.u[1], b.o.u[0]), Math.min(b.o.L, b.o.W), white), crown, forecourt, front, logos, midrise, props, sides, tile };
 }

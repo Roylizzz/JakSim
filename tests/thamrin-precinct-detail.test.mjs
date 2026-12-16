@@ -105,7 +105,8 @@ test('All 14 THAMRIN_PLAZA_ANCHORS clear every live OSM road corridor', () => {
 function buildMockCtx({ blds, recB, recM, pts2 }, session) {
   const frame = (cx, cz, a) => {
     const u = [Math.cos(a), Math.sin(a)], v = [-u[1], u[0]];
-    return { cx, cz, a, u, v, ry: -a, P: (du, dv) => [cx + u[0] * du + v[0] * dv, cz + u[1] * du + v[1] * dv] };
+    const P = (du, dv) => [cx + u[0] * du + v[0] * dv, cz + u[1] * du + v[1] * dv];
+    return { cx, cz, a, u, v, ry: -a, P, P3: (du,dv,y) => { const [x,z]=P(du,dv); return [x,y,z]; } };
   };
   const box = (fr, du, dv, y0, lu, h, lv) => {
     const [x, z] = fr.P(du, dv);
@@ -197,6 +198,7 @@ function buildMockCtx({ blds, recB, recM, pts2 }, session) {
   };
   const ctx = {
     LK: { frame, box, cyl, ext, edges, hollowParapet, polyLimasan, safeInset, obbOf,
+      quad: (a,b,c,d)=>[a,b,c,a,c,d],
       tris: p=>new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(p.flat(),3)),
       offR: (r,d) => safeInset(r,-d) },
     LMK, FT, REC: { b: recB, m: recM }, ROADS: [],

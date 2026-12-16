@@ -1,3 +1,4 @@
+import { buildPullmanRearParking } from './pullman-rear-26.js';
 import { buildTheresia } from './theresia-campus.js';
 import { buildSarinahDeck, buildSarinahCanopy } from './theresia-north.js';
 import { buildAi, buildLiberty, buildSmart, buildSmartPorch, buildClay } from './dukuh-hotels.js';
@@ -68,7 +69,6 @@ export const THAMRIN_CFD_SHOWCASE_CURATION = {
   w203858729: { n: 'Deutsche Bank Entrance Pavilion', h: 12, st: 3, t: 'office', own: true, note: 'Paviliun Lobi Timur Deutsche Bank Building (Jl. Imam Bonjol): kaca lobi modern & kanopi perak.' },
   w203858715: { n: 'Daun Muda Soulfood Menteng', h: 14, st: 3, t: 'restaurant', own: true, note: 'Daun Muda Menteng (Jl. Imam Bonjol / Wolter Monginsidi): vila kolonial tropis beratap genteng terakota & taman teduh.' },
   w338596271: { n: 'Seribu Rasa Menteng', h: 9, st: 3, t: 'restaurant', own: true, note: 'Seribu Rasa Menteng (Jl. H. Agus Salim): restoran tropis modern ber-kanopi kayu-batu & taman palem.' },
-  w122140788: { n: 'Wisma Nusantara East Annex', h: 46, st: 3, t: 'office', own: true, note: 'Menara Perkantoran Timur Wisma Nusantara / Pullman: fasad modernis putih-biru ber-kisi horizontal.' },
   w120827523: { n: 'Gedung Tatapuri Thamrin', h: 45, st: 3, t: 'office', own: true, note: 'Gedung Tatapuri (Jl. Kebon Kacang / Thamrin Nine selatan): menara perkantoran modernis krem-kaca & parapet gelap.' },
   /* Mercure Jakarta Thamrin (w120827522) owned canonically by kebon-sirih-hotels.js (zero duplicate shell!) */
   w499209227: { n: 'Asia Pro Building', h: 25, st: 3, t: 'office', own: true, note: 'Asia Pro Building (Jl. Kota Bumi / Thamrin Nine selatan): gedung kantor kaca biru-krem.' },
@@ -1333,7 +1333,6 @@ export function initThamrinCfdShowcase(ctx) {
     ['w203858729', 12.0, matTcAlu,   matBcaGlass, 'flat'],
     ['w203858715', 14.0, matTcCream, matResWarmG, 'terra'],
     ['w338596271',  9.0, matTcTan,   matResWarmG, 'terra'],
-    ['w122140788', 46.0, matTcWhite, matBcaGlass, 'flat'],
     ['w120827523', 45.0, matTcCream, matBcaGlass, 'flat'],
     ['w499209227', 25.0, matTcCream, matBcaGlass, 'flat'],
   ]) {
@@ -1493,6 +1492,7 @@ export function initThamrinCfdShowcase(ctx) {
           // The works apron, MRT entrance and frontage have authored ground.
           // Consume the same local seed first so adjacent blocks do not move.
           if(px< -525 && pz>=752 && pz<925)continue;
+          if(px>=-372.5 && px< -330 && pz>=1054.8 && pz<1154)continue; // own outdoor parking
           if(ctx.thamrinStreetEdge?.(px,pz,1.5))continue;
           pushTree(px, pz, sp);
           pushShrub(sx,sz,size);
@@ -1580,9 +1580,18 @@ export function initThamrinCfdShowcase(ctx) {
         }
       }
     };
-    fillParkingLot(-368, -333, 1060, 1148, 11.5, 3.4, true);  // Pullman & Wisma Nusantara East Parking Lot (w203858825)
-    fillParkingLot(-456, -372, 1173, 1210, 11.5, 3.4, true);  // Wisma Nusantara South Plaza Parking (w203858783)
-    fillParkingLot(-366, -280, 1166, 1222, 12.0, 3.6, true);  // Wisma Nusantara SE Garden Parking Lot (w203858788)
+    // Use the actual land-use polygon and surviving mapped drive aisles.
+    const pullmanRear = REC.a?.find(p=>p.id==='w203858825');
+    if(pullmanRear?.r?.[0]){
+      const fid=addFeat('m',{id:'w203858825',n:'Parkir terbuka Pullman · Wisma Nusantara',t:'parking',h:.058},
+        [-350.5,1104.5],.058);
+      buildPullmanRearParking(ctx,{fid,ring:orient([pts2(pullmanRear.r[0])])[0]},{
+        paver:matTcAsphalt,paint:matTcWhite,wheelstop:matTcGranite,soil:matAndesite,
+      });
+    }
+    // w203858783 / w203858788 are wooded ground (fo), not surface lots.
+    // The old parking rectangles crossed Sutan Syahrir and the canal.
+    _sP = 708453823; // Preserve the existing Sarinah and downstream parking sequence.
     fillParkingLot(-444, -372,  498,  528, 11.0, 3.5, false); // Sarinah South Rear Parking Apron (w1514023986)
     fillParkingLot(-443, -415,  846,  912, 11.5, 3.4, true);  // Sinarmas / Oil Center Rear Parking Lot (w203858820)
 
@@ -1625,8 +1634,8 @@ export function initThamrinCfdShowcase(ctx) {
     scatterParkBelt(-468, -325, 1228, 1438, 10.5, 10.5, 0.30, true);
     /* 2) Bundaran HI SW Quadrant — Hotel Indonesia Kempinski Heritage Lawn & Grand Indonesia East/North Green Buffer (Photos #5 & #7!) */
     scatterParkBelt(-675, -518, 1196, 1408, 11.0, 11.0, 0.38, true);
-    /* 3) Bundaran HI NE Quadrant — Wisma Nusantara & Pullman Palm Forecourt & Gardens (Photo #4!) */
-    scatterParkBelt(-468, -366, 1038, 1218, 11.0, 11.0, 0.46, true);
+    // The two hotel entrances and Wisma have their own palm rows and drives.
+    scatterParkBelt(-468, -366, 1167, 1218, 11.0, 11.0, 0.46, true);
     // PI / Grand Hyatt owns these planters. Generic scattering here placed
     // trees on the reflecting pond, the private ramp and the south valet lane.
     /* 5) Indonesia-1 North/South, Japan Embassy & Oil Center / Pertamina Landscaped Park Belt (CTBUH Photo #3!) */

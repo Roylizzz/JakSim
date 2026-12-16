@@ -1,0 +1,11 @@
+# APL / Tanjung Duren footbridge
+
+This is the public footbridge in front of APL Tower, drawn on OSM w436537361. It is not the enclosed Central Park 2 connecting skywalk to the north, or the separate crossing nearer Mall Taman Anggrek. The short original tags w1103591600/w1103591601 are subsumed by the real stair approaches. Both approaches stitch into mapped footways w436537363 and w732230682.
+
+- [2023-12-26, Irvan Cahyo N: exterior from mall](https://commons.wikimedia.org/wiki/File:JPO_Halte_Tanjung_Duren_dari_Central_Park.jpg) shows a barrel-capped stair running at an angle to the bridge, vertical white balusters and an open-sided span.
+- [2023-12-26, Irvan Cahyo N: walk on the deck](https://commons.wikimedia.org/wiki/File:JPO_Halte_Tanjung_Duren.jpg) shows the surfaced concrete walk, silver-white railing, curved metal roof, paired roof ribs and short integrated lights.
+- [OSM footway](https://www.openstreetmap.org/way/436537361), and the two checked-in 2026 atlas versions, locate the dogleg. The stairs and tread dimensions bridge the atlas elevation to the public footways; they are not a survey.
+- [Jakarta Barat](https://barat.jakarta.go.id/berita/atasi-kepadatan-penumpang-transjakarta-akan-perluas-halte-tanjung-duren) confirms the stop queues can extend onto the JPO and that a rebuild was planned for 2026. The photos do not locate the current fare gates and exact east/west platform stair connections relative to the lane surfaces. The atlas is missing those connectors. The current change restores public passage and stops short of inventing a ramp across a live lane.
+- [Mall operator](https://www.centralparkjakarta.com/Enquiries) distinguishes Central Park and Central Park 2. Use the same CP1 Laguna jade 3D channel material for the CP2 canopy wordmark and its numeral; retain separate identities, tenants, and mounts.
+
+Native road initialization, bridge emission and the SemanticWalkGraph run with both atlases, both desktop and lite. The test verifies A* end-to-end between the two source footways, not just across the elevated deck. It checks foundations and low geometry against the actual rendered road corridor index. It does not assert that an arbitrary live commuter will spontaneously choose the bridge.

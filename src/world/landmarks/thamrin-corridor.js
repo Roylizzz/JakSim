@@ -1,3 +1,5 @@
+import { buildBankIndex, buildPullmanAnnex } from './pullman-rear-26.js';
+import { buildPullmanTower } from './pullman-thamrin.js';
 import { buildHolidayExpress } from './wahid-hasyim-hotels-26.js';
 import { buildTopas } from './thamrin-hotel-passes.js';
 import { buildWismaTower, buildMandiriCourt } from './wisma-mandiri.js';
@@ -7,7 +9,7 @@ import { buildSundaTower, buildGeha, buildFrenchScreen, buildInstitute } from '.
 import { buildSarinahPodium, buildSarinahTower } from './sarinah-2026.js';
 import { thamrinVerge } from '../streetscape/thamrin-verge.js';
 import * as THREE from 'three';
-import { buildPlazaBII, buildBawaslu } from './thamrin-plaza-bii.js';
+import { buildPlazaBII, buildBawaslu, buildBawasluNeighbour } from './thamrin-plaza-bii.js';
 import { mkOfficialLogoMat, mountLogoOnEdge, mountLogoOnFrame, mountLogoFlushOnRing, pickEdgeFacing } from './official-logos.js';
 import { jayaPub, skylineCorner } from './wahid-hasyim.js';
 import { mk3DChannelMat, put3DText } from './text-3d.js';
@@ -44,16 +46,18 @@ export const THAMRIN_CORRIDOR_CURATION = {
   w120691378:  { n: 'Wisma Mandiri I · Bank Mandiri Thamrin', h: 56.5, lv: 11, st: 3, t: 'office', own: true, note: 'Eks Gedung Bank Dagang Negara, Jl. M.H. Thamrin No. 5. Tinggi merujuk SGPC (56,5 m, dibulatkan menjadi 57 m pada tabel). Atap utilitas. Susunan peralatan dan letak pintu diperkirakan.' },
   w155111929:  { n: 'Gedung Jaya Thamrin · McDonald\'s Thamrin Jaya (Perempatan Sarinah)', h: 46, st: 3, t: 'office', own: true, note: 'Gedung Jaya (Jl. M.H. Thamrin No. 12) & flagship 2 lantai McDonald\'s Thamrin Jaya di Perempatan Sarinah: fasad kisi vertikal, teras lantai dua di bawah videotron lengkung, dan Golden Arches menghadap simpang.' },
   w851599142:  { n: 'Lippo Thamrin', h: 57, st: 3, t: 'office', own: true, note: 'Lippo Thamrin (Jl. M.H. Thamrin No. 20): kaca hijau, kisi vertikal dan penanda pada dinding taman. Tinggi dari OSM, profil atap diperkirakan.' },
-  w120691385: { n: 'Menara Topas · Four Points by Sheraton Jakarta, Thamrin', h: 56, st: 3, t: 'commercial', own: true, note: 'Jl. M.H. Thamrin Kav. 9. Four Points menempati sebagian Menara Topas; massa kantor dan hotel satu tapak. Galeri Marriott dan dokumen KEPGUB DKI 1264/2020.' },
-  w120691255:  { n: 'Plasa Permata Thamrin', h: 69, st: 3, t: 'office', own: true, note: 'Plasa Permata (Jl. M.H. Thamrin Kav. 57): perkantoran bertingkat kaca biru-perak & batu krem dekat Bundaran HI.' },
-  w120691287:  { n: 'Badan Pengawas Pemilu RI (Bawaslu RI)', h: 35, st: 3, t: 'government_office', own: true, note: 'Gedung Bawaslu RI (Jl. M.H. Thamrin No. 14, seberang Sarinah): delapan lantai dan penthouse, kisi beton krem, serambi berkolom, dan lambang kotak suara.' },
+  w120691385: { n: 'Menara Topas · Four Points by Sheraton Jakarta, Thamrin', h: 56, st: 3, t: 'commercial', own: true, note: 'Jl. M.H. Thamrin. Four Points menempati sebagian Menara Topas; massa kantor dan hotel satu tapak. Galeri Marriott dan dokumen KEPGUB DKI 1264/2020.' },
+  w120691255: { n: 'Pullman Jakarta Indonesia · Pullman Tower', h: 68.9, st: 3, t: 'hotel', own: true, note: 'Sayap utara karya Tange Associates (2003), 14 lantai. Teras UNA di atap memakai penomoran hotel L15. Plaza Bank Index berada di kavling utara.' },
+  w120691287:  { n: 'Badan Pengawas Pemilu RI (Bawaslu RI)', h: 21.6, lv: 5, st: 3, t: 'government_office', own: true, note: 'Thamrin No. 14: lima lantai termasuk lantai dasar (LMAN, 2023), kisi GRC berbingkai jingga, dan atap perisai. Tinggi dan detail teritisan perkiraan.' },
+  w380531355:  { n: 'Sayap perkantoran · Kebon Kacang', h: 18.35, lv: 5, st: 3, t: 'office', own: true, note: 'Bangunan panjang di sebelah barat Bawaslu. Identitas, tinggi, jumlah lantai, dan detail fasad belum terkonfirmasi.' },
   /* Halte TransJakarta M.H. Thamrin (w1226072558) dibangun penuh di transjakarta-haltes.js (paviliun 1-lantai + pintu PSD aktif + transfer vestibule JPO + penumpang live!) */
   w380531360:  { n: 'Holiday Inn Express Jakarta Wahid Hasyim', h: 28, st: 3, t: 'hotel', own: true, note: 'Holiday Inn Express Jakarta Wahid Hasyim (Jl. K.H. Wahid Hasyim No. 123, tepat di seberang McDonald\'s Thamrin Jaya).' },
   w658653978:  { n: 'Menara di Jalan Sunda', h: 35, st: 3, t: 'office', own: true, note: 'Menara kaca berpita horizontal di Jl. Sunda, terpisah dari Wisma Geha di Jl. Timor. Nama resmi belum terkonfirmasi.' },
   w122140863:  { n: 'Kedutaan Besar Prancis untuk Indonesia', h: 21.3, st: 3, t: 'embassy', own: true, note: 'Segond-Guyon: selubung aluminium putih berlipat di atas podium batu vulkanis bersama IFI. Tinggi hingga puncak kisi adalah perkiraan.' },
   w481722154:  { n: 'Institut Français d’Indonésie (IFI Thamrin)', h: 12, st: 3, t: 'commercial', own: true, note: 'Sayap budaya IFI di sisi selatan kompleks rancangan Segond-Guyon. Tinggi dan susunan jendela merupakan perkiraan.' },
   w120691326:  { n: 'Kedutaan Besar Jepang untuk Indonesia', h: 28, st: 3, t: 'embassy', own: true, note: 'Kedutaan Besar Jepang (Jl. M.H. Thamrin Kav. 24): paviliun diplomatik modernis putih berkolonade kisi beton dalam & pelataran protokol.' },
-  w120691348:  { n: 'Plaza Bank Index Thamrin', h: 49, st: 3, t: 'office', own: true, note: 'Plaza Bank Index (Jl. M.H. Thamrin Kav. 57): menara perkantoran kaca biru-zamrud berdenah-H dengan spandrel perak & mahkota cahaya.' },
+  w120691348: { n: 'Plaza Bank Index · eks Plaza Permata', h: 49, lv: 13, st: 3, t: 'office', own: true, note: 'Kav. 57: 13 lantai di atas tanah + basement, fasad kaca cermin dan atrium tengah. Nama baru sejak 2018. Model atap dan tinggi merupakan perkiraan.' },
+  w122140788: { n: 'Pullman Jakarta Indonesia · Annex Building', h: 45.92, lv: 13, st: 3, t: 'parking', own: true, note: 'Parkir bertingkat dan gedung acara di belakang Pullman. Akses pejalan kaki hotel di lantai 2; posisi jembatan, detail atap dan tinggi merupakan perkiraan.' },
   w120691346:  { n: 'Wisma Geha · Jakarta Art Hub', h: 17.5, st: 3, t: 'office', own: true, note: 'Gedung lima lantai di Jl. Timor No. 25. Wadah galeri seni Jakarta Art Hub sejak 2023. Detail eksterior diperkirakan.' },
   w1514023981: { n: 'Polsubsektor Sarinah · Pos Polisi Thamrin', h: 7.5, st: 3, t: 'government_office', own: true, note: 'Pos Polisi Polsubsektor Sarinah di sisi Jl. Sunda / belakang kompleks Sarinah Thamrin.' },
 };
@@ -80,7 +84,7 @@ export function initThamrinCorridor(ctx) {
   const matMarvesAlu  = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xc2cad2, roughness: 0.30, metalness: 0.58 }), 'tcMrvAlu', { scale: 0.36, wetK: 0.14 });
   const matBrinWhite  = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xe3e4e0, roughness: 0.42, metalness: 0.16 }), 'tcBrinW',  { scale: 0.34, wetK: 0.18 });
   const matMandBrut   = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x8d8174, roughness: 0.62, metalness: 0.06 }), 'tcMndBrt', { scale: 0.38, wetK: 0.24 });
-  const matTopasStone = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xb99882, roughness: 0.52, metalness: 0.06 }), 'tcTopStn', { scale: 0.36, wetK: 0.20 });
+  const matTopasStone = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xb3a084, roughness: 0.52, metalness: 0.06 }), 'tcTopStn', { scale: 0.36, wetK: 0.20 });
   const matBawasluRed = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xb01e24, roughness: 0.40, metalness: 0.12 }), 'tcBawRed', { scale: 0.42, wetK: 0.18 });
   const matDarkRib    = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x1c1f24, roughness: 0.42, metalness: 0.38 }), 'tcDkRib',  { scale: 0.40, wetK: 0.18 });
   const matJayaBronze = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x8e6f5a, roughness: 0.42, metalness: 0.28 }), 'tcJyBrz',  { scale: 0.36, wetK: 0.18 });
@@ -548,45 +552,35 @@ export function initThamrinCorridor(ctx) {
     parapet: putHollowParapet, roof: addTowerRooftopMEP,
   }));
   addDet('w120691385', site => buildTopas(ctx, site, {
-    stone: matTopasStone, blue: matThamBlueG, dark: matDarkRib, roof: matRoofDeck,
+    stone: matTopasStone, blue: matThamBlueG, glass: matThamDarkG, dark: matDarkRib, roof: matRoofDeck,
     paving: matPromGran, metal: matMarvesAlu, canopy: matJayaLobbyGlass, leaf: matLeafL,
     letters: mk3DChannelMat(patch, rep, 'topas-four-points', 0xf3f3f4, 'vec3(1.0, 1.0, 1.0)'),
     burst: [matSbxGreen,matThamBlueG,matConeOrg,matMcdCrim],
   }));
-  addDet('w120691255', ({ r, fid, ring, o, cx, cz, scaleR }) => {
-    const H = 69;
-    LMK.put(matAndesite,  ext([scaleR(ring, 1.005)], 0, 2.4), fid);
-    LMK.put(matSariChamp, ext([scaleR(ring, 0.996)], 2.4, 14), fid);
-    LMK.put(matThamBlueG, ext([scaleR(ring, 0.985)], 14, H - 5), fid);
-    for (let y = 16; y < H - 5; y += 3.8) LMK.put(matMarvesAlu, ext([scaleR(ring, 1.002)], y, y + 0.55), fid);
-    LMK.put(matSariChamp, ext([scaleR(ring, 0.94)], H - 5, H - 1.2), fid);
-    /* VERIFIED 2026 z20 Satellite (step_18_shot_2): recessed slate roof deck + iconic circular rooftop disc + perimeter MEP & parapet */
-    LMK.put(matDarkRib,   ext([scaleR(ring, 0.91)], H - 1.25, H - 0.85), fid);
-    putHollowParapet(matSariChamp, scaleR(ring, 0.94), H - 1.2, H + 0.65, fid, 0.72);
-    const fPP = frame(cx, cz, 0);
-    // Circular rooftop architectural disc centered at the roof polygon's true pole of inaccessibility (r = 7.8 m, >= 4.6 m inside parapet!)
-    LMK.put(matAndesite,  cyl(cx + 0.5, cz - 5.0, H - 0.85, 1.15, 7.6, 7.8, 24), fid);
-    LMK.put(matMarvesAlu, cyl(cx + 0.5, cz - 5.0, H + 0.25, 0.22, 7.8, 7.8, 24), fid);
-    LMK.put(matDarkRib,   cyl(cx + 0.5, cz - 5.0, H + 0.44, 0.14, 7.0, 7.0, 24), fid);
-    // Axis-aligned MEP housings seated strictly inside the full NW & SE roof wings (>= 2.0 m inside parapet, >= 3.0 m clear of circular disc!)
-    for (const [mu, mv, mw, md] of [[-11.5, -12.5, 4.8, 4.2], [15.5, 11.5, 6.0, 4.6]]) {
-      LMK.put(matMarvesAlu, box(fPP, mu, mv, H - 0.85, mw, 2.2, md), fid);
-      LMK.put(matDarkRib,   box(fPP, mu, mv, H + 1.35, mw - 0.6, 0.18, md - 0.6), fid);
-    }
-    addRimLed(matGoldLed, scaleR(ring, 0.945), H + 0.58, 0.30, fid);
-  });
+  addDet('w120691255', b=>buildPullmanTower(ctx,b,{
+    stone:matSarPureW, tile:matCakraConc, dark:matDarkRib, metal:matMarvesAlu,
+    glass:matThamDarkG, light:matGoldLed, leaf:matLeafL, deck:matMcdWood,
+    roof:matRoofDeck, paving:matAndesite,
+    letters:mk3DChannelMat(patch,rep,'tcPullmanWordmark',0xe7e7e3,'vec3(1.04,1.07,1.10)'),
+  }));
 
   // West Thamrin frontage, including the two sides of the Cideng bend.
+  const lippoCurtain = archGlassPBR(new THREE.MeshStandardMaterial({color:0x18575f,roughness:.07,metalness:.18,...w1PO}),
+    'tcLippoThamrin',{floorH:3.45,bayW:2.07,envBoost:1.69,nightLit:1.12});
   const lippo = {
     dark:matDarkRib, trim:matMarvesAlu, white:matSarPureW, red:matBawasluRed,
-    stone:matCakraConc, paver:matPromGran, glass:ctx.matPullmanTeal ?? matLippoSkyG,
+    stone:matCakraConc, paver:matPromGran, glass:lippoCurtain,
     soil:matAndesite, shadow:matDarkCharc, tactile:matHeliYel, grass:matLeafL,
   };
   addDet('w851599142',b=>buildLippoThamrin(ctx,b,lippo));
   if (REC.b.some(b=>b.id==='w851599145')) buildCidengFrontage(ctx,lippo);
 
   /* 6E) Bawaslu RI, across Jl. M.H. Thamrin from Sarinah. */
-  addDet('w120691287', b => buildBawaslu(ctx, b, plazaMaterials));
+  addDet('w120691287', b => buildBawaslu(ctx, b, {
+    ...plazaMaterials, orange: matConeOrg,
+    zinc: archSolidPBR(new THREE.MeshStandardMaterial({color: 0x96ac9d, roughness: .61, metalness: .15}), 'tcBawRoof'),
+  }));
+  addDet('w380531355', b => buildBawasluNeighbour(ctx, b, plazaMaterials));
 
   /* ============================================================================
      7) MISSING THAMRIN PROTOCOL LANDMARKS (Holiday Inn Express, French Embassy/IFI,
@@ -664,24 +658,18 @@ export function initThamrinCorridor(ctx) {
     }
   });
 
-  /* 7E) Plaza Bank Index (w120691348, 49m — VERIFIED 2026 z20 satellite: recessed slate roof, twin skylight/MEP strips & parapet),
-         & Polsubsektor Sarinah (w1514023981, 7.5m) */
-  addDet('w120691348', ({ r, fid, ring, o, cx, cz, scaleR }) => {
-    const H = 49.0;
-    LMK.put(matAndesite,  ext([scaleR(ring, 1.005)], 0, 2.0), fid);
-    LMK.put(matLippoSkyG, ext([scaleR(ring, 0.986)], 2.0, H - 2.6), fid);
-    for (let y = 5.5; y < H - 2.6; y += 3.6) LMK.put(matMarvesAlu, ext([scaleR(ring, 1.004)], y, y + 0.72), fid);
-    LMK.put(matDarkRib,   ext([scaleR(ring, 0.97)], H - 2.6, H - 1.95), fid);
-    const fBi = frame(cx, cz, o ? o.a : 0);
-    LMK.put(matMarvesAlu, box(fBi, 0, -5.5, H - 1.95, 24.0, 2.8, 8.2), fid);
-    LMK.put(matDarkRib,   box(fBi, 0, -5.5, H + 0.85, 22.8, 0.22, 7.2), fid);
-    for (const su of [-7.5, 7.5]) {
-      LMK.put(matAndesite,  box(fBi, su, 6.2, H - 1.95, 9.5, 1.8, 6.4), fid);
-      LMK.put(matMarvesAlu, cyl(...fBi.P(su, 6.2), H - 0.15, 0.75, 1.6, 1.5, 12), fid);
-    }
-    putHollowParapet(matMarvesAlu, scaleR(ring, 1.010), H - 2.6, H + 0.6, fid, 0.56);
-    addRimLed(matCyanLed, scaleR(ring, 1.012), H + 0.45, 0.30, fid, 0.28);
-  });
+  /* 7E) Plaza Bank Index (formerly Plaza Permata) and the separate Pullman car park. */
+  addDet('w120691348', b => buildBankIndex(ctx, b, {
+    stone:matAndesite,black:matDarkRib,white:matSarPureW,metal:matMarvesAlu,grey:matRoofDeck,
+    blue:archGlassPBR(new THREE.MeshStandardMaterial({color:0x395781,roughness:.065,metalness:.24,...w1PO}),
+      'bankIndexMirror',{floorH:3.46,bayW:2.16,envBoost:2.08,nightLit:.8}),
+    letters:archSolidPBR(new THREE.MeshStandardMaterial({color:0x2564ac,roughness:.36,metalness:.22}),'bankIndexBlue'),
+    roofGreen:archSolidPBR(new THREE.MeshStandardMaterial({color:0x4c635b,roughness:.58,metalness:.22}),'bankIndexAtrium'),
+  }));
+  addDet('w122140788', b => buildPullmanAnnex(ctx, b, {
+    stone:matAndesite,sand:matSarCream,white:matSarPureW,dark:matDarkRib,grey:matRoofDeck,
+    metal:matMarvesAlu,glass:matThamDarkG,lettersWhite:matSarPureW,
+  }));
   addDet('w1514023981', ({ r, fid, ring, cx, cz, scaleR }) => {
     const H = 7.5;
     LMK.put(matSarPureW, ext([scaleR(ring, 0.996)], 0, H - 1.2), fid);
@@ -750,6 +738,23 @@ export function initThamrinCorridor(ctx) {
       }
       LMK.put(matDarkRib,box(f,0,0,1.20,.56,.065,1.05),-1);
     }
+    // Low cover follows the west bank, not the Sabang scatter line running
+    // across the water. Leave paths to Kebon Kacang and bridge mouths open.
+    const channel=ctx.REC?.w?.find(r=>r.id==='w28908008');
+    if (channel?.p) {
+      const bank=new ctx.PL(pts2(channel.p));
+      for (let s=0,i=0;s<bank.L;s+=1.55,i++) {
+        const [cx,cz,tx,tz]=bank.at(s);
+        if (cz<485 || cz>619 || Math.abs(tz)<.5 || i%11===0) continue;
+        const offset=((channel.w||7.5)*.5+2.25+.26*Math.cos(i))*Math.sign(tz);
+        const x=cx-tz*offset, z=cz+tx*offset;
+        if (x< -578 || blocked(x,z,.94)) continue;
+        publicRows.push([x,.08,z,Math.atan2(tz,tx),1.09,.61+.13*Math.sin(i),.88,
+          .19,.36+.06*Math.cos(i),.12,i%3 ? 'shrubGrass' : 'shrub']);
+        if (i%9===2 && !blocked(x,z,1.85))
+          ctx.state.EXTRA_TREES.push([x,z,'angsana',.72,1.2,2]);
+      }
+    }
     const bays=verge.plan();
     for (const {x,z,side,kind,halfX,halfZ,idx} of verge.wahidBays()) {
       if (kind==='bench') bench(x,z,side,Math.PI/2);
@@ -760,7 +765,7 @@ export function initThamrinCorridor(ctx) {
       }
     }
     for (const apron of verge.aprons) LMK.put(matPromGran,ext([apron],.01,.208),-1);
-    for (const {x,z,kind,halfX,halfZ,idx,sign,narrow} of bays) {
+    for (const {x,z,kind,halfX,halfZ,idx,sign,narrow,grate,civic} of bays) {
       if (kind==='bed') bed(x,z,halfX,halfZ,idx);
       if (kind==='bench') bench(x,z,sign);
       if (kind==='bin') binPair(x,z);
@@ -769,6 +774,13 @@ export function initThamrinCorridor(ctx) {
         LMK.put(matDarkRib,cyl(x,z,.08,3.08,.095,.066,8),-1);
         LMK.put(matGoldLed,cyl(x,z,3.16,.34,.14,.16,8),-1);
         LMK.put(matDarkRib,cyl(x,z,3.50,.12,.20,.11,8),-1);
+      }
+      if (grate) {
+        const f=frame(x,z,0);
+        LMK.put(matDarkRib,box(f,0,0,.135,.58,.098,1.15),-1);
+        for (const v of [-.48,-.34,.34,.48]) LMK.put(stoneLM,box(f,0,v,.228,.54,.019,.042),-1);
+        ctx.state.EXTRA_TREES.push([x,z,civic?'glodokan':'ketapang_tier',.72,.62,2,.233]);
+        continue;
       }
       if (kind==='tree') {
         const species=narrow ? 'glodokan' : ['ketapang_tier','palem','ketapang_tier','tabebuya'][idx%4];

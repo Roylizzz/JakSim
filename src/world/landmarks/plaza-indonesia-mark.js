@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PI_SOUTH_GLYPH_WIDTH, PI_SOUTH_GLYPH_HEIGHT, PI_SOUTH_CAP_HEIGHT, PI_SOUTH_OUTLINES } from './plaza-south-logo-data.js';
 
 /*
  * Plaza Indonesia lettermarks as real 3D solids.
@@ -43,21 +44,6 @@ const GLYPHS = {
     wMin: 0.055, wMax: 0.15, pen: 0.0,
   }] },
   ' ': { adv: 0.36, polys: [] },
-};
-
-/* Broad-nib script "Plaza" (x-height 0.45, ascender 1.05), pen held at 35 degrees. */
-const SCRIPT_PLAZA = {
-  adv: 2.38,
-  ribbons: [
-    { pts: [[0.2, -0.02], [0.27, 0.3], [0.35, 0.7], [0.43, 1.02]], wMin: 0.045, wMax: 0.15, pen: 0.61 },
-    { pts: [[0.3, 0.9], [0.5, 1.07], [0.76, 1.02], [0.82, 0.84], [0.66, 0.66], [0.42, 0.6], [0.3, 0.64]], wMin: 0.04, wMax: 0.15, pen: 0.61 },
-    { pts: [[0.6, 0.06], [0.74, 0.2], [0.9, 0.6], [1.0, 0.98], [0.97, 1.06], [0.9, 0.96], [0.86, 0.55], [0.87, 0.16], [0.95, 0.03],
-      [1.06, 0.1], [1.16, 0.32], [1.24, 0.43], [1.14, 0.46], [1.04, 0.32], [1.06, 0.08], [1.16, 0.1], [1.26, 0.3], [1.29, 0.44],
-      [1.27, 0.14], [1.33, 0.04], [1.4, 0.16], [1.42, 0.38], [1.6, 0.43], [1.49, 0.18], [1.42, 0.05], [1.56, 0.06], [1.64, 0.2],
-      [1.74, 0.43], [1.64, 0.46], [1.55, 0.31], [1.58, 0.08], [1.69, 0.1], [1.78, 0.3], [1.81, 0.44], [1.79, 0.14], [1.86, 0.03], [1.95, 0.08]],
-      wMin: 0.04, wMax: 0.135, pen: 0.61 },
-    { pts: [[0.02, -0.08], [0.5, -0.17], [1.2, -0.18], [1.8, -0.08], [2.2, 0.08], [2.36, 0.2]], wMin: 0.03, wMax: 0.085, pen: 0.61 },
-  ],
 };
 
 /* ---------- geometry ---------- */
@@ -156,22 +142,22 @@ export function put3DSerifCaps(LMK, mat, text, wx, y0, wz, nx, nz, charH, depth,
   return total;
 }
 
-/*
- * Full logo: script "Plaza" over tracked serif "INDONESIA". capH = INDONESIA cap height; the script's P ascender is
- * 1.45 x capH and the logo is centred on (wx, wz) with its vertical middle at yMid. Returns { width, height }.
- */
-export function put3DPlazaIndonesiaLogo(LMK, scriptMat, capsMat, wx, yMid, wz, nx, nz, capH, depth, fid = -1, embed = 0.12) {
-  const capsW = measureSerifCaps('INDONESIA', capH, 0.22);
-  const sS = capH * 2.55;
-  const scriptW = SCRIPT_PLAZA.adv * sS;
-  const height = capH + 0.2 * capH + 1.25 * sS;
-  const yCaps = yMid - height / 2;
-  put3DSerifCaps(LMK, capsMat, 'INDONESIA', wx, yCaps, wz, nx, nz, capH, depth, fid, 0.22, embed);
-  const yScript = yCaps + capH + 0.2 * capH + 0.2 * sS;
-  const xStart = -scriptW / 2 + capsW * 0.04;
-  const toW = planeMap(wx, yScript, wz, nx, nz, sS, -xStart / sS, embed);
-  for (const rb of SCRIPT_PLAZA.ribbons) LMK.put(scriptMat, ribbonGeo(rb, toW, depth * 0.9 + embed), fid);
-  return { width: Math.max(capsW, scriptW + capsW * 0.08), height };
+/* South-lobby mark: operator's actual joined script, raised off the
+ * champagne lower letters where the two forms cross. Other signs keep
+ * their original Roman serif set. No texture or floating tagline. */
+export function put3DPlazaIndonesiaLogo(LMK, scriptMat, capsMat, wx, yMid, wz, nx, nz, capH, depth, fid = -1, embed = 0.07) {
+  const pix = capH / PI_SOUTH_CAP_HEIGHT;
+  const y0 = yMid - PI_SOUTH_GLYPH_HEIGHT * pix * 0.5;
+  const toW = planeMap(wx,y0,wz,nx,nz,pix,PI_SOUTH_GLYPH_WIDTH*0.5,embed);
+  for (const [name,mat,lift] of [['gold',capsMat,0],['blue',scriptMat,0.016]]) {
+    for (const part of PI_SOUTH_OUTLINES[name]) {
+      const g=polyGeo(part.map(ring=>ring.map(([x,y])=>[x,PI_SOUTH_GLYPH_HEIGHT-y])),
+        toW,depth+embed+lift);
+      g.userData.keepMacro=true;
+      LMK.put(mat,g,fid);
+    }
+  }
+  return {width:PI_SOUTH_GLYPH_WIDTH*pix,height:PI_SOUTH_GLYPH_HEIGHT*pix};
 }
 
 export const PLAZA_MARK_GLYPHS = Object.freeze(Object.keys(GLYPHS));

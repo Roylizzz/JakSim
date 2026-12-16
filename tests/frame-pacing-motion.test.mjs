@@ -95,7 +95,7 @@ test('frame-loop.js enforces single-rAF guard, clean _dispMs, immediate JIT.proj
   assert.match(fl, /_pumpOverviewPreupload\(\)/);
 });
 
-test('pipeline.js stabilizes Bokeh prefilter, smooth fgBypass, cloud lobeTex decoupling, continuous SSCS, and zero mid-pan desktop RT reallocs', () => {
+test('pipeline.js stabilizes Bokeh prefilter, smooth fgBypass, cloud lobeTex decoupling, continuous SSCS, 1:1 cirrus camera lockstep, and zero mid-pan desktop RT reallocs', () => {
   const pipe = read('src/post/pipeline.js');
   assert.match(pipe, /vec2 halfPx = 1\.0 \/ max\(uHalfRes/);
   assert.match(pipe, /float kNear = min\(min\(k0, k1\), min\(k2, k3\)\);/);
@@ -104,6 +104,12 @@ test('pipeline.js stabilizes Bokeh prefilter, smooth fgBypass, cloud lobeTex dec
   assert.match(pipe, /float sscsK = clamp\(uSscsOn, 0\.0, 1\.0\);/);
   assert.match(pipe, /gtaoMatO\.uniforms\.resolution\.value\.set\(gtao\._fullW, gtao\._fullH\);\s*gtaoMatP\.uniforms\.resolution\.value\.set\(gtao\._fullW, gtao\._fullH\);/);
   assert.match(pipe, /Object\.assign\(GRADE\.uniforms, \{ uInvProj: \{ value: new THREE\.Matrix4\(\) \}/);
+  // Cirrostratus must stay 1:1 camera-lockstep with cumulus (zero alternating-frame skip & zero binary layer-2 pop during motion!)
+  assert.match(pipe, /const immediateCir = cirMoved \|\|/, 'cirrostratus must render every moving frame in 1:1 lockstep with cumulus');
+  assert.doesNotMatch(pipe, /cirMoved && \(curFC & 1\)/, 'cirrostratus must never skip odd camera-motion frames');
+  assert.doesNotMatch(pipe, /if \(cirMoved\) vu\.uCirLayers\.value = 1;/, 'cirrostratus must never pop layer 2 off during camera motion');
+  assert.match(pipe, /Math\.abs\(cwe\[12\] - lr\[6\]\) < 1e-3/, 'cirMoved must track live camWorld pose including shake');
+  assert.match(pipe, /vec2 _fCirUv = clamp\(vUv \+ sunW \+ airOffset, px, vec2\(1\.\) - px\);/, 'GRADE fused cirrus UV must match cloud UV warp/clamp');
 });
 
 test('shadows-wind-aq.js and streamers eliminate 6Hz CITYSH rebakes, off-frustum STATIC_VIS invalidations, 3-shadow pileups, and unbounded eviction/scan stalls', () => {

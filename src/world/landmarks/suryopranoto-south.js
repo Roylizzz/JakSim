@@ -29,7 +29,8 @@ function clip(ring,axis,limit,sign) {
 export function initSuryopranotoSouth(ctx) {
   const { LMK, addDet, matSolar:smoke, matAndesite:slate, matCoolGrey:zinc }=ctx;
   const { box, ext, edges, safeInset, hollowParapet, offR }=ctx.LK;
-  const { iron, tones, pave, brick, deck, cream, glass, teal, white, path }=civicKit(ctx);
+  const { iron, tones, pave, brick, deck, cream, glass, teal, white, path, solid, upright }=civicKit(ctx);
+  const campusGreen=solid(0x2c6545,'stieGreen',.48), campusGrey=solid(0xaebbbb,'stieGrey',.54,.07);
   const best=(es,d)=>es.reduce((a,b)=>dot(a.n,d)>dot(b.n,d)?a:b);
   function build({ring,fid},id,kind) {
     const campus=kind==='A', corner=kind==='C';
@@ -58,12 +59,13 @@ export function initSuryopranotoSouth(ctx) {
     const axis=spine.t;
     const projections=walls.map(p=>dot(p,axis));
     const low=Math.min(...projections), high=Math.max(...projections);
-    const cuts=campus?[0,.14,.34,.48,.66,.85,1]:corner?[0,.22,.4,.65,.79,1]:[0,.24,.42,.6,.81,1];
+    const cuts=campus?[0,.13,.24,.32,.44,.55,.65,.78,.91,1]:corner?[0,.22,.4,.65,.79,1]:[0,.24,.42,.6,.81,1];
     for(let k=1;k<cuts.length;k++) {
       const lo=low+(high-low)*cuts[k-1]+0.06, hi=low+(high-low)*cuts[k]-0.06;
       const cap=clip(clip(walls,axis,lo,1),axis,hi,-1);
       const y=roofY+[0.23,0.43,0.17,0.29][k%4];
-      put([pave,deck,path,zinc][k%4],ext([cap],roofY,y));
+      const finish=campus?[zinc,cream,deck,zinc,brick,deck,zinc,campusGrey,cream][k-1]:[pave,deck,path,zinc][k%4];
+      put(finish,ext([cap],roofY,y));
       put(tones[0],hollowParapet(cap,y,y+0.31,0,0.15));
       // Raised coping across the outer lips; limit relief to the curated h.
       put(tones[2],hollowParapet(cap,y+0.31,y+0.44,0.025,0.21));
@@ -116,7 +118,31 @@ export function initSuryopranotoSouth(ctx) {
           bay(deck,u,-0.24,2.78,bayWidth+0.2,0.17,0.58);
         }
       }
-      if(primary && !corner) {
+      if(campus && e===spine && l>25) {
+        /* Official campus photo: pale panel bands, recessed blue-green
+           windows, green two-line lettering, low canopy, prominent gable.
+           The entire attached Delta row does not repeat the college sign. */
+        const u=l*.52, w=12.5;
+        for(const y of [4.23,7.72,11.21]) {
+          bay(campusGrey,u,-.253,y,w,.89,.22);
+          bay(campusGreen,u,-.37,y-.06,w,.085,.085);
+          for(const t of [-4.33,-.88,2.62]) {
+            bay(teal,u+t,-.26,y+.91,2.52,1.39,.17);
+            bay(iron,u+t+.17,-.367,y+.91,.056,1.39,.095);
+          }
+        }
+        bay(campusGrey,u,-.93,3.17,w,.17,1.14);
+        bay(campusGrey,u,-1.23,3.34,8.55,.93,.18);
+        for(const t of [-3.04,3.04])bay(campusGreen,u+t,-.68,.26,.31,2.93,.36);
+        for(let k=0;k<3;k++)bay(pave,u,-.79-.16*k,.235,6.25,.19-k*.052,.48);
+        const [x,z]=fr.P(u,-1.337);
+        put3DText(LMK,campusGreen,'STIE',x,3.87,z,e.n[0],e.n[1],.28,.08,fid,.08,.05);
+        put3DText(LMK,campusGreen,'JAYAKUSUMA',x,3.51,z,e.n[0],e.n[1],.29,.08,fid,.08,.05);
+        const f=ctx.LK.frame(...fr.P(u,-.32),fr.a+Math.PI);
+        put(campusGrey,upright(f,[[-2.11,12.77],[-2.11,13.34],[0,13.96],[2.11,13.34],[2.11,12.77]],.26,.03));
+        bay(teal,u,-.711,12.78,1.34,.52,.10);
+      }
+      if(primary && !corner && !campus) {
         const label=campus?'STIE JAYAKUSUMA':'NYATA';
         const u=l*0.5;
         const [x,z]=fr.P(u,-1.46);

@@ -15,7 +15,7 @@ import { planMallStreets } from './satrio-malls-plan.js';
 
 /* Sabang, Wahid Hasyim, Kebon Kacang and Jaksa: pure data and planting plan.
    Names come from OSM or Overture places (confidence 0.75 and up). Arcadia 8 floors and Cemara 6 floors: Travel Weekly listings.
-   Rusun Kebon Kacang drawn with 4 floors (press reports disagree, 3 or 4). Facade systems and colours are INFERRED; roof tones and tree cover follow 2026 satellite views. */
+   Sources and assumptions for the paired roofs of RW 01: kebon-kacang-xi.js. */
 export const MIDRISE = {
   w483587472: {n: 'BCA KCU Wahid Hasyim', H: 42, fl: 11, style: 'curtain', wall: 'white', trim: 'slate', accent: 'blue', roof: 'plant', face: [-0.02, 1], logo: 'bca'},
   w120492076: {n: 'XLSmart Sabang', H: 21, fl: 5, style: 'ribbon', wall: 'white', trim: 'red', accent: 'red', roof: 'plant', face: [0.3, -0.96], sign: 'XLSMART'},
@@ -53,7 +53,6 @@ export const MIDRISE = {
   w481723460: {n: 'Trikomsel Oke', H: 14, fl: 4, style: 'curtain', wall: 'white', trim: 'orange', accent: 'orange', roof: 'plant', face: [0.99, 0.1], sign: 'TRIKOMSEL'},
   w487370400: {n: 'BPJS Ketenagakerjaan', H: 14, fl: 4, style: 'grid', wall: 'white', trim: 'green', accent: 'green', roof: 'plant', face: [-0.02, 1], sign: 'BPJS KETENAGAKERJAAN', signBg: 'green'},
   w483591570: {n: 'Kantor Sabang Utara', H: 14, fl: 4, style: 'ribbon', wall: 'sand', trim: 'white', accent: 'clay', roof: 'plant', face: [-0.99, 0.15]},
-  w380531355: {n: 'Kantor Kebon Kacang XI', H: 14, fl: 4, style: 'grid', wall: 'white', trim: 'slate', accent: 'blue', roof: 'plant', face: [-0.3, 0.95]},
   w485252681: {n: 'Deret Kebon Sirih Timur Dalam', H: 14, fl: 4, style: 'balcony', wall: 'pink', trim: 'white', accent: 'clay', roof: 'terra', face: [-1, -0.03]},
   w485813951: {n: 'Bank Permata Johar', H: 14, fl: 4, style: 'curtain', wall: 'white', trim: 'green', accent: 'red', roof: 'plant', face: [-0.38, 0.92], sign: 'BANK PERMATA', signBg: 'green'},
   w1416868060: {n: 'Hotel Cemara Wahid Hasyim', H: 14, fl: 4, style: 'hotel', wall: 'cream', trim: 'clay', accent: 'clay', roof: 'plant', face: [0.02, -1], sign: 'HOTEL CEMARA'},
@@ -87,7 +86,23 @@ export const MIDRISE = {
   w380531358: {n: 'The Harvest Cakes', H: 10.5, fl: 3, style: 'grid', wall: 'white', trim: 'wood', accent: 'wood', roof: 'plant', face: [0.03, -1], sign: 'THE HARVEST', t: 'gold'},
   w483591597: {n: 'Sego Gandul Khas Pati', H: 7, fl: 2, style: 'ribbon', wall: 'cream', trim: 'clay', accent: 'green', roof: 'terra', face: [0.99, -0.15], sign: 'SEGO GANDUL', signBg: 'green'},
 };
-export const RUSUN = ['w484874633', 'w658653979', 'w658653980', 'w658653981', 'w658653982', 'w658653983', 'w658653984', 'w658653986', 'w658653987', 'w658653989', 'w658653990', 'w658653991', 'w658653992', 'w658653993'];
+// Pairs of roofs around an open slot, NOT the building numbers. Perumnas
+// counted eight low-rise blocks in October 2026. The two shorter northern
+// footprints are an inferred pair; don't give them invented numbers.
+// https://www.antaranews.com/berita/5792193/perumnas-gandeng-igs-jajaki-pengembangan-hunian-mbr-di-kebon-kacang
+export const KACANG_PAIRS = [
+  ['w484874633','w658653979'], ['w658653980','w658653981'],
+  ['w658653982','w658653983'], ['w658653984','w658653986'],
+  ['w658653987','w658653989'], ['w658653990','w658653991'],
+  ['w658653993','w658653992'], ['w484874636','w484874635'],
+];
+export const RUSUN = KACANG_PAIRS.flat();
+export const KACANG_HALL = 'w484874634', KACANG_PAVILION = 'w155106910';
+export const KACANG_RIDGE = 13.2;
+const westOfCideng = (x,z) => (
+  (z >= 472 && z < 641 && x > -678 && x < -579 && z < 965 + x * .53) ||
+  (z >= 426 && z < 472 && x > -653 && x < -586)
+);
 export const SHOPS = {
   w155112985: {n: 'Ruko Jaksa', H: 10.5, face: [0.98, 0.2], units: [{c: 'cream', h: 10.8, roof: 'zinc', awn: 'blue', open: 1}, {c: 'yellow', h: 10.8, roof: 'flat', awn: 'red'}, {c: 'green', h: 10.8, roof: 'flat', awn: 'tile', open: 1}, {c: 'grey', h: 10.8, roof: 'terra', awn: 'yellow'}]},
   w485252928: {n: 'Ruko Jaksa', H: 10.5, face: [0.97, 0.24], units: [{c: 'white', h: 10.5, roof: 'flat', awn: 'green'}, {c: 'cream', h: 10.8, roof: 'flat', awn: 'red', open: 1}, {c: 'yellow', h: 10.8, roof: 'terra', awn: 'tile'}, {c: 'green', h: 10.8, roof: 'terra', awn: 'yellow', open: 1}]},
@@ -165,7 +180,15 @@ export const SABANG_CURATION = Object.fromEntries([
   ...Object.entries(MIDRISE).map(([id, d]) => [id, id === 'w495324477'
     ? { ...row(d.n, d.H, type(d), 'Oria Hotel 8 lantai; massa menara exact 35 m (OSM height pada building:part w1416868055) + aneks exact 11 m, menggantikan estimasi levels 28/30.4 m. Tingkat kolam belum terverifikasi.'), hs: 0, heightSource: 'exact_osm_height' }
     : row(d.n, d.H, type(d), NOTE)]),
-  ...RUSUN.map(id => [id, row('Rusun Kebon Kacang', 13.2, 'apartments', 'Rumah susun Perumnas, diresmikan 1981.')]),
+  ...RUSUN.map((id,i) => [id, {
+    ...row(i<14 ? 'Rusun Kebon Kacang · Jl. Kebon Kacang XI' : 'Hunian · Kebon Kacang XI',
+      KACANG_RIDGE, 'apartments', i<14
+        ? 'Sayap hunian Perumnas. Empat lantai menurut warga; tinggi dan detail atap perkiraan.'
+        : 'Pasangan sayap lebih pendek di utara. Fungsi serta tinggi perkiraan dari pola tapak dan atap, nomor blok belum terverifikasi.'),
+    lv:4,
+  }]),
+  [KACANG_HALL, {...row('Balai RW 01 · Kebon Kacang',7.8,'community_group_office','Dua lantai menurut OSM; atap merah di sisi jalan. Fasad perkiraan.'),lv:2}],
+  [KACANG_PAVILION, {...row('PAUD Stroberi',5.7,'kindergarten','Nama sesuai peta. Atap merah di batas hijau selatan. Tinggi dan fasad perkiraan.'),lv:1}],
   ...Object.entries(SHOPS).map(([id, d]) => [id, row(d.n, d.H, 'commercial', NOTE)]),
 ]);
 export const ZONES = [{ x: [-335, 380], z: [-55, 680] }, { x: [-1000, -560], z: [-40, 680] }, { x: [-20, 380], z: [-115, -55] }];
@@ -173,7 +196,7 @@ export const ZONES = [{ x: [-335, 380], z: [-55, 680] }, { x: [-1000, -560], z: 
 const MEDIAN = [[-205, -80], [-5, 345], [540, 640]];
 const r2 = v => +v.toFixed(2);
 /* Street rows, block greenery and alley life; everything is checked against carriageways and walls */
-export function planSabang(roads, blds, lots, sideAprons = []) {
+export function planSabang(roads, blds, lots, sideAprons = [], channels = []) {
   const streets = planMallStreets(roads, blds, lots, ZONES), alley = [], K = clearance(roads, blds, { x: [-1000, 380], z: [-260, 680] }), median = [];
   for (const [z0, z1] of MEDIAN) for (let z = z0; z < z1; z += 5.4) {
     let x = 0, d = 0; for (let t = -508; t <= -480; t += 0.5) { const q = Math.min(K.road(t, z), K.road(t, z - 2.4), K.road(t, z + 2.4)); if (q > d) { d = q; x = t; } }
@@ -183,6 +206,9 @@ export function planSabang(roads, blds, lots, sideAprons = []) {
     if (!/^(living_street|residential|service)$/.test(r.c || '')) continue;
     for (let s = 1; s < r.l.length; s++) { const a = r.l[s - 1], b = r.l[s], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!L) continue; const tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L; for (let d = 4; d < L - 2; d += 11) for (const side of [-1, 1]) { const o = r.w / 2 + 0.5, x = r2(a[0] + tx * d - tz * side * o), z = r2(a[1] + tz * d + tx * side * o); if (!ZONES.some(Z => x > Z.x[0] && x < Z.x[1] && z > Z.z[0] && z < Z.z[1]) || lots.some(W => inPoly(W, x, z))) continue; if (K.road(x, z) > 0.25 && K.bld(x, z) > 0.55) alley.push([x, z, r2(Math.atan2(tz, tx)), alley.length]); } }
   }
+  // Resident galleries, planted courts and bays now have their own siting.
+  for (const key of Object.keys(streets)) streets[key] = streets[key].filter(([x,z])=>!westOfCideng(x,z));
+  for (let i=alley.length-1;i>=0;i--) if(westOfCideng(alley[i][0],alley[i][1])) alley.splice(i,1);
   // Keep the south-side doors, parking aisles and planted forecourts on
   // Jalan Sunda clear of a second automatic bed or tree across the entrance.
   for (const key of Object.keys(streets)) streets[key] = streets[key].filter(([x,z]) =>
@@ -191,6 +217,16 @@ export function planSabang(roads, blds, lots, sideAprons = []) {
   // Later corridor fill must not cover the Theresia doorstep or yard.
   if (sideAprons.length) for (const key of Object.keys(streets)) {
     streets[key] = streets[key].filter(([x,z]) => !sideAprons.some(ring => inPoly(ring,x,z)));
+  }
+  // This runs before vegetation's water hash. Reuse the polyline clearance
+  // solver against both mapped Cideng reaches, including half-channel width.
+  // Filter after seeding so the rest of the district keeps its layout.
+  if (channels.length) {
+    const bankGap = clearance(channels, [], { x: [-1000,380], z: [-260,680] }).road;
+    const extent = { trees: .85, hedges: 2.55, beds: 2.25, parterres: 3.3 }; // incl. bench offset
+    for (const [key, pad] of Object.entries(extent))
+      streets[key] = streets[key].filter(([x,z]) => bankGap(x,z) > pad);
+    return { K, streets, alley: alley.filter(([x,z]) => bankGap(x,z) > 1.6), median };
   }
   return { K, streets, alley, median };
 }

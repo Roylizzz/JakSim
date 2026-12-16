@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { computeWallAlignedOBB, PLINTH_EMBED_Y } from '../arch/tectonic-kernel.js';
+import { putProfiledHipRoof } from './tectonic-grammar.js';
 import { put3DText } from './text-3d.js';
 
 // Plaza BII and Bawaslu face each other across the Thamrin axis. +v always
@@ -186,40 +187,105 @@ function ballot({ put, f }, m, u, v, y) {
   face(m.red,[[-.4,1.9],[.16,1.9],[.43,2.61],[-.13,2.61]]);
 }
 
+// The street face is a detached GRC sun screen. Keep the actual openings
+// between the fins (also in depth, shadows and picking), not a box texture.
+// Three full screens and one half screen leave the roof gallery exposed.
+function grcWrap({ block }, m) {
+  const u = 31.87, v = 8.42;
+  const bottom = 3.92, dy = 3.7, top = bottom + dy * 3.5;
+  for (let j=0; j<4; ++j) {
+    const y = bottom + j*dy;
+    block(m.orange, 0, 0, y-.09, 64.08, .2, 17.20);
+    // Separate the ring courses from the orange spandrel caps.
+    const n = j===3 ? 6 : 12;
+    for (let i=1; i<=n; ++i) {
+      if (j<3 && i===n) continue;
+      const yy = y + i*dy/12;
+      for (const side of [-1,1]) {
+        block(m.cream, 0, side*v, yy, 63.96, .102, .24);
+        block(m.cream, side*u, 0, yy, .24, .102, 16.62);
+      }
+    }
+  }
+  // Coarser than the real vent blocks at diorama scale. Continuous vertical
+  // webs avoid emitting a separate solid for each of several thousand cells.
+  for (const side of [-1,1]) {
+    for (let k=-40; k<=40; k++)
+      block(m.cream, k*(u/40), side*(v-.04), bottom, .126, top-bottom+.08, .22);
+    for (let k=-10; k<=10; k++)
+      block(m.cream, side*(u-.04), k*(v/11), bottom, .22, top-bottom+.08, .126);
+  }
+}
+
 export function buildBawaslu(ctx, b, m) {
   const s = site(ctx,b,false);
-  const { block, letters } = s;
-  // Eight occupied storeys, including the recessed colonnade level. Keep
-  // the landing inside the east wall, clear of the narrow Thamrin walk.
+  const { block, f, letters } = s;
+  // LMAN 2023 p. 2: five occupied floors (including ground) + roof. The
+  // old model gave it eight, the raw OSM estimate ten. Height is inferred.
   block(m.stone, 0,0,PLINTH_EMBED_Y,64.78,.29,18.2);
-  block(m.dark, 0,-1.63,.11,63,4.34,13.9);
+  block(m.dark, 0,-1.03,.10,62.4,3.82,12.7);
   door(s,m,0,5.32,3.17);
-  for (let i=-5; i<=5; i++) {
-    if (i !== 0) block(m.cream, i*6,7.7,.1,.91,4.42,1.28);
+  block(m.metal, 0,7.86,.10,8.4,.075,2.4);
+  for (const side of [-1,1]) {
+    for (let i=1;i<=5;i++)
+      block(m.cream, side*i*6,7.45,.10,.82,3.8,1.06);
+    // Light pickets on the street edge without crossing the center walk.
+    block(m.stone,side*18.15,8.78,PLINTH_EMBED_Y,27.0,.52,.28);
+    for (const y of [.49,1.76]) block(m.metal,side*18.15,8.75,y,27,.09,.08);
+    for (let i=0;i<=84;i++) {
+      const h = 1.68 + .13*Math.cos(i*Math.PI/6);
+      block(m.metal,side*(4.76+.318*i),8.8,.32,.124,h,.135);
+    }
   }
-  block(m.dark, 0,0,4.36,63.36,25.43,15.91);
-  for (let i=0;i<8;i++) block(m.cream, 0,0,4.33+i*3.51,64.12,.93,17.72);
-  // Deep grid with thin paired ribs. The north end is blind and the badge
-  // replaces the upper grid rather than intersecting window bars.
-  block(m.cream,26.6,7.94,4.48,10.72,25.3,1.97);
-  for (let i=0;i<=26;i++) {
-    const x = -31.66 + i*2.03;
-    const h = i>=18 && i<26 ? 20.99 : 25.14;
-    block(m.cream,x,8.2,4.54,.41,h,1.54);
-    if (i < 26) for (const dx of [.72,1.32])
-      block(m.metal,x+dx,8.03,4.51,.095,h,.33);
-    block(m.granite,x,-8.24,4.45,.42,25.11,1.05);
+  block(m.dark, 0,0,3.81,62.2,11.20,15.2);
+  // One recessed upper storey with deep bays and a projected soffit.
+  block(m.cream, 0,0,14.99,62.2,1.25,14.68);
+  block(m.dark, 0,0,16.18,62,2.42,14.3);
+  for (const side of [-1,1]) {
+    for (let i=-5;i<=5;i++) {
+      block(m.cream, i*6.1,side*7.58,15,.34,3.74,1.4);
+      block(m.cream, i*6.1,side*7.78,18.26,.35,.43,1.7);
+    }
+    for (let i=-9;i<=9;i++)
+      block(m.metal, i*3.08, side*7.17,16.18,.11,2.5,.16);
   }
-  for (const x of [-31.82,31.82]) block(m.cream,x,0,4.53,.78,25.06,17.91);
-  block(m.white,12.54,8.33,25.4,16.88,4.28,1.25);
-  ballot(s,m,6.4,8.955,26.06);
-  letters(m.charcoal,'BAWASLU',14.08,8.955,26.73,1.74,.16);
-  block(m.charcoal,0,0,29.7,61.5,1.08,15.89);
-  block(m.cream,0,0,30.69,64.76,.66,18.21);
-  block(m.deck,0,0,31.33,63.91,.1,17.39);
-  s.curb(m.cream,[[-32.19,-8.98],[32.19,-8.98],[32.19,8.98],[-32.19,8.98]],31.35,.43);
-  block(m.cream,0,-.55,31.41,33.21,3.1,9.26);
-  block(m.dark,0,4.11,32.08,30.8,1.56,.12);
-  for (let k=-5;k<=5;k++) block(m.cream,3*k,4.18,31.98,.36,1.78,.16);
-  block(m.white,0,-.55,34.47,33.85,.53,9.93);
+  grcWrap(s,m);
+  // Relief and letters mounted on the screen itself, not a blind sign box.
+  ballot(s,m,-6.7,8.565,11.8);
+  letters(m.charcoal,'BAWASLU',1.52,8.575,12.4,1.86,.19);
+  // Northern end of the east elevation carries an information display.
+  // Model the cabinet and dormant panel, not a dated campaign.
+  block(m.charcoal,21.6,8.69,9.7,9.12,5.1,.49);
+  block(m.dark,21.6,8.965,9.97,8.64,4.58,.105);
+  // Orthophoto: one shallow, pale green hipped roof the length of the host.
+  block(m.cream,0,0,18.54,64.43,.28,18.01);
+  putProfiledHipRoof(ctx.LMK, ctx.LK, {roof:m.zinc, soffit:m.orange}, f,
+    -31.75,31.75,-8.55,8.55,19.00,2.56,b.fid,{eaveOut:.52});
+}
+
+// The slender, notched neighbour is not a generic shop with a planted roof.
+// Keep its own FID, short return and court-facing openings. No tenant claim.
+export function buildBawasluNeighbour(ctx, b, m) {
+  const { put, block, curb } = site(ctx,b,false);
+  const plate = (mat,d,lo,hi) => put(mat,ctx.ext([ctx.LK.safeInset(b.ring,d)],lo,hi));
+  plate(m.stone,.06,PLINTH_EMBED_Y,.18);
+  plate(m.dark,.93,.16,3.55);
+  plate(m.dark,.72,3.47,17.12);
+  for (let j=0;j<5;j++) {
+    const y=3.46*(j+1);
+    plate(m.cream,.10,y-.44,y);
+    if (j<4) plate(m.white,.21,y-.07,y+.57);
+  }
+  for(let i=-6;i<=6;i++) {
+    block(m.cream,3.56*i,4.90,.15,.60,17.1,.77);
+    if(i>-6) block(m.cream,3.56*i,-4.90,.15,.58,17.1,.58);
+  }
+  // Projected roof ends follow the notch in the recorded OSM outline.
+  plate(m.metal,.18,17.24,17.38);
+  put(m.white,ctx.LK.hollowParapet(b.ring,17.25,17.88,-.14,.24));
+  block(m.cream,4.55,-.5,17.36,30.1,.58,5.58);
+  block(m.deck,4.55,-.5,17.91,29.86,.09,5.19);
+  curb(m.stone,[[-10.54,-3.34],[19.64,-3.34],[19.64,2.34],[-10.54,2.34]],17.93,.24);
+  block(m.white,0,2.89,17.36,42.4,.85,2.7);
+  block(m.cream,0,2.89,18.16,42.72,.19,3.02);
 }

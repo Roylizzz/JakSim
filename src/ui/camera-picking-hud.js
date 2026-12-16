@@ -974,7 +974,7 @@ function setDayMode(v) {
 if ($('#daym')) bindSegments(ctx, '#daym', setDayMode);
 function setEventMode(v) {
   CITY_SCHED.eventMode = String(v || 'none');
-  if (CITY_SCHED.eventMode === 'ramadan' && (ENV.hour < 16.0 || ENV.hour > 21.0)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 17.85; timeEl.value = ENV.hour; }
+  if (CITY_SCHED.eventMode === 'ramadan') { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 17.0; timeEl.value = ENV.hour; }
   else if (CITY_SCHED.eventMode === 'lebaran' && (ENV.hour < 6.0 || ENV.hour > 9.0)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 7.25; timeEl.value = ENV.hour; }
   else if ((CITY_SCHED.eventMode === 'gbk_match' || CITY_SCHED.eventMode === 'gbk_concert') && (ENV.hour < 16.5 || ENV.hour > 22.5)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 18.25; timeEl.value = ENV.hour; }
   else if (CITY_SCHED.eventMode === 'sat_nightlife' && (ENV.hour > 3.0 && ENV.hour < 19.0)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 20.5; timeEl.value = ENV.hour; }

@@ -9,6 +9,18 @@ const WORKS = new Map([
   ['ov_cedbd09085','medium'],
 ]);
 
+// Two machine-detected roof strips across the Topas/Lippo edge. Keep the
+// measured traces; their use as open shelters and clearance are estimates.
+// Do not replace any future tagged, surveyed or relocated building.
+export function isTopasServiceRoof(r,q) {
+  return (r.id==='ov_2913bfd7d1'||r.id==='ov_a575c3fa79') &&
+    !r.n && !r.lm && !r.t && !r.lv && r.h===4.2 && r.hs===2 && r.rf===1 &&
+    r.cf==='low' && r.prov?.source==='overture' && !r.prov.osmSourceId &&
+    r.heightSource==='missing_procedural_estimate' && r.r?.length===1 &&
+    r.r[0].length===8 && r.r[0].every((v,i)=>i%2
+      ? v*q>=582.5 && v*q<=586.5 : v*q>=-542.5 && v*q<=-529);
+}
+
 export function isCidengWorksiteFill(r) {
   if (r.id==='w492893121') {
     // 2017 building=yes. The 10.5 m storey stack was a guess. 2025 imagery

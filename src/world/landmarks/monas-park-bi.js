@@ -1,3 +1,4 @@
+import { buildBiNorthWing, buildBiStrips, buildBiCrownTower, buildBaitulIhsan } from './bi-campus-frame.js';
 import { saptaExterior, indosatExterior, merdekaExterior, foldedRoof, frontage } from './sapta-pesona.js';
 import { buildBiRoofGroup } from './bi-south-gardens.js';
 import { useBiRoofGroup } from './thamrin-precinct-plan.js';
@@ -60,13 +61,13 @@ export const MONAS_RING_CURATION = {
   w499205077: { n: 'Bank Indonesia · Gedung Utama (Thamrin)', h: 24, st: 3, t: 'bank', own: true, note: 'Gedung Utama Bank Indonesia (Jl. M.H. Thamrin No. 2): gedung karya Friedrich Silaban, diresmikan 1963. Kisi peneduh beton dan atap perisai. Bentuk deretan atap rendah di sisi taman merupakan perkiraan citra udara.' },
   r9117609:   { n: 'Kompleks Bank Indonesia & OJK · Podium & Kubah Geodesik', h: 16, st: 3, t: 'commercial', own: true, note: 'Podium penghubung & Kubah Geodesik Kaca-Putih OJK Bank Indonesia (Ø42 m) di antara Menara Sjafrudin Prawiranegara & Menara Radius Prawiro.' },
   w655649067: { n: 'Bank Indonesia · Menara Sjafrudin Prawiranegara', h: 112, st: 3, t: 'office', own: true, note: 'Menara Sjafrudin Prawiranegara (25 lantai, 112 m, Kompleks BI–OJK): fasad granit krem-abu bertingkat asimetris membungkus kaca biru langit reflektif & mahkota rangka baja miring putih bergaya atap Nusantara.' },
-  w655649064: { n: 'OJK · Menara Radius Prawiro', h: 104, st: 3, t: 'office', own: true, note: 'Gedung OJK Menara Radius Prawiro (24 lantai, 104 m, Kompleks BI–OJK): menara kembar granit krem-abu & kaca biru langit bermahkota rangka baja putih berventilasi.' },
-  w28715606:  { n: 'Perpustakaan Bank Indonesia & Gedung Tipikal', h: 56, st: 3, t: 'office', own: true, note: 'Gedung Tipikal & Perpustakaan Bank Indonesia (15 lantai, Kompleks BI Thamrin): fasad granit krem-abu terpadu dengan pita kaca biru reflektif.' },
-  w492941902: { n: 'Bank Indonesia · Gedung C', h: 32, st: 3, t: 'office', own: true, note: 'Gedung C Kompleks Kantor Pusat Bank Indonesia (Jl. Budi Kemuliaan).' },
-  w655649074: { n: 'Bank Indonesia · Gedung D', h: 32, st: 3, t: 'office', own: true, note: 'Gedung D Kompleks Kantor Pusat Bank Indonesia (sisi barat Jl. Budi Kemuliaan).' },
-  w655649062: { n: 'Bank Indonesia · Gedung Arsip & Ekspedisi', h: 26, st: 3, t: 'office', own: true, note: 'Gedung Arsip & Ekspedisi Kompleks Bank Indonesia Thamrin.' },
-  w497570565: { n: 'Gedung A OJK · Kompleks Bank Indonesia', h: 20, st: 3, t: 'office', own: true, note: 'Gedung A Otoritas Jasa Keuangan (OJK) di sisi barat daya kompleks Bank Indonesia.' },
-  w497570484: { n: 'Masjid Baitul Ihsan · Bank Indonesia', h: 18, st: 3, t: 'mosque', own: true, note: 'Masjid Baitul Ihsan Kompleks Bank Indonesia: masjid modern Jakarta beratap piramida bertingkat patina hijau-tembaga & menara putih ramping.' },
+  w655649064: { n: 'OJK · Menara Radius Prawiro', h: 104, lv:25, st: 3, t: 'office', own: true, note: 'Menara Radius Prawiro, salah satu Menara Kembar BI (1997). Fasad kisi batu dan kaca biru di bawah mahkota rangka putih; tinggi perkiraan.' },
+  w28715606: { n: 'Bank Indonesia · Gedung Tipikal', h: 58.8, lv: 17, st: 3, t: 'office', own: true, note: 'Gedung Tipikal rancangan Zainuddin Kartadiwira: keramik krem muda dan jendela pita sempit. Tinggi hasil interpretasi foto.' },
+  w492941902: { n: 'Bank Indonesia · Gedung C', h: 35.4, lv: 10, st: 3, t: 'office', own: true, note: 'Gedung C karya PRW Architects, berbeda tinggi kisi dari Gedung D. Atap limasan gelap dengan jalusi. Tinggi perkiraan.' },
+  w655649074: { n: 'Bank Indonesia · Gedung D', h: 35.4, lv: 10, st: 3, t: 'office', own: true, note: 'Gedung D karya Ciriajasa. Kolom fasad menerus, bidang kaca tengah dan jalusi mendukung atap limasan gelap. Tinggi perkiraan.' },
+  w655649062: { n: 'Bank Indonesia · Gedung Arsip & Ekspedisi', h: 27.86, lv: 8, st: 3, t: 'office', own: true, note: 'Bangunan 1987 dengan dinding berlapis, jendela pita sempit, dan atap datar. Tinggi perkiraan.' },
+  w497570565: { n: 'Bank Indonesia · Gedung Sayap Taman', h: 20.45, st: 3, t: 'office', own: true, note: 'Tapak silang di sisi barat daya taman BI. Sebutan deskriptif; penomoran resmi bangunan belum terverifikasi.' },
+  w497570484: { n: 'Masjid Baitul Ihsan · Bank Indonesia', h: 20.9, st: 3, t: 'mosque', own: true, note: 'Masjid karya Ir. Karnaya dengan kubah utama berpola biru-krem, dua kubah kecil dan satu menara. Tinggi serta posisi detail merupakan perkiraan dari foto luar.' },
 
   /* ---- SW GATEWAY: INDOSAT HQ, SAPTA PESONA & MENARA MERDEKA ---- */
   w121716527: { n: 'Kantor Pusat Indosat Ooredoo Hutchison (KPPTI)', h: 115, lv: 25, st: 3, t: 'office', own: true, note: 'Kantor pusat Indosat, 25 lantai. Fasad kaca gelap berkolom putih, mahkota berkisi dan paviliun segi delapan.' },
@@ -572,89 +573,15 @@ export function initMonasParkAndBI(ctx) {
     LMK.put(lampLM,        cyl(dCx, dCz, yTop + 1.0, 0.45, 2.8, 2.2, 16), fid);
   });
 
-  /* B3) TWIN TOWERS BANK INDONESIA & OJK:
-         - Menara Sjafrudin Prawiranegara (w655649067, 112m): Bank Indonesia HQ tower + REAL official Bank Indonesia logo!
-         - Menara Radius Prawiro (w655649064, 104m): OJK HQ tower differentiated with crimson-silver crown accent trim +
-           REAL OFFICIAL OJK RED SWOOPING-ARC LOGO (`ojk.png`) on East (Thamrin) & North (Monas) + street totem! */
+  /* B3) BI's original twin towers: independently stepped stone faces, blue glass and native white roof structures.
+     Do not copy the unrelated Lapangan Banteng OJK fascia or its logos onto these towers. */
   const matOjkRed = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0xb61c24, roughness: 0.36, metalness: 0.16 }), 'ojkRedTrim', { scale: 0.42, wetK: 0.18 });
-  const buildBITwinTower = (id, H, isOJK) => {
-    addDet(id, ({ r, fid, ring, o, cx, cz, scaleR }) => {
-      const uSpan = o.u1 - o.u0, vSpan = o.v1 - o.v0;
-      const uMid = (o.u0 + o.u1) * 0.5, vMid = (o.v0 + o.v1) * 0.5;
-      /* Full-height reflective sky-blue curtain-wall inner shaft */
-      LMK.put(matBiBlueGls, ext([scaleR(ring, 0.975)], 14, H - 9.5), fid);
-      /* 3 stepped postmodern light-granite articulated cladding tiers (bi_twins2.jpg + ojk_bi_0.jpg!) */
-      LMK.put(matBiGranite, ext([scaleR(ring, 1.005)], 0, 26), fid);
-      LMK.put(matBiGranite, ext([scaleR(ring, 0.996)], 26, H * 0.58), fid);
-      if (isOJK) {
-        /* Distinct OJK crimson-silver podium cornice & mid-tower accent collar differentiating Radius Prawiro from BI! */
-        LMK.put(matOjkRed, ext([scaleR(ring, 1.012)], 25.4, 26.5), fid);
-        LMK.put(matOjkRed, ext([scaleR(ring, 1.004)], H * 0.58 - 0.5, H * 0.58 + 0.5), fid);
-      }
-      /* Asymmetric stepped upper stone corner piers exposing wide sky-blue glass crown on upper 6 floors! */
-      const hGlassTop = H - 9.5;
-      for (const su of [-1, 1]) {
-        const pierH = su < 0 ? H * 0.78 : H * 0.72;
-        LMK.put(matBiGranite, box(o, uMid + su * (uSpan * 0.34), vMid, 24, uSpan * 0.28, pierH - 24, vSpan * 0.98), fid);
-      }
-      /* Rhythmic granite horizontal window grid + vertical pilasters across lower & mid facade */
-      for (const e of edges(ring, 12)) {
-        const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-        const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-        for (let y = 18; y < H * 0.74; y += 3.85) {
-          LMK.put(matBiGranite, box(e.fr, e.l * 0.5, -0.26 * outS, y, e.l + 0.2, 1.25, 0.42), fid);
-        }
-        for (let s = 2.4; s < e.l - 1.8; s += 3.6) {
-          LMK.put(matBiGranite, box(e.fr, s, -0.32 * outS, 16, 0.56, H * 0.62 - 16, 0.52), fid);
-        }
-      }
-      /* Upper cornice collar + iconic WHITE ALUMINUM LATTICE-TRUSS PITCHED ROOF CROWN (ojk_bi_0.jpg!) */
-      LMK.put(matWhiteClean, box(o, uMid, vMid, hGlassTop, uSpan * 0.98, 1.4, vSpan * 0.96), fid);
-      LMK.put(matAluLight,   hipBox(o, uMid, vMid, hGlassTop + 1.4, uSpan * 0.94, vSpan * 0.92, 5.4), fid);
-      for (let du = -uSpan * 0.42; du <= uSpan * 0.42; du += 3.2) {
-        LMK.put(matWhiteClean, box(o, uMid + du, vMid - vSpan * 0.46, hGlassTop + 0.6, 0.32, 3.2, 0.48), fid);
-        LMK.put(matWhiteClean, box(o, uMid + du, vMid + vSpan * 0.46, hGlassTop + 0.6, 0.32, 3.2, 0.48), fid);
-      }
-      LMK.put(matWhiteClean, box(o, uMid, vMid, hGlassTop + 5.8, uSpan * 0.44, 3.4, vSpan * 0.36), fid);
-      LMK.put(matDarkCharc,  box(o, uMid, vMid, hGlassTop + 6.4, uSpan * 0.45, 2.2, vSpan * 0.32), fid);
-      for (let du = -uSpan * 0.19; du <= uSpan * 0.19; du += 2.2) {
-        LMK.put(matWhiteClean, box(o, uMid + du, vMid, hGlassTop + 6.2, 0.24, 2.8, vSpan * 0.38), fid);
-      }
-      /* REAL OFFICIAL BRANDING: OJK red swooping-arc logo vs Bank Indonesia blue emblem on East (Thamrin) & North (Monas)! */
-      const sMat = isOJK
-        ? mkOfficialLogoMat(ctx, 'ojk', {
-            mode: 'fascia', bg: '#f8f7f5', accent: '#b81d24', border: '#c9c4bc',
-            wPx: 1024, hPx: 380, glowCol: 'vec3(1.0, 0.94, 0.94)', nightGain: 1.85,
-          })
-        : mkOfficialLogoMat(ctx, 'bank-indonesia', {
-            mode: 'fascia', bg: '#f6f7fa', accent: '#123e7a', border: '#d4a63a',
-            wPx: 1024, hPx: 300, glowCol: 'vec3(0.94, 0.98, 1.0)', nightGain: 1.70,
-          });
-      const signH = isOJK ? 6.0 : 4.6;
-      const rCrown = scaleR(ring, 0.975);
-      const rPod = scaleR(ring, 1.005);
-      const mE = mountLogoFlushOnRing(ctx, rCrown, cx, cz, 1, 0, hGlassTop - 3.6, 22, signH, sMat, {
-        minL: 12, backing: { mat: matWhiteClean, fid }, label: isOJK ? 'OJK_Crown_E' : 'BI_Crown_E',
-      });
-      const eNCheck = pickFacingEdge(rCrown, cx, cz, 0, -1, 12);
-      if (eNCheck && (!mE || Math.hypot(eNCheck.mx - mE.edge.mx, eNCheck.mz - mE.edge.mz) > 2)) {
-        mountLogoFlushOnRing(ctx, rCrown, cx, cz, 0, -1, hGlassTop - 3.6, 22, signH, sMat, {
-          minL: 12, backing: { mat: matWhiteClean, fid }, label: isOJK ? 'OJK_Crown_N' : 'BI_Crown_N',
-        });
-      }
-      if (isOJK) {
-        const sOjkGate = mkOfficialLogoMat(ctx, 'ojk', {
-          mode: 'fascia', bg: '#f8f7f5', accent: '#b81d24',
-          wPx: 768, hPx: 320, glowCol: 'vec3(1.0, 0.94, 0.94)', nightGain: 1.80,
-        });
-        mountLogoFlushOnRing(ctx, rPod, cx, cz, 1, 0, 18.5, 17, 5.0, sOjkGate, {
-          minL: 12, off: 0.62, backing: { mat: matOjkRed, fid }, label: 'OJK_Gate_E',
-        });
-      }
-    });
+  const biCampus = {
+    pedestal:matAndesite, stone:matBiGranite, glass:matBiBlueGls, trim:matAluLight,
+    roof:matBiRoof, greenRoof:matBiMosqueGn, dark:matDarkCharc,
   };
-  buildBITwinTower('w655649067', 112, false);
-  buildBITwinTower('w655649064', 104, true);
+  addDet('w655649067', site=>buildBiCrownTower(ctx,site,biCampus,112,false));
+  addDet('w655649064', site=>buildBiCrownTower(ctx,site,biCampus,104,true));
 
   /* B3B) LAPANGAN BANTENG TIMUR: OJK GEDUNG SOEMITRO DJOJOHADIKUSUMO (w120555910, 52m) & KEMENKO PEREKONOMIAN (w28705674, 36m)
           1:1 ojk.go.id architecture: 3 wrap-around horizontal crown bands symbolizing OJK's 3-5-9 motto + real OJK & Kemenkeu logos! */
@@ -708,52 +635,16 @@ export function initMonasParkAndBI(ctx) {
     });
   });
 
-  /* B4) UNIFIED BI–OJK CAMPUS WINGS (Tipikal BI, Gedung C, D, Arsip, Gedung A OJK) & MASJID BAITUL IHSAN */
-  const buildBICampusWing = (id, H) => {
-    addDet(id, ({ r, fid, ring, o, cx, cz, scaleR }) => {
-      LMK.put(matAndesite,  ext([scaleR(ring, 1.005)], 0, 2.2), fid);
-      LMK.put(matBiBlueGls, ext([scaleR(ring, 0.980)], 2.2, H - 1.6), fid);
-      for (let y = 2.2; y < H - 1.6; y += 3.8) {
-        LMK.put(matBiGranite, ext([scaleR(ring, 1.002)], y, y + 1.85), fid);
-      }
-      LMK.put(matWhiteClean, ext([scaleR(ring, 1.010)], H - 1.6, H), fid);
-      for (const e of edges(ring, 14)) {
-        const mx = (e.a[0] + e.b[0]) * 0.5, mz = (e.a[1] + e.b[1]) * 0.5;
-        const outS = ((mx - cx) * e.n[0] + (mz - cz) * e.n[1] >= 0) ? 1 : -1;
-        for (let s = 3.0; s < e.l - 2.0; s += 5.2) {
-          LMK.put(matBiGranite, box(e.fr, s, -0.26 * outS, 2.2, 0.62, H - 3.6, 0.45), fid);
-        }
-      }
-      /* Polygon-exact dark-slate setback parapet & mechanical crown (zero overhang on L/concave footprints!) */
-      const roofIn = (insetRing && insetRing(ring, 2.2)) || scaleR(ring, 0.88);
-      LMK.put(matBiRoof, ext([roofIn], H, H + 2.4), fid);
-    });
-  };
-  buildBICampusWing('w28715606', 56);
-  buildBICampusWing('w492941902', 32);
-  buildBICampusWing('w655649074', 32);
-  buildBICampusWing('w655649062', 26);
-  buildBICampusWing('w497570565', 20);
-
-  /* Masjid Baitul Ihsan Bank Indonesia (w497570484): tiered copper-green pyramidal roof + tall white minaret! */
-  addDet('w497570484', ({ r, fid, ring, o, cx, cz, scaleR }) => {
-    const uS = o.u1 - o.u0, vS = o.v1 - o.v0, uM = (o.u0 + o.u1) * 0.5, vM = (o.v0 + o.v1) * 0.5;
-    LMK.put(matBiGranite,  ext([scaleR(ring, 1.002)], 0, 2.0), fid);
-    LMK.put(matBiBlueGls,  ext([scaleR(ring, 0.945)], 2.0, 9.5), fid);
-    LMK.put(matWhiteClean, ext([scaleR(ring, 0.965)], 2.0, 3.8), fid);
-    LMK.put(matWhiteClean, ext([scaleR(ring, 0.965)], 7.6, 9.5), fid);
-    /* 2-tier traditional Nusantara copper-green pyramidal mosque roof + gold finial */
-    const s1 = Math.min(uS, vS) * 0.88;
-    LMK.put(matBiMosqueGn, hipBox(o, uM, vM, 9.5, s1, s1, 5.2), fid);
-    LMK.put(matWhiteClean, box(o, uM, vM, 14.2, s1 * 0.44, 1.4, s1 * 0.44), fid);
-    LMK.put(matBiMosqueGn, hipBox(o, uM, vM, 15.6, s1 * 0.50, s1 * 0.50, 4.6), fid);
-    LMK.put(goldM, cyl(cx, cz, 20.0, 3.2, 0.22, 0.06, 8), fid);
-    /* Slender white cylindrical minaret at NE corner */
-    const [mx, mz] = o.P(o.u1 - 4.0, o.v0 + 4.0);
-    LMK.put(matWhiteClean, cyl(mx, mz, 0, 32, 1.55, 1.15, 12), fid);
-    LMK.put(matBiMosqueGn, cyl(mx, mz, 32, 3.8, 1.65, 0.12, 12), fid);
-    LMK.put(goldM, new THREE.SphereGeometry(0.45, 8, 6).translate(mx, 36.1, mz), fid);
-  });
+  /* B4) Separate roof profiles for the western bank campus. */
+  addDet('w28715606',site=>buildBiStrips(ctx,site,biCampus,'tipikal'));
+  addDet('w492941902',site=>buildBiNorthWing(ctx,site,biCampus,false));
+  addDet('w655649074',site=>buildBiNorthWing(ctx,site,biCampus,true));
+  addDet('w655649062',site=>buildBiStrips(ctx,site,biCampus,'arsek'));
+  addDet('w497570565',site=>buildBiStrips(ctx,site,biCampus,'garden'));
+  const matVerandaBluBi=archSolidPBR(new THREE.MeshStandardMaterial({color:0x316a9f,roughness:.53,metalness:.11}), 'biDomePattern', {scale:.46,wetK:.18});
+  addDet('w497570484',site=>buildBaitulIhsan(ctx,site,{
+    ...biCampus, stone:matWhiteClean, dome:matBiTrav, blue:matVerandaBluBi,
+  }));
 
   /* ============================================================================
      PART C: SW GATEWAY TRIO (INDOSAT HQ + SAPTA PESONA + MENARA MERDEKA)

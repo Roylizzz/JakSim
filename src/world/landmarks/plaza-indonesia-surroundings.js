@@ -1,3 +1,5 @@
+import { planPlazaSalehRoad } from '../streetscape/plaza-saleh-road.js';
+import { createRoadCorridorIndex } from '../road-corridor-intel.js';
 import * as THREE from 'three';
 import { buildThamrinVerge } from './plaza-indonesia-gardens.js';
 import { createGroundGrammar } from './ground-grammar.js';
@@ -15,8 +17,8 @@ import { put3DText } from './text-3d.js';
         - w483368910 & w483368913 Kebon Kacang 30 commercial/boarding blocks (balconies, sun-hoods, roof tanks)
         - w492693079, w1554473068 & w483407271 Thamrin East / Menteng modernist annexes
      2) VERIFIED Apr 2025 Street View Jl. H.M. Saleh Ishak / Kebon Kacang Raya Streetscape:
-        - Continuous center median white trapezoidal precast planter-boxes with clipped shrubs on kanstin bases
-        - Green painted bike-lane strips (`jalur sepeda`) + dashed white markings along both carriageways
+        - Separated precast median aligned to the live roads; no planter roots in traffic
+        - Single painted surface on the native carriageway
         - Terracotta-cream patterned sidewalks, yellow tactile paving, black-yellow curb bollards,
           cascade hedge screens, twin-banner poles, curved white tensile GI north parking canopies,
           and compact flowering street trees (strictly road/building cleared!)
@@ -300,76 +302,34 @@ export function initPlazaIndonesiaSurroundings(ctx) {
     });
   }
 
-  /* ==========================================================================
-     2) JL. H.M. SALEH ISHAK / KEBON KACANG RAYA FULL CORRIDOR STREETSCAPE
-        VERIFIED 1:1 from Apr 2025 Street View (step_44_shot_3, step_44_shot_4, step_52_shot_3):
-        - Continuous white trapezoidal precast concrete planter-boxes along exact dual-carriageway median
-        - Green painted bike lanes (`jalur sepeda`) + dashed white markings on both carriageways (y = 0.415 m)
-        - Terracotta-red & cream sidewalks, yellow tactile paving, black-yellow curb bollards,
-          black twin-banner street poles, Grand Indonesia north curved tensile parking shade canopies!
-     ========================================================================== */
+  // Saleh Ishak. Asphalt and road markings are owned by the ground pass.
+  // Sample the edge fit after the live road widths have been resolved. The
+  // precast median occupies only the physical gap, never road depth.
   {
-    const medianPts = [[-726.0, 1184.0], [-688.0, 1186.2], [-641.8, 1192.5], [-587.5, 1198.8]];
-    for (let i = 0; i < medianPts.length - 1; i++) {
-      const a = medianPts[i], b = medianPts[i + 1];
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
-      const fM = frame(a[0], a[1], ang);
-      // Black-and-white striped kanstin median curb spine (proud of 0.400 m tertiary road!)
-      for (let s = 0.6; s < len - 0.6; s += 1.2) {
-        const isDark = Math.floor(s / 1.2) % 2 === 0;
-        LMK.put(isDark ? matDarkSteel : matCream, box(fM, s, 0, 0.36, 1.18, 0.20, 0.96), -1);
+    const index=ctx.roadIntel ?? createRoadCorridorIndex(ROADS||[]);
+    const clearance=(x,z)=>index.minGroundEdgeClearance(x,z,{driveOnly:true,maxDist:8});
+    const plan=planPlazaSalehRoad(ROADS||[],clearance);
+    for(const {x,z,ang,w,len} of plan.barriers){
+      const profile=new THREE.Shape([[-w*.5,-.25],[w*.5,-.25],[w*.5,.12],[w*.24,.36],
+        [w*.16,.69],[-w*.16,.69],[-w*.24,.36],[-w*.5,.12]].map(([x,y])=>new THREE.Vector2(x,y)));
+      const g=new THREE.ExtrudeGeometry(profile,{curveSegments:1,bevelEnabled:false,depth:len});
+      g.translate(0,0,-len*.5).rotateY(Math.PI*.5-ang).translate(x,.225,z);
+      LMK.put(matTrav,g,-1);
+    }
+    for(const {x,z,ang,len} of plan.tactile){
+      LMK.put(matTactileYel,box(frame(x,z,ang),0,0,.248,len-.02,.017,.28),-1);
+    }
+    for(let i=0;i<plan.sections.length;i+=14){
+      const {x,wn,ws,s,n,ang}=plan.sections[i];
+      for(const z of [wn-1.88,ws+1.88]){
+        if(!isSpotClear(x,z,2.2,1.35))continue;
+        ctx.state.EXTRA_TREES.push([x,z,4,.78,.40,2]);
       }
-      // Trapezoidal precast white concrete planter-boxes with clipped green shrubs (every 2.45 m!)
-      for (let s = 1.6; s < len - 1.6; s += 2.45) {
-        LMK.put(matCream,       box(fM, s, 0, 0.54, 1.72, 0.56, 0.84), -1);
-        LMK.put(matTrav,        box(fM, s, 0, 1.08, 1.82, 0.08, 0.92), -1);
-        LMK.put(gg.matSoilMulch,box(fM, s, 0, 1.04, 1.52, 0.12, 0.64), -1);
-        const [sx, sz] = fM.P(s, 0);
-        const h = h2(sx, sz);
-        window.__EXTRA_SHRUBS.push([
-          sx, 1.12, sz, ang + h * 1.2, 1.15, 0.68 + h * 0.20, 0.72,
-          ...(h > 0.85 ? [0.76, 0.22, 0.24] : [0.15, 0.48, 0.17]),
-        ]);
-      }
-      // Green bike-lane strips (`jalur sepeda`) snapped strictly onto outer asphalt edges of both carriageways (y = 0.415 m)
-      for (const sd of [-1, 1]) {
-        const vLane = sd * 4.65;
-        LMK.put(matBikeGrn, box(fM, len * 0.5, vLane, 0.412, len - 1.2, 0.018, 1.12), -1);
-        for (let ds = 1.4; ds < len - 1.4; ds += 3.2) {
-          LMK.put(matCream, box(fM, ds, vLane - sd * 0.60, 0.416, 1.40, 0.014, 0.12), -1);
-        }
-      }
-      // Sidewalk yellow tactile strips, black-yellow curb bollards, twin-banner street poles & compact tabebuya trees!
-      for (const sd of [-1, 1]) {
-        const vSw = sd * 6.45;
-        LMK.put(matTactileYel, box(fM, len * 0.5, vSw, 0.414, len - 2.4, 0.016, 0.32), -1);
-        for (let s = 3.0; s < len - 2.5; s += 4.8) {
-          const [bx, bz] = fM.P(s, sd * 6.05);
-          if (!isSpotClear(bx, bz, 0.9, 0.15)) continue;
-          // Black-and-yellow Jakarta pedestrian curb bollard
-          LMK.put(matDarkSteel, cyl(bx, bz, 0.38, 0.78, 0.085, 0.095, 8), -1);
-          LMK.put(matTactileYel, cyl(bx, bz, 0.94, 0.14, 0.092, 0.092, 8), -1);
-        }
-        // Black twin-banner street poles along Plaza Indonesia north sidewalk (sd = -1)
-        if (sd === -1) {
-          for (let s = 8.0; s < len - 6.0; s += 16.5) {
-            const [px, pz] = fM.P(s, sd * 6.85);
-            if (!isSpotClear(px, pz, 1.0, 0.2)) continue;
-            LMK.put(matDarkSteel, cyl(px, pz, 0.38, 4.6, 0.08, 0.10, 8), -1);
-            LMK.put(matBronze, box(fM, s - 0.62, sd * 6.85, 2.05, 0.96, 1.85, 0.07), -1);
-            LMK.put(matBronze, box(fM, s + 0.62, sd * 6.85, 2.05, 0.96, 1.85, 0.07), -1);
-            LMK.put(matLampGlow, box(fM, s, sd * 6.65, 4.78, 0.58, 0.12, 0.24), -1);
-          }
-        }
-        // Compact yellow-blooming tabebuya sidewalk trees (strictly clear of buildings & carriageways!)
-        for (let s = 6.5; s < len - 5.0; s += 15.0) {
-          const [tx, tz] = fM.P(s, sd * 8.25);
-          if (isSpotClear(tx, tz, 2.2, 0.9)) {
-            ctx.state.EXTRA_TREES.push([tx, tz, 4, 0.78, 0.4, 2]);
-          }
-        }
-      }
+      if(i%28 || !isSpotClear(x,wn-1.36,1.0,.72))continue;
+      const z=wn-1.36, f=frame(x,z,ang);
+      LMK.put(matDarkSteel,cyl(x,z,.23,4.6,.08,.10,8),-1);
+      for(const u of [-.62,.62]) LMK.put(matBronze,box(f,u,0,1.89,.96,1.85,.07),-1);
+      LMK.put(matLampGlow,box(f,0,.20,4.63,.58,.12,.24),-1);
     }
   }
 

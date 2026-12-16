@@ -43,6 +43,8 @@ import { initKatedralIstiqlalHI } from './world/landmarks/katedral-istiqlal-hi.j
 import { initBantengWave1 } from './world/landmarks/banteng-wave1.js';
 import { initSharedLandmarkPalette } from './world/landmarks/shared-palette.js';
 import { initMonasHeroCore, initMonasHIPlazas } from './world/landmarks/monas-hi-plazas.js';
+import { initAplJpo } from './world/streetscape/apl-jpo.js';
+import { initTubunPublic } from './world/streetscape/ks-tubun-public.js';
 import { initVegetationAndBakes } from './world/vegetation/trees-wind-bakes.js';
 import { initTraffic } from './sim/traffic.js';
 import { createWorldContext } from './sim/world-context.js';
@@ -636,6 +638,8 @@ async function boot() {
 
   const tailStage1Tasks = [
     ['monasHIPlazas', () => initMonasHIPlazas(ctx)],
+    ['aplJpo', () => initAplJpo(ctx)],
+    ['ksTubunPublic', () => initTubunPublic(ctx)],
     ['lmkFlushStage1', async () => {
       if (ctx.LMK?.bins?.size) {
         if (ctx.LMK.flushAsync) await ctx.LMK.flushAsync(yieldFrame);
@@ -662,7 +666,7 @@ async function boot() {
   ];
 
   (async () => {
-    const _MESH_TASKS = new Set(['lmkFlushStage1', 'monasHIPlazas', 'streetFurniture', 'transitDecor', 'trainsPedsLife']);
+    const _MESH_TASKS = new Set(['lmkFlushStage1', 'monasHIPlazas', 'aplJpo', 'streetFurniture', 'transitDecor', 'trainsPedsLife']);
     const _BUDGET_MS = mLite ? 10 : 12;
     ctx.state.stage1Active = true;
     await yieldFrame();

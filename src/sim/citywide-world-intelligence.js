@@ -1599,7 +1599,7 @@ export function planCitizenNextActivity(agent, registry, wCtx, rand01 = 0.5) {
    TransJakarta poly/OBB/disc + All 13+ Underground/Elevated MRT/KRL/LRT + Crosswalks)
    ============================================================================ */
 
-function _addPolylineChain(nav, pts, yStart, yEnd, yfn, layer, kind, name, meta, maxHopM = 48) {
+function _addPolylineChain(nav, pts, yStart, yEnd, yfn, layer, kind, name, meta, maxHopM = 48, exact = false) {
   if (!pts || pts.length < 2) return [];
   const addedIds = [];
   let totalL = 0;
@@ -1629,7 +1629,7 @@ function _addPolylineChain(nav, pts, yStart, yEnd, yfn, layer, kind, name, meta,
       const pz = a[1] + (b[1] - a[1]) * u;
       const sHere = sAccum + segLen * u;
       sinceLastNode += segLen / steps;
-      if ((isLast && st === steps) || sinceLastNode >= maxHopM || (steps === 1 && segLen >= 18)) {
+      if (((exact || isLast) && st === steps) || sinceLastNode >= maxHopM || (steps === 1 && segLen >= 18)) {
         const nid = nav.addNode(px, sampleY(sHere), pz, layer, kind, name, meta);
         nav.addEdge(prevId, nid, kind, true, kind === 'crosswalk' ? 1.15 : 1.0, meta);
         addedIds.push(nid);
@@ -1863,7 +1863,7 @@ function _ingestGraphElements(nav, stats, {
     const kind = isJpo ? 'jpo' : isKali ? 'bridge' : isUnder ? 'underpass' : isService ? 'service' : isKampung ? 'alley' : 'footway';
     const meta = isJpo ? { jpoId: r.id || `jpo_${i}`, osmId: r.id || '' } : { osmId: r.id || '' };
 
-    const ids = _addPolylineChain(nav, pts, y0, y1, rd.yfn || null, layer, kind, r.n || '', meta, isJpo ? 28 : 48);
+    const ids = _addPolylineChain(nav, pts, y0, y1, rd.yfn || null, layer, kind, r.n || '', meta, isJpo ? 28 : 48, r._walkExact);
     /* Underpass ramp portals connect back up to ground sidewalks at both ends if near ground */
     if (isUnder && ids.length >= 2) {
       const p0 = pts[0], p1 = pts[pts.length - 1];

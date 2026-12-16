@@ -1,3 +1,4 @@
+import { sarinahLanding, SARINAH_JPO } from './sarinah-jpo.js';
 import { MRT_PORTAL_NODES } from './mrt-portals-plan.js';
 
 // Section limits along the atlas (+z south), not hard-coded parallel curbs.
@@ -141,6 +142,12 @@ export function thamrinVerge(ctx) {
       // Extend the existing 2.1 m shader-paved footway inland. Keep that
       // tactile band and kerb visible and do not cap service-road mouths.
       const spans=[], slabs=Math.ceil((to-from)/4);
+      // Between Topas' frontage lane and Thamrin a coarse 70 cm step
+      // discards almost the entire planting strip. Fit a flush grate here.
+      const topas=sign<0 && from===491;
+      const civic=sign<0 && (from===399 || from===436);
+      const flush=topas || civic;
+      const step=flush ? .08 : .7, pad=flush ? .12 : .68;
       for (let j=0;j<slabs;j++) {
         const a=from+(to-from)*j/slabs, b=from+(to-from)*(j+1)/slabs;
         const x0=edge(a), x1=edge(b);
@@ -148,12 +155,17 @@ export function thamrinVerge(ctx) {
         let d=depth;
         for (let k=0;k<=6;k++) {
           const x=x0+(x1-x0)*k/6, z=a+(b-a)*k/6;
-          for (let u=2.1;u<=d+.35;u+=.7) {
-            if (road(x+sign*u,z,.68,true) || building(x+sign*u,z,.68)
-                || reserved(x+sign*u,z,.68)) { d=u-.5; break; }
+          for (let u=2.1;u<=d+(flush ? 0 : .35);u+=step) {
+            if (road(x+sign*u,z,pad,true) || building(x+sign*u,z,pad)
+                // The civic walk reservation is for street furniture.
+                // Continue paving under that walk, not into a driveway.
+                || (reserved(x+sign*u,z,pad) &&
+                  !(civic && ctx.thamrinFrontage?.onPath?.(x+sign*u,z,pad)))) {
+              d=u-(flush ? step : .5); break;
+            }
           }
         }
-        if (d>2.55) {
+        if (d>(flush ? 2.13 : 2.55)) {
           aprons.push([[x0+sign*1.99,a],[x0+sign*d,a],[x1+sign*d,b],[x1+sign*1.99,b]]);
           spans.push({a,b,x0,x1,d});
         }
@@ -175,6 +187,19 @@ export function thamrinVerge(ctx) {
           start=end;
         }
         return false;
+      }
+      if (flush) {
+        // Narrow planted gaps outside the Bawaslu fence and between the
+        // Topas service loop and arterial. Check the final tree system's
+        // 62 cm trunk margin as well as support for the visible grate.
+        const sites=topas ? [512,521,530,538,558] : from===399 ? [403,413] : [441];
+        for (const z of sites) {
+          const x=edge(z)-(topas?2.59:3.35), halfX=.295, halfZ=.59;
+          if (Number.isFinite(x) && !road(x,z,.62,true) && !ctx.thamrinFrontage?.treeConflict?.(x,z)
+              && available(x,z,halfX,halfZ) && supported(x,z,halfX,halfZ))
+            placed.push({x,z,halfX,halfZ,sign,idx:z,kind:'tree',narrow:true,grate:true,civic});
+        }
+        continue;
       }
       const narrow=depth<5, n=Math.max(1,Math.round((to-from)/(narrow?15:17)));
       const pitch=(to-from)/n;
@@ -203,6 +228,25 @@ export function thamrinVerge(ctx) {
         if (i%3===1 || n===1) slot('bin',z+.235*pitch,.4,.61,index);
         if (i%2===0) slot('lamp',z+.345*pitch,.33,.34,index);
       }
+    }
+    // Two short, estimated service covers back onto Lippo's private
+    // loop. Keep a walk to the mapped footway; do not join car lanes.
+    const hasCover=id=>ctx.REC?.b?.some(b=>b.id===id&&!b.n&&
+      (b.t==='roof'||(!b.t&&b.cf==='low'&&b.heightSource==='missing_procedural_estimate')));
+    if(hasCover('ov_2913bfd7d1') && hasCover('ov_a575c3fa79') &&
+        ctx.ROADS?.some(({r})=>r.id==='w537312091')) {
+      const coverWalk=[[-543,586.57],[-529,586.57],[-529,583.59],[-524.39,583.59],[-524.5,588.59],[-543,588.59]];
+      if(coverWalk.every(([x,z])=>!road(x,z,.39,true)))aprons.push(coverWalk);
+    }
+    // Continue the two raised pavements to the actual stair feet. No
+    // furniture in the transfer area and no second JPO or routing graph.
+    if (ctx.ROADS?.some(({r})=>r.id===SARINAH_JPO)) for (const sign of [-1,1]) {
+      const {foot:[x,z]}=sarinahLanding(sign>0,0);
+      const a=z-3.4, b=z+.72, end=x+sign*1.34;
+      const curb=s=>sign<0 ? profile(s)?.left : profile(s)?.right;
+      const c=curb(a), d=curb(b);
+      if (c==null || d==null || sign*(end-c)<2.1 || sign*(end-d)<2.1) continue;
+      aprons.push([[c+sign*1.99,a],[end,a],[end,b],[d+sign*1.99,b]]);
     }
     return placed;
   }

@@ -237,7 +237,7 @@ void main() {
     vec2 local=vec2(p.x,clipTop>.5 ? p.y : top)+lens.displacement;
     vec2 minUv=vec2(0.,clipTop>.5 ? (clipTop+.5)/size.y : 0.);
     vec2 loc=clamp(local/size,minUv,vec2(1.));
-    ink=texture(panel,loc);
+    ink=textureLod(panel,loc,0.);
     ink=focusInk(ink,loc,lens,clipTop>.5 ? clipTop : 0.);
     float cut=lens.exposure*smoothstep(-.65,.65,edge);
     ink=coatGlass(ink,loc,lens,sweepColor,clipTop>.5 ? clipTop : 0.)*cut;
@@ -253,7 +253,10 @@ function panelStyles() {
     for (const rule of rules) {
       if (rule.type === CSSRule.MEDIA_RULE) {
         if (matchMedia(rule.conditionText).matches) read(rule.cssRules);
-      } else if (rule.type === CSSRule.STYLE_RULE) css += rule.cssText;
+      } else if (rule.type === CSSRule.STYLE_RULE) {
+        // Strip empty pending-substitution longhands (e.g. `font-family: ;`) if a browser ever emits them.
+        css += rule.cssText.replace(/[a-z-]+:\s*;\s*/gi, '');
+      }
     }
   }
   for (const sheet of document.styleSheets) {
@@ -263,35 +266,109 @@ function panelStyles() {
 }
 
 // An SVG image cannot reach the page's web fonts, so the capture fell back to
-// a heavier system face and the text jumped at the handoff. Inline ALL 3 HUD
-// faces once (latin subset, font-display:block) as data URLs so glyphs never swap.
+// a heavier system face and the text jumped at the handoff. Deduplicate by WOFF2
+// URL so all 3 HUD faces (Bricolage Grotesque, Instrument Sans, JetBrains Mono)
+// inline once as quoted data URLs in ~180KB instead of 7 duplicate fetches (~350KB).
 let hudFonts = null, hudFontCss = null;
 const fontReadyListeners = new Set();
 function embedHudFonts() {
   if (hudFonts) return hudFonts;
   const href = document.getElementById?.('gfonts')?.href;
-  if (!href || typeof fetch !== 'function') hudFontCss = '';
-  hudFonts = hudFontCss === '' ? Promise.resolve('') : fetch(href)
+  if (!href || typeof fetch !== 'function') {
+    hudFontCss = '';
+    return Promise.resolve('');
+  }
+  hudFonts = fetch(href)
     .then(r => r.ok ? r.text() : '')
-    .then(css => Promise.all((css.match(/@font-face\s*{[^}]*}/g) || [])
-      .filter(b => /Instrument Sans|Bricolage Grotesque|JetBrains Mono/.test(b) && /unicode-range:\s*U\+0000-00FF/.test(b))
-      .map(async block => {
+    .then(async css => {
+      const blocks = (css.match(/@font-face\s*{[^}]*}/g) || [])
+        .filter(b => /Instrument Sans|Bricolage Grotesque|JetBrains Mono/.test(b) && /unicode-range:\s*U\+0000-00FF/.test(b));
+      // Group by (font-family + WOFF2 URL) so variable fonts returned as 4 separate weight
+      // blocks are fetched and base64-inlined ONCE with their merged weight range.
+      const byUrl = new Map();
+      for (const block of blocks) {
+        const fam = block.match(/font-family:\s*([^;]+)/)?.[1]?.trim();
         const url = block.match(/url\((https:[^)]+)\)/)?.[1];
-        if (!url) return '';
+        if (!fam || !url) continue;
+        const wNums = (block.match(/font-weight:\s*([^;]+)/)?.[1] || '400').match(/\d+/g)?.map(Number) || [400];
+        const ur = block.match(/unicode-range:\s*([^;]+)/)?.[1]?.trim() || '';
+        const key = `${fam}|${url}`;
+        const prev = byUrl.get(key);
+        if (prev) {
+          prev.minW = Math.min(prev.minW, ...wNums);
+          prev.maxW = Math.max(prev.maxW, ...wNums);
+        } else {
+          byUrl.set(key, { fam, url, minW: Math.min(...wNums), maxW: Math.max(...wNums), ur });
+        }
+      }
+      const inlined = await Promise.all([...byUrl.values()].map(async ({ fam, url, minW, maxW, ur }) => {
         const blob = await (await fetch(url)).blob();
         const data = await new Promise((ok, no) => {
           const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(blob);
         });
-        return block.replace(/font-display:\s*swap/g, 'font-display:block').replace(url, data);
-      })))
-    .then(blocks => blocks.join(''))
+        const wDecl = minW === maxW ? String(minW) : `${minW} ${maxW}`;
+        const urDecl = ur ? `unicode-range:${ur};` : '';
+        return `@font-face{font-family:${fam};font-style:normal;font-weight:${wDecl};font-stretch:100%;src:url("${data}") format("woff2");${urDecl}}`;
+      }));
+      return inlined.join('');
+    })
     .catch(() => '')
+    // Embedding alone is not proof: an SVG image document loads data: fonts on its own
+    // schedule (WebKit/WKWebView rasterises the first decode with the fallback face).
+    // Publish the CSS only once a rasterised probe proves the faces are live.
+    .then(async css => (css && await primeSvgFonts(css)) ? css : '')
     .then(css => {
-      hudFontCss = css;
-      for (const cb of fontReadyListeners) { try { cb(); } catch {} }
+      if (css) {
+        hudFontCss = css;
+        for (const cb of fontReadyListeners) { try { cb(); } catch {} }
+      } else {
+        // Transient failure: allow a later retry, never publish a half-ready state.
+        hudFonts = null;
+      }
       return css;
     });
   return hudFonts;
+}
+const hudFontsConfigured = () => !!document.getElementById?.('gfonts')?.href;
+
+// Rasterise each HUD face next to a serif reference inside a foreignObject SVG and
+// compare pixels. Identical rows mean the image engine still uses the fallback.
+const PROBE_FACES = ['Bricolage Grotesque', 'Instrument Sans', 'JetBrains Mono'];
+async function rasterRows(fontCss, families) {
+  const W = 260, rowH = 34, H = rowH * families.length;
+  const rows = families.map(f => `<div style="height:${rowH}px;white-space:nowrap;font:600 24px/${rowH}px ${f};color:#000">Disasters gaR 0123</div>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs><style type="text/css"><![CDATA[${fontCss.replace(/\]\]>/g, ']]&gt;')}]]></style></defs><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="margin:0">${rows}</div></foreignObject></svg>`;
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  await img.decode();
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  if (!g?.getImageData) return null;
+  g.drawImage(img, 0, 0);
+  const out = [];
+  for (let i = 0; i < families.length; i++) out.push(g.getImageData(0, i * rowH, W, rowH).data);
+  return out;
+}
+function rowsDiffer(a, b) {
+  let n = 0;
+  for (let i = 3; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 24 && ++n > 40) return true;
+  return false;
+}
+export async function primeSvgFonts(fontCss, attempts = 10, gapMs = 70) {
+  if (typeof Image !== 'function' || typeof document?.createElement !== 'function') return true;
+  try {
+    for (let a = 0; a < attempts; a++) {
+      const rows = await rasterRows(fontCss, ['serif', ...PROBE_FACES.map(f => `'${f}',serif`)]);
+      if (!rows) return true;
+      const [ref, ...faces] = rows;
+      if (faces.every(r => rowsDiffer(r, ref))) return true;
+      await new Promise(ok => setTimeout(ok, gapMs));
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
 
 async function snapshot(node, rect, css, ratio, choicePulse = false) {
@@ -317,6 +394,30 @@ async function snapshot(node, rect, css, ratio, choicePulse = false) {
     img.style.borderRadius = '7px';
     map.replaceWith(img);
   }
+  // Lock exact live computed typography (Bricolage Grotesque / Instrument Sans / JetBrains Mono,
+  // optical sizing, weight, line-height, letter-spacing) directly onto every text-bearing element
+  // so <foreignObject> can NEVER diverge from the finalized live DOM via CSSOM or cascade quirks.
+  if (typeof getComputedStyle === 'function') {
+    const TYPE_SEL = 'button,h2,span,b,#clock,#phaseTxt,#disaster-status';
+    const liveTypo = node.querySelectorAll?.(TYPE_SEL) || [];
+    const copyTypo = copy.querySelectorAll?.(TYPE_SEL) || [];
+    if (liveTypo.length && liveTypo.length === copyTypo.length) {
+      for (let i = 0; i < liveTypo.length; i++) {
+        const src = liveTypo[i], dst = copyTypo[i];
+        if (!dst?.style) continue;
+        const look = getComputedStyle(src);
+        if (look.fontFamily) dst.style.fontFamily = look.fontFamily;
+        if (look.fontSize) dst.style.fontSize = look.fontSize;
+        if (look.fontWeight) dst.style.fontWeight = look.fontWeight;
+        if (look.fontStyle && look.fontStyle !== 'normal') dst.style.fontStyle = look.fontStyle;
+        if (look.lineHeight) dst.style.lineHeight = look.lineHeight;
+        if (look.letterSpacing && look.letterSpacing !== 'normal') dst.style.letterSpacing = look.letterSpacing;
+        if (look.fontOpticalSizing) dst.style.fontOpticalSizing = look.fontOpticalSizing;
+        if (look.fontVariantNumeric && look.fontVariantNumeric !== 'normal') dst.style.fontVariantNumeric = look.fontVariantNumeric;
+        if (look.textTransform && look.textTransform !== 'none') dst.style.textTransform = look.textTransform;
+      }
+    }
+  }
   if (choicePulse) {
     // The SVG clone has no hover/focus state. Capture the current painted
     // buttons so the switch to the GPU never changes their resting look.
@@ -331,12 +432,14 @@ async function snapshot(node, rect, css, ratio, choicePulse = false) {
     });
   }
   // Cloned synchronously above: waiting here never captures a later state.
+  // Allow enough time on a cold first click for the 3 deduplicated WOFF2 files so Bricolage Grotesque never swaps to system fallback.
   const pending = embedHudFonts();
-  const fonts = hudFontCss ?? await Promise.race([pending, new Promise(ok => setTimeout(() => ok(''), 400))]);
+  const fonts = hudFontCss || (!hudFontsConfigured() ? '' : await Promise.race([pending, new Promise(ok => setTimeout(() => ok(''), 1500))]));
   // Mirror :root tokens onto #node.id so custom properties (--menu, --sans, --mono)
   // resolve identically inside <foreignObject> across Chromium & WebKit.
   const safeCss = css.replace(/:root\b/g, `:root,#${node.id}`);
-  const fullCss = (fonts || '') + safeCss + `
+  const style = document.createElement('style');
+  style.textContent = safeCss + `
     *{animation:none!important;transition:none!important;backdrop-filter:none!important}
     #${node.id}{position:relative!important;inset:auto!important;width:${rect.width}px!important;
       height:${rect.height}px!important;color:var(--ink);font:14px/1.4 var(--sans);-webkit-font-smoothing:antialiased;max-width:none!important;max-height:none!important;opacity:1!important;filter:none!important;clip-path:none!important;-webkit-clip-path:none!important}
@@ -345,24 +448,21 @@ async function snapshot(node, rect, css, ratio, choicePulse = false) {
     button{transform:none!important}
     #${node.id}{overflow:hidden!important}
     *{scrollbar-width:none!important}`;
+  if (typeof copy.prepend === 'function') copy.prepend(style);
   const w = Math.round(rect.width*ratio), h = Math.round(rect.height*ratio);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${rect.width} ${rect.height}"><style><![CDATA[${fullCss.replace(/\]\]>/g, ']]&gt;')}]]></style><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(copy)}</foreignObject></svg>`;
+  // Register deduplicated @font-face ONCE in <svg><defs><style> ahead of <foreignObject>
+  // (half the SVG payload, parsed by SVGImage before <foreignObject> lays out a single glyph).
+  const svgDefs = fonts ? `<defs><style type="text/css"><![CDATA[${fonts.replace(/\]\]>/g, ']]&gt;')}]]></style></defs>` : '';
+  // Always use data:image/svg+xml (never blob: URL, which can taint 2D canvas -> WebGL texImage2D SecurityError!).
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${rect.width} ${rect.height}">${svgDefs}<foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(copy)}</foreignObject></svg>`;
   const image = new Image();
-  let objUrl = null;
-  if (typeof Blob === 'function' && typeof URL?.createObjectURL === 'function') {
-    objUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
-    image.src = objUrl;
-  } else {
-    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-  }
-  try {
-    await image.decode();
-  } finally {
-    if (objUrl) URL.revokeObjectURL(objUrl);
-  }
+  image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  await image.decode();
   const bitmap = document.createElement('canvas');
   bitmap.width=w; bitmap.height=h;
   bitmap.getContext('2d').drawImage(image,0,0);
+  // Only a bitmap rasterised with the proven HUD faces may be cached or reused as a hold frame.
+  bitmap._fonted = !!fonts || !hudFontsConfigured();
   return bitmap;
 }
 
@@ -404,7 +504,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
   const reduced = matchMedia('(prefers-reduced-motion:reduce)');
   let show=1, open=Number(!initialFold), goalShow=show, goalOpen=open;
   let rowsOnly=false, rowMaterial, visibilityMaterial, sheet=null, choice=null, choicePoint=null, from=null;
-  let clipTop=0, sweepDir=1, targetCacheKey=null, revealStartedAt=0;
+  let clipTop=0, sweepDir=1, targetCacheKey=null;
   let holdPanel=null, warmTimer=0;
   const snapCache=new Map();
   let version=0, pending=false, failed=false, watchdog=0, panels=[];
@@ -412,12 +512,12 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
   let start=0, fromShow, fromOpen, duration, ratio, bufW, bufH, tri, uniforms;
   const viewport=new THREE.Vector4(), scissor=new THREE.Vector4();
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
-  // Warm inlined HUD faces as soon as page fonts finish loading (and clear any pre-font snapshots).
-  const onFontsReady = () => { snapCache.clear(); ctx.warmHudSheet?.(dock, 'city'); };
+  // Warm inlined HUD faces immediately on init so Bricolage Grotesque is ready before the first click.
+  const onFontsReady = () => { snapCache.clear(); ctx.warmHudSheet?.(dock, 'city', 60); };
   fontReadyListeners.add(onFontsReady);
-  const warm=setTimeout(embedHudFonts, 120);
+  embedHudFonts();
   if (document.fonts?.ready?.then) document.fonts.ready.then(() => { if (!scope.disposed) embedHudFonts(); });
-  scope.trackCleanup(()=>{ clearTimeout(warm); clearTimeout(warmTimer); fontReadyListeners.delete(onFontsReady); });
+  scope.trackCleanup(()=>{ clearTimeout(warmTimer); fontReadyListeners.delete(onFontsReady); });
 
   function clearHold() {
     if (!holdPanel) return;
@@ -438,7 +538,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     sheet?.classList.remove('liquid-sheet','liquid-body');
     sheet?.style?.removeProperty?.('--liquid-clip-y');
     sheet=choice=choicePoint=from=null;
-    clipTop=0; sweepDir=1; targetCacheKey=null; revealStartedAt=0;
+    clipTop=0; sweepDir=1; targetCacheKey=null;
     show=goalShow; open=goalOpen;
     if (!scope.disposed) commit();
     document.body.classList.remove('liquid-active','liquid-mini');
@@ -515,25 +615,40 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     if (node === dock && key === 'city') {
       const wx = node.querySelector('#wx button[aria-pressed="true"]')?.dataset?.v ?? '';
       const sc = node.querySelector('#schedLbl')?.textContent ?? '';
+      const ss = node.querySelector('#schedSub')?.textContent ?? '';
       const pj = node.querySelector('#pjb')?.getAttribute('aria-pressed') ?? '';
+      const pjl = node.querySelector('#pjLbl')?.textContent ?? '';
       const cl = node.querySelector('#celb')?.getAttribute('aria-pressed') ?? '';
+      const cll = node.querySelector('#celLbl')?.textContent ?? '';
       const lb = node.querySelector('#lbls')?.getAttribute('aria-pressed') ?? '';
+      const hv = node.querySelector('#hovb')?.getAttribute('aria-pressed') ?? '';
       const wn = node.querySelector('#windb')?.getAttribute('aria-pressed') ?? '';
       const au = node.querySelector('#audiob')?.getAttribute('aria-pressed') ?? '';
-      stateSig = `|${wx}|${sc}|${pj}|${cl}|${lb}|${wn}|${au}`;
+      stateSig = `|${wx}|${sc}|${ss}|${pj}:${pjl}|${cl}:${cll}|${lb}|${hv}|${wn}|${au}`;
+    } else if (node === dock && key.startsWith('dis:')) {
+      // Include live #disaster-status text so initial "Preparing simulation…" never poisons the cache
+      // once sim.prepare() resolves to "Click or tap the map to launch".
+      const st = node.querySelector('#disaster-status')?.textContent ?? '';
+      stateSig = `|${st}`;
     }
     return `${node.id}|${key}${stateSig}|${Math.round(rect.width)}x${Math.round(rect.height)}|${r.toFixed(2)}`;
   }
+  function pageFontsReady() {
+    if (!hudFontsConfigured()) return true;
+    const root = document.documentElement;
+    return !root?.classList?.contains || root.classList.contains('fonts-ok');
+  }
   function cachePut(k, bmp) {
     if (!k || !bmp) return;
-    // Never cache a fallback-font bitmap before Google Fonts finished embedding!
-    if (document.getElementById?.('gfonts')?.href && !hudFontCss) return;
+    // Never cache a fallback-face or pre-fonts-ok bitmap: it would replay the wrong font on later switches.
+    if (hudFontsConfigured() && (!bmp._fonted || !pageFontsReady())) return;
     if (snapCache.size >= 24) snapCache.delete(snapCache.keys().next().value);
     snapCache.set(k, bmp);
   }
   function snapRatioFor(isBody) {
     const r = renderer?.getPixelRatio ? renderer.getPixelRatio() : 1;
-    return isBody ? Math.min(2, r) : Math.min(1.5, r);
+    const dpr = typeof window !== 'undefined' && window.devicePixelRatio ? window.devicePixelRatio : r;
+    return isBody ? Math.min(2, Math.max(r, dpr)) : Math.min(1.5, Math.max(r, dpr));
   }
 
   async function prepare(token) {
@@ -563,11 +678,9 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
         return snapshot(p.node,p.rect,css,snapRatio,!!choice).then(bmp=>{ cachePut(ck,bmp); return bmp; });
       })]);
     if(token!==version) return;
-    // Cold-cache anti-jump guard: if there was NO synchronous hold frame and the browser
-    // already painted the mutated DOM for >2 frames (>36ms), skip rewinding backwards!
-    if (isBody && !holdPanel && !choice && revealStartedAt && (performance.now() - revealStartedAt) > 36) {
-      return stop();
-    }
+    // A fallback-face snapshot would visibly swap the type mid-sweep. Hand straight
+    // back to the live DOM (which already renders Bricolage Grotesque) instead.
+    if (hudFontsConfigured() && [old, ...images].some(b => b && b._fonted === false)) return stop();
     if(!tri) init();
     // Both gestures composite display-encoded snapshots rather than scene light.
     const accent=getComputedStyle(sheet || dock).getPropertyValue('--lime').trim() || '#c9f23b';
@@ -763,7 +876,8 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     if (pending) return;
     pending=true;
     const token=++version;
-    prepare(token).catch(error=>{ if(token===version) fail(error); });
+    // Transient snapshot decode failures should stop only this transition, never permanently brick WebGL transitions.
+    prepare(token).catch(error=>{ if(token===version) { console.warn('[HUD] Liquid snapshot skipped', error); stop(); } });
   }
 
   // A temporary sheet occupies the dock's slot. Share the compositor and
@@ -777,7 +891,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     if (!node || !available()) return;
     warmTimer=setTimeout(()=>{
       if (scope.disposed || pending || panels.length || !node.offsetWidth || node.classList.contains('collapsed')) return;
-      if (document.getElementById?.('gfonts')?.href && !hudFontCss) return;
+      if (hudFontsConfigured() && (!hudFontCss || !pageFontsReady())) return;
       const rect=node.getBoundingClientRect();
       const snapRatio=snapRatioFor(true);
       const ck=cacheKeyFor(node,cacheKey,rect,snapRatio);
@@ -823,7 +937,6 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     targetCacheKey=opts?.cacheKey||null;
     rowsOnly=!!choice;
     show=0;
-    revealStartedAt=performance.now();
     // Synchronously lock the outgoing bitmap onto GPU before the browser paints a single
     // frame of the mutated DOM (eliminates the 1-3 frame flash/jump race condition!).
     if (!pressed && clipTop > .5 && outgoing?.syncBitmap && outgoing.rect) {
