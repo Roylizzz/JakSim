@@ -86,8 +86,8 @@ test('Human Rig Geometry: indexed 2-bone skinned mesh fits tri/vert budgets, <=1
   const verts = geo.attributes.position.count;
   const tris = geo.index.count / 3;
 
-  assert.ok(tris >= 420 && tris <= 500, `expected 420..500 tris, got ${tris}`);
-  assert.ok(verts >= 320 && verts <= 360, `expected 320..360 shared verts, got ${verts}`);
+  assert.ok(tris >= 600 && tris <= 1100, `expected 600..1100 tris with 3D hijab/cap/hoodie/hair/skirt, got ${tris}`);
+  assert.ok(verts >= 420 && verts <= 660, `expected 420..660 shared verts, got ${verts}`);
   assert.ok(verts < 825, `must invoke far fewer vertices than legacy 825 non-indexed mesh (got ${verts})`);
   assert.equal(geo.attributes.uv, undefined, 'uv attribute must be omitted to stay within 14/16 WebGL2 slots');
 
@@ -119,7 +119,7 @@ test('Human Rig Geometry: indexed 2-bone skinned mesh fits tri/vert budgets, <=1
   }
   assert.ok(Math.abs(minY) < 1e-4, `soles must sit flush at y=0, got ${minY}`);
   assert.ok(maxY >= 1.70 && maxY <= 1.80, `human height should be ~1.74m, got ${maxY}`);
-  for (const zone of [0, 1, 2, 3, 4]) assert.ok(paintSet.has(zone), `missing aPaint zone ${zone} (including hijab=3 & backpack=4)`);
+  for (const zone of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) assert.ok(paintSet.has(zone), `missing aPaint zone ${zone} (incl. longHair=5, hijabDrape=6, capBrim=7, hoodieHood=8, skirt=9)`);
 
   // Verify outward CCW triangle winding (0 flipped, 0 degenerate)
   const idx = geo.index.array;
@@ -269,7 +269,7 @@ test('Shaders & Materials: 0 new patch() keys, pedUmb avoids damage leak, normal
   const mockPedSh = {
     uniforms: {},
     vertexShader: '#include <common>\n/*__JK_VLIB__*/\nvarying vec3 vWPos;\n#include <beginnormal_vertex>\n#include <begin_vertex>\n#include <color_vertex>',
-    fragmentShader: '#include <common>\n/*__JK_FLIB__*/\n#include <aomap_fragment>',
+    fragmentShader: '#include <common>\n/*__JK_FLIB__*/\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <aomap_fragment>',
   };
   captured.ped3.fn(mockPedSh);
   assert.ok(mockPedSh.uniforms.uPedBat?.value === mats.bat.texture);

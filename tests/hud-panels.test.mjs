@@ -20,12 +20,13 @@ class Control extends EventTarget {
   classes = new Set();
   style = { setProperty: (name, value) => this.attrs.set(name, String(value)) };
   classList = {
+    add: (...names) => { for (const n of names) this.classes.add(n); },
     toggle: (name, on = !this.classes.has(name)) => {
       if (on) this.classes.add(name);
       else this.classes.delete(name);
       return on;
     },
-    remove: name => this.classes.delete(name),
+    remove: (...names) => { for (const n of names) this.classes.delete(n); },
   };
   setAttribute(name, value) { this.attrs.set(name, value); }
   getAttribute(name) { return this.attrs.get(name); }
@@ -294,4 +295,44 @@ test('Meteor sheet stays live during capture; cancelling a stale capture cannot 
   await new Promise(setImmediate);
   assert.ok(!panel.classes.has('liquid-sheet'));
   assert.equal(ctx.renderHudLiquid, undefined);
+});
+
+test('Body-only liquid reveal mounts synchronous GPU hold frame via .liquid-body without hiding live top strip', async t => {
+  const mkNode = (id) => Object.assign(new Control(), {
+    id, offsetWidth: 316,
+    getBoundingClientRect: () => ({ left: 24, top: 680, right: 340, bottom: 876, width: 316, height: 196 }),
+    cloneNode: () => ({
+      classList: { contains: () => false, remove() {} },
+      style: { removeProperty() {} },
+      removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [],
+    }),
+    querySelector: () => null, querySelectorAll: () => [],
+  });
+  const dock = mkNode('dock'), mini = mkNode('mini');
+  const canvas = Object.assign(new EventTarget(), { width: 2880, height: 1800 });
+  globalThis.window = new EventTarget();
+  globalThis.document = Object.assign(new EventTarget(), {
+    hidden: false, styleSheets: [], body: new Control(),
+    createElement: () => ({ getContext: () => ({ drawImage() {} }) }),
+  });
+  globalThis.matchMedia = () => Object.assign(new EventTarget(), { matches: false });
+  globalThis.XMLSerializer = class { serializeToString() { return '<div/>'; } };
+  globalThis.Image = class { decode() { return new Promise(() => {}); } };
+  const resources = createResourceRegistry();
+  t.after(() => {
+    resources.disposeAll();
+    for (const k of ['window', 'document', 'matchMedia', 'XMLSerializer', 'Image']) delete globalThis[k];
+  });
+  const ctx = { renderer: { isWebGLRenderer: true, domElement: canvas, getContext: () => ({ isContextLost: () => false }), getPixelRatio: () => 2 } };
+  createLiquidReveal(ctx, resources.createScope('hud-hold-test'), dock, mini, false);
+  const fakeBmp = { width: 632, height: 392 };
+  const outgoing = { rect: dock.getBoundingClientRect(), image: Promise.resolve(fakeBmp), syncBitmap: fakeBmp };
+  ctx.revealHudSheet(dock, null, null, outgoing, { clipTop: 46, dir: 1, cacheKey: 'dis:meteor:kecil' });
+  // Immediately (0 frames elapsed!) #dock must clip ONLY below 46px via .liquid-body and arm GPU hold!
+  assert.ok(dock.classes.has('liquid-body'), 'body-only sweep must use .liquid-body so #timecard stays live DOM');
+  assert.ok(!dock.classes.has('liquid-sheet'), 'body-only sweep must NOT opacity:0 the entire #dock');
+  assert.equal(dock.attrs.get('--liquid-clip-y'), '46px');
+  assert.equal(typeof ctx.renderHudLiquid, 'function', 'GPU hold frame must be armed synchronously on click');
+  ctx.revealHudSheet(null);
+  assert.ok(!dock.classes.has('liquid-body'));
 });

@@ -1016,11 +1016,18 @@ CITY_SCHED.dayMode = 1; CITY_SCHED.eventMode = 'none'; CITY_SCHED.update(ENV.hou
           setEventMode(item.eventMode);
         }
         syncSchedButton(item);
+        ctx.warmHudSheet?.($('#dock'), 'city', 120);
       },
     });
     curve.setSelection(CITY_SCHED.dayMode, CITY_SCHED.eventMode);
     syncSchedButton(curve.getActiveItem() || JAKARTA_SCHEDULE_MODES[1]);
     ctx.scheduleCurve = curve;
+  }
+  const cityPane = $('#dockCity');
+  if (cityPane) {
+    ctx.resources.getScope('hud-panels').trackListener(cityPane, 'click', () => {
+      ctx.warmHudSheet?.($('#dock'), 'city', 140);
+    });
   }
 }
 function setProj(v) {
@@ -1141,7 +1148,7 @@ const toggleCel = () => { const nx = !(CEL.loading ? true : CEL.on); ctx.audio?.
 $('#celb').addEventListener('click', toggleCel);
 addEventListener('keydown', e => { if (_isTxtIn(e.target)) return; if (e.key === 'c' || e.key === 'C') toggleCel(); });
 if (!REDUCED) {
-  const stopPress = press(document.querySelectorAll('.ui button'), el => {
+  const stopPress = press(document.querySelectorAll('.ui button:not(#schedBtn)'), el => {
     animate(el, { scale: 0.93 }, { type: 'spring', stiffness: 700, damping: 30 });
     return () => animate(el, { scale: 1 }, { type: 'spring', stiffness: 500, damping: 22 });
   });

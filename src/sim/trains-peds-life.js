@@ -39,6 +39,7 @@ import {
   createMesoHumanGeometry,
   createHumanMaterials,
   createHumanPropGeometries,
+  createPedContactShadowResources,
   resolveJakartaProfile,
   packHumanSeed24,
   packAgeBuildRain,
@@ -1841,14 +1842,14 @@ ctx.WALK_3D_NAV = _semGraph.nav;
 ctx.SEMANTIC_WALK_GRAPH = _semGraph;
 await tick0();
 
-const MAX_ACTIVE_SLOTS = CFG.mobileLite ? Math.max(DEFAULT_MOBILE_ACTIVE_SLOTS, 420) : Math.max(DEFAULT_DESKTOP_ACTIVE_SLOTS, 1400);
-const CITIZEN_CAPACITY = CFG.mobileLite ? Math.max(DEFAULT_MOBILE_CITIZENS, 12000) : Math.max(DEFAULT_DESKTOP_CITIZENS, 36000);
+const MAX_ACTIVE_SLOTS = CFG.mobileLite ? Math.max(DEFAULT_MOBILE_ACTIVE_SLOTS, 760) : Math.max(DEFAULT_DESKTOP_ACTIVE_SLOTS, 2600);
+const CITIZEN_CAPACITY = CFG.mobileLite ? Math.max(DEFAULT_MOBILE_CITIZENS, 16000) : Math.max(DEFAULT_DESKTOP_CITIZENS, 44000);
 const EXTRA_PED_CAP = CFG.mobileLite ? 128 : 256;
 const MAX_PEDS = Math.max(1, MAX_ACTIVE_SLOTS + EXTRA_PED_CAP);
 
 const localCrowdNav = createLocalCrowdNavigator({
-  maxAgents: CFG.mobileLite ? 256 : 768,
-  useWorker: false, // Synchronous Micro ORCA (<1.1ms) avoids idle worker RAM & per-tick setVehicles IPC copies!
+  maxAgents: CFG.mobileLite ? 320 : 1024,
+  useWorker: false, // Synchronous Micro ORCA (<1.3ms) avoids idle worker RAM & per-tick setVehicles IPC copies!
 });
 localCrowdNav.loadNavGraph(_semGraph.nav.exportCompactBuffers ? _semGraph.nav.exportCompactBuffers() : _semGraph.nav);
 localCrowdNav.obstacles.sampleHazardField = (x, y, z, out) => wCtx.sampleHazard(x, y, z, out);
@@ -2045,7 +2046,8 @@ function _onCitizenPromote(cid, slotIdx, ledger) {
   p.hasUmb = !!p.hasUmbrella;
   p._skeletalRig = true;
   p.isJogger = p.arch === 5;
-  p.role = p.arch === 5 ? 'jogger' : 'citizen';
+  const nearGbk = p.x >= -1950 && p.x <= -650 && p.z >= 2450 && p.z <= 3650;
+  p.role = p.arch === 5 ? (nearGbk ? 'gbk_jog' : 'jogger') : 'citizen';
 
   const h1 = _hashU32(p.seed || (cid + 1));
   const h2 = _hashU32((p.seed || cid) ^ 0x51f15e1d);
@@ -2095,8 +2097,14 @@ function _onCitizenPromote(cid, slotIdx, ledger) {
   p._visSnap = false;
   p._anim = null;
 
-  /* Ground citizen cleanly onto nearest walkable segment at their exact live Macro position */
-  const nearSw = _findNearestWalkSeg(p.x, p.z, SW_ONLY[h1 % Math.max(1, SW_ONLY.length)] || null, 110);
+  /* Ground citizen cleanly onto nearest walkable segment at their exact live Macro position.
+     When a non-disaster Macro citizen is right over a nearby JPO bridge (< 22 m), let a deterministic
+     14% share resume mid-crossing on the JPO deck/stair so JPOs stay organically populated! */
+  const allowJpoMid = (p.healthState === HEALTH_ALIVE && (wCtx.disasterSeverity || 0) < 0.1 && (h2 % 7) === 0);
+  let nearSw = allowJpoMid ? _findNearestWalkSeg(p.x, p.z, null, 22, { allowJpo: true, checkRoad: false }) : null;
+  if (!nearSw || (nearSw.kind !== 'jpo' && nearSw.kind !== 'jpo_stair')) {
+    nearSw = _findNearestWalkSeg(p.x, p.z, SW_ONLY[h1 % Math.max(1, SW_ONLY.length)] || null, 110);
+  }
   if (nearSw) {
     const pr = _projectOnSeg(nearSw, p.x, p.z);
     p.seg = nearSw;
@@ -2246,381 +2254,128 @@ pedMesh.layers.set(1);
 scene.add(pedMesh);
 
 /* ============================================================================
-   TIER-2 MESO CITYWIDE FLOW-CROWD ENGINE (Pure SoA TypedArrays, ZERO JS Objects!)
-   - Reuses EXACT same `pedMat` ('ped3' -> 0 new patch() keys, 0 new samplers, +1 draw call!)
-   - 80-tri 1-bone skinned geometry (`4 texelFetch/vert`) with GPU-driven stride phase (`mesoAutoPhase` bit 22)
-   - Populates EVERY sidewalk, zebra crossing (signal-obeying!), JPO bridge/stair, plaza & transit corridor
-     citywide proportional to `populationField` walk + transit demand (`8,400` desktop / `2,000` mobile!).
+   UNIFIED SINGLE-SOURCE NPC RENDERING (ZERO DUPLICATE SPAWNERS!)
+   - EVERY visible human belongs to the unified `CitizenPopulationLedger` -> `PEDS` (+ SPBU `extraPeds`).
+   - Near citizens (<= 240 m): full sculpted 22-bone `pedMesh` (real 3D hijab, topi, hoodie, sweater, long hair, skirt, props).
+   - Distant citizens (> 240 m): outward-wound sculpted 1-bone LOD `pedMesoMesh` of the EXACT SAME `PEDS` citizens (casts DYN shadows!).
+   - Grounded soft contact shadows (`pedShadowMesh`) under every visible citizen across desktop, mobile & elevated decks!
    ============================================================================ */
-const MESO_CROWD_CAP = CFG.mobileLite ? 2000 : 8400;
-const pedMesoAnim0Attr = new THREE.InstancedBufferAttribute(new Float32Array(MESO_CROWD_CAP * 4), 4);
-const pedMesoAnim1Attr = new THREE.InstancedBufferAttribute(new Float32Array(MESO_CROWD_CAP * 4), 4);
-const pedMesoMetaAttr  = new THREE.InstancedBufferAttribute(new Float32Array(MESO_CROWD_CAP * 4), 4);
+const _UNIFIED_NEAR_LOD_R = 240;
+const _UNIFIED_NEAR_LOD_R2 = _UNIFIED_NEAR_LOD_R * _UNIFIED_NEAR_LOD_R;
+const pedMesoAnim0Attr = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PEDS * 4), 4);
+const pedMesoAnim1Attr = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PEDS * 4), 4);
+const pedMesoMetaAttr  = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PEDS * 4), 4);
 pedMesoAnim0Attr.setUsage(THREE.DynamicDrawUsage);
 pedMesoAnim1Attr.setUsage(THREE.DynamicDrawUsage);
 pedMesoMetaAttr.setUsage(THREE.DynamicDrawUsage);
 pedMesoGeo.setAttribute('aAnim0', pedMesoAnim0Attr);
 pedMesoGeo.setAttribute('aAnim1', pedMesoAnim1Attr);
 pedMesoGeo.setAttribute('aMeta', pedMesoMetaAttr);
-const pedMesoMesh = new THREE.InstancedMesh(pedMesoGeo, pedMat, MESO_CROWD_CAP);
+const pedMesoMesh = new THREE.InstancedMesh(pedMesoGeo, pedMat, MAX_PEDS);
+pedMesoMesh.name = 'pedMesoUnifiedLod';
 pedMesoMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-pedMesoMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MESO_CROWD_CAP * 3), 3);
+pedMesoMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PEDS * 3), 3);
 pedMesoMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-pedMesoMesh.castShadow = false;
+pedMesoMesh.customDepthMaterial = pedDepthMat;
+pedMesoMesh.castShadow = true;
+pedMesoMesh.userData.dyn = true;
 pedMesoMesh.receiveShadow = true;
 pedMesoMesh.frustumCulled = false;
 pedMesoMesh.layers.set(1);
 pedMesoMesh.count = 0;
 scene.add(pedMesoMesh);
 
-const _mesoSegIdx   = new Int32Array(MESO_CROWD_CAP).fill(-1);
-const _mesoS        = new Float32Array(MESO_CROWD_CAP);
-const _mesoDir      = new Int8Array(MESO_CROWD_CAP);
-const _mesoLat      = new Float32Array(MESO_CROWD_CAP);
-const _mesoSpd      = new Float32Array(MESO_CROWD_CAP);
-const _mesoX        = new Float32Array(MESO_CROWD_CAP);
-const _mesoY        = new Float32Array(MESO_CROWD_CAP);
-const _mesoZ        = new Float32Array(MESO_CROWD_CAP);
-const _mesoYaw      = new Float32Array(MESO_CROWD_CAP);
-const _mesoSx       = new Float32Array(MESO_CROWD_CAP);
-const _mesoSy       = new Float32Array(MESO_CROWD_CAP);
-const _mesoSz       = new Float32Array(MESO_CROWD_CAP);
-const _mesoSeed24   = new Uint32Array(MESO_CROWD_CAP);
-const _mesoAgeBuild = new Float32Array(MESO_CROWD_CAP);
-const _mesoTrait    = new Uint32Array(MESO_CROWD_CAP);
-const _mesoColR     = new Float32Array(MESO_CROWD_CAP);
-const _mesoColG     = new Float32Array(MESO_CROWD_CAP);
-const _mesoColB     = new Float32Array(MESO_CROWD_CAP);
-const _mesoState    = new Uint8Array(MESO_CROWD_CAP); // 0=off, 1=walk, 2=wait_xw, 3=cross_xw, 4=jpo
-const _mesoWaitT    = new Float32Array(MESO_CROWD_CAP);
-const _mesoNextSeg  = new Int32Array(MESO_CROWD_CAP).fill(-1);
-const _mesoNextEnd  = new Int8Array(MESO_CROWD_CAP);
-const _mesoPh0      = new Float32Array(MESO_CROWD_CAP);
-let _mesoActiveCount = 0;
-let _mesoJpoCount = 0;
-let _mesoXwCount = 0;
-let _mesoSpawnCursor = 0;
-let _mesoDirtyColor = true;
-const _mesoCandSw = [];
-const _mesoCandJpo = [];
-let _mesoCandCamX = 1e9, _mesoCandCamZ = 1e9, _mesoCandR = 0;
+const _pedShadowRes = createPedContactShadowResources(MAX_PEDS, SLAB_CLIP);
+const pedShadowMesh = _pedShadowRes.mesh;
+scene.add(pedShadowMesh);
 
-function _refreshMesoCandidates(camX, camZ, maxR) {
-  if (Math.hypot(camX - _mesoCandCamX, camZ - _mesoCandCamZ) < 110 && Math.abs(maxR - _mesoCandR) < 120 && _mesoCandSw.length > 0) return;
-  _mesoCandCamX = camX; _mesoCandCamZ = camZ; _mesoCandR = maxR;
-  _mesoCandSw.length = 0;
-  _mesoCandJpo.length = 0;
-  const gx0 = Math.floor((camX - maxR) / _WALK_CELL), gx1 = Math.floor((camX + maxR) / _WALK_CELL);
-  const gz0 = Math.floor((camZ - maxR) / _WALK_CELL), gz1 = Math.floor((camZ + maxR) / _WALK_CELL);
-  const seen = new Set();
-  const maxR2 = maxR * maxR;
-  for (let gx = gx0; gx <= gx1; gx++) {
-    for (let gz = gz0; gz <= gz1; gz++) {
-      const bucket = _walkGrid.get(_walkGridKey(gx, gz));
-      if (!bucket) continue;
-      for (let i = 0; i < bucket.length; i++) {
-        const sg = bucket[i];
-        if (!sg || sg.kind === 'xw' || seen.has(sg.id)) continue;
-        seen.add(sg.id);
-        const dx = sg.midX - camX, dz = sg.midZ - camZ;
-        if (dx * dx + dz * dz > maxR2) continue;
-        if (sg.kind === 'jpo' || sg.kind === 'jpo_stair') _mesoCandJpo.push(sg);
-        else _mesoCandSw.push(sg);
-      }
-    }
-  }
+/* Zero-GC 12 m Live Pedestrian Spatial Hash readable by `traffic.js` in O(1) for real ped-yielding & emergency braking! */
+const _PED_SP_CELL = 12.0;
+const _PED_SP_INV = 1.0 / _PED_SP_CELL;
+const _PED_SP_BUCKETS = 4096;
+const _PED_SP_MASK = _PED_SP_BUCKETS - 1;
+const _PED_SP_CAP = MAX_PEDS + 192;
+const _pedSpHead = new Int32Array(_PED_SP_BUCKETS).fill(-1);
+const _pedSpNext = new Int32Array(_PED_SP_CAP).fill(-1);
+const _pedSpX = new Float32Array(_PED_SP_CAP);
+const _pedSpY = new Float32Array(_PED_SP_CAP);
+const _pedSpZ = new Float32Array(_PED_SP_CAP);
+const _pedSpVx = new Float32Array(_PED_SP_CAP);
+const _pedSpVz = new Float32Array(_PED_SP_CAP);
+const _pedSpR = new Float32Array(_PED_SP_CAP);
+const _pedSpRoad = new Uint8Array(_PED_SP_CAP);
+let _pedSpCount = 0;
+let _pedVehOverlapsResolved = 0;
+const _vehHitTmp = { hit: false, x: 0, z: 0, vehSpeed: 0, pushX: 0, pushZ: 0 };
+
+function _pedSpHash(gx, gz) {
+  return (((gx * 73856093) ^ (gz * 19349663)) >>> 0) & _PED_SP_MASK;
 }
 
-function _spawnMesoSlot(slot, seg, sPos, dir, latOff, seedSeed, isFriday) {
-  const s24 = packHumanSeed24(seedSeed);
-  const arch = (s24 % 9);
-  const prof = resolveJakartaProfile(seedSeed, arch, -1);
-  const ci = populationField?.cellAt ? populationField.cellAt(seg.midX, seg.midZ) : -1;
-  const cellInc = (ci >= 0 && populationField.cellIncome) ? populationField.cellIncome[ci] : 0.4;
-  const tr = generateContinuousHumanTraits(seedSeed, arch, prof.id, cellInc, isFriday, true);
-  seg.pl.atInto(sPos, _pedAt);
-  const tx = _pedAt[2] * dir, tz = _pedAt[3] * dir;
-  _mesoSegIdx[slot] = seg.id;
-  _mesoS[slot] = sPos;
-  _mesoDir[slot] = dir;
-  _mesoLat[slot] = latOff;
-  _mesoSpd[slot] = (1.14 + ((s24 >>> 4) & 255) / 255 * 0.44) * tr.speedMul;
-  _mesoX[slot] = _pedAt[0] + _pedAt[3] * latOff;
-  _mesoZ[slot] = _pedAt[1] - _pedAt[2] * latOff;
-  _mesoY[slot] = _segYAt(seg, sPos);
-  _mesoYaw[slot] = Math.atan2(-tz, tx);
-  _mesoSx[slot] = tr.scaleX;
-  _mesoSy[slot] = tr.scaleY;
-  _mesoSz[slot] = tr.scaleZ;
-  _mesoSeed24[slot] = tr.seed24;
-  _mesoAgeBuild[slot] = packAgeBuildRain(tr.ageNorm, tr.buildNorm, 0);
-  _mesoTrait[slot] = tr.traitWord;
-  _mesoColR[slot] = tr.rgb[0];
-  _mesoColG[slot] = tr.rgb[1];
-  _mesoColB[slot] = tr.rgb[2];
-  _mesoState[slot] = (seg.kind === 'jpo' || seg.kind === 'jpo_stair') ? 4 : 1;
-  _mesoWaitT[slot] = 0;
-  _mesoNextSeg[slot] = -1;
-  _mesoNextEnd[slot] = 0;
-  _mesoPh0[slot] = (s24 & 1023) / 1024;
-  _mesoDirtyColor = true;
-}
-
-function stepMesoCrowd(dt, camX, camZ, hazard, cfdOn, hasAnyRain) {
-  if (!WALK_SEGS.length || !pedMesh.visible) {
-    pedMesoMesh.count = 0;
-    pedMesoMesh.visible = false;
-    _mesoActiveCount = 0;
-    return;
-  }
-  const zoom = ctx.CAM?.cur?.zoom || 1.5;
-  const viewH = ctx.viewH ? ctx.viewH(zoom) : 700;
-  const maxR = clamp(viewH * 0.68, 420, 1250);
-  const maxR2 = maxR * maxR;
-  _refreshMesoCandidates(camX, camZ, maxR);
-  if (!_mesoCandSw.length && !_mesoCandJpo.length) {
-    pedMesoMesh.count = 0; pedMesoMesh.visible = false; return;
-  }
-
-  /* Scale target visible Meso crowd directly by PopulationField local density, time-of-day, rain & disaster! */
-  const localDens = populationField?.getCellPedDensity ? populationField.getCellPedDensity(camX, camZ) : 0.7;
-  const h = wCtx.hour ?? 12;
-  const diurnalK = h >= 6.0 && h <= 9.5 ? 1.0
-    : (h >= 11.2 && h <= 14.0 ? 0.96
-    : (h >= 16.0 && h <= 20.5 ? 1.0
-    : (h >= 20.5 && h <= 23.0 ? 0.68
-    : (h >= 5.0 && h < 6.0 ? 0.55 : 0.22))));
-  const rainMul = hasAnyRain ? (1 - Math.min(0.45, (wCtx.rainIntensity || 0) * 0.55)) : 1.0;
-  const disMul = Math.max(0, 1 - (wCtx.disasterSeverity || 0) * 1.4);
-  const wantTotal = Math.min(
-    MESO_CROWD_CAP,
-    Math.max(CFG.mobileLite ? 260 : 900, Math.round(MESO_CROWD_CAP * clamp(localDens * 0.62, 0.25, 1.0) * diurnalK * rainMul * disMul)),
-  );
-  const isFri = (wCtx.jumatK || 0) > 0.45;
-  const rainGearOn = hasAnyRain && (wCtx.rainIntensity || 0) > 0.25 ? 0.75 : 0.0;
-
-  /* 1) Recycle/seed inactive or out-of-range Meso slots up to `wantTotal` (bounded budget/tick = zero frame spike!) */
-  let spawned = 0;
-  const spawnBudget = _mesoActiveCount < wantTotal * 0.5 ? 480 : 160;
-  const nSw = _mesoCandSw.length, nJpo = _mesoCandJpo.length;
-  for (let pass = 0; pass < MESO_CROWD_CAP && spawned < spawnBudget; pass++) {
-    const i = (_mesoSpawnCursor++) % MESO_CROWD_CAP;
-    if (i >= wantTotal) { _mesoState[i] = 0; continue; }
-    let needSpawn = _mesoState[i] === 0;
-    if (!needSpawn) {
-      const dx = _mesoX[i] - camX, dz = _mesoZ[i] - camZ;
-      if (dx * dx + dz * dz > maxR2 * 1.25) needSpawn = true;
-    }
-    if (!needSpawn) continue;
-    const hSeed = _hashU32((i + 1) * 2654435761 ^ ((_pedStepId & 1023) * 1597334677));
-    /* Guarantee lively commuter streams across ALL visible JPO bridges & stairs (~10% when JPOs exist in view!) */
-    const pickJpo = nJpo > 0 && ((i % 10 === 0) || !nSw);
-    let seg = null;
-    if (pickJpo) {
-      seg = _mesoCandJpo[hSeed % nJpo];
-    } else if (nSw > 0) {
-      /* Weighted density draw: prefer higher-demand cells & longer sidewalks */
-      const c1 = _mesoCandSw[hSeed % nSw];
-      const c2 = _mesoCandSw[((hSeed >>> 8) ^ i) % nSw];
-      const w1 = Math.min(80, c1.pl.L) * (populationField?.getCellPedDensity?.(c1.midX, c1.midZ) || 0.5);
-      const w2 = Math.min(80, c2.pl.L) * (populationField?.getCellPedDensity?.(c2.midX, c2.midZ) || 0.5);
-      seg = w2 > w1 ? c2 : c1;
-    }
-    if (!seg || (hazard?.queryDestroyedZone?.(seg.midX, seg.midZ))) continue;
-    const sPos = ((hSeed >>> 16) & 1023) / 1024 * Math.max(0.4, seg.pl.L - 0.4) + 0.2;
-    const dir = (hSeed & 1) ? 1 : -1;
-    const lat = dir * (0.22 + ((hSeed >>> 10) & 63) / 63 * 0.42);
-    _spawnMesoSlot(i, seg, sPos, dir, lat, hSeed, isFri);
-    spawned++;
-    /* Social walking pair (22% form couples / coworkers walking side-by-side on ground sidewalks!) */
-    if (!pickJpo && (hSeed & 7) < 2 && i + 1 < wantTotal && _mesoState[i + 1] === 0 && spawned < spawnBudget) {
-      const partnerLat = clamp(lat + (lat > 0 ? -0.52 : 0.52), -0.68, 0.68);
-      _spawnMesoSlot(i + 1, seg, Math.max(0.2, sPos - 0.18 * dir), dir, partnerLat, hSeed ^ 0x45d9f3b, isFri);
-      _mesoSpd[i + 1] = _mesoSpd[i]; // match pace cleanly!
-      spawned++;
-    }
-  }
-
-  /* 2) Pure cache-linear TypedArray step + inline Y-rotation matrix writes (ZERO Quaternion/Matrix4 allocs!) */
-  const ma = pedMesoMesh.instanceMatrix.array;
-  const mc = pedMesoMesh.instanceColor.array;
-  const a0 = pedMesoAnim0Attr.array;
-  const a1 = pedMesoAnim1Attr.array;
-  const aM = pedMesoMetaAttr.array;
-  let vis = 0, jpoVis = 0, xwVis = 0;
-
-  for (let i = 0; i < wantTotal; i++) {
-    let st = _mesoState[i];
-    if (st === 0) continue;
-    let seg = WALK_SEGS[_mesoSegIdx[i]];
-    if (!seg) { _mesoState[i] = 0; continue; }
-
-    let s = _mesoS[i], dir = _mesoDir[i], spd = _mesoSpd[i];
-    let mv = 1;
-
-    if (st === 2) {
-      /* Waiting cleanly at curb for zebra crossing traffic light / gap! */
-      mv = 0;
-      _mesoWaitT[i] += dt;
-      const nSeg = WALK_SEGS[_mesoNextSeg[i]];
-      const xw = nSeg?.xw;
-      if (xw) xw._waitCount = (xw._waitCount || 0) + 1;
-      const sigOk = !xw || !xw.sig || cfdOn > 0.5 || _mesoWaitT[i] > 18.0
-        || (ctx.junctionController ? ctx.junctionController.getPedestrianSignal(xw.sig.junctionId ?? -1, xw.sig.grp ?? 0) === 'G' : true);
-      if (nSeg && sigOk && _mesoWaitT[i] > 0.45) {
-        seg = nSeg;
-        _mesoSegIdx[i] = seg.id;
-        dir = _mesoNextEnd[i] === 0 ? 1 : -1;
-        s = _mesoNextEnd[i] === 0 ? 0.12 : Math.max(0.12, seg.pl.L - 0.12);
-        _mesoDir[i] = dir;
-        _mesoState[i] = st = 3;
-        _mesoWaitT[i] = 0;
-        mv = 1;
-      } else if (!nSeg || _mesoWaitT[i] > 26.0) {
-        _mesoState[i] = st = 1;
-        _mesoDir[i] = dir = -dir;
-        mv = 1;
-      }
-    }
-
-    if (mv) {
-      const sPrev = s;
-      const sMul = st === 3 ? 1.32 : 1.0;
-      s += spd * sMul * dir * dt;
-
-      /* Mid-block JPO climbing for Meso walkers (keeps JPO Sarinah & citywide bridges visibly busy!) */
-      if (st === 1 && seg.midJpos) {
-        for (let ji = 0; ji < seg.midJpos.length; ji++) {
-          const mj = seg.midJpos[ji];
-          if ((dir > 0 && sPrev < mj.s && s >= mj.s) || (dir < 0 && sPrev > mj.s && s <= mj.s)) {
-            if (((_mesoSeed24[i] + ji + _pedStepId) & 3) === 0 && !hazard?.queryDestroyedZone?.(mj.jpoSeg.midX, mj.jpoSeg.midZ)) {
-              seg = mj.jpoSeg;
-              _mesoSegIdx[i] = seg.id;
-              s = mj.enterEnd === 0 ? 0.15 : Math.max(0.15, seg.pl.L - 0.15);
-              dir = mj.enterEnd === 0 ? 1 : -1;
-              _mesoDir[i] = dir;
-              _mesoState[i] = st = 4;
-              break;
+const PED_SPATIAL = {
+  get count() { return _pedSpCount; },
+  clear() {
+    _pedSpHead.fill(-1);
+    _pedSpCount = 0;
+  },
+  insert(x, y, z, vx = 0, vz = 0, r = 0.42, onRoad = 0) {
+    if (_pedSpCount >= _PED_SP_CAP) return;
+    const idx = _pedSpCount++;
+    _pedSpX[idx] = x; _pedSpY[idx] = y; _pedSpZ[idx] = z;
+    _pedSpVx[idx] = vx; _pedSpVz[idx] = vz; _pedSpR[idx] = r;
+    _pedSpRoad[idx] = onRoad ? 1 : 0;
+    const h = _pedSpHash(Math.floor(x * _PED_SP_INV), Math.floor(z * _PED_SP_INV));
+    _pedSpNext[idx] = _pedSpHead[h];
+    _pedSpHead[h] = idx;
+  },
+  /**
+   * Check whether any live pedestrian occupies or is stepping into the forward swept OBB corridor
+   * of a vehicle at `(vx, vy, vz)` heading `(hx, hz)` over longitudinal `[fwdMin, fwdMax]` and lateral `[-halfW, halfW]`.
+   * When `onRoadOnly = true`, ignores safe raised-sidewalk pedestrians so lane-0 cars never false-brake!
+   */
+  queryCorridor(vx, vy, vz, hx, hz, fwdMin, fwdMax, halfW, out = null, onRoadOnly = false) {
+    const res = out || { hit: false, minFwd: 1e9, pedX: 0, pedZ: 0 };
+    res.hit = false;
+    res.minFwd = 1e9;
+    if (_pedSpCount === 0) return res;
+    const cx = vx + hx * ((fwdMin + fwdMax) * 0.5);
+    const cz = vz + hz * ((fwdMin + fwdMax) * 0.5);
+    const reach = (fwdMax - fwdMin) * 0.5 + halfW + 1.2;
+    const gx0 = Math.floor((cx - reach) * _PED_SP_INV), gx1 = Math.floor((cx + reach) * _PED_SP_INV);
+    const gz0 = Math.floor((cz - reach) * _PED_SP_INV), gz1 = Math.floor((cz + reach) * _PED_SP_INV);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        let i = _pedSpHead[_pedSpHash(gx, gz)];
+        while (i >= 0) {
+          if ((!onRoadOnly || _pedSpRoad[i] === 1) && Math.abs(_pedSpY[i] - vy) < 2.2) {
+            const rx = _pedSpX[i] - vx, rz = _pedSpZ[i] - vz;
+            const fwd = rx * hx + rz * hz;
+            const pr = _pedSpR[i];
+            if (fwd >= fwdMin - pr && fwd <= fwdMax + pr) {
+              const lat = Math.abs(-rx * hz + rz * hx);
+              // Also check 0.45s lookahead of pedestrian motion stepping into lane!
+              const rx1 = rx + _pedSpVx[i] * 0.45, rz1 = rz + _pedSpVz[i] * 0.45;
+              const lat1 = Math.abs(-rx1 * hz + rz1 * hx);
+              const effW = halfW + pr;
+              if (lat <= effW || (lat1 <= effW && (rx1 * hx + rz1 * hz) >= fwdMin - pr && (rx1 * hx + rz1 * hz) <= fwdMax + pr)) {
+                const fEdge = Math.max(0, fwd - pr);
+                if (fEdge < res.minFwd) {
+                  res.hit = true;
+                  res.minFwd = fEdge;
+                  res.pedX = _pedSpX[i];
+                  res.pedZ = _pedSpZ[i];
+                }
+              }
             }
           }
+          i = _pedSpNext[i];
         }
       }
-
-      /* Mid-block zebra crossing entry (strictly via wait_xw -> traffic light check!) */
-      if (st === 1 && seg.midXws) {
-        for (let mi = 0; mi < seg.midXws.length; mi++) {
-          const mx = seg.midXws[mi];
-          if ((dir > 0 && sPrev < mx.s && s >= mx.s) || (dir < 0 && sPrev > mx.s && s <= mx.s)) {
-            if (((_mesoSeed24[i] + mi + _pedStepId) & 3) === 1) {
-              s = mx.s;
-              _mesoNextSeg[i] = mx.xwSeg.id;
-              _mesoNextEnd[i] = mx.enterEnd;
-              _mesoState[i] = st = 2;
-              _mesoWaitT[i] = 0;
-              mv = 0;
-              break;
-            }
-          }
-        }
-      }
-
-      if (mv && (s > seg.pl.L || s < 0)) {
-        const endIdx = s > seg.pl.L ? 1 : 0;
-        const opts = seg.out[endIdx];
-        if (st === 3) {
-          _mesoState[i] = st = 1;
-          if (opts.length) {
-            const ch = opts[(_mesoSeed24[i] + _pedStepId) % opts.length];
-            seg = ch.seg; _mesoSegIdx[i] = seg.id;
-            s = ch.enterEnd === 0 ? 0.12 : Math.max(0.12, seg.pl.L - 0.12);
-            dir = ch.enterEnd === 0 ? 1 : -1; _mesoDir[i] = dir;
-          } else if (seg.midExit[endIdx]) {
-            const me = seg.midExit[endIdx];
-            seg = me.seg; _mesoSegIdx[i] = seg.id; s = me.s;
-            dir = (_mesoSeed24[i] & 1) ? 1 : -1; _mesoDir[i] = dir;
-          } else {
-            dir = -dir; _mesoDir[i] = dir; s = clamp(s, 0.1, seg.pl.L - 0.1);
-          }
-        } else if (opts.length) {
-          const ch = opts[(_mesoSeed24[i] + _pedStepId) % opts.length];
-          if (ch.seg.kind === 'xw') {
-            s = endIdx === 1 ? seg.pl.L : 0;
-            _mesoNextSeg[i] = ch.seg.id; _mesoNextEnd[i] = ch.enterEnd;
-            _mesoState[i] = st = 2; _mesoWaitT[i] = 0; mv = 0;
-          } else {
-            seg = ch.seg; _mesoSegIdx[i] = seg.id;
-            s = ch.enterEnd === 0 ? 0.12 : Math.max(0.12, seg.pl.L - 0.12);
-            dir = ch.enterEnd === 0 ? 1 : -1; _mesoDir[i] = dir;
-            _mesoState[i] = st = (seg.kind === 'jpo' || seg.kind === 'jpo_stair') ? 4 : 1;
-          }
-        } else if (seg.midExit[endIdx]) {
-          const me = seg.midExit[endIdx];
-          seg = me.seg; _mesoSegIdx[i] = seg.id; s = me.s;
-          dir = (_mesoSeed24[i] & 1) ? 1 : -1; _mesoDir[i] = dir;
-          _mesoState[i] = st = 1;
-        } else {
-          dir = -dir; _mesoDir[i] = dir; s = clamp(s, 0.1, seg.pl.L - 0.1);
-        }
-      }
-      _mesoS[i] = clamp(s, 0, seg.pl.L);
     }
-
-    if (st === 3 && seg.xw) seg.xw.activePeds++;
-    seg.pl.atInto(_mesoS[i], _pedAt);
-    const lat = _mesoLat[i];
-    const px = _pedAt[0] + _pedAt[3] * lat;
-    const pz = _pedAt[1] - _pedAt[2] * lat;
-    const py = _segYAt(seg, _mesoS[i]);
-    if (hazard?.queryDestroyedZone?.(px, pz)) { _mesoState[i] = 0; continue; }
-    _mesoX[i] = px; _mesoY[i] = py; _mesoZ[i] = pz;
-    const tx = _pedAt[2] * dir, tz = _pedAt[3] * dir;
-    const yaw = Math.atan2(-tz, tx);
-    _mesoYaw[i] = yaw;
-
-    if (!inView(px, pz, 40)) continue;
-    const k = vis++;
-    if (st === 4) jpoVis++;
-    else if (st === 2 || st === 3) xwVis++;
-
-    /* Direct inline column-major Y-rotation + anisotropic scale matrix write (ZERO Matrix4/Quaternion calls!) */
-    const cy = Math.cos(yaw), sy = Math.sin(yaw);
-    const sxS = _mesoSx[i] * 1.05, syS = _mesoSy[i] * 1.05, szS = _mesoSz[i] * 1.05;
-    const mO = k * 16;
-    ma[mO]      = cy * sxS;  ma[mO + 1]  = 0;   ma[mO + 2]  = -sy * sxS; ma[mO + 3]  = 0;
-    ma[mO + 4]  = 0;         ma[mO + 5]  = syS; ma[mO + 6]  = 0;         ma[mO + 7]  = 0;
-    ma[mO + 8]  = sy * szS;  ma[mO + 9]  = 0;   ma[mO + 10] = cy * szS;  ma[mO + 11] = 0;
-    ma[mO + 12] = px;        ma[mO + 13] = py;  ma[mO + 14] = pz;        ma[mO + 15] = 1;
-
-    const cO = k * 3;
-    mc[cO] = _mesoColR[i]; mc[cO + 1] = _mesoColG[i]; mc[cO + 2] = _mesoColB[i];
-
-    const aO = k * 4;
-    let clipId = mv ? CLIP_WALK : CLIP_IDLE;
-    if (mv && seg.kind === 'jpo_stair' && seg.y0 !== seg.y1) {
-      const climbing = (seg.y1 > seg.y0) ? (dir > 0) : (dir < 0);
-      clipId = climbing ? CLIP_STAIR_UP : CLIP_STAIR_DN;
-    }
-    a0[aO] = clipId; a0[aO + 1] = _mesoPh0[i]; a0[aO + 2] = clipId; a0[aO + 3] = 0;
-    a1[aO] = 0; a1[aO + 1] = 0; a1[aO + 2] = 0; a1[aO + 3] = 0;
-    aM[aO] = _mesoSeed24[i];
-    aM[aO + 1] = _mesoAgeBuild[i] + rainGearOn * 0.99;
-    aM[aO + 2] = _mesoTrait[i];
-    aM[aO + 3] = mv ? (spd * (st === 3 ? 1.32 : 1.0) / 1.44) : 0.01;
-  }
-
-  _mesoActiveCount = vis;
-  _mesoJpoCount = jpoVis;
-  _mesoXwCount = xwVis;
-  pedMesoMesh.count = vis;
-  pedMesoMesh.visible = pedMesh.visible && vis > 0;
-  if (vis > 0) {
-    _uploadRange(pedMesoMesh.instanceMatrix, vis);
-    _uploadRange(pedMesoAnim0Attr, vis);
-    _uploadRange(pedMesoAnim1Attr, vis);
-    _uploadRange(pedMesoMetaAttr, vis);
-    _uploadRange(pedMesoMesh.instanceColor, vis);
-  }
-}
+    return res;
+  },
+};
+ctx.PED_SPATIAL = PED_SPATIAL;
 
 /* Shared instanced held props reusing umbMat ('pedUmb' -> 0 new patch() keys, DAMAGE_ROLE.none!) */
 const _propGeos = createHumanPropGeometries();
@@ -2645,6 +2400,7 @@ ctx.resources?.createScope?.('human-rig')?.trackCleanup?.(() => {
   pedGeo.dispose();
   pedGeoLo.dispose();
   pedMesoGeo.dispose();
+  _pedShadowRes.dispose();
   _propGeos.bagGeo.dispose();
   _propGeos.trayGeo.dispose();
   _propGeos.gearGeo.dispose();
@@ -2672,11 +2428,12 @@ const _pedLodCounts = { near: 0, mid: 0, far: 0, indoor: 0 };
 const _hazSample = resetHazardSample({});
 const _vehPoseTmp = { x: 0, y: 0, z: 0, yaw: 0, v: 0, edge: null, edgeId: -1, lane: 0, s: 0, wrecked: false, doorOpen: false, dwell: 0 };
 const _animOpts = { speed: 0, ds: 0, yawRate: 0, slope: 0, sitK: 0, umbHold: 0, rainGear: 0, actM: 0, disasterPose: 'none', isJogger: false, isSprinting: false, tapCard: false };
-const _syncOpts = { microRadius: 220, mesoRadius: 520, maxActive: MAX_ACTIVE_SLOTS, allowDoorwayWake: true, onPromote: _onCitizenPromote, onDemote: _onCitizenDemote };
+const _syncOpts = { microRadius: 240, mesoRadius: 560, maxActive: MAX_ACTIVE_SLOTS, allowDoorwayWake: true, doorwayWakeTarget: CFG.mobileLite ? 200 : 540, doorwayWakeBurst: 48, onPromote: _onCitizenPromote, onDemote: _onCitizenDemote };
+let _lastPedSyncCamX = 1e9, _lastPedSyncCamZ = 1e9;
 let _pedAlphaLast = 1.0;
 
 /* Pre-allocated zero-GC buffers for LocalCrowdNavigator (ORCA Micro avoidance + building/vehicle sync) */
-const _MAX_ORCA = CFG.mobileLite ? 256 : 768;
+const _MAX_ORCA = CFG.mobileLite ? 320 : 1024;
 const _orcaSlots = new Array(_MAX_ORCA);
 const _orcaSoa = {
   count: 0,
@@ -2694,7 +2451,8 @@ const _orcaSoa = {
 const _bldgAabbBuf = new Float32Array(256 * 4);
 const _bldgNewBuf = new Float32Array(256 * 4);
 const _syncedBldgKeys = new Set();
-const _vehNavBuf = new Float32Array(256 * VEH_STRIDE);
+const _VEH_NAV_CAP = 1024;
+const _vehNavBuf = new Float32Array(_VEH_NAV_CAP * VEH_STRIDE);
 let _lastNavBldgX = 1e9, _lastNavBldgZ = 1e9;
 let _lastDisasterSyncSig = '';
 let _hadActiveDisaster = false;
@@ -2989,7 +2747,9 @@ function _ensureDisasterHooksBound() {
     if (!info) return;
     const causeX = info.causePos?.x ?? info.doorway?.x ?? 0;
     const causeZ = info.causePos?.z ?? info.doorway?.z ?? 0;
-    const displaced = info.evacuated || null;
+    const displaced = (info.allDisplaced && info.allDisplaced.length)
+      ? info.allDisplaced
+      : ((info.evacuated && info.evacuated.length) ? info.evacuated : null);
     citizenLedger.onBuildingDamaged(info.osmId, info.state, causeX, causeZ, info.eventId || 1, displaced);
     const affId = CITY_INTEL.byOsmId?.get(info.osmId);
     /* Logical occupants lost per damage state: model assumption (collapse 10%, heavy 1.5%), not survey data. */
@@ -3030,89 +2790,148 @@ function interpolatePeds(alpha = 1.0) {
   _pedAlphaLast = alpha;
   if (!n || !pedMesh.visible) {
     pedMesh.count = 0;
-    pedMesoMesh.count = 0;
-    pedMesoMesh.visible = false;
-    umbMesh.count = 0;
-    umbMesh.visible = false;
+    pedMesoMesh.count = 0; pedMesoMesh.visible = false;
+    pedShadowMesh.count = 0; pedShadowMesh.visible = false;
+    umbMesh.count = 0; umbMesh.visible = false;
     pedBagMesh.count = 0; pedBagMesh.visible = false;
     pedTrayMesh.count = 0; pedTrayMesh.visible = false;
     pedGearMesh.count = 0; pedGearMesh.visible = false;
     return 0;
   }
-  const M = _pedM, Q = _pedQ, Y = _pedY, S = _pedS, P = _pedP, US = _umbS;
+  const camX = ctx.CAM?.cur?.x ?? 0, camZ = ctx.CAM?.cur?.z ?? 0;
+  const sunV = U.uSun?.value;
+  const sunY = sunV ? Math.max(0.28, sunV.y) : 0.75;
+  const shOffX = sunV ? clamp(-sunV.x / sunY * 0.22, -0.35, 0.35) : 0.10;
+  const shOffZ = sunV ? clamp(-sunV.z / sunY * 0.22, -0.35, 0.35) : 0.08;
+  const shStretch = sunV ? clamp(1.0 + (1.0 - sunY) * 0.45, 1.0, 1.45) : 1.08;
+  const nightK = U.uNight?.value ?? 0;
+  const rainK = U.uRain?.value ?? 0;
+  pedShadowMesh.material.opacity = clamp((0.58 - nightK * 0.28) * (1.0 - rainK * 0.25), 0.22, 0.62);
+
+  const M = _pedM, Q = _pedQ, Y = _pedY, P = _pedP, US = _umbS;
   const s = _pedSample;
+  const ma = pedMesh.instanceMatrix.array, mc = pedMesh.instanceColor.array;
   const a0 = pedAnim0Attr.array, a1 = pedAnim1Attr.array, aM = pedMetaAttr.array;
-  let vis = 0, nUmb = 0, nBag = 0, nTray = 0, nGear = 0;
-  for (let i = 0; i < n && vis < MAX_PEDS; i++) {
+  const maLo = pedMesoMesh.instanceMatrix.array, mcLo = pedMesoMesh.instanceColor.array;
+  const a0Lo = pedMesoAnim0Attr.array, a1Lo = pedMesoAnim1Attr.array, aMLo = pedMesoMetaAttr.array;
+  const shA = pedShadowMesh.instanceMatrix.array;
+  let visHi = 0, visLo = 0, nSh = 0, nUmb = 0, nBag = 0, nTray = 0, nGear = 0;
+
+  for (let i = 0; i < n; i++) {
     _humanPool.sampleInto(i, alpha, s);
     if (s.scale <= 0.03) continue;
-    const k = vis++;
-    const sx = _poolScaleX[i] || 1, sy = _poolScaleY[i] || 1, sz = _poolScaleZ[i] || 1;
-    Q.setFromAxisAngle(Y, s.yaw);
-    P.set(s.x, s.y, s.z);
-    S.set(s.scale * sx, s.scale * sy, s.scale * sz);
-    M.compose(P, Q, S);
-    pedMesh.setMatrixAt(k, M);
-    _extraPedCol.setRGB(_humanPool.colR[i], _humanPool.colG[i], _humanPool.colB[i]);
-    pedMesh.setColorAt(k, _extraPedCol);
-    const srcO = i * 4, dstO = k * 4;
-    a0[dstO]     = _poolAnim0[srcO];
-    a0[dstO + 1] = _lerpPhase01(_poolPhPrev[i], _poolPhCurr[i], alpha);
-    a0[dstO + 2] = _poolAnim0[srcO + 2];
-    a0[dstO + 3] = _poolAnim0[srcO + 3];
-    a1[dstO]     = _poolAnim1[srcO];
-    a1[dstO + 1] = _poolAnim1[srcO + 1];
-    a1[dstO + 2] = _poolAnim1[srcO + 2];
-    a1[dstO + 3] = _poolAnim1[srcO + 3];
-    aM[dstO]     = _poolMeta[srcO];
-    aM[dstO + 1] = _poolMeta[srcO + 1];
-    aM[dstO + 2] = _poolMeta[srcO + 2];
-    aM[dstO + 3] = _poolMeta[srcO + 3];
-    const uScale = (s.scale * sy) / 1.05;
-    if (s.umb > 0.04 && nUmb < MAX_PEDS) {
-      const bob = s.mv > 0.05 ? Math.abs(Math.cos(a0[dstO + 1] * Math.PI * 2)) * 0.042 * Math.min(1, s.mv) : 0;
-      P.set(s.x, s.y + (1.82 - s.sit * 0.36 + bob) * uScale, s.z);
-      US.setScalar(s.umb * uScale);
-      M.compose(P, Q, US);
-      umbMesh.setMatrixAt(nUmb, M);
-      _extraUmbCol.setRGB(_humanPool.umbR[i], _humanPool.umbG[i], _humanPool.umbB[i]);
-      umbMesh.setColorAt(nUmb++, _extraUmbCol);
-    }
-    const pType = _poolPropType[i];
-    if (pType > 0 && s.umb < 0.25 && a0[dstO] < 9.5) {
-      const cY = Math.cos(s.yaw), sY = -Math.sin(s.yaw);
-      const rX = -sY, rZ = cY;
-      const sway = s.mv > 0.05 ? Math.sin(a0[dstO + 1] * Math.PI * 2) * 0.08 * Math.min(1, s.mv) : 0;
-      _propCol.setRGB(_poolPropR[i], _poolPropG[i], _poolPropB[i]);
-      _propS.setScalar(uScale);
-      if (pType === 2 && nTray < _PROP_CAP) {
-        const fwd = s.sit > 0.5 ? 0.42 : 0.36;
-        const hY = s.sit > 0.5 ? 0.36 : 1.06;
-        P.set(s.x + cY * fwd * uScale, s.y + hY * uScale, s.z + sY * fwd * uScale);
-        M.compose(P, Q, _propS);
-        pedTrayMesh.setMatrixAt(nTray, M);
-        pedTrayMesh.setColorAt(nTray++, _propCol);
-      } else if (pType === 1 && s.sit < 0.3 && nBag < _PROP_CAP) {
-        P.set(s.x + (cY * (0.04 + sway) + rX * 0.25) * uScale, s.y + 0.84 * uScale, s.z + (sY * (0.04 + sway) + rZ * 0.25) * uScale);
-        M.compose(P, Q, _propS);
-        pedBagMesh.setMatrixAt(nBag, M);
-        pedBagMesh.setColorAt(nBag++, _propCol);
-      } else if (pType === 3 && s.sit < 0.3 && nGear < _PROP_CAP) {
-        P.set(s.x + (cY * 0.22 + rX * 0.14) * uScale, s.y + 0.96 * uScale, s.z + (sY * 0.22 + rZ * 0.14) * uScale);
-        M.compose(P, Q, _propS);
-        pedGearMesh.setMatrixAt(nGear, M);
-        pedGearMesh.setColorAt(nGear++, _propCol);
+    const dxC = s.x - camX, dzC = s.z - camZ;
+    const isNear = (dxC * dxC + dzC * dzC) <= _UNIFIED_NEAR_LOD_R2;
+    const sx = (_poolScaleX[i] || 1) * s.scale, sy = (_poolScaleY[i] || 1) * s.scale, sz = (_poolScaleZ[i] || 1) * s.scale;
+    const cy = Math.cos(s.yaw), syaw = Math.sin(s.yaw);
+    const srcO = i * 4;
+    const phNow = _lerpPhase01(_poolPhPrev[i], _poolPhCurr[i], alpha);
+    const clipA = _poolAnim0[srcO];
+
+    if (isNear && visHi < MAX_PEDS) {
+      const k = visHi++;
+      const mO = k * 16;
+      ma[mO] = cy * sx;   ma[mO + 1] = 0;  ma[mO + 2] = -syaw * sx; ma[mO + 3] = 0;
+      ma[mO + 4] = 0;     ma[mO + 5] = sy; ma[mO + 6] = 0;          ma[mO + 7] = 0;
+      ma[mO + 8] = syaw * sz; ma[mO + 9] = 0; ma[mO + 10] = cy * sz; ma[mO + 11] = 0;
+      ma[mO + 12] = s.x;  ma[mO + 13] = s.y; ma[mO + 14] = s.z;     ma[mO + 15] = 1;
+      const cO = k * 3;
+      mc[cO] = _humanPool.colR[i]; mc[cO + 1] = _humanPool.colG[i]; mc[cO + 2] = _humanPool.colB[i];
+      const dstO = k * 4;
+      a0[dstO] = clipA; a0[dstO + 1] = phNow; a0[dstO + 2] = _poolAnim0[srcO + 2]; a0[dstO + 3] = _poolAnim0[srcO + 3];
+      a1[dstO] = _poolAnim1[srcO]; a1[dstO + 1] = _poolAnim1[srcO + 1]; a1[dstO + 2] = _poolAnim1[srcO + 2]; a1[dstO + 3] = _poolAnim1[srcO + 3];
+      aM[dstO] = _poolMeta[srcO]; aM[dstO + 1] = _poolMeta[srcO + 1]; aM[dstO + 2] = _poolMeta[srcO + 2]; aM[dstO + 3] = _poolMeta[srcO + 3];
+
+      const uScale = sy / 1.05;
+      if (s.umb > 0.04 && nUmb < MAX_PEDS) {
+        const bob = s.mv > 0.05 ? Math.abs(Math.cos(phNow * Math.PI * 2)) * 0.042 * Math.min(1, s.mv) : 0;
+        Q.setFromAxisAngle(Y, s.yaw);
+        P.set(s.x, s.y + (1.82 - s.sit * 0.36 + bob) * uScale, s.z);
+        US.setScalar(s.umb * uScale);
+        M.compose(P, Q, US);
+        umbMesh.setMatrixAt(nUmb, M);
+        _extraUmbCol.setRGB(_humanPool.umbR[i], _humanPool.umbG[i], _humanPool.umbB[i]);
+        umbMesh.setColorAt(nUmb++, _extraUmbCol);
       }
+      const pType = _poolPropType[i];
+      if (pType > 0 && s.umb < 0.25 && clipA < 9.5) {
+        const cY = cy, sY = -syaw;
+        const rX = -sY, rZ = cY;
+        const sway = s.mv > 0.05 ? Math.sin(phNow * Math.PI * 2) * 0.08 * Math.min(1, s.mv) : 0;
+        Q.setFromAxisAngle(Y, s.yaw);
+        _propCol.setRGB(_poolPropR[i], _poolPropG[i], _poolPropB[i]);
+        _propS.setScalar(uScale);
+        if (pType === 2 && nTray < _PROP_CAP) {
+          const fwd = s.sit > 0.5 ? 0.42 : 0.36;
+          const hY = s.sit > 0.5 ? 0.36 : 1.06;
+          P.set(s.x + cY * fwd * uScale, s.y + hY * uScale, s.z + sY * fwd * uScale);
+          M.compose(P, Q, _propS);
+          pedTrayMesh.setMatrixAt(nTray, M);
+          pedTrayMesh.setColorAt(nTray++, _propCol);
+        } else if (pType === 1 && s.sit < 0.3 && nBag < _PROP_CAP) {
+          P.set(s.x + (cY * (0.04 + sway) + rX * 0.25) * uScale, s.y + 0.84 * uScale, s.z + (sY * (0.04 + sway) + rZ * 0.25) * uScale);
+          M.compose(P, Q, _propS);
+          pedBagMesh.setMatrixAt(nBag, M);
+          pedBagMesh.setColorAt(nBag++, _propCol);
+        } else if (pType === 3 && s.sit < 0.3 && nGear < _PROP_CAP) {
+          P.set(s.x + (cY * 0.22 + rX * 0.14) * uScale, s.y + 0.96 * uScale, s.z + (sY * 0.22 + rZ * 0.14) * uScale);
+          M.compose(P, Q, _propS);
+          pedGearMesh.setMatrixAt(nGear, M);
+          pedGearMesh.setColorAt(nGear++, _propCol);
+        }
+      }
+    } else if (visLo < MAX_PEDS) {
+      /* Distant unified citizen LOD (> 240 m): SAME CitizenPopulationLedger agent, lighter outward-wound sculpted geometry! */
+      const k = visLo++;
+      const mO = k * 16;
+      maLo[mO] = cy * sx;   maLo[mO + 1] = 0;  maLo[mO + 2] = -syaw * sx; maLo[mO + 3] = 0;
+      maLo[mO + 4] = 0;     maLo[mO + 5] = sy; maLo[mO + 6] = 0;          maLo[mO + 7] = 0;
+      maLo[mO + 8] = syaw * sz; maLo[mO + 9] = 0; maLo[mO + 10] = cy * sz; maLo[mO + 11] = 0;
+      maLo[mO + 12] = s.x;  maLo[mO + 13] = s.y; maLo[mO + 14] = s.z;     maLo[mO + 15] = 1;
+      const cO = k * 3;
+      mcLo[cO] = _humanPool.colR[i]; mcLo[cO + 1] = _humanPool.colG[i]; mcLo[cO + 2] = _humanPool.colB[i];
+      const dstO = k * 4;
+      a0Lo[dstO] = clipA; a0Lo[dstO + 1] = phNow; a0Lo[dstO + 2] = clipA; a0Lo[dstO + 3] = 0;
+      a1Lo[dstO] = 0; a1Lo[dstO + 1] = 0; a1Lo[dstO + 2] = 0; a1Lo[dstO + 3] = 0;
+      aMLo[dstO] = _poolMeta[srcO]; aMLo[dstO + 1] = _poolMeta[srcO + 1]; aMLo[dstO + 2] = _poolMeta[srcO + 2]; aMLo[dstO + 3] = _poolMeta[srcO + 3];
+    }
+
+    /* Grounded contact shadow under EVERY visible citizen (desktop + mobile + JPOs + terraces!) */
+    if (nSh < MAX_PEDS) {
+      const isProne = clipA >= 10.5;
+      const shW = (isProne ? 1.45 : (s.umb > 0.25 ? 1.18 : 0.88)) * sx;
+      const shL = shW * (isProne ? 0.65 : shStretch);
+      const so = (nSh++) * 16;
+      shA[so] = shL;  shA[so + 1] = 0;  shA[so + 2] = 0;    shA[so + 3] = 0;
+      shA[so + 4] = 0; shA[so + 5] = 1; shA[so + 6] = 0;    shA[so + 7] = 0;
+      shA[so + 8] = 0; shA[so + 9] = 0; shA[so + 10] = shW; shA[so + 11] = 0;
+      shA[so + 12] = s.x + (isProne ? 0 : shOffX);
+      shA[so + 13] = s.y + 0.025;
+      shA[so + 14] = s.z + (isProne ? 0 : shOffZ);
+      shA[so + 15] = 1;
     }
   }
-  pedMesh.count = vis;
-  if (vis > 0) {
-    _uploadRange(pedMesh.instanceMatrix, vis);
-    _uploadRange(pedAnim0Attr, vis);
-    _uploadRange(pedAnim1Attr, vis);
-    _uploadRange(pedMetaAttr, vis);
-    if (pedMesh.instanceColor) _uploadRange(pedMesh.instanceColor, vis);
+
+  pedMesh.count = visHi;
+  if (visHi > 0) {
+    _uploadRange(pedMesh.instanceMatrix, visHi);
+    _uploadRange(pedAnim0Attr, visHi);
+    _uploadRange(pedAnim1Attr, visHi);
+    _uploadRange(pedMetaAttr, visHi);
+    if (pedMesh.instanceColor) _uploadRange(pedMesh.instanceColor, visHi);
   }
+  pedMesoMesh.visible = pedMesh.visible && visLo > 0;
+  pedMesoMesh.count = visLo;
+  if (visLo > 0) {
+    _uploadRange(pedMesoMesh.instanceMatrix, visLo);
+    _uploadRange(pedMesoAnim0Attr, visLo);
+    _uploadRange(pedMesoAnim1Attr, visLo);
+    _uploadRange(pedMesoMetaAttr, visLo);
+    if (pedMesoMesh.instanceColor) _uploadRange(pedMesoMesh.instanceColor, visLo);
+  }
+  pedShadowMesh.visible = pedMesh.visible && nSh > 0;
+  pedShadowMesh.count = nSh;
+  if (nSh > 0) _uploadRange(pedShadowMesh.instanceMatrix, nSh);
   umbMesh.visible = nUmb > 0;
   umbMesh.count = nUmb;
   if (umbMesh.visible) {
@@ -3130,8 +2949,9 @@ function interpolatePeds(alpha = 1.0) {
   syncProp(pedBagMesh, nBag);
   syncProp(pedTrayMesh, nTray);
   syncProp(pedGearMesh, nGear);
-  pedMesh.castShadow = U.uPpm.value > 0.95;
-  return vis;
+  pedMesh.castShadow = U.uPpm.value > 0.55;
+  pedMesoMesh.castShadow = U.uPpm.value > 0.80;
+  return visHi + visLo;
 }
 
 function _pushPedSnapshot(p, targetMv, actM, scaleVal, dt, isJog, isSprint = false, tapCard = false) {
@@ -3243,23 +3063,30 @@ const _streetStates = new Set(['walk', 'pause', 'cross_xw', 'wait_xw', 'to_seat'
 function pedestrianCrossingAllowed(xwSeg, waited, unsignalizedPause = 1.1, ped = null) {
   const xw = xwSeg?.xw;
   if (!xw) return true;
+  let signalGreen = false;
   if (xw.junctionId !== undefined && ctx.junctionController) {
     const arm = xw.armIdx || 0;
-    if (ctx.junctionController.getPedestrianSignal(xw.junctionId, arm) === 'G') return true;
-    xw._waitCount = (xw._waitCount || 0) + 1;
-    ctx.junctionController.recordPedestrianDemand(xw.junctionId, arm, xw._waitCount);
+    if (ctx.junctionController.getPedestrianSignal(xw.junctionId, arm) === 'G') {
+      signalGreen = true;
+    } else {
+      xw._waitCount = (xw._waitCount || 0) + 1;
+      ctx.junctionController.recordPedestrianDemand(xw.junctionId, arm, xw._waitCount);
+      return false;
+    }
+  } else if (xw.sig) {
+    if (sigState(xw.sig, xw.vehGrp || 0) === 'r') signalGreen = true;
+    else return false;
+  } else if (waited < unsignalizedPause) {
     return false;
   }
-  if (xw.sig) return sigState(xw.sig, xw.vehGrp || 0) === 'r';
-  if (waited < unsignalizedPause) return false;
-  /* Unsignalized crosswalk safe gap acceptance: verify oncoming vehicle TTC > crossingTime + 1.5s margin! */
+  /* Even on signalized green, verify no late-clearing vehicle is still plowing through the crosswalk (0.55s vs 1.5s margin)! */
   if (xwSeg?.p0 && xwSeg?.p1 && localCrowdNav) {
     const gapRes = localCrowdNav.evaluateCrosswalkGap({
       startX: xwSeg.p0[0], startZ: xwSeg.p0[1],
       endX: xwSeg.p1[0], endZ: xwSeg.p1[1],
       pedY: ped?.y ?? 0.24,
       walkSpeed: Math.max(1.25, (ped?.v || 1.3) * 1.25),
-      safetyMarginSec: 1.5,
+      safetyMarginSec: signalGreen ? 0.55 : 1.5,
     });
     return !!gapRes.safe;
   }
@@ -3292,46 +3119,95 @@ function stepEvacuee(hazard, p, dt, visible, nearby) {
   return true;
 }
 
+function _vehHalfDims(v) {
+  const t = v.type;
+  if (t === 'bus') return [5.95, 1.32];
+  if (t === 'coach') return [5.80, 1.30];
+  if (t === 'container') return [3.20, 1.30];
+  if (t === 'truck') return [4.15, 1.24];
+  if (t === 'boxvan') return [3.05, 1.10];
+  if (t === 'mikro') return [2.55, 0.98];
+  if (t === 'bajaj') return [1.45, 0.72];
+  if (t === 'moto') return [1.15, 0.48];
+  return [2.45, 1.02];
+}
+
 function _packNearbyVehiclesForNav(camX, camZ) {
   const tiles = ctx.EDGE_TILES;
-  if (!tiles || !tiles.length) { localCrowdNav.setVehicles(_vehNavBuf, 0); return; }
   let cnt = 0;
-  for (let ti = 0; ti < tiles.length && cnt < 256; ti++) {
-    const tl = tiles[ti];
-    if (!tl.occ || !tl.occ.length) continue;
-    const dx = tl.cx - camX, dz = tl.cz - camZ;
-    const lim = (tl.radius || 180) + 230;
-    if (dx * dx + dz * dz > lim * lim) continue;
-    for (let oi = 0; oi < tl.occ.length && cnt < 256; oi++) {
-      const e = tl.occ[oi];
-      if (!e.veh) continue;
-      for (let li = 0; li < e.veh.length && cnt < 256; li++) {
-        const lane = e.veh[li];
-        for (let vi = 0; vi < lane.length && cnt < 256; vi++) {
-          const v = lane[vi];
-          if (!v || v._wreck || !e.lanes || !e.lanes[li]) continue;
-          const sCl = clamp(v.s || 0, 0, e.pl.L);
-          e.lanes[li].atInto(sCl, _pedAt);
-          const lat = (v.lat || 0) + (v.laneSlide || 0);
-          const vx = _pedAt[0] + _pedAt[3] * lat;
-          const vz = _pedAt[1] - _pedAt[2] * lat;
-          const d2 = (vx - camX) * (vx - camX) + (vz - camZ) * (vz - camZ);
-          if (d2 > 240 * 240) continue;
-          const o = cnt * VEH_STRIDE;
-          const spd = v.v || 0;
-          _vehNavBuf[o]     = v.uid || cnt;
-          _vehNavBuf[o + 1] = vx;
-          _vehNavBuf[o + 2] = e.yat ? e.yat(sCl) : 0.24;
-          _vehNavBuf[o + 3] = vz;
-          _vehNavBuf[o + 4] = _pedAt[2] * spd;
-          _vehNavBuf[o + 5] = _pedAt[3] * spd;
-          _vehNavBuf[o + 6] = _pedAt[2];
-          _vehNavBuf[o + 7] = _pedAt[3];
-          _vehNavBuf[o + 8] = v.type === 'bus' ? 6.0 : v.type === 'moto' ? 1.15 : 2.5;
-          _vehNavBuf[o + 9] = v.type === 'moto' ? 0.55 : 1.15;
-          cnt++;
+  const pushBox = (id, vx, vy, vz, svx, svz, hx, hz, hl, hw) => {
+    if (cnt >= _VEH_NAV_CAP) return;
+    const o = cnt * VEH_STRIDE;
+    _vehNavBuf[o]     = id;
+    _vehNavBuf[o + 1] = vx;
+    _vehNavBuf[o + 2] = vy;
+    _vehNavBuf[o + 3] = vz;
+    _vehNavBuf[o + 4] = svx;
+    _vehNavBuf[o + 5] = svz;
+    _vehNavBuf[o + 6] = hx;
+    _vehNavBuf[o + 7] = hz;
+    _vehNavBuf[o + 8] = hl;
+    _vehNavBuf[o + 9] = hw;
+    cnt++;
+  };
+  if (tiles && tiles.length) {
+    /* 2-ring camera priority: pack <135 m vehicles first so dense Thamrin/Sudirman/Tanah Abang NEVER starve close-up collision! */
+    const rings = [135, 265];
+    for (let ri = 0; ri < rings.length && cnt < _VEH_NAV_CAP; ri++) {
+      const rHi = rings[ri], rLo = ri === 0 ? -1 : rings[ri - 1];
+      const rHi2 = rHi * rHi, rLo2 = rLo < 0 ? -1 : rLo * rLo;
+      for (let ti = 0; ti < tiles.length && cnt < _VEH_NAV_CAP; ti++) {
+        const tl = tiles[ti];
+        if (!tl.occ || !tl.occ.length) continue;
+        const dx = tl.cx - camX, dz = tl.cz - camZ;
+        const lim = (tl.radius || 180) + rHi + 10;
+        if (dx * dx + dz * dz > lim * lim) continue;
+        for (let oi = 0; oi < tl.occ.length && cnt < _VEH_NAV_CAP; oi++) {
+          const e = tl.occ[oi];
+          if (!e.veh) continue;
+          for (let li = 0; li < e.veh.length && cnt < _VEH_NAV_CAP; li++) {
+            const lane = e.veh[li];
+            if (!e.lanes || !e.lanes[li]) continue;
+            for (let vi = 0; vi < lane.length && cnt < _VEH_NAV_CAP; vi++) {
+              const v = lane[vi];
+              if (!v) continue;
+              const sCl = clamp(v.s || 0, 0, e.pl.L);
+              e.lanes[li].atInto(sCl, _pedAt);
+              const lat = (v.lat || 0) + (v.laneSlide || 0) + (v._physLat || 0);
+              const vx = _pedAt[0] + _pedAt[3] * lat + (v.ox || 0);
+              const vz = _pedAt[1] - _pedAt[2] * lat + (v.oz || 0);
+              const d2 = (vx - camX) * (vx - camX) + (vz - camZ) * (vz - camZ);
+              if (d2 > rHi2 || d2 <= rLo2) continue;
+              const spd = v._wreck ? 0 : (v.v || 0);
+              const vy = e.yat ? e.yat(sCl) : 0.24;
+              const [hl, hw] = _vehHalfDims(v);
+              pushBox(v.uid || cnt, vx, vy, vz, _pedAt[2] * spd, _pedAt[3] * spd, _pedAt[2], _pedAt[3], hl, hw);
+              /* Include articulated bus / container rear trailer OBB so pedestrians never phase through trailers! */
+              if (cnt < _VEH_NAV_CAP && (v.type === 'container' || v.sub === 'busTjArtic')) {
+                const trOff = v.type === 'container' ? 7.8 : 7.6;
+                const trHl = v.type === 'container' ? 5.6 : 4.2;
+                const trS = clamp(sCl - trOff, 0, e.pl.L);
+                e.lanes[li].atInto(trS, _pedAt);
+                pushBox((v.uid || cnt) + 100000, _pedAt[0] + _pedAt[3] * lat, vy, _pedAt[1] - _pedAt[2] * lat, _pedAt[2] * spd, _pedAt[3] * spd, _pedAt[2], _pedAt[3], trHl, hw);
+              }
+            }
+          }
         }
       }
+    }
+  }
+  /* Also index nearby active portal-exiting / SPBU / static parked vehicles within 130 m! */
+  const parked = WORLD_ANCHORS?.parkedVehicles;
+  if (parked && parked.length && cnt < _VEH_NAV_CAP) {
+    for (let pi = 0; pi < parked.length && cnt < _VEH_NAV_CAP; pi++) {
+      const pk = parked[pi];
+      if (!pk) continue;
+      const dx = pk.x - camX, dz = pk.z - camZ;
+      if (dx * dx + dz * dz > 130 * 130) continue;
+      const yaw = pk.yaw || 0;
+      const hx = Math.cos(yaw), hz = -Math.sin(yaw);
+      const isMoto = pk.kind === 'moto' || pk.isOjolStand;
+      pushBox(500000 + pi, pk.x, pk.y ?? 0.24, pk.z, 0, 0, hx, hz, isMoto ? 1.15 : 2.35, isMoto ? 0.50 : 0.98);
     }
   }
   localCrowdNav.setVehicles(_vehNavBuf, cnt);
@@ -3450,6 +3326,9 @@ function _realizeNearbyVenueLife(camX, camZ, simT) {
             citizenLedger.posZ[cid] = tz;
             citizenLedger.originX[cid] = tx;
             citizenLedger.originZ[cid] = tz;
+            citizenLedger.destX[cid] = tx;
+            citizenLedger.destZ[cid] = tz;
+            citizenLedger._updateCitizenCell?.(cid);
             const slot = citizenLedger.promoteCitizen(cid, TIER_MICRO, simT, _onCitizenPromote);
             if (slot >= 0) return ACTIVE_SLOTS[slot];
             return null;
@@ -3492,7 +3371,7 @@ function _realizeNearbyVenueLife(camX, camZ, simT) {
   }
   const wantOcc = Math.min(totalDining, Math.ceil(totalDining * outdoorFactor));
   let addedDiners = 0;
-  for (let k = 0; k < freeSeats.length && (occDining + addedDiners) < wantOcc && addedDiners < 10; k++) {
+  for (let k = 0; k < freeSeats.length && (occDining + addedDiners) < wantOcc && addedDiners < 18; k++) {
     const seedIdx = freeSeats[(k * 7 + Math.floor(simT)) % freeSeats.length];
     const st = SEATS[seedIdx];
     if (!st || st.occ >= 0) continue;
@@ -3525,7 +3404,7 @@ function _realizeNearbyVenueLife(camX, camZ, simT) {
   /* 2) Populate interactive parcel anchors within 130 m: Waiters, Satpam, PKL Vendors, GoFood Ojol, ATM! */
   CITY_INTEL.queryInteractionsNear(camX, camZ, 130, null, _nearInterTmp);
   let staffed = 0;
-  for (let i = 0; i < _nearInterTmp.length && staffed < 6; i++) {
+  for (let i = 0; i < _nearInterTmp.length && staffed < 10; i++) {
     const spot = _nearInterTmp[i];
     if (!spot || spot.occ >= 0) continue;
     if (spot.kind === 'pkl_cart' && wCtx.nightPKL < 0.25 && wCtx.middayCommercial < 0.25 && wCtx.ngabuburitK < 0.2) continue;
@@ -3579,6 +3458,9 @@ function _realizeNearbyVenueLife(camX, camZ, simT) {
             citizenLedger.posZ[cid] = tz;
             citizenLedger.originX[cid] = tx;
             citizenLedger.originZ[cid] = tz;
+            citizenLedger.destX[cid] = tx;
+            citizenLedger.destZ[cid] = tz;
+            citizenLedger._updateCitizenCell?.(cid);
             const slot = citizenLedger.promoteCitizen(cid, TIER_MICRO, simT, _onCitizenPromote);
             if (slot >= 0) return ACTIVE_SLOTS[slot];
             return null;
@@ -3753,6 +3635,7 @@ function stepPeds(dt) {
   tjNpcCtrl.beginFrame(dt);
   _humanPool.reset();
   _pedSep.clear();
+  PED_SPATIAL.clear();
   _pedLodCounts.near = 0; _pedLodCounts.mid = 0; _pedLodCounts.far = 0; _pedLodCounts.indoor = 0;
 
   /* Sync compact nearby buildings (<= 260m, deduplicated), live vehicles & disaster hazards into LocalCrowdNavigator */
@@ -3789,15 +3672,20 @@ function stepPeds(dt) {
   _packNearbyVehiclesForNav(camX, camZ);
   _syncDisasterStateToCrowd(simT);
 
-  /* Advance 36k/12k Macro citizens analytically (<0.01 ms/frame) & promote/demote active Meso/Micro window! */
+  /* Advance 44k/16k Macro citizens analytically & promote/demote unified Meso/Micro window (ZERO duplicate Meso spawner!) */
   populationField.flushDamage();
   populationField.update(wCtx);
   citizenLedger.stepMacro(simT, dt, wCtx);
+  const camJumpD = Math.hypot(camX - _lastPedSyncCamX, camZ - _lastPedSyncCamZ);
+  _lastPedSyncCamX = camX; _lastPedSyncCamZ = camZ;
+  const localPedDens = populationField.getCellPedDensity ? populationField.getCellPedDensity(camX, camZ) : 400;
+  const densK = clamp(localPedDens / 850, 0.35, 1.35);
   _syncOpts.allowDoorwayWake = (wCtx.lateNight || 0) < 0.45 && (wCtx.disasterSeverity || 0) < 0.12;
+  _syncOpts.doorwayWakeTarget = Math.round((CFG.mobileLite ? 180 : 540) * densK);
+  _syncOpts.doorwayWakeBurst = camJumpD > 90 ? 96 : 42;
   citizenLedger.syncActiveWindow(camX, camZ, simT, _syncOpts);
-  stepMesoCrowd(dt, camX, camZ, hazard, cfdOn, hasAnyRain);
-  _venueRealizeAcc += dt;
-  if (_venueRealizeAcc >= 1.0) {
+  _venueRealizeAcc += camJumpD > 90 ? 1.0 : dt;
+  if (_venueRealizeAcc >= 0.85) {
     _venueRealizeAcc = 0;
     _realizeNearbyVenueLife(camX, camZ, simT);
     _realizeNearbyTransitHubLife(camX, camZ, simT);
@@ -4429,13 +4317,37 @@ function stepPeds(dt) {
             } else if (goalDist < 8) {
               assignAgentDestination(p);
             }
-          } else if (!Number.isFinite(p.goalX) || goalDist < 28) {
+          } else if (!isCrossing && p.destPortal && !p.destPortal.destroyed && !p.destPortal.burning && goalDist < 26) {
+            /* Actually walk into the planned building/mall/office/home/terminal doorway instead of wiping destination! */
+            const dp = p.destPortal;
+            const canEnterNow = goalDist < 6.0 || segmentClearOfRoad(p.x, p.z, dp.x, dp.z, 0.30);
+            if (canEnterNow) {
+              p.portal = {
+                id: dp.id ?? -1, x: dp.x, y: dp.y ?? 0.24, z: dp.z,
+                outX: dp.x + (dp.outX || 0) * 1.4, outZ: dp.z + (dp.outZ || 1) * 1.4,
+                kind: dp.kind || p.destKind || 'office', name: dp.name || '',
+              };
+              p.st = 'to_portal'; p.stT = 22.0; mv = 1;
+            } else if (goalDist < 8) {
+              assignAgentDestination(p);
+            }
+          } else if (!Number.isFinite(p.goalX) || goalDist < 10) {
             assignAgentDestination(p);
           }
           const sPrev = p.s;
-          const spdMul = isCrossing ? 1.38 : (locR > 0.22 ? (p.hasUmb ? 1.12 : 1.52) : 1.0);
+          let spdMul = isCrossing ? 1.38 : (locR > 0.22 ? (p.hasUmb ? 1.12 : 1.52) : 1.0);
+          /* Apply Micro 2.5D ORCA longitudinal slowdown/stop on BOTH walk AND cross_xw before advancing p.s! */
+          if (pedLod === LOD_NEAR && dt > 0 && orcaOut && p._orcaIdx >= 0 && p._orcaIdx < orcaOut.count) {
+            p.seg.pl.atInto(p.s, _pedAt);
+            const ovx = orcaOut.outVx[p._orcaIdx], ovz = orcaOut.outVz[p._orcaIdx];
+            const fwdV = (ovx * _pedAt[2] + ovz * _pedAt[3]) * p.d;
+            const prefSpd = Math.max(0.25, p.v * spdMul);
+            if (fwdV < prefSpd * 0.85) {
+              spdMul *= clamp(fwdV / prefSpd, isCrossing ? 0.25 : 0.0, 1.15);
+            }
+          }
           p.s += p.v * spdMul * p.d * dt;
-          mv = 1;
+          mv = spdMul > 0.05 ? 1 : 0;
 
           /* Goal-directed Mid-block JPO Stair Climbing (`midJpos` — routes commuters UP and OVER JPO Sarinah, Karet, Polda, Gambir, etc.!) */
           if (!isCrossing && p.seg.midJpos && p.seg.kind !== 'jpo' && p.seg.kind !== 'jpo_stair') {
@@ -4604,19 +4516,25 @@ function stepPeds(dt) {
 
         if (p.st !== 'to_seat' && p.st !== 'from_seat' && p.st !== 'sit_bench' && p.st !== 'waiter_serve' && p.st !== 'interact_post' && p.st !== 'interact_atm' && p.st !== 'hail_book' && p.st !== 'hail_wave' && p.st !== 'hail_board' && p.st !== 'to_portal' && p.st !== 'from_portal') {
           p.seg.pl.atInto(p.s, _pedAt);
-          /* Apply Micro 2.5D ORCA avoidance (walls, trees, props, live vehicles, craters, fires) onto corridor frame! */
-          if (mv && pedLod === LOD_NEAR && !isCrossing && dt > 0) {
+          /* Apply Micro 2.5D ORCA avoidance on BOTH walk AND cross_xw! */
+          if (mv && pedLod === LOD_NEAR && dt > 0) {
             const oi = p._orcaIdx;
             if (orcaOut && oi >= 0 && oi < orcaOut.count) {
               const ovx = orcaOut.outVx[oi], ovz = orcaOut.outVz[oi];
               const latVel = ovx * _pedAt[3] - ovz * _pedAt[2];
-              const lane = p.seg.lapOut && p.isJogger ? 2.0 : 0.56;
-              p.lat = clamp(p.lat + latVel * 0.65 * dt, -lane, lane);
-            } else if (_pedSep.computePush(p.id, p.x, p.z, _pedSepOut, 0.74, p.y) > 0) {
+              const lane = p.seg.lapOut && p.isJogger ? 2.0 : (isCrossing ? 1.15 : (p.seg.kind === 'alley' ? 0.95 : 0.56));
+              p.lat = clamp(p.lat + latVel * 0.72 * dt, -lane, lane);
+            } else if (!isCrossing && _pedSep.computePush(p.id, p.x, p.z, _pedSepOut, 0.74, p.y) > 0) {
               const latPush = _pedSepOut[0] * _pedAt[3] - _pedSepOut[1] * _pedAt[2];
               const lane = p.seg.lapOut && p.isJogger ? 2.0 : 0.46;
               p.lat = clamp(p.lat + latPush * 0.55 * dt, -lane, lane);
             }
+          }
+          /* Alley pedestrian curb-tuck: stay respectfully to the side edge of shared residential alleys! */
+          if (p.seg.kind === 'alley') {
+            const sideSign = (p.id & 1) ? 1 : -1;
+            const targetLat = sideSign * 0.52;
+            p.lat += (targetLat - (p.lat || 0)) * Math.min(1, dt * 2.5);
           }
           p.x = _pedAt[0] + _pedAt[3] * p.lat;
           p.z = _pedAt[1] - _pedAt[2] * p.lat;
@@ -4626,12 +4544,41 @@ function stepPeds(dt) {
             p.yaw = stepDampedYaw(p.yaw, ya, dt, 7.2, 5.5);
           }
         }
+
+        /* UNIVERSAL HARD 3D VEHICLE OBB SEPARATION: NO pedestrian in ANY grounded state may overlap or phase through a vehicle! */
+        if (p.st !== 'sit_bench' && p.y < 3.5 && localCrowdNav.resolveVehicleObbPoint(p.x, p.y, p.z, 0.36, _vehHitTmp).hit) {
+          p.x = _vehHitTmp.x;
+          p.z = _vehHitTmp.z;
+          _pedVehOverlapsResolved++;
+          if (p.seg && (p.st === 'walk' || p.st === 'cross_xw')) {
+            const pr = _projectOnSeg(p.seg, p.x, p.z);
+            p.s = clamp(pr.s, 0, p.seg.pl.L);
+            p.seg.pl.atInto(p.s, _pedAt);
+            p.lat = clamp((p.x - _pedAt[0]) * _pedAt[3] - (p.z - _pedAt[1]) * _pedAt[2], -1.6, 1.6);
+          }
+          if (_vehHitTmp.vehSpeed > 2.2) {
+            p._evadeT = 0.55;
+            p.disasterPose = 'stumble';
+          }
+        } else if (p._evadeT > 0) {
+          p._evadeT = Math.max(0, p._evadeT - dt);
+          if (p._evadeT <= 0 && p.disasterPose === 'stumble' && wCtx.disasterSeverity < 0.05) {
+            p.disasterPose = 'none';
+          }
+        }
       }
 
       const wantSitW = (p.st === 'sit_bench' && p.seatIdx >= 0 && !mv && locR < 0.24) ? 1 : 0;
       p.sitK = (p.sitK || 0) + (wantSitW - (p.sitK || 0)) * Math.min(1, dt * 3.0);
       p.mv = mv;
       if (mv) _pedRebucket(p);
+      /* Publish every grounded outdoor citizen to PED_SPATIAL (tagging onRoad so lane-0 cars yield to crosswalks/alleys/curbs without false-braking for safe sidewalk walkers!) */
+      if (p.st !== 'sit_bench' && p.y < 4.0) {
+        const pvSpd = mv ? (p.v || 1.25) : 0;
+        const isOnRoad = (p.st === 'cross_xw' || p.st === 'hail_board' || p.st === 'to_portal' || p.st === 'from_portal'
+          || p.seg?.kind === 'alley' || roadNear(p.x, p.z, -1, 0.05)) ? 1 : 0;
+        PED_SPATIAL.insert(p.x, p.y, p.z, Math.cos(p.yaw) * pvSpd, -Math.sin(p.yaw) * pvSpd, isOnRoad ? 0.34 : 0.38, isOnRoad);
+      }
       if (p.citizenId >= 0) {
         citizenLedger.posX[p.citizenId] = p.x;
         citizenLedger.posY[p.citizenId] = p.y;
@@ -4679,16 +4626,23 @@ function stepPeds(dt) {
           d[o + 7], d[o + 6], 0,
           d[o + 8], d[o + 9], d[o + 10], 0, 0, 0
         );
+        const eSeed = ((i + 1) * 2654435761) >>> 0;
+        const isPertaminaStaff = d[o + 8] > 0.72 && d[o + 9] < 0.28;
+        const eTr = generateContinuousHumanTraits(eSeed, isPertaminaStaff ? 8 : 0, isPertaminaStaff ? PROFILE_PARKING : PROFILE_OFFICE, 0.45, false, false);
         const ao = slotIdx * 4;
         _poolAnim0[ao] = clipA; _poolAnim0[ao + 1] = phA; _poolAnim0[ao + 2] = clipA; _poolAnim0[ao + 3] = 0;
         _poolAnim1[ao] = upperC; _poolAnim1[ao + 1] = upperW; _poolAnim1[ao + 2] = 0; _poolAnim1[ao + 3] = 0;
-        _poolMeta[ao] = d[o + 7]; _poolMeta[ao + 1] = 0; _poolMeta[ao + 2] = 0; _poolMeta[ao + 3] = 1.0;
+        _poolMeta[ao] = eTr.seed24;
+        _poolMeta[ao + 1] = packAgeBuildRain(eTr.ageNorm, eTr.buildNorm, 0);
+        _poolMeta[ao + 2] = eTr.traitWord;
+        _poolMeta[ao + 3] = 1.0;
         _poolPhPrev[slotIdx] = phA;
         _poolPhCurr[slotIdx] = phA;
-        _poolScaleX[slotIdx] = 1.0;
-        _poolScaleY[slotIdx] = 1.0;
-        _poolScaleZ[slotIdx] = 1.0;
+        _poolScaleX[slotIdx] = eTr.scaleX;
+        _poolScaleY[slotIdx] = eTr.scaleY;
+        _poolScaleZ[slotIdx] = eTr.scaleZ;
         _poolPropType[slotIdx] = 0;
+        PED_SPATIAL.insert(ex, ey, ez, 0, 0, 0.38, 0);
       }
     }
     if (dt === 0) interpolatePeds(1.0);
@@ -4855,7 +4809,20 @@ function stepLivingCity(dt) {
       } else if (wCtx.disasterSeverity < 0.01 && b._down) {
         b._down = false;
       }
-      if (!b.e._cut && !b._down) b.s += b.v * dt;
+      if (!b.e._cut && !b._down) {
+        /* Yield to TransJakarta buses on CFD corridor instead of phasing through them! */
+        let blockedByBus = false;
+        if (b.e.veh) {
+          for (let li = 0; li < b.e.veh.length && !blockedByBus; li++) {
+            const ln = b.e.veh[li];
+            for (let vi = 0; vi < ln.length; vi++) {
+              const bv = ln[vi];
+              if (bv && Math.abs((bv.s || 0) - b.s) < 9.5) { blockedByBus = true; break; }
+            }
+          }
+        }
+        if (!blockedByBus) b.s += b.v * dt;
+      }
       if (!b.e._cut && !b._down && b.s >= b.e.pl.L) {
         let nexts = b.e._cfdOut;
         if (!nexts) nexts = b.e._cfdOut = b.e.out.filter(o => o.cfdClosed);
@@ -4991,11 +4958,14 @@ function stepBirds(dt, t) { const { M, Q, Qr, F, A, C, S, t: tmp, Z, sc, pv } = 
       activeSlotsUsed: ledgerAudit.activeSlotsUsed,
       maxActiveSlots: ledgerAudit.maxActiveSlots,
       staticDecorativePeds: 0,
+      unifiedLedgerOnly: true,
       pedMeshCount: pedMesh.count,
       mesoCrowdCount: pedMesoMesh.count,
+      contactShadowsCount: pedShadowMesh.count,
+      pedVehOverlapsResolved: _pedVehOverlapsResolved,
       totalVisiblePeds: pedMesh.count + pedMesoMesh.count,
-      jpoWalkers: _mesoJpoCount + PEDS.reduce((acc, p) => acc + ((p.active && (p.seg?.kind === 'jpo' || p.seg?.kind === 'jpo_stair')) ? 1 : 0), 0),
-      crosswalkWalkers: _mesoXwCount + PEDS.reduce((acc, p) => acc + ((p.active && (p.st === 'wait_xw' || p.st === 'cross_xw')) ? 1 : 0), 0),
+      jpoWalkers: PEDS.reduce((acc, p) => acc + ((p.active && (p.seg?.kind === 'jpo' || p.seg?.kind === 'jpo_stair')) ? 1 : 0), 0),
+      crosswalkWalkers: PEDS.reduce((acc, p) => acc + ((p.active && (p.st === 'wait_xw' || p.st === 'cross_xw')) ? 1 : 0), 0),
       halteQueues: PEDS.reduce((acc, p) => acc + ((p.active && (p.st === 'queue_door' || p.st === 'board_bus' || p.st === 'alight_bus' || p.st === 'tj_ramp_in' || p.st === 'tj_ramp_out')) ? 1 : 0), 0),
       railQueues: PEDS.reduce((acc, p) => acc + ((p.active && (p.st === 'rail_wait' || p.st === 'rail_board' || p.st === 'rail_alight' || p.st === 'rail_stair_in' || p.st === 'rail_stair_out')) ? 1 : 0), 0),
       unifiedKernel: true,
@@ -5079,7 +5049,7 @@ function stepBirds(dt, t) { const { M, Q, Qr, F, A, C, S, t: tmp, Z, sc, pv } = 
   };
 
   Object.assign(ctx, {
-    BIRDS, CFD_BIKES, PEDS, RAIL_STATIONS, TRAINS, TRAIN_MESHES, _pedY, cfdBikeMesh, extraPeds, interpolatePeds, ojolQueueMesh, pedMesh, pklGlowMesh, railCrossings, stepBirds, stepLivingCity, stepPeds, stepTrain, trainAt, trainAtInto, umbMesh
+    BIRDS, CFD_BIKES, PEDS, PED_SPATIAL, RAIL_STATIONS, TRAINS, TRAIN_MESHES, _pedY, cfdBikeMesh, extraPeds, interpolatePeds, ojolQueueMesh, pedBagMesh, pedGearMesh, pedMesh, pedMesoMesh, pedShadowMesh, pedTrayMesh, pklGlowMesh, railCrossings, stepBirds, stepLivingCity, stepPeds, stepTrain, trainAt, trainAtInto, umbMesh
   });
   initStationCommuterSim(ctx);
 }

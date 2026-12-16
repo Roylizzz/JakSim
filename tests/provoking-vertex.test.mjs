@@ -24,6 +24,10 @@ const REVIEWED_FLAT = new Map([
   ['vSkyId', 'SkyGB.id(seed, style) is set once per tier before its walls/roof are emitted; no triangle spans two id() calls'],
   ['vBldgOcc', 'texelFetch of uBldgOccTex at aMeta.x (building fid): one owner per merged part, same rule as vDamageId'],
   ['vSkyPacked', 'aSkyHex is the tier OSM colour, written with the same bytes on every vertex of that tier'],
+  ['vPedInstCol', 'per-instance instanceColor on pedMesh/pedMesoMesh: identical across every vertex of a primitive'],
+  ['vPedSeed', 'per-instance aMeta.x 24-bit seed on pedMesh/pedMesoMesh: identical across every vertex of a primitive'],
+  ['vPedTraits', 'per-instance aMeta.z 24-bit traitWord on pedMesh/pedMesoMesh: identical across every vertex of a primitive'],
+  ['vPedRain', 'per-instance rainGear derived from aMeta.y on pedMesh/pedMesoMesh: identical across every vertex of a primitive'],
 ]);
 
 function* sources(dir) {

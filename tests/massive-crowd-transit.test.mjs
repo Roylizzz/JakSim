@@ -89,10 +89,10 @@ test('3. Lossless 24-bit seed24 kills FP32 clone bug, continuous generative dive
   assert.ok(traits.size >= 80, `expected rich continuous trait diversity, got ${traits.size}`);
   assert.ok(colors.size >= 80, `expected rich continuous color diversity, got ${colors.size}`);
 
-  // Tier-2 Meso 1-bone human geometry must fit <= 100 tris, 0 uv, strict 1-bone weights!
+  // Sculpted 1-bone mid-LOD & DYN-shadow human geometry: <= 220 tris, 0 uv, 0 inverted faces, strict 1-bone weights!
   const mesoGeo = createMesoHumanGeometry();
   const triCount = mesoGeo.index.count / 3;
-  assert.ok(triCount >= 60 && triCount <= 100, `expected ~80 tris on Meso rig, got ${triCount}`);
+  assert.ok(triCount >= 100 && triCount <= 220, `expected 100..220 outward sculpted tris on mid-LOD rig, got ${triCount}`);
   assert.equal(mesoGeo.attributes.uv, undefined, 'Meso rig must omit uv');
   for (const attr of ['position', 'normal', 'color', 'aSkinIdx', 'aSkinWgt', 'aPaint']) {
     assert.ok(mesoGeo.attributes[attr], `Meso rig must carry ${attr} to share pedMat`);
@@ -113,14 +113,16 @@ test('4. Source contracts: JPO midJpos, zero-jaywalking guards, transit door rel
 
   assert.match(pedsSrc, /bestSw\.midJpos\.push/, 'JPO stairs must attach mid-block onto passing sidewalks via midJpos');
   assert.match(pedsSrc, /start\.jpoFarX = farX/, 'JPO stairs must precompute far-side bridge landing for goal-directed climbing');
-  assert.match(pedsSrc, /pedMesh\.userData\.geoLo = pedGeoLo/, 'pedMesh must attach 80-tri geoLo for 6.2x faster DYN shadows');
-  assert.match(pedsSrc, /const MESO_CROWD_CAP = CFG\.mobileLite \? 2000 : 8400/, 'Tier-2 Meso Flow-Crowd must support 8,400 desktop / 2,000 mobile');
+  assert.match(pedsSrc, /pedMesh\.userData\.geoLo = pedGeoLo/, 'pedMesh must attach outward sculpted geoLo for DYN shadows');
+  assert.doesNotMatch(pedsSrc, /function stepMesoCrowd/, 'Duplicate non-ledger _mesoCrowd spawner must NOT exist');
+  assert.match(pedsSrc, /pedMesoMesh\.name = 'pedMesoUnifiedLod'/, 'pedMesoMesh must strictly be unified distance LOD of CitizenPopulationLedger PEDS');
+  assert.match(pedsSrc, /createPedContactShadowResources/, 'Unified NPCs must render grounded contact shadows');
   assert.match(pedsSrc, /function _realizeNearbyTransitHubLife/, 'Transit hub realizer must populate TJ haltes & KRL/MRT/LRT stations');
   assert.match(pedsSrc, /bv\._macroRiders = Math\.min/, 'Demoting TJ riders must preserve macro riders on live bus');
   assert.match(pedsSrc, /tr\._macroRiders = Math\.min/, 'Demoting rail riders must preserve macro riders on live train');
   assert.match(tjSrc, /Math\.hypot\(p\.x - p\._alightDoorX, p\.z - p\._alightDoorZ\) >= 2\.4/, 'TJ alight must release door interlock at 2.4m threshold');
   assert.match(railSrc, /Math\.hypot\(p\.x - p\._railDoorX, p\.z - p\._railDoorZ\) >= 2\.6/, 'Rail alight must release door interlock at 2.6m threshold');
-  assert.match(trSrc, /new TrafficInterpPool\(CFG\.mobileLite \? 3200 : 10000\)/, 'Desktop visible vehicle pool must scale to 10,000');
+  assert.match(trSrc, /new TrafficInterpPool\(CFG\.mobileLite \? 3800 : 12000\)/, 'Desktop visible vehicle pool must scale to 12,000');
   assert.match(trSrc, /_bindSemanticFeederAndGateZones/, 'Traffic must bind citywide semantic feeder & mall/hospital/school/office gate zones');
   assert.match(trSrc, /for \(let bi = 0; bi < _STOP_EDGES\.length; bi\+\+\)/, 'BUS_DWELLS must publish from all stop-bearing edges, not BUS_E only');
 });

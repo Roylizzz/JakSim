@@ -1803,10 +1803,12 @@ export class CitizenPopulationLedger {
       }
 
       /* Camera-adaptive doorway emergence: if daytime/evening active Micro count is sparse while nearby
-         buildings hold indoor citizens, wake a few organically via real `exitBuilding` doorways! */
+         buildings hold indoor citizens, wake citizens organically via real `exitBuilding` doorways! */
       const remFree = Math.max(0, Math.min(this._freeTop, maxActive - this.activeCitizens.length));
-      const wakeBudget = opts.allowDoorwayWake && remFree > 0 && microCount < Math.min(340, maxActive * 0.35)
-        ? Math.min(remFree, 18) : 0;
+      const wakeTarget = Math.min(Math.round(maxActive * 0.45), opts.doorwayWakeTarget ?? Math.min(480, Math.round(maxActive * 0.35)));
+      const wakeBurst = opts.doorwayWakeBurst ?? 36;
+      const wakeBudget = opts.allowDoorwayWake && remFree > 0 && microCount < wakeTarget
+        ? Math.min(remFree, wakeTarget - microCount, wakeBurst) : 0;
       if (wakeBudget > 0) {
         const wgx0 = Math.floor((camX - microR) * INV_CELL), wgx1 = Math.floor((camX + microR) * INV_CELL);
         const wgz0 = Math.floor((camZ - microR) * INV_CELL), wgz1 = Math.floor((camZ + microR) * INV_CELL);

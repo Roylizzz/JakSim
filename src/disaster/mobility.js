@@ -413,7 +413,10 @@ export function createMobility(ctx, sim) {
     const intel = ctx.CITY_INTEL;
     let doorway = null;
     if (intel) {
-      const aff = intel.byOsmId?.get?.(key) ?? intel.affordances?.find?.(a => String(a.osmId ?? a.id) === key);
+      const rawAff = intel.byOsmId?.get?.(key);
+      const aff = typeof rawAff === 'number'
+        ? (intel.items?.[rawAff] ?? null)
+        : (rawAff ?? intel.affordances?.find?.(a => String(a.osmId ?? a.id) === key) ?? null);
       if (aff) {
         doorway = { x: aff.doorX ?? aff.x ?? cx, y: aff.y ?? (ctx.getGroundY?.(cx, cz) ?? 0), z: aff.doorZ ?? aff.z ?? cz };
       }
@@ -478,9 +481,10 @@ export function createMobility(ctx, sim) {
         evacuated.push(occ);
       }
     }
+    const allDisplaced = evacuated.concat(injured, bldgCasualties);
     const result = {
       osmId: key, state: nextState, closed: nextState >= 3,
-      causePos: info.causePos, doorway, evacuated, injured, casualties: bldgCasualties,
+      causePos: info.causePos, doorway, evacuated, injured, casualties: bldgCasualties, allDisplaced,
     };
     emitHook('onBuildingDamaged', result);
     return result;

@@ -769,12 +769,18 @@ function tickBody(rafNow) {
   pm('mods/lod');
   let nv = _sim.trLastN;
   let _heavySimRan = false;
+  /* Compute pedestrian urgency FIRST so <= 30 FPS frames strictly alternate stepTraffic / stepPeds instead of starving stepPeds! */
+  const pedStep = z <= 0.85 ? (1 / 5) : ((AQ.cpuLvl >= 1 || MOBILE) ? (1 / 15) : (1 / 20));
+  if (ctx.stepPeds) _sim.pedAcc = Math.min(_sim.pedAcc + dt, pedStep * 2);
+  const _pedCamJump = ctx.stepPeds && Math.hypot((CAM.cur.x || 0) - (_sim.lastPedCamX ?? 1e9), (CAM.cur.z || 0) - (_sim.lastPedCamZ ?? 1e9)) > 65;
+  const _pedStarved = ctx.stepPeds && (_sim.pedAcc >= pedStep * 1.35 || _pedCamJump);
   if (ctx.stepTraffic) {
     /* Hysteresis around overview 5 Hz boundary prevents cadence thrashing during continuous zoom across ppm=0.9! */
     _sim.trOverview = _sim.trOverview ? (ppmNow < 1.02) : (ppmNow < 0.85);
     const trStep = _sim.trOverview ? (1 / 5) : (AQ.cpuLvl >= 2 || MOBILE) ? (1 / 20) : (1 / 30);
     _sim.trAcc = Math.min(_sim.trAcc + dt, trStep * 2);
-    if (!_sim.trInit || dt === 0 || _sim.trAcc >= trStep - 0.001) {
+    const trYieldToPed = _pedStarved && _sim.trInit && dt > 0 && _sim.trAcc < trStep * 1.85;
+    if (!trYieldToPed && (!_sim.trInit || dt === 0 || _sim.trAcc >= trStep - 0.001)) {
       const stepDt = dt === 0 ? 0 : trStep;
       if (dt > 0) _sim.trAcc = Math.max(0, _sim.trAcc - trStep);
       else _sim.trAcc = 0;
@@ -791,16 +797,16 @@ function tickBody(rafNow) {
   /* Step station commuters + pedestrians BEFORE stepTrain so passengersCrossing door-interlock is authoritative before doors close! */
   updateDetailVisibility(detailVisibility, ctx.pedMesh, ctx.placeStreamer?.brandCfg?.mat, z, ppmNow, inCelPre);
   if (ctx.stepPeds) {
-    /* Keep persistent urban mobility alive even when zoomed out (throttled to 5Hz macro LOD when z <= 0.85, 15/20Hz when z > 0.85!) */
-    const pedStep = z <= 0.85 ? (1 / 5) : ((AQ.cpuLvl >= 1 || MOBILE) ? (1 / 15) : (1 / 20));
-    _sim.pedAcc = Math.min(_sim.pedAcc + dt, pedStep * 2);
-    /* Mutual-exclusion sim arbiter: never stack full stepTraffic + full stepPeds onto the exact same frame (breaks 50ms death spiral while interpolatePeds stays 60Hz smooth!). */
-    const pedEligible = !_sim.pedInit || dt === 0 || (!_heavySimRan && _sim.pedAcc >= pedStep - 0.001);
+    /* Mutual-exclusion sim arbiter with starvation guard + camera-jump wake: never stack full stepTraffic + full stepPeds at 60Hz, and never starve stepPeds at <=30Hz! */
+    const pedDue = !_sim.pedInit || dt === 0 || _sim.pedAcc >= pedStep - 0.001;
+    const pedEligible = !_sim.pedInit || dt === 0 || _pedStarved || (!_heavySimRan && pedDue);
     if (pedEligible) {
       const sDt = dt === 0 ? 0 : pedStep;
       if (dt > 0) _sim.pedAcc = Math.max(0, _sim.pedAcc - pedStep);
       else _sim.pedAcc = 0;
       _sim.pedInit = true;
+      _sim.lastPedCamX = CAM.cur.x || 0;
+      _sim.lastPedCamZ = CAM.cur.z || 0;
       ctx.stepStationCommuters?.(sDt, ENV.hour, t);
       ctx.stepSpbuSim?.(sDt, ENV.hour, t);
       ctx.stepPeds(sDt);
@@ -808,7 +814,14 @@ function tickBody(rafNow) {
     if (ctx.pedMesh?.visible && ctx.interpolatePeds) {
       const pedAlpha = dt === 0 ? 1.0 : Math.max(0, Math.min(1, _sim.pedAcc / pedStep));
       ctx.interpolatePeds(pedAlpha);
-    } else if (ctx.umbMesh) ctx.umbMesh.visible = false;
+    } else {
+      if (ctx.umbMesh) ctx.umbMesh.visible = false;
+      if (ctx.pedMesoMesh) { ctx.pedMesoMesh.visible = false; ctx.pedMesoMesh.count = 0; }
+      if (ctx.pedShadowMesh) { ctx.pedShadowMesh.visible = false; ctx.pedShadowMesh.count = 0; }
+      if (ctx.pedBagMesh) { ctx.pedBagMesh.visible = false; ctx.pedBagMesh.count = 0; }
+      if (ctx.pedTrayMesh) { ctx.pedTrayMesh.visible = false; ctx.pedTrayMesh.count = 0; }
+      if (ctx.pedGearMesh) { ctx.pedGearMesh.visible = false; ctx.pedGearMesh.count = 0; }
+    }
   }
   /* Run lightweight trains & aircraft/boats every rendered frame (dt) so movers stay buttery smooth at 60 Hz during pan/zoom! */
   if (ctx.stepTrain) {

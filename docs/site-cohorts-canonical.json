@@ -1,14 +1,14 @@
 {
   "version": 1,
   "source": "world-canonical.json.gz",
-  "key": "6029761dcf74d636491f32656789f981a6e0bd9c033d076703799324f9a5157a",
-  "world": "224101124233d564c478f88c91aeed4c6d92bf72bec8e27719c0681d36ddabb5",
+  "key": "c58ce4ceb49193500c7d9b6610d4989da1bc53532dd447a7a70ce5e785886bac",
+  "world": "7c14f10344b802075c84ccb22a6433f2d054efe2a2063f991e02dc998abcf351",
   "total": 112873,
   "parts": 232,
   "unique": 112873,
   "poolFlags": 0,
   "groupCounts": {
-    "CIVIC_COMPOUND": 1923,
+    "CIVIC_COMPOUND": 1926,
     "ESTATE_KOMPLEK": 1094,
     "KAMPUNG_ROW": 10747,
     "TOWNHOUSE_CLUSTER": 932,
@@ -17,29 +17,29 @@
   "environment": {
     "street": {
       "facing": 52013,
-      "unknown": 22510,
-      "no-setback": 36015,
-      "misaligned": 2208,
-      "no-ground-street": 127
+      "unknown": 22504,
+      "no-setback": 36019,
+      "misaligned": 2209,
+      "no-ground-street": 128
     },
     "access": {
-      "vehicle-capable": 64066,
+      "vehicle-capable": 64070,
       "pedestrian-only": 23962
     },
-    "withPublicStrip": 45269,
+    "withPublicStrip": 45272,
     "addressDiffers": 8,
-    "addressOnUnnamedWay": 15961
+    "addressOnUnnamedWay": 15962
   },
   "routes": {
-    "civic": 8506,
-    "protected": 21482,
-    "identity": 5735,
-    "complex": 9323,
-    "access": 44008,
+    "civic": 8503,
+    "protected": 21530,
+    "identity": 5722,
+    "complex": 9319,
+    "access": 43999,
     "other": 276,
     "estate": 3232,
-    "house": 10157,
-    "row": 6937,
+    "house": 10139,
+    "row": 6936,
     "cluster": 1438,
     "wide": 997,
     "conflict": 304,
@@ -47,14 +47,14 @@
   },
   "districts": {
     "menteng_elite": {
-      "civic": 418,
-      "protected": 206,
-      "identity": 295,
-      "house": 734,
+      "civic": 416,
+      "protected": 225,
+      "identity": 293,
+      "house": 723,
       "estate": 168,
       "complex": 799,
-      "access": 727,
-      "row": 48,
+      "access": 724,
+      "row": 47,
       "other": 15,
       "cluster": 4,
       "strip": 9,
@@ -62,13 +62,13 @@
       "conflict": 1
     },
     "cbd_core": {
-      "protected": 1065,
-      "identity": 327,
+      "protected": 1073,
+      "identity": 324,
       "civic": 167,
-      "complex": 804,
-      "access": 544,
+      "complex": 801,
+      "access": 543,
       "row": 116,
-      "house": 196,
+      "house": 195,
       "estate": 44,
       "other": 36,
       "wide": 88,
@@ -78,9 +78,9 @@
     },
     "kebayoran_elite": {
       "identity": 731,
-      "protected": 1470,
-      "civic": 850,
-      "access": 3116,
+      "protected": 1472,
+      "civic": 849,
+      "access": 3115,
       "house": 808,
       "estate": 546,
       "row": 498,
@@ -92,12 +92,12 @@
       "conflict": 7
     },
     "cikini_sabang": {
-      "complex": 575,
-      "protected": 1337,
-      "civic": 370,
-      "access": 828,
-      "identity": 261,
-      "house": 438,
+      "complex": 574,
+      "protected": 1347,
+      "civic": 372,
+      "access": 825,
+      "identity": 259,
+      "house": 432,
       "row": 101,
       "estate": 93,
       "wide": 33,
@@ -106,9 +106,9 @@
       "cluster": 8
     },
     "pasar_baru_senen": {
-      "protected": 615,
+      "protected": 617,
       "civic": 152,
-      "identity": 93,
+      "identity": 91,
       "house": 31,
       "other": 2,
       "complex": 132,
@@ -152,10 +152,10 @@
     },
     "tanah_abang_kampung": {
       "civic": 1830,
-      "protected": 4104,
-      "identity": 989,
+      "protected": 4107,
+      "identity": 987,
       "row": 1484,
-      "access": 10159,
+      "access": 10158,
       "house": 1960,
       "wide": 322,
       "other": 13,
@@ -166,9 +166,9 @@
       "complex": 1006
     },
     "tomang_kemanggisan": {
-      "protected": 6996,
-      "identity": 1186,
-      "civic": 2288,
+      "protected": 7000,
+      "identity": 1184,
+      "civic": 2286,
       "access": 15348,
       "estate": 1064,
       "house": 3202,
@@ -195,7 +195,7 @@
       "complex": 281
     }
   },
-  "candidates": 23239,
+  "candidates": 23220,
   "pilot": {
     "access": 239,
     "civic": 43,

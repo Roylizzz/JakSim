@@ -1352,6 +1352,89 @@ export class ObstacleWorldIndex {
 
     return { clearance: minClear, hitKind };
   }
+
+  /**
+   * Zero-GC exact rotated 2D OBB + elevation-slab ejection of a single pedestrian point `(px, py, pz)`
+   * against ALL indexed vehicles (moving vehicles, buses, trailers, SPBU cars, parked vehicles).
+   * Guarantees zero ped-vehicle overlap on crosswalks, alleys, pickup lanes, and driveways.
+   */
+  resolveVehicleObbPoint(px, py, pz, rI = 0.36, out = null) {
+    const res = out || { hit: false, x: px, z: pz, vehSpeed: 0, pushX: 0, pushZ: 0 };
+    res.hit = false;
+    res.x = px;
+    res.z = pz;
+    res.vehSpeed = 0;
+    res.pushX = 0;
+    res.pushZ = 0;
+    if (this.vehCount <= 0) return res;
+    const vInv = this._vehInvCell;
+    const vMask = this._vehTableSize - 1;
+    const vd = this.vehData;
+    const minD = rI + 0.14;
+    const minD2 = minD * minD;
+    let curX = px, curZ = pz, maxSpd = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      let any = false;
+      const vx0 = Math.floor((curX - 7.5) * vInv), vx1 = Math.floor((curX + 7.5) * vInv);
+      const vz0 = Math.floor((curZ - 7.5) * vInv), vz1 = Math.floor((curZ + 7.5) * vInv);
+      for (let gx = vx0; gx <= vx1; gx++) {
+        for (let gz = vz0; gz <= vz1; gz++) {
+          let vi = this._vehHead[hash2i(gx, gz, vMask)];
+          while (vi >= 0) {
+            const o = vi * VEH_STRIDE;
+            if (Math.abs(vd[o + 2] - py) < 2.2) {
+              const vpx = vd[o + 1], vpz = vd[o + 3];
+              const hx = vd[o + 6], hz = vd[o + 7];
+              const hl = vd[o + 8], hw = vd[o + 9];
+              const rx = curX - vpx, rz = curZ - vpz;
+              const lx = rx * hx + rz * hz;
+              const lz = -rx * hz + rz * hx;
+              const clx = clamp(lx, -hl, hl);
+              const clz = clamp(lz, -hw, hw);
+              const cxW = vpx + clx * hx - clz * hz;
+              const czW = vpz + clx * hz + clz * hx;
+              const dxC = curX - cxW, dzC = curZ - czW;
+              const d2 = dxC * dxC + dzC * dzC;
+              if (d2 < minD2) {
+                const spd = Math.hypot(vd[o + 4], vd[o + 5]);
+                if (spd > maxSpd) maxSpd = spd;
+                const d = Math.sqrt(d2);
+                const pushD = minD + 0.025;
+                if (d > 1e-4) {
+                  curX = cxW + (dxC / d) * pushD;
+                  curZ = czW + (dzC / d) * pushD;
+                } else {
+                  const penX = hl - Math.abs(lx), penZ = hw - Math.abs(lz);
+                  // Prefer lateral ejection (away from vehicle centerline onto curb/side) unless near bumper
+                  if (penZ <= penX + 0.45) {
+                    const s = lz >= 0 ? 1 : -1;
+                    curX = vpx + lx * hx - (s * (hw + pushD)) * hz;
+                    curZ = vpz + lx * hz + (s * (hw + pushD)) * hx;
+                  } else {
+                    const s = lx >= 0 ? 1 : -1;
+                    curX = vpx + (s * (hl + pushD)) * hx - lz * hz;
+                    curZ = vpz + (s * (hl + pushD)) * hz + lz * hx;
+                  }
+                }
+                any = true;
+              }
+            }
+            vi = this._vehNext[vi];
+          }
+        }
+      }
+      if (!any) break;
+      res.hit = true;
+    }
+    if (res.hit) {
+      res.x = curX;
+      res.z = curZ;
+      res.pushX = curX - px;
+      res.pushZ = curZ - pz;
+      res.vehSpeed = maxSpd;
+    }
+    return res;
+  }
 }
 
 /* ============================================================================
@@ -2620,6 +2703,7 @@ export function createLocalCrowdNavigator(opts = {}) {
     findPath: (s, g, o) => syncEngine.findPath(s, g, o),
     findNearestNode: (x, z, l, r) => syncEngine.findNearestNode(x, z, l, r),
     evaluateCrosswalkGap: (p) => syncEngine.evaluateCrosswalkGap(p),
+    resolveVehicleObbPoint: (px, py, pz, rI, out) => syncEngine.obstacles.resolveVehicleObbPoint(px, py, pz, rI, out),
     stepCrowd: (soa, dt, integrate = true) => syncEngine.stepCrowd(soa, dt, integrate),
     requestPathAsync,
     stepCrowdAsync,

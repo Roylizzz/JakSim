@@ -57,6 +57,10 @@ import {
   clearParallelOverlappingLanes,
   createVehicleSpatialWorld,
 } from './vehicle-spatial-physics.js';
+import {
+  createVehiclePortalRegistry,
+  evalPortalPathInto,
+} from './vehicle-portals.js';
 
 // Offline atlas audits can build the real directed graph and its crossings
 // without allocating vehicle meshes, instanced pools or GPU materials.
@@ -436,8 +440,10 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       const inSameRoad = startN ? startN.inn.some(ie => ie._roadIdx === e._roadIdx && ie.rev === e.rev) : false;
       const p0At = e.pl.at(0);
       const tightEntry = nearSlabExit(p0);
+      const trueSlabBorder = nearSlabDist(p0, 14);
       const wideEntry = !inSameRoad && nearSlabDist(p0, 72) && headsInward(p0, p0At[2], p0At[3]);
       const majorBorderStub = (e.isToll || e.isArtery) && inDeg === 0 && nearSlabDist(p0, 240);
+      e.isSlabBorder = trueSlabBorder;
       e.isEntry = tightEntry || wideEntry || majorBorderStub;
       e.atSlab = nearSlabExit(p1);
       const k = sgK(p0[0], p0[1]);
@@ -532,20 +538,40 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
     };
     for (const xw of ctx.WORLD_ANCHORS.crosswalks) {
       const boundHits = [];
-      // Use one grid cell per validated intersection: long split crossings
-      // cannot be bound by a single midpoint or by a larger search radius.
-      for (let j = 0; j < (xw.trafficHits?.length ?? 1); j++) {
-        const hit = xw.trafficHits?.[j];
-        const [px, pz] = hit?.point ?? xw.mid;
-        const cands = eGrid.get(Math.floor(px / eCell) + ',' + Math.floor(pz / eCell)) || [];
-        for (let i = 0; i < cands.length; i++) {
-          const e = cands[i];
-          if (hit && hit.id !== e.r.id) continue;
-          const [d, s] = projOnPL(e.pl, px, pz);
-          if (d <= (hit ? 0.15 : Math.max(4.5, e.r.w * 0.55 + 1.8))) {
-            if (!e.xws) e.xws = [];
-            e.xws.push({ xw, s });
-            boundHits.push({ e, s, d });
+      const seenE = new Set();
+      if (xw.trafficHits?.length) {
+        for (let j = 0; j < xw.trafficHits.length; j++) {
+          const hit = xw.trafficHits[j];
+          const [px, pz] = hit.point;
+          const cands = eGrid.get(Math.floor(px / eCell) + ',' + Math.floor(pz / eCell)) || [];
+          for (let i = 0; i < cands.length; i++) {
+            const e = cands[i];
+            if (hit.id !== e.r.id || seenE.has(e.i)) continue;
+            const [d, s] = projOnPL(e.pl, px, pz);
+            if (d <= 0.15) {
+              seenE.add(e.i);
+              if (!e.xws) e.xws = [];
+              e.xws.push({ xw, s });
+              boundHits.push({ e, s, d });
+            }
+          }
+        }
+      } else {
+        /* Sample p0, mid, p1 across touched cells so wide split arterials NEVER miss outer carriageways! */
+        const ptsSample = (xw.p0 && xw.p1) ? [xw.p0, xw.mid, xw.p1] : [xw.mid];
+        for (let sp = 0; sp < ptsSample.length; sp++) {
+          const [px, pz] = ptsSample[sp];
+          const cands = eGrid.get(Math.floor(px / eCell) + ',' + Math.floor(pz / eCell)) || [];
+          for (let i = 0; i < cands.length; i++) {
+            const e = cands[i];
+            if (seenE.has(e.i)) continue;
+            const [d, s] = projOnPL(e.pl, px, pz);
+            if (d <= Math.max(4.5, e.r.w * 0.55 + 1.8)) {
+              seenE.add(e.i);
+              if (!e.xws) e.xws = [];
+              e.xws.push({ xw, s });
+              boundHits.push({ e, s, d });
+            }
           }
         }
       }
@@ -667,6 +693,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
   const SPBU_DOCKED = [];
   const _boundSpbuIds = new Set();
   const _spbuStats = { dockedStations: 0, totalEntries: 0, totalExits: 0 };
+  let _seedSpbuStation = null;
 
   function bindDynamicRoadAnchors() {
     if (ctx.WORLD_ANCHORS && ctx.WORLD_ANCHORS.tollGates && ctx.WORLD_ANCHORS.tollGates.length) {
@@ -821,6 +848,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
         if (!exitE._spbuExits) exitE._spbuExits = [];
         exitE._spbuExits.push(dock);
         SPBU_DOCKED.push(st);
+        if (_seedSpbuStation) _seedSpbuStation(st);
       }
       _spbuStats.dockedStations = SPBU_DOCKED.length;
     }
@@ -944,11 +972,25 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
   ];
   const VEH_CAP = CFG.mobileLite ? 4200 : 18000;
   const VMESH_IDX = new Map(VMESH_KEYS.map((k, idx) => [k, idx]));
-  const _trPool = new TrafficInterpPool(CFG.mobileLite ? 3200 : 10000);
+  const _trPool = new TrafficInterpPool(CFG.mobileLite ? 3800 : 12000);
+  /* Unified Citywide Vehicle Portal Registry (houses, buildings, garages, parking lots, terminals, alleys, dead-ends) */
+  const vehiclePortals = createVehiclePortalRegistry().build({
+    edges: EDGES,
+    roads: ROADS,
+    areas: ctx.REC?.a || ctx.AREAS || DX?.areas || [],
+    pts2: ctx.pts2 || null,
+    buildings: ctx.MODB || [],
+    parcelStore: ctx.PARCEL_STORE || null,
+    railStations: ctx.RAIL_STATIONS || [],
+  });
+  ctx.vehiclePortals = vehiclePortals;
+  let _pedYieldStops = 0;
+  const _pedCorridorOut = { hit: false, minFwd: 1e9, pedX: 0, pedZ: 0 };
   let _semanticCurbsBound = false;
   function _bindSemanticFeederAndGateZones() {
     if (_semanticCurbsBound || !ctx.CITY_INTEL || !ctx.CITY_INTEL.items || !ctx.CITY_INTEL.items.length) return;
     _semanticCurbsBound = true;
+    vehiclePortals.ingestCityIntel(ctx.CITY_INTEL);
     const intel = ctx.CITY_INTEL;
     const items = intel.items;
     let feederEdges = 0, gateEdges = 0;
@@ -1731,35 +1773,36 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
     return null;
   };
   for (const t of VMESH_KEYS) {
-    const max = (t === 'busR' || t === 'busJoint') ? CFG.traffic.bus
+    const max = (t === 'bus' || t === 'busR' || t === 'busJoint') ? Math.ceil(CFG.traffic.bus * 1.28)
       : (t === 'semiCab' || t === 'semiTrailer') ? contMax
-      : t === 'car' ? Math.ceil(CFG.traffic.car * 0.36) + parkExtra
-      : t === 'hatch' ? Math.ceil(CFG.traffic.car * 0.26) + parkExtra
-      : t === 'suv' ? Math.ceil(CFG.traffic.car * 0.24) + parkExtra
-      : t === 'mpvLux' ? Math.ceil(CFG.traffic.car * 0.24) + (parkExtra >> 1)
-      : t === 'sedan' ? Math.ceil(CFG.traffic.car * 0.22) + (parkExtra >> 1)
-      : t === 'pickup' ? Math.ceil(CFG.traffic.car * 0.14) + (parkExtra >> 2)
-      : t === 'evMicro' ? Math.ceil(CFG.traffic.car * 0.15) + (parkExtra >> 2)
+      : t === 'taxi' ? Math.ceil(CFG.traffic.taxi * 1.30)
+      : t === 'car' ? Math.ceil(CFG.traffic.car * 0.42) + parkExtra
+      : t === 'hatch' ? Math.ceil(CFG.traffic.car * 0.30) + parkExtra
+      : t === 'suv' ? Math.ceil(CFG.traffic.car * 0.28) + parkExtra
+      : t === 'mpvLux' ? Math.ceil(CFG.traffic.car * 0.28) + (parkExtra >> 1)
+      : t === 'sedan' ? Math.ceil(CFG.traffic.car * 0.26) + (parkExtra >> 1)
+      : t === 'pickup' ? Math.ceil(CFG.traffic.car * 0.16) + (parkExtra >> 2)
+      : t === 'evMicro' ? Math.ceil(CFG.traffic.car * 0.17) + (parkExtra >> 2)
       : t === 'patwal' ? Math.max(32, Math.ceil(CFG.traffic.car * 0.06) + 12)
-      : t === 'boxvan' ? Math.ceil(CFG.traffic.boxvan * 0.70)
-      : t === 'vanCommuter' ? Math.ceil(CFG.traffic.boxvan * 0.50)
-      : t === 'ambulance' ? Math.max(24, Math.ceil(CFG.traffic.boxvan * 0.24))
-      : t === 'truck' ? Math.ceil(CFG.traffic.truck * 0.40)
-      : (t === 'truckBak' || t === 'truckMixer' || t === 'truckTank') ? Math.ceil(CFG.traffic.truck * 0.32)
-      : (t === 'truckDump' || t === 'truckSampah') ? Math.ceil(CFG.traffic.truck * 0.24)
+      : t === 'boxvan' ? Math.ceil(CFG.traffic.boxvan * 0.80)
+      : t === 'vanCommuter' ? Math.ceil(CFG.traffic.boxvan * 0.56)
+      : t === 'ambulance' ? Math.max(24, Math.ceil(CFG.traffic.boxvan * 0.26))
+      : t === 'truck' ? Math.ceil(CFG.traffic.truck * 0.44)
+      : (t === 'truckBak' || t === 'truckMixer' || t === 'truckTank') ? Math.ceil(CFG.traffic.truck * 0.34)
+      : (t === 'truckDump' || t === 'truckSampah') ? Math.ceil(CFG.traffic.truck * 0.26)
       : t === 'truckFire' ? Math.max(16, Math.ceil(CFG.traffic.truck * 0.14))
-      : (t === 'busDouble' || t === 'busCoach' || t === 'busSingle') ? Math.ceil(coachMax * 0.65)
+      : (t === 'busDouble' || t === 'busCoach' || t === 'busSingle') ? Math.ceil(coachMax * 0.72)
       : t === 'motoParked' ? parkExtra * 2
-      : t === 'motoOjol' ? Math.ceil(CFG.traffic.moto * 0.38) + parkExtra
-      : t === 'motoPillion' ? Math.ceil(CFG.traffic.moto * 0.34) + 36
-      : t === 'moto' ? Math.ceil(CFG.traffic.moto * 0.32) + parkExtra
-      : t === 'motoMaxi' ? Math.ceil(CFG.traffic.moto * 0.24)
-      : (t === 'motoSport' || t === 'motoCargo') ? Math.ceil(CFG.traffic.moto * 0.18)
-      : t === 'bajaj' ? Math.ceil(CFG.traffic.bajaj * 0.85)
-      : t === 'bajajOrg' ? Math.ceil(CFG.traffic.bajaj * 0.45)
-      : t === 'mikro' ? Math.ceil(CFG.traffic.mikro * 0.72)
-      : t === 'angkot' ? Math.ceil(CFG.traffic.mikro * 0.62)
-      : CFG.traffic[t];
+      : t === 'motoOjol' ? Math.ceil(CFG.traffic.moto * 0.44) + parkExtra
+      : t === 'motoPillion' ? Math.ceil(CFG.traffic.moto * 0.38) + 36
+      : t === 'moto' ? Math.ceil(CFG.traffic.moto * 0.38) + parkExtra
+      : t === 'motoMaxi' ? Math.ceil(CFG.traffic.moto * 0.28)
+      : (t === 'motoSport' || t === 'motoCargo') ? Math.ceil(CFG.traffic.moto * 0.22)
+      : t === 'bajaj' ? Math.ceil(CFG.traffic.bajaj * 1.00)
+      : t === 'bajajOrg' ? Math.ceil(CFG.traffic.bajaj * 0.56)
+      : t === 'mikro' ? Math.ceil(CFG.traffic.mikro * 0.82)
+      : t === 'angkot' ? Math.ceil(CFG.traffic.mikro * 0.72)
+      : Math.ceil((CFG.traffic[t] || 60) * 1.25);
     const loBase = _loBaseFallback(t);
     const lo = loBase ? wrapSharedGeometry(loBase) : null;
     const im = new THREE.InstancedMesh(VGEO[t], vehMat, max);
@@ -2245,6 +2288,24 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
     SPBU_VEH.pop();
     v._spbuIdx = -1;
   };
+  const PORTAL_VEH = [];
+  const _portalVehAdd = v => {
+    if (v._portalIdx >= 0) return;
+    v._portalIdx = PORTAL_VEH.length;
+    PORTAL_VEH.push(v);
+  };
+  const _portalVehRemove = v => {
+    const i = v._portalIdx;
+    if (i == null || i < 0) return;
+    const last = PORTAL_VEH.length - 1;
+    if (i !== last) {
+      const m = PORTAL_VEH[last];
+      PORTAL_VEH[i] = m;
+      m._portalIdx = i;
+    }
+    PORTAL_VEH.pop();
+    v._portalIdx = -1;
+  };
   const _tileAddOcc = e => {
     const tl = e._tile;
     if (!tl || e._tileIdx >= 0) return;
@@ -2287,7 +2348,11 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
   };
   const detachBody = v => {
     if (v._wreck) _notifyVehicleRemovedOrWrecked(v, 'wreck');
-    if (v.spbu) {
+    if (v.portal) {
+      _portalVehRemove(v);
+      v.portal = null;
+      v._bodyDetached = true;
+    } else if (v.spbu) {
       const { ln } = v.spbu;
       const i = ln.queue.indexOf(v);
       if (i < 0) return;
@@ -2300,7 +2365,11 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
   function restoreBody(v) {
     if (!v._bodyDetached) return;
     v._bodyDetached = false;
-    if (v.spbu) {
+    if (v.portal) {
+      _portalVehRemove(v);
+      v.portal = null;
+      v.lat = v.laneSlide = 0;
+    } else if (v.spbu) {
       // The petrol queue may have continued while the vehicle was disabled.
       // Rejoin the approach instead of inserting into an occupied pump lane.
       v.spbu = null;
@@ -2330,6 +2399,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
   const _vehAdd = v => {
     v._vehIdx = VEH.length;
     v._spbuIdx = -1;
+    v._portalIdx = -1;
     v._renF = -2;
     v._resJId = -1;
     v._stopHoldSec = 0;
@@ -2367,6 +2437,10 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       v._incident = null;
     }
     if (v._emergency) v._emergency = null;
+    if (v.portal) {
+      _portalVehRemove(v);
+      v.portal = null;
+    }
     _notifyVehicleRemovedOrWrecked(v, v._wreck ? 'wreck' : 'release');
   };
   const _vehRemoveAt = idx => {
@@ -2392,13 +2466,73 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
     }
   };
 
+  /**
+   * Spawn a vehicle emerging physically from a real concealed house carport, building garage,
+   * parking lot, terminal, or side-alley portal (ZERO mid-road pop-in!).
+   */
+  function spawnFromPortal(type, cx, cz, cfdOn = false, { minR = 18, maxR = 460, preferHospital = false, forceSub = null, forceCol = null, forceFleetRow = null } = {}) {
+    if (VEH.length >= VEH_CAP || !vehiclePortals.stats.total) return null;
+    const portal = vehiclePortals.pickExitPortalNear(cx, cz, type, ctx.state.simT || 0, R, { minR, maxR, cfdOn, preferHospital });
+    if (!portal || !canUseEdge(type, portal.edge)) return null;
+    const dimP = VEH_OBB_DIM[type] || VEH_OBB_DIM.car;
+    const hLP = (dimP.front + dimP.rear) * 0.5;
+    if (spatialWorld.bodyCount > 0 && !spatialWorld.isObbClear(portal.throatX, portal.yThroat, portal.throatZ, portal.outX, portal.outZ, hLP, dimP.hw, -1, 0.45)) {
+      return null;
+    }
+    const P = VT[type];
+    const app = pickVehicleAppearance(type, portal.edge, portal.edgeS);
+    const v = {
+      uid: ++_vehUid,
+      type,
+      sub: forceSub || app.sub,
+      e: portal.edge,
+      lane: 0,
+      s: portal.edgeS,
+      v: 1.8,
+      v0: P.v0 * rr(0.88, 1.14),
+      lat: 0, laneSlide: 0,
+      col: forceCol || app.baseCol,
+      baseCol: forceCol || app.baseCol,
+      trailerCol: app.trailerCol,
+      rainCol: app.rainCol,
+      isOjol: forceSub ? false : app.isOjol,
+      busRow: app.busRow,
+      contRow: app.contRow,
+      fleetRow: forceFleetRow !== null ? forceFleetRow : app.fleetRow,
+      dwellGlow: 0,
+      brake: 0.25, sc: 1, acc: 0, yaw: null, pit: 0, pv: 0, rol: 0, rv: 0,
+      pauseT: 0, pauseCd: rr(12, 26), lcCd: rr(1.2, 2.8), yieldT: 0,
+      servedE: -1, servedS: -1,
+      prevE: null, prevLane: 0, prevL: 0,
+      prevE2: null, prevLane2: 0, prevL2: 0,
+      nextLane: 0, _tollTapT: 0, _servedTollKey: -1,
+      _incident: null, _emergency: null, _routeOverride: null,
+      passengers: null, doorOpen: false, boardingActive: 0, alightingActive: 0, holdDoors: false, _dwellHoldT: 0,
+      portal: { p: portal, phase: 'EXIT', s: 0, spd: 1.8, waitT: 0 },
+    };
+    if (type === 'moto') { v.split = false; v.latK = R() < 0.5 ? -1 : 1; v._baseLat = rr(-0.28, 0.28); v.lat = v._baseLat; }
+    vehiclePortals.markUsed(portal, ctx.state.simT || 0, 6.5);
+    vehiclePortals.stats.emitted++;
+    setNextEdge(v, chooseNext(v));
+    _vehAdd(v);
+    _portalVehAdd(v);
+    return v;
+  }
+
   function spawn(type, preferArtery = false, fastScrub = false, maxCount = Infinity, forceRegion = null) {
     if (maxCount <= 0) return 0;
     const isBus = type === 'bus', noToll = NO_TOLL_TYPES.has(type), cfdOn = CITY_SCHED.cfd > 0.35 && !isBus;
+
+    /* Live runtime: 32% of replenishment spawns emerge naturally from REAL houses/buildings/garages/terminals near camera! */
+    if (!forceRegion && ctx.state.simT > 0 && VIEW.ok && type !== 'container' && R() < 0.32) {
+      const pv = spawnFromPortal(type, VIEW.cx, VIEW.cz, cfdOn, { minR: 18, maxR: Math.max(460, VIEW.maxD * 0.65) });
+      if (pv) return 1;
+    }
+
     let e = null;
 
-    /* 42% of runtime replacement spawns replenish camera's current neighborhood ring! */
-    if (!forceRegion && ctx.state.simT > 1 && !isBus && R() < (fastScrub ? 0.55 : 0.42)) {
+    /* 42% of runtime replacement spawns replenish camera's current neighborhood ring (strictly off-frustum)! */
+    if (!forceRegion && ctx.state.simT > 0 && !isBus && R() < (fastScrub ? 0.55 : 0.42)) {
       e = pickCameraRingEdge(type);
     }
 
@@ -2466,9 +2600,9 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       if (!arr || !arr.length) return 0;
       const entArr = isBus ? BUS_ENTRY_E : (type === 'container' ? ENTRY_CONT_E : type === 'truck' ? ENTRY_TRUCK_E : (noToll ? ENTRY_NOTOLL_E : ENTRY_4W_E));
       const entW = isBus ? W.busEnt : (type === 'container' ? W.entCont : type === 'truck' ? W.entTrk : (noToll ? W.entNt : W.ent4w));
-      const usePortal = !forceRegion && !fastScrub && ctx.state.simT > 1 && entArr.length > 0 && R() < 0.18;
+      const usePortal = !forceRegion && !fastScrub && ctx.state.simT > 0 && entArr.length > 0 && R() < 0.18;
       e = usePortal ? pickEdge(entArr, entW) : pickEdge(arr, tot);
-      if (e) e._usePortal = usePortal;
+      if (e) e._usePortal = usePortal && !!e.isSlabBorder;
     }
     if (!e || !canUseEdge(type, e)) return 0;
     const usePortal = !!e._usePortal;
@@ -2516,9 +2650,16 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
         const hLS = (dimS.front + dimS.rear) * 0.5;
         if (!spatialWorld.isObbClear(_trAt[0] + _trAt[2] * shiftS, e.yat(sClS), _trAt[1] + _trAt[3] * shiftS, _trAt[2], _trAt[3], hLS, dimS.hw, -1, 0.25)) continue;
       }
-      if (!usePortal && ctx.state.simT > 1 && VIEW.ok) {
+      if (!(usePortal && e.isSlabBorder) && ctx.state.simT > 0 && VIEW.ok) {
         e.pl.atInto(s, _trAt);
-        if (inView(_trAt[0], _trAt[1], fastScrub ? 18 : 62)) continue;
+        if (inStrictFrustum(_trAt[0], _trAt[1], fastScrub ? 45 : 75)) {
+          /* Road is visible in camera frustum -> NEVER pop mid-asphalt! Try a real house/building/garage portal instead. */
+          if (c === 0 && type !== 'container') {
+            const pv = spawnFromPortal(type, _trAt[0], _trAt[1], cfdOn, { minR: 16, maxR: 320 });
+            if (pv) return 1;
+          }
+          continue;
+        }
       }
       const { sub, baseCol, trailerCol, rainCol, isOjol, busRow, contRow, fleetRow } = pickVehicleAppearance(type, e, s);
       const v = {
@@ -2669,8 +2810,8 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       caps.push([rg, laneMeters]);
       totCap += laneMeters;
     }
-    if (totCap <= 0) return REGIONS.map(rg => [rg, 0.62 / REGIONS.length]);
-    return caps.map(([rg, cap]) => [rg, 0.62 * (cap / totCap)]);
+    if (totCap <= 0) return REGIONS.map(rg => [rg, 1.0 / REGIONS.length]);
+    return caps.map(([rg, cap]) => [rg, 1.0 * (cap / totCap)]);
   })();
   for (const t of BOOT_TYPES) {
     const target = Math.ceil((CFG.traffic[t] || 60) * 1.0);
@@ -2685,8 +2826,8 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
     }
   }
 
-  /* Warm-Start Real Sculpted NPC Vehicles Inside Every Docked SPBU (Refueling & Queuing from Frame 1!) */
-  if (SPBU_DOCKED.length) {
+  /* Warm-Start Real Sculpted NPC Vehicles Inside Every Docked SPBU (including lazy Stage-1 West/South SPBUs!) */
+  {
     const seedSpbuVeh = (st, ln, sPos, phase, fuelT) => {
       if (VEH.length >= VEH_CAP || !st.dock || !ln._path) return;
       const dock = st.dock;
@@ -2718,8 +2859,9 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       _spbuVehAdd(v);
     };
 
-    for (let si = 0; si < SPBU_DOCKED.length; si++) {
-      const st = SPBU_DOCKED[si];
+    _seedSpbuStation = (st) => {
+      if (!st || st._seededSpbu || !st.dock) return;
+      st._seededSpbu = true;
       for (let li = 0; li < st.lanes.length; li++) {
         const ln = st.lanes[li];
         const p = ln._path;
@@ -2738,6 +2880,10 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
           }
         }
       }
+    };
+
+    for (let si = 0; si < SPBU_DOCKED.length; si++) {
+      _seedSpbuStation(SPBU_DOCKED[si]);
     }
   }
 
@@ -2765,6 +2911,16 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       VIEW.persp = true; VIEW.ok = true;
     }
   }
+  /* Strict frustum visibility guard for spawn/despawn suppression (eliminates perspective VIEW.maxD horizon blind gap!) */
+  const inStrictFrustum = (x, z, pad = 0) => {
+    if (!VIEW.ok) return true;
+    if (VIEW.persp) {
+      _cSph.center.set(x, 8, z); _cSph.radius = 28 + pad;
+      return _cFrust.intersectsSphere(_cSph);
+    }
+    const dx = x - VIEW.cx, dz = z - VIEW.cz, f = dx * VIEW.sx + dz * VIEW.sz, l = dx * VIEW.sz - dz * VIEW.sx;
+    return Math.abs(l) < VIEW.rx + pad && f < VIEW.rz + pad + 40 && f > -VIEW.rz - pad - 260;
+  };
   const inView = (x, z, pad = 0) => {
     if (!VIEW.ok) return true;
     if (VIEW.persp) {
@@ -2840,6 +2996,25 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
             );
           }
         }
+      }
+    }
+    if (PORTAL_VEH.length) {
+      for (let pi = 0; pi < PORTAL_VEH.length; pi++) {
+        const v = PORTAL_VEH[pi];
+        if (!v.portal || v._wreck) continue;
+        const dim = VEH_OBB_DIM[v.type] || VEH_OBB_DIM.car;
+        const u = Math.max(0, Math.min(1, v.portal.s / Math.max(1, v.portal.p.arcLen)));
+        const fy = evalPortalPathInto(v.portal.p, u, v.portal.phase === 'ENTER', _trAt);
+        const tx = _trAt[2], tz = _trAt[3];
+        const shift = (dim.front - dim.rear) * 0.5;
+        const hL = (dim.front + dim.rear) * 0.5;
+        const spd = v.portal.spd || 0;
+        spatialWorld.insertBody(
+          _trAt[0] + tx * shift, fy, _trAt[1] + tz * shift,
+          tx, tz, hL, dim.hw,
+          tx * spd, tz * spd, spd, dim.mass,
+          v.uid, -1, -1, -1, 1, 0, null,
+        );
       }
     }
     if (spbuVehs && spbuVehs.length) {
@@ -3076,7 +3251,19 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       dispatchResponder(inc, sirenRole) {
         const e = inc.edge;
         if (!e || VEH.length >= VEH_CAP) return null;
-        /* Pick upstream approach edge if available, else spawn cleanly upstream on same edge */
+        const type = sirenRole === 'ambulance' ? 'boxvan' : sirenRole === 'tow' ? 'truck' : 'car';
+        const sub = sirenRole === 'ambulance' ? 'ambulance' : sirenRole === 'tow' ? 'truckBak' : 'patwal';
+        const baseCol = sub === 'truckBak' ? TRUCK_CAB_COL[0] : PAL_COL.bus[0];
+        const fleetRow = sub === 'patwal' ? 10 : sub === 'ambulance' ? 11 : -1;
+        /* Prefer emerging from a real nearby hospital/building/garage portal instead of popping mid-road! */
+        e.pl.atInto(Math.max(0, Math.min(e.pl.L, inc.s || 0)), _trAt);
+        const incX = _trAt[0], incZ = _trAt[1];
+        const pv = spawnFromPortal(type, incX, incZ, false, {
+          minR: 35, maxR: 520, preferHospital: sirenRole === 'ambulance',
+          forceSub: sub, forceCol: baseCol, forceFleetRow: fleetRow,
+        });
+        if (pv) return pv;
+        /* Fallback: upstream edge strictly outside camera frustum + OBB clear */
         let spawnE = e;
         let spawnS = Math.max(2.5, inc.s - 34);
         const startN = NODES.get(e.a);
@@ -3090,17 +3277,21 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
             }
           }
         }
+        spawnE.pl.atInto(spawnS, _trAt);
+        if (VIEW.ok && inStrictFrustum(_trAt[0], _trAt[1], 45)) return null;
         const lane = Math.min(spawnE.lanes.length - 1, spawnE.lanes.length > 1 ? 1 : 0);
-        const type = sirenRole === 'ambulance' ? 'boxvan' : sirenRole === 'tow' ? 'truck' : 'car';
-        const sub = sirenRole === 'ambulance' ? 'ambulance' : sirenRole === 'tow' ? 'truckBak' : 'patwal';
         const P = VT[type];
         const L = spawnE.veh[lane];
         for (let li = 0; li < L.length; li++) {
           const o = L[li];
           if (Math.abs(o.s - spawnS) < P.front + VT[o.type].rear + 2.5) return null;
         }
-        const baseCol = sub === 'truckBak' ? TRUCK_CAB_COL[0] : PAL_COL.bus[0];
-        const fleetRow = sub === 'patwal' ? 10 : sub === 'ambulance' ? 11 : -1;
+        if (spatialWorld.bodyCount > 0) {
+          const dimR = VEH_OBB_DIM[type] || VEH_OBB_DIM.car;
+          plAtExtInto(spawnE.lanes[lane], spawnS, _trAt);
+          const shR = (dimR.front - dimR.rear) * 0.5, hLR = (dimR.front + dimR.rear) * 0.5;
+          if (!spatialWorld.isObbClear(_trAt[0] + _trAt[2] * shR, spawnE.yat(spawnS), _trAt[1] + _trAt[3] * shR, _trAt[2], _trAt[3], hLR, dimR.hw, -1, 0.35)) return null;
+        }
         const v = {
           uid: ++_vehUid,
           type, sub, e: spawnE, lane, s: spawnS,
@@ -3463,6 +3654,10 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       ctx.state._tollFeedAcc = 0;
       for (let ti = 0; ti < TOLL_ENTRY_E.length && VEH.length < VEH_CAP - 100; ti++) {
         const te = TOLL_ENTRY_E[ti];
+        if (!te.isSlabBorder && VIEW.ok) {
+          te.pl.atInto(0, _trAt);
+          if (inStrictFrustum(_trAt[0], _trAt[1], 65)) continue;
+        }
         const dirMul = trafficEvents.getEdgeDemandMultiplier(te);
         if (dirMul < 1.0 && R() > dirMul) continue;
         const rPick = R();
@@ -3508,6 +3703,10 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
         for (let ai = 0; ai < nArtFeed && VEH.length < VEH_CAP - 100; ai++) {
           const ae = ARTERY_ENTRY_E[aPtr];
           aPtr = (aPtr + 1) % ARTERY_ENTRY_E.length;
+          if (!ae.isSlabBorder && VIEW.ok) {
+            ae.pl.atInto(0, _trAt);
+            if (inStrictFrustum(_trAt[0], _trAt[1], 65)) continue;
+          }
           if (cCfd > 0.35 && ae.cfdClosed) continue;
           const dirMul = trafficEvents.getEdgeDemandMultiplier(ae);
           if (R() > Math.min(0.92, 0.36 * dirMul)) continue;
@@ -3573,9 +3772,13 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
             const shP = (dimP.front - dimP.rear) * 0.5, hLP = (dimP.front + dimP.rear) * 0.5;
             if (!spatialWorld.isObbClear(_trAt[0] + _trAt[2] * shP, pe.yat(s), _trAt[1] + _trAt[3] * shP, _trAt[2], _trAt[3], hLP, dimP.hw, -1, 0.30)) continue;
           }
-          if (!fastS && VIEW.ok) {
+          if (VIEW.ok) {
             pe.pl.atInto(s, _trAt);
-            if (inView(_trAt[0], _trAt[1], 18)) continue;
+            if (inStrictFrustum(_trAt[0], _trAt[1], 55)) {
+              /* Never pop mid-road during PM rush or time scrub: emerge from a nearby real building/garage portal! */
+              spawnFromPortal(pType, _trAt[0], _trAt[1], cCfd > 0.35, { minR: 16, maxR: 280 });
+              continue;
+            }
           }
           const { sub, baseCol, rainCol, isOjol, fleetRow } = pickVehicleAppearance(pType, pe, s);
           const v = {
@@ -3661,6 +3864,16 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
     _trWant.mikro = Math.round(CFG.traffic.mikro * (0.58 + cRush * 0.42 - cLate * 0.35));
     }
 
+    /* Keep total fleet target safely within visible _trPool.cap so overview zoom NEVER truncates/blinks vehicles! */
+    const wantKeys = VEH_TYPES;
+    let sumWant = 0;
+    for (let wi = 0; wi < wantKeys.length; wi++) sumWant += (_trWant[wantKeys[wi]] || 0);
+    const maxPoolTarget = Math.floor(_trPool.cap * 0.96);
+    if (sumWant > maxPoolTarget && sumWant > 0) {
+      const scW = maxPoolTarget / sumWant;
+      for (let wi = 0; wi < wantKeys.length; wi++) _trWant[wantKeys[wi]] = Math.max(4, Math.floor(_trWant[wantKeys[wi]] * scW));
+    }
+
     const want = _trWant, have = _trHave;
     const simTick = ++_trTick;
 
@@ -3698,12 +3911,15 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
         const farRecycle = VIEW.ok && !overType && VEH.length > VEH_CAP * 0.88 && nTrim < 4 && Math.hypot(v.e.midX - VIEW.cx, v.e.midZ - VIEW.cz) > farDistLim && R() < 0.005;
         if (overType || farRecycle) {
           plAtExtInto(v.e.lanes[v.lane], v.s, _trAt);
-          if (!inView(_trAt[0], _trAt[1], 60)) {
+          if (!inStrictFrustum(_trAt[0], _trAt[1], 80)) {
             _edgeDetach(v.e, v.lane, v);
             _vehRemoveAt(idx);
             nTrim++;
             checked++;
             continue;
+          } else if (overType && !v.portal && v.lane === 0 && v.type !== 'container') {
+            /* Visible excess vehicle: tag to pull smoothly into the next real garage/driveway portal instead of vanishing! */
+            v._wantPark = true;
           }
         }
         idx = (idx + 7) % VEH.length;
@@ -4124,15 +4340,47 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
             }
           }
 
-          /* 2C. Zebra Cross Pedestrian Yielding */
+          /* 2C. Zebra Cross Pedestrian Yielding (hard stop clamp + exit-edge crosswalk lookahead + live PED_SPATIAL!) */
+          let xwHardMaxS = Infinity;
           if (e.xws && !isCfdBlock) {
             const stopPad = meSplit ? 1.8 : 3.0;
             for (let xi = 0; xi < e.xws.length; xi++) {
               const xwi = e.xws[xi];
               if (xwi.xw.activePeds > 0) {
-                const gXw = xwi.s - stopPad - (me.s + P.front);
-                if (gXw > -0.3 && gXw < gap && gXw < 26) { gap = Math.max(0.10, gXw); dv = me.v; heldByRedOrGate = true; }
+                const stopS = Math.max(0, xwi.s - stopPad - P.front);
+                const gXw = stopS - me.s;
+                if (gXw > -0.35 && gXw < gap && gXw < 26) { gap = Math.max(0.08, gXw); dv = me.v; heldByRedOrGate = true; }
+                if (me.s <= stopS + 0.35) xwHardMaxS = Math.min(xwHardMaxS, stopS);
               }
+            }
+          }
+          /* Exit-edge crosswalk lookahead so turning vehicles NEVER enter an occupied exit zebra cross! */
+          if (me.nx?.xws && !isCfdBlock && (e.pl.L - me.s) < 16) {
+            const stopPadNx = meSplit ? 1.8 : 2.8;
+            for (let xi = 0; xi < me.nx.xws.length; xi++) {
+              const xwi = me.nx.xws[xi];
+              if (xwi.xw.activePeds > 0 && xwi.s < 9.0) {
+                const stopS = Math.max(0, e.pl.L + xwi.s - stopPadNx - P.front);
+                const gXw = stopS - me.s;
+                if (gXw > -0.35 && gXw < gap && gXw < 22) { gap = Math.max(0.08, gXw); dv = me.v; heldByRedOrGate = true; }
+                if (me.s <= stopS + 0.35) xwHardMaxS = Math.min(xwHardMaxS, stopS);
+              }
+            }
+          }
+          /* 2C-LIVE. Real-Time Live Pedestrian Swept-OBB Yielding (crosswalks, shared alleys, pickup curbs — ignores safe raised sidewalks!) */
+          if (eVis && ctx.PED_SPATIAL && ctx.PED_SPATIAL.count > 0 && !e.isToll && !isCfdBlock) {
+            const dimP2 = VEH_OBB_DIM[me.type] || VEH_OBB_DIM.car;
+            const fwdReach = Math.min(16.0, Math.max(4.0, me.v * 1.45 + 2.8));
+            const pedHalfW = dimP2.hw + (e.isAlley ? 0.24 : 0.16);
+            const pedHit = ctx.PED_SPATIAL.queryCorridor(me._wCx, me._wCy, me._wCz, me._wTx, me._wTz, P.front - 0.25, P.front + fwdReach, pedHalfW, _pedCorridorOut, true);
+            if (pedHit.hit) {
+              const gPed = pedHit.minFwd - P.front - 0.75;
+              if (gPed < gap) { gap = Math.max(0.04, gPed); dv = me.v; heldByRedOrGate = true; }
+              if (gPed <= 2.4) {
+                xwHardMaxS = Math.min(xwHardMaxS, me.s + Math.max(0, gPed));
+                _pedYieldStops++;
+              }
+              if (e.isAlley) capV = Math.min(capV, 3.6);
             }
           }
 
@@ -4565,6 +4813,12 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
             me.acc = 0;
             me.brake = 1.0;
           }
+          if (xwHardMaxS < Infinity && me.s > xwHardMaxS) {
+            me.s = oldS <= xwHardMaxS ? xwHardMaxS : Math.min(oldS, xwHardMaxS);
+            me.v = 0;
+            me.acc = 0;
+            me.brake = 1.0;
+          }
           if (ld) {
             const hardMaxS = ld.s - VT[ld.type].rear - P.front - 0.55;
             if (me.s > hardMaxS) {
@@ -4832,6 +5086,119 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       }
     }
 
+    /* 2O) CITYWIDE VEHICLE PORTAL STATE MACHINE (PORTAL_EXIT from houses/garages/buildings & PORTAL_ENTER parking!) */
+    if (PORTAL_VEH.length) {
+      for (let pi = PORTAL_VEH.length - 1; pi >= 0; pi--) {
+        const v = PORTAL_VEH[pi];
+        const pt = v?.portal;
+        if (!pt || v._wreck) { if (v) _portalVehRemove(v); continue; }
+        const p = pt.p;
+        const P = VT[v.type];
+        const arcL = Math.max(4.5, p.arcLen);
+        const u = Math.max(0, Math.min(1, pt.s / arcL));
+        const prevSpd = pt.spd || 0;
+
+        if (pt.phase === 'EXIT') {
+          let yieldHold = false;
+          /* At apron curb threshold (u in [0.24..0.52]): look left/right for sidewalk pedestrians AND lane-0 oncoming cars! */
+          if (u >= 0.24 && u <= 0.56 && pt.waitT < 7.5) {
+            const fyChk = evalPortalPathInto(p, Math.min(1, u + 0.16), false, _trAt);
+            if (ctx.PED_SPATIAL && ctx.PED_SPATIAL.count > 0) {
+              const pHit = ctx.PED_SPATIAL.queryCorridor(_trAt[0], fyChk, _trAt[1], _trAt[2], _trAt[3], 0.2, P.front + 3.2, (VEH_OBB_DIM[v.type]?.hw || 1.0) + 0.55, _pedCorridorOut, false);
+              if (pHit.hit) yieldHold = true;
+            }
+            if (!yieldHold && p.edge.veh?.[0]) {
+              const L0 = p.edge.veh[0];
+              for (let li = 0; li < L0.length; li++) {
+                const o = L0[li];
+                const ds = p.edgeS - o.s;
+                if (ds > -(P.front + VT[o.type].rear + 2.2) && ds < Math.max(9.5, o.v * 1.45 + P.rear + 3.0)) {
+                  yieldHold = true; break;
+                }
+              }
+            }
+            if (!yieldHold && spatialWorld.bodyCount > 0) {
+              const dimE = VEH_OBB_DIM[v.type] || VEH_OBB_DIM.car;
+              const hLE = (dimE.front + dimE.rear) * 0.5;
+              if (!spatialWorld.isObbClear(p.curbX, p.yCurb, p.curbZ, p.edgeTx, p.edgeTz, hLE, dimE.hw, v.uid, 0.35)) {
+                yieldHold = true;
+              }
+            }
+          }
+          if (yieldHold) {
+            pt.waitT += dt;
+            pt.spd = Math.max(0, pt.spd - 6.5 * dt);
+            v.brake = Math.min(1, v.brake + dt * 7);
+          } else {
+            const tgtV = u < 0.35 ? 2.6 : Math.min(6.4, P.v0 * 0.52);
+            pt.spd = Math.max(0.4, Math.min(tgtV, pt.spd + 3.2 * dt));
+            pt.s += pt.spd * dt;
+            v.brake = Math.max(0, v.brake - dt * 6);
+          }
+          v.v = pt.spd;
+          v.acc = (pt.spd - prevSpd) / Math.max(0.01, dt);
+          if (pt.s >= arcL) {
+            /* Seamless handoff onto road lane 0 with zero jump! */
+            v.portal = null;
+            v.e = p.edge;
+            v.lane = 0;
+            v.s = Math.max(0.6, Math.min(p.edge.pl.L - 1.2, p.edgeS));
+            v.v = Math.max(2.6, pt.spd);
+            v.lat = v.type === 'moto' ? (v._baseLat || 0) : 0;
+            v.laneSlide = 0;
+            v.jump = 1;
+            _portalVehRemove(v);
+            _edgeAttach(v.e, 0, v);
+            if (v.e._visTick !== simTick && inView(v.e.midX, v.e.midZ, Math.max(160, v.e.pl.L * 0.5 + 160))) {
+              v.e._vis = true; v.e._visTick = simTick; _visEdges.push(v.e);
+            }
+            setNextEdge(v, chooseNext(v));
+          }
+        } else {
+          /* phase === 'ENTER': turn smoothly into concealed house carport / building garage / parking bay, then despawn! */
+          const tgtV = u > 0.7 ? 1.6 : 3.6;
+          pt.spd = Math.max(1.2, pt.spd + (tgtV > pt.spd ? 2.0 : -3.8) * dt);
+          pt.s += pt.spd * dt;
+          v.v = pt.spd;
+          v.brake = u > 0.55 ? 0.65 : 0.25;
+          if (pt.s >= arcL) {
+            vehiclePortals.stats.parked++;
+            _portalVehRemove(v);
+            v.portal = null;
+            _vehRemove(v);
+          }
+        }
+      }
+    }
+
+    /* 2P) Natural Arrival / Excess-Fleet Parking Diversion into Real Houses, Buildings, Garages & Parking Lots */
+    if (_visEdges.length && vehiclePortals.stats.total > 0 && PORTAL_VEH.length < 56) {
+      let divertedPark = 0;
+      for (let ei = 0; ei < _visEdges.length && divertedPark < 8; ei++) {
+        const e = _visEdges[ei];
+        if (!e._hasVeh || e.isToll || e.bus || !e.veh?.[0]?.length) continue;
+        const L0 = e.veh[0];
+        for (let k = L0.length - 1; k >= 0 && divertedPark < 8; k--) {
+          const v = L0[k];
+          if (!v || v.spbu || v.portal || v._wreck || v.hailReq || v._incident || v._emergency || v._routeOverride || (v.passengers && v.passengers.size > 0)) continue;
+          if (v.type === 'container' || v.type === 'bus') continue;
+          v._tripAge = (v._tripAge || 0) + dt;
+          const nearDest = v.dest && Math.hypot(v.dest.x - e.midX, v.dest.z - e.midZ) < 160 && R() < 0.06;
+          const curbArrive = v._tripAge > 14 && R() < 0.022;
+          if (!v._wantPark && !nearDest && !curbArrive) continue;
+          const ep = vehiclePortals.findEnterPortalAhead(e.i, v.s, v.type, ctx.state.simT || 0, 14);
+          if (ep && Math.abs(ep.edgeS - v.s) < 10.5 && v.v < 11.5) {
+            _edgeDetach(e, 0, v);
+            v.portal = { p: ep, phase: 'ENTER', s: 0, spd: Math.min(4.4, Math.max(1.8, v.v)), waitT: 0 };
+            v._wantPark = false;
+            vehiclePortals.markUsed(ep, ctx.state.simT || 0, 5.5);
+            _portalVehAdd(v);
+            divertedPark++;
+          }
+        }
+      }
+    }
+
     /* 3) EDGE TRANSITIONS WITH ENTRY OCCUPANCY GUARD (O(k_visible + k_offslice), ZERO full-VEH scan, ZERO closures!) */
     _transQ.length = 0;
     _collectTrans(_visEdges, dt, cCfd, simTick);
@@ -4839,12 +5206,20 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
 
     for (let qi = 0; qi < _transQ.length; qi++) {
       const v = _transQ[qi];
-      if (v.spbu || v._vehIdx < 0 || v._wreck) continue;
+      if (v.spbu || v.portal || v._vehIdx < 0 || v._wreck) continue;
       if (cCfd > 0.55 && v.type !== 'bus' && v.e.cfdClosed) {
         plAtExtInto(v.e.lanes[v.lane], v.s, _trAt);
-        if (!inView(_trAt[0], _trAt[1], 40) || v.s >= v.e.pl.L - 2) {
+        if (!inStrictFrustum(_trAt[0], _trAt[1], 60)) {
           _edgeDetach(v.e, v.lane, v);
           _vehRemove(v);
+          continue;
+        }
+        /* Visible car during CFD: turn smoothly into nearest driveway/garage portal rather than vanishing mid-street! */
+        const cfdP = vehiclePortals.findEnterPortalAhead(v.e.i, Math.max(0, v.s - 6), v.type, ctx.state.simT || 0, 32);
+        if (cfdP && v.type !== 'container') {
+          _edgeDetach(v.e, v.lane, v);
+          v.portal = { p: cfdP, phase: 'ENTER', s: 0, spd: Math.min(4.0, Math.max(1.8, v.v)), waitT: 0 };
+          _portalVehAdd(v);
           continue;
         }
       }
@@ -4859,9 +5234,20 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
         if (!v.nx) {
           plAtExtInto(v.e.lanes[v.lane], v.s, _trAt);
           const pastSlab = _trAt[0] < SX0 - 16 || _trAt[0] > SX1 + 16 || _trAt[1] < SZ0 - 16 || _trAt[1] > SZ1 + 16;
-          if (pastSlab || v.s >= v.e.pl.L + 26) {
+          if (pastSlab || !inStrictFrustum(_trAt[0], _trAt[1], 65)) {
             _edgeDetach(v.e, v.lane, v);
             _vehRemove(v);
+          } else {
+            /* Interior dead-end inside camera view: park smoothly into dead-end driveway/courtyard throat instead of vanishing on asphalt! */
+            const dep = vehiclePortals.getDeadEndPortal(v.e.i);
+            if (dep) {
+              _edgeDetach(v.e, v.lane, v);
+              v.portal = { p: dep, phase: 'ENTER', s: 0, spd: Math.min(3.5, Math.max(1.5, v.v)), waitT: 0 };
+              _portalVehAdd(v);
+            } else if (v.s >= v.e.pl.L + 26) {
+              _edgeDetach(v.e, v.lane, v);
+              _vehRemove(v);
+            }
           }
           continue;
         }
@@ -4989,14 +5375,17 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
     _trRenderMeta.shOffUZ = shOffUZ;
 
     if (writeReal) {
-      const vehHiZoom = CFG.mobileLite ? 3.8 : 3.0;
+      const vehHiZoom = CFG.mobileLite ? 3.4 : 2.6;
+      const motoHiZoom = CFG.mobileLite ? 2.1 : 1.45;
       for (let i = 0; i < VMESH_KEYS.length; i++) {
-        const m = VMESH[VMESH_KEYS[i]], ud = m.userData;
-        if (ud.geoLo) { const g = CAM.cur.zoom < 1.4 && ud.geoFar ? ud.geoFar : CAM.cur.zoom < vehHiZoom ? ud.geoLo : ud.geoHi; if (m.geometry !== g) m.geometry = g; }
+        const k = VMESH_KEYS[i], m = VMESH[k], ud = m.userData;
+        const hiZ = k.startsWith('moto') ? motoHiZoom : vehHiZoom;
+        if (ud.geoLo) { const g = CAM.cur.zoom < 1.25 && ud.geoFar ? ud.geoFar : CAM.cur.zoom < hiZ ? ud.geoLo : ud.geoHi; if (m.geometry !== g) m.geometry = g; }
       }
       for (let i = 0; i < PARK_KEYS.length; i++) {
-        const pm = PARK_MESH[PARK_KEYS[i]], ud = pm.userData;
-        if (ud.geoLo) { const g = CAM.cur.zoom < 1.4 && ud.geoFar ? ud.geoFar : CAM.cur.zoom < vehHiZoom ? ud.geoLo : ud.geoHi; if (pm.geometry !== g) pm.geometry = g; }
+        const k = PARK_KEYS[i], pm = PARK_MESH[k], ud = pm.userData;
+        const hiZ = k.startsWith('moto') ? motoHiZoom : vehHiZoom;
+        if (ud.geoLo) { const g = CAM.cur.zoom < 1.25 && ud.geoFar ? ud.geoFar : CAM.cur.zoom < hiZ ? ud.geoLo : ud.geoHi; if (pm.geometry !== g) pm.geometry = g; }
       }
     }
 
@@ -5009,6 +5398,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       }
     }
     for (let si = 0; si < SPBU_VEH.length; si++) _visVehs.push(SPBU_VEH[si]);
+    for (let pi = 0; pi < PORTAL_VEH.length; pi++) _visVehs.push(PORTAL_VEH[pi]);
     for (const v of ctx.disaster?.vehicleWrecks?.traffic || []) _visVehs.push(v);
 
     /* When visible vehicle count exceeds _trPool.cap (5,500 desktop / 2,200 mobile), prioritize closest to camera! */
@@ -5063,6 +5453,10 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       if (wreck) {
         x = wreck.x + wreck.ox; z = wreck.z + wreck.oz;
         tx = Math.cos(wreck.heading); tz = -Math.sin(wreck.heading);
+      } else if (v.portal) {
+        const uP = Math.max(0, Math.min(1, v.portal.s / Math.max(1, v.portal.p.arcLen)));
+        fySpbu = evalPortalPathInto(v.portal.p, uP, v.portal.phase === 'ENTER', _trAt);
+        x = _trAt[0]; z = _trAt[1]; tx = _trAt[2]; tz = _trAt[3];
       } else if (v.spbu) {
         fySpbu = evalSpbuPathInto(v.spbu.dock, v.spbu.ln, v.spbu.s, _trAt);
         x = _trAt[0]; z = _trAt[1]; tx = _trAt[2]; tz = _trAt[3];
@@ -5086,7 +5480,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       }
 
       const yaw = Math.atan2(-tz, tx);
-      const latTot = wreck || v.spbu ? 0 : (v.lat + (v.laneSlide || 0) + (v._physLat || 0));
+      const latTot = wreck || v.spbu || v.portal ? 0 : (v.lat + (v.laneSlide || 0) + (v._physLat || 0));
       let px = x + tz * latTot, pz = z - tx * latTot;
       if (!wreck && v.jump && v.hasRp) {
         v.ox = v.rpx - px;
@@ -5159,9 +5553,9 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       const mIdx = VMESH_IDX.get(meshKey);
       if (mIdx === undefined) continue;
 
-      const sClamp = v.spbu ? 0 : Math.max(0, Math.min(v.e.pl.L, v.s));
-      const roadSlope = (!wreck && !v.spbu && v.e.rd.yfn) ? THREE.MathUtils.clamp(Math.atan2(v.e.yat(Math.min(v.e.pl.L, sClamp + 1.5)) - v.e.yat(Math.max(0, sClamp - 1.5)), 3.0), -0.22, 0.22) : 0;
-      const fy = wreck ? wreck.y : v.spbu ? fySpbu : v.e.yat(sClamp);
+      const sClamp = (v.spbu || v.portal) ? 0 : Math.max(0, Math.min(v.e.pl.L, v.s));
+      const roadSlope = (!wreck && !v.spbu && !v.portal && v.e.rd.yfn) ? THREE.MathUtils.clamp(Math.atan2(v.e.yat(Math.min(v.e.pl.L, sClamp + 1.5)) - v.e.yat(Math.max(0, sClamp - 1.5)), 3.0), -0.22, 0.22) : 0;
+      const fy = wreck ? wreck.y : (v.spbu || v.portal) ? fySpbu : v.e.yat(sClamp);
       const vLocR = hasAnyRain ? rainAtSafe(px, pz) : 0;
       const drawCol = (v.type === 'moto' && vLocR > 0.16 && v.rainCol) ? v.rainCol : v.col;
 
@@ -5494,7 +5888,8 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       /* Dirty-flagged static parked vehicles: rebuild & upload ONLY when lots/wrecks/ojol/padded viewport change! */
       const parkList = ctx.WORLD_ANCHORS?.parkedVehicles;
       const parkLen = parkList ? parkList.length : 0;
-      const parkShow = CAM.cur.zoom >= 0.9 && parkLen > 0;
+      const parkShow = parkLen > 0 && CAM.cur.zoom >= (_parkState.shown ? 0.72 : 0.82);
+      _parkState.shown = parkShow;
       if (!parkShow) {
         for (let i = 0; i < PARK_KEYS.length; i++) {
           const pm = PARK_MESH[PARK_KEYS[i]];
@@ -5611,6 +6006,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
     let pmVeh = 0, pmBraking = 0, pmVSum = 0, spbuIn = 0, spbuFuel = 0;
     for (let i = 0; i < VEH.length; i++) {
       const v = VEH[i], e = v.e;
+      if (v.portal) { byType[v.type] = (byType[v.type] || 0) + 1; continue; }
       if (v.spbu) { spbuIn++; if (v.spbu.phase === 'FUEL') spbuFuel++; continue; }
       if (ids.has(e.r.id)) merak++;
       if (e.r.id === 'w828989547' || e.r.id === 'w320156377' || e.r.id === 'w164124676') gtTomang++;
@@ -5661,6 +6057,8 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
         ...spatialWorld.auditOverlaps(0.08),
       },
       semanticCurbs: ctx._semanticCurbStats || { feederEdges: 0, gateEdges: 0 },
+      vehiclePortals: { ...vehiclePortals.stats, activePortalVeh: PORTAL_VEH.length },
+      pedYieldStops: _pedYieldStops,
       visiblePoolCap: _trPool.cap,
       parkedBufferUploads: _parkState.uploads,
       trafficEvents: trafficEvents.getAuditSnapshot(),

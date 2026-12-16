@@ -55,7 +55,7 @@ input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;ba
 input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:linear-gradient(90deg,#1b2340,#f0a25a 25%,#e8edf2 50%,#f0a25a 75%,#1b2340)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--ink);border:3px solid #111;margin-top:-7px;box-shadow:0 0 0 1px var(--line-hi)}
 input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--ink);border:3px solid #111}
-input[type=range]:focus-visible{outline:2px solid var(--lime);outline-offset:2px;border-radius:6px}
+input[type=range]:focus,input[type=range]:focus-visible{outline:none!important}
 .seg{position:relative;display:grid;grid-template-columns:repeat(var(--choices,4),minmax(0,1fr));background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:var(--r-in);padding:3px;flex:1}
 .seg .pill{position:absolute;top:3px;bottom:3px;left:3px;border-radius:calc(var(--r-in) - 3px);background:var(--ink);z-index:0;width:calc((100% - 4px)/var(--choices,4));transform:translateX(calc(var(--choice,0)*100%));pointer-events:none}
 .seg button,.ib{position:relative;z-index:1;font:500 12.5px/1 var(--sans);color:var(--dim);background:none;border:0;min-height:34px;padding:0 10px;border-radius:calc(var(--r-in) - 3px);cursor:pointer;white-space:nowrap}
@@ -63,7 +63,7 @@ input[type=range]:focus-visible{outline:2px solid var(--lime);outline-offset:2px
 .ib{display:grid;place-items:center;min-width:40px;min-height:40px;background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:var(--r-in);color:var(--ink)}
 .ib.t{padding:0 12px}
 .ib[aria-pressed=true]{background:var(--lime);color:#111;border-color:transparent}
-button:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+button:focus,button:focus-visible{outline:none!important}
 /* dock = sculpted ultra-compact hardware deck di pojok kiri bawah dengan concave clip-path di sudut kanan atas! */
 #dock{position:fixed;left:calc(var(--gap) + env(safe-area-inset-left,0px));bottom:calc(var(--gap) + env(safe-area-inset-bottom,0px));width:min(316px,calc(100vw - 3*var(--gap) - 126px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)))!important;max-width:calc(100vw - 3*var(--gap) - 126px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));padding:0;overflow:clip;pointer-events:none;background:none!important;border:0!important;border-radius:0 0 14px 14px!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;filter:none}
 #dockBg{position:absolute;inset:0;z-index:0;background:linear-gradient(165deg,rgba(19,22,18,.82),rgba(11,13,11,.76));-webkit-backdrop-filter:blur(20px) saturate(1.45);backdrop-filter:blur(20px) saturate(1.45);pointer-events:none}
@@ -95,7 +95,7 @@ button:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
 #dock input[type=range]::-webkit-slider-thumb{width:13px;height:13px;border:2.5px solid #101210;margin-top:-5px}
 #dockMore{margin-top:7px;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 #dockBody{overflow:hidden;min-height:0;padding-top:7px;border-top:1px solid rgba(255,255,255,.07)}
-#dockCity{display:flex;flex-direction:column;gap:6px;min-height:132px;justify-content:space-between}
+#dockCity{display:flex;flex-direction:column;justify-content:space-between;gap:6px;height:138px;box-sizing:border-box}
 #dockCity[hidden]{display:none!important}
 #dockMore .row{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;width:100%}
 #dock .sched-btn{width:100%;height:28px;padding:0 9px;border-radius:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);color:var(--ink);font:500 11.5px/1 var(--menu);font-optical-sizing:auto;letter-spacing:0;cursor:pointer;white-space:nowrap;transition:background .18s ease,border-color .18s ease,color .18s ease}
@@ -107,8 +107,7 @@ button:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
 #dock .sched-btn #schedIcon svg{width:14px;height:14px;display:block}
 #dock .sched-btn .sched-meta{display:inline-flex;align-items:center;gap:5px;flex-shrink:0;font:500 9.5px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--faint)}
 #dock .sched-btn[aria-expanded=true] .sched-meta{color:var(--lime)}
-#dock .sched-btn .sched-arc-ico{width:12px;height:12px;flex-shrink:0;transition:transform .22s var(--ease-panel)}
-#dock .sched-btn[aria-expanded=true] .sched-arc-ico{transform:translateX(1.5px)}
+#dock .sched-btn .sched-arc-ico{width:12px;height:12px;flex-shrink:0}
 #dockMore .row.rail{justify-content:space-between;gap:2px;padding:3px 4px;border-radius:8px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07)}
 #dockMore .row.rail .grp{display:flex;align-items:center;gap:2px}
 #dockMore .row.rail .sep{width:1px;height:14px;background:rgba(255,255,255,.10);flex-shrink:0}
@@ -254,7 +253,7 @@ html,body,.ui,#tip,#dock,#mini,header{-webkit-user-select:none;user-select:none;
   #dock .seg button{min-height:44px;height:44px;font-size:11.5px}
   #dock .pill-tog{min-height:44px;height:44px;font-size:12px}
   #dock .sched-btn{min-height:44px;height:44px;font-size:12px}
-  #dockCity{min-height:0}
+  #dockCity{height:auto;min-height:0}
   #dockMore .row.rail{flex-wrap:wrap;gap:4px;padding:4px}
   #dockMore .row.rail .grp{flex:1 1 100%;justify-content:space-between;gap:4px}
   #dockMore .row.rail .sep{width:100%;height:1px}
@@ -301,8 +300,7 @@ html,body,.ui,#tip,#dock,#mini,header{-webkit-user-select:none;user-select:none;
   box-shadow:inset 0 1px rgba(255,255,255,.08),0 2px 6px #0003;
 }
 #hudTog svg{position:relative;width:14px;height:12px}
-#hudTog:focus-visible{outline:none}
-#hudTog:focus-visible::before{outline:2px solid var(--lime);outline-offset:2px}
+#hudTog:focus,#hudTog:focus-visible,#hudTog:focus::before,#hudTog:focus-visible::before{outline:none!important}
 #hudTog .iris,#hudTog .lashes{transform-origin:10px 8px}
 #hudTog[aria-expanded=false] .iris,#hudTog[aria-expanded=true] .lashes{opacity:0;transform:scaleY(0)}
 #hudTog[aria-expanded=false]::before,#hudTog:hover::before{border-color:rgba(201,242,59,.52)}
@@ -310,7 +308,7 @@ html,body,.ui,#tip,#dock,#mini,header{-webkit-user-select:none;user-select:none;
 #dock :is(.pause-mark,.play-mark,.sound-on,.sound-off){transform-origin:center}
 #play[aria-pressed=false] .pause-mark,#play[aria-pressed=true] .play-mark,
 #audiob[aria-pressed=false] .sound-on,#audiob[aria-pressed=true] .sound-off{opacity:0;transform:scale(.45)}
-.ui button:focus-visible{outline:2px solid var(--lime);outline-offset:-2px}
+.ui button:focus,.ui button:focus-visible{outline:none!important}
 @media(pointer:coarse){#dockSlide{--time-h:44px}}
 @media(max-width:640px){#nav{gap:4px;flex:none}#here b{max-width:calc(100vw - 224px)}}
 @media(max-width:370px){
@@ -345,24 +343,27 @@ html,body,.ui,#tip,#dock,#mini,header{-webkit-user-select:none;user-select:none;
 @keyframes flash{0%,45%{opacity:.2}25%,100%{opacity:1}}
 
 /* Unified bottom-left dock: #timecard (clock, slider, play, LIVE) & #dockTog stay
-   permanently locked on top while ONLY #dockMore transitions between #dockCity and
-   #disaster-panel via the custom WebGL liquid meniscus shader (clipTop). */
+   100% REAL LIVE DOM above --liquid-clip-y while ONLY the clipped body below sweeps
+   via the custom WebGL2 liquid meniscus shader (0px vertical jump, 0 header flicker). */
 #dock.liquid-sheet{opacity:0!important}
+#dock.liquid-body{clip-path:inset(0 0 calc(100% - var(--liquid-clip-y,45px)) 0);-webkit-clip-path:inset(0 0 calc(100% - var(--liquid-clip-y,45px)) 0)}
+#dock.liquid-body #dockMore{pointer-events:none}
 #disaster-panel{
   --control:24px;
-  min-height:132px;
+  height:138px;
+  box-sizing:border-box;
   padding:0;
   background:none;
   border:0;
 }
 #disaster-panel [hidden]{display:none!important}
-#disaster-panel:not([hidden]){display:grid;grid-template-columns:1fr;grid-template-rows:auto auto 1fr auto;gap:5px}
+#disaster-panel:not([hidden]){display:grid;grid-template-columns:1fr;grid-template-rows:24px 28px 1fr 14px;gap:5px}
 #disaster-panel svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #disaster-panel button{
   cursor:pointer;background:none;color:var(--dim);border:none;border-radius:var(--r-in);
   min-height:var(--control);padding:0;font:600 11.5px/1.15 var(--menu);font-optical-sizing:auto;touch-action:manipulation
 }
-#disaster-panel button:focus-visible{outline:1.5px solid var(--lime);outline-offset:-2px}
+#disaster-panel button:focus,#disaster-panel button:focus-visible{outline:none!important}
 .disaster-heading{display:flex;align-items:center;gap:5px;min-height:24px}
 #disaster-title{flex:1;margin:0;padding-left:2px;font:700 12.5px/1.1 var(--menu);font-optical-sizing:auto;letter-spacing:-.01em;color:var(--ink)}
 .disaster-heading button{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:var(--control);height:var(--control);padding:0 6px;border-radius:6px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);color:var(--ink)}
@@ -384,17 +385,16 @@ html,body,.ui,#tip,#dock,#mini,header{-webkit-user-select:none;user-select:none;
 #disaster-families button:hover{background:rgba(255,255,255,.08);color:var(--ink)}
 #disaster-families button[aria-selected=true]{background:rgba(201,242,59,.15);color:var(--lime)}
 /* Fixed-height variant slot matches #dockCity cleanly with zero vertical jump across tabs. */
-#disaster-sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;min-height:56px}
+#disaster-sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;min-height:52px;height:100%}
 #disaster-sizes[data-family="nuclear"]{grid-template-columns:repeat(2,minmax(0,1fr))}
 #disaster-panel #disaster-sizes button{
   display:grid;justify-items:center;align-content:center;gap:2px;min-width:0;
-  background:rgba(255,255,255,.05);color:var(--ink);padding:5px 2px 4px;border-radius:7px
+  background:rgba(255,255,255,.05);color:var(--ink);padding:4px 2px;border-radius:7px
 }
-#disaster-sizes button svg{width:19px;height:19px}
+#disaster-sizes button svg{width:18px;height:18px}
 #disaster-sizes .meteor-rock{fill:currentColor;stroke-width:1.2}
 #disaster-sizes .meteor-diameter,#disaster-status{font-weight:400;font-size:10px;line-height:1.2;font-family:var(--menu);font-optical-sizing:auto;color:var(--dim);font-variant-numeric:tabular-nums}
-#disaster-status{padding:1px 2px 0;min-height:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#disaster-status:empty{display:none}
+#disaster-status{padding:1px 2px 0;height:14px;line-height:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #disaster-panel :is(.disaster-heading button,#disaster-sizes button):hover{background-color:rgba(255,255,255,.12);color:var(--ink)}
 #disaster-panel .disaster-heading button:hover{border-color:rgba(201,242,59,.42);color:var(--lime)}
 #disaster-panel #disaster-sizes button[aria-pressed=true]{background:rgba(201,242,59,.15);color:var(--lime);box-shadow:inset 0 0 0 1px rgba(201,242,59,.46)}
@@ -408,7 +408,8 @@ body.disaster-aim #coords{visibility:hidden}
   #disaster-panel button:not([data-size]):active{filter:brightness(.82)}
 }
 @media(pointer:coarse){
-  #disaster-panel{--control:38px;min-height:0}
+  #disaster-panel{--control:38px;height:auto;min-height:0}
+  #disaster-panel:not([hidden]){grid-template-rows:auto auto 1fr 14px}
   #disaster-families button{min-height:36px;height:36px;font-size:11px}
   #disaster-sizes{min-height:68px}
 }

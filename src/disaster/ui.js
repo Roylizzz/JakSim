@@ -81,7 +81,7 @@ export function createDisasterUI(ctx, sim) {
   const status = $('#disaster-status'), resetCity = $('#disaster-reset');
   const preview = createPreview(ctx, scope);
   const view = new THREE.Matrix4(), projection = new THREE.Matrix4(), ndc = new THREE.Vector3();
-  let generation = 0, ready = false, failed = false;
+  let generation = 0, ready = false, failed = false, preparedFn = null;
   const meteor = $('#disaster-meteor'), nuclear = $('#disaster-nuclear'), quake = $('#disaster-quake');
   const familyTabs = [meteor, nuclear, quake].filter(Boolean);
   const familyOrder = familyTabs.map(b => b.dataset?.family || (b === nuclear ? 'nuclear' : b === quake ? 'quake' : 'meteor'));
@@ -183,18 +183,20 @@ export function createDisasterUI(ctx, sim) {
     generation++;
     suspendedSize = null;
     if (panel.hidden) return;
-    ctx.revealHudSheet?.(null);
     const clipTop = dockBodyClipTop();
+    // Capture outgoing BEFORE stopping active reveal so mid-flight clicks reuse the live GPU canvas!
     const outgoing = ctx.captureHudSheet?.(dock, `dis:${family}:${size || 'none'}`);
     disarm();
     panel.hidden = true;
     if (dockCity) dockCity.hidden = false;
     dock.classList.remove('disaster-open');
     trigger.setAttribute('aria-expanded', 'false');
-    if (scope.disposed) return;
+    if (scope.disposed) {
+      ctx.revealHudSheet?.(null);
+      return;
+    }
     focus(trigger);
-    // After the focus move: focus inside the dock would cancel the sweep.
-    // Body-only liquid sweep (clipTop > 0) keeps #timecard & #dockTog locked!
+    // Body-only liquid sweep (clipTop > 0) keeps #timecard & #dockTog live in DOM!
     ctx.revealHudSheet?.(dock, null, null, outgoing, { clipTop, dir: -1, cacheKey: 'city' });
   }
   // Unified dock body switch: keep outer concave shell, #timecard (clock/slider/live)
@@ -244,7 +246,9 @@ export function createDisasterUI(ctx, sim) {
     const current = ++generation;
     tick();
     ctx.closeScheduleCurve?.(true);
-    ready = failed = false;
+    const alreadyReady = preparedFn === sim.prepare;
+    ready = alreadyReady;
+    failed = false;
     suspendedSize = null;
     const outgoing = ctx.captureHudSheet?.(dock, 'city');
     if (dockCity) dockCity.hidden = true;
@@ -252,11 +256,13 @@ export function createDisasterUI(ctx, sim) {
     dock.classList.add('disaster-open');
     trigger.setAttribute('aria-expanded', 'true');
     switchFamily(family, { outgoing, animate: true, fromDock: true });
+    if (alreadyReady) return;
     try {
       const result = await sim.prepare();
       if (current !== generation) return;
       ready = result !== false;
       failed = !ready;
+      if (ready) preparedFn = sim.prepare;
     } catch {
       if (current !== generation) return;
       failed = true;

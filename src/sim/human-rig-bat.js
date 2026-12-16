@@ -417,9 +417,19 @@ export function solveLegIK2Bone(hipX, hipY, ankleX, ankleY, out) {
    ============================================================================ */
 
 /**
- * Create the pure-code indexed 2-bone skinned human BufferGeometry.
+ * Create the pure-code indexed 2-bone skinned organic human BufferGeometry.
  * Fits cleanly in 14 / 16 WebGL2 vertex attribute slots (no uv attribute).
- * aPaint zones: 0=skin/shoe, 1=shirt/sleeve, 2=pants, 3=hair/hijab cap, 4=commuter backpack.
+ * aPaint zones:
+ *   0 = skin / shoes (shoe distinguished by vertex color.r < 0.25)
+ *   1 = shirt / hoodie / sweater / jacket / sleeves
+ *   2 = pants / legs
+ *   3 = base hair / crown cap (morphs for short hair, peci, helmet, hardhat, cap, hijab wrap)
+ *   4 = commuter backpack (BONE_BACKPACK)
+ *   5 = 3D long hair / ponytail back drape (active when headgearId == 1)
+ *   6 = 3D hijab / jilbab flowing cheek-to-shoulder-to-chest shawl (active when headgearId == 2)
+ *   7 = 3D topi / baseball cap / hardhat curved visor brim (active when headgearId == 4 || 6 || uniformed cap)
+ *   8 = 3D hoodie resting hood / collar roll (active when patId == 7 || rainGear > 0.35)
+ *   9 = 3D closed flared skirt / gamis / dress shell (active when bottomStyle == 4 || 5)
  */
 export function createHumanGeometry() {
   const pos = [];
@@ -450,9 +460,8 @@ export function createHumanGeometry() {
   }
 
   /**
-   * Append an indexed closed ring-extruded tube along Y.
-   * Each ring spec: { y, cx, cz, rx, rz, rgb, b0, b1, w0, w1, pCode, seamSplit?, shoulderClav? }
-   * Setting seamSplit=true creates a crisp normal/color boundary with zero color bleed.
+   * Append an indexed closed ring-extruded tube along Y (verified 100% outward CCW winding).
+   * Each ring spec: { y, cx, cz, rx, rz, rgb, b0, b1, w0, w1, pCode, seamSplit?, shoulderClav?, skirtHip? }
    */
   function addTube(rings, radialSegs, capBottom = true, capTop = true) {
     const ringStarts = [];
@@ -466,7 +475,6 @@ export function createHumanGeometry() {
         const vx = rg.cx + rg.rx * ct;
         const vz = rg.cz + rg.rz * st;
         const vy = rg.y;
-        // Outward normal on elliptical cross-section
         const nx = ct / Math.max(0.02, rg.rx);
         const nz = st / Math.max(0.02, rg.rz);
         let b0 = rg.b0, b1 = rg.b1, w0 = rg.w0, w1 = rg.w1;
@@ -474,11 +482,15 @@ export function createHumanGeometry() {
           b1 = st >= 0 ? BONE_CLAVICLE_R : BONE_CLAVICLE_L;
           w1 = Math.abs(st) * 0.36;
           w0 = 1 - w1;
+        } else if (rg.skirtHip) {
+          b0 = st >= 0 ? BONE_THIGH_R : BONE_THIGH_L;
+          b1 = BONE_PELVIS;
+          w0 = rg.skirtHip * (0.35 + 0.65 * Math.abs(st));
+          w1 = 1 - w0;
         }
         pushVert(vx, vy, vz, nx, rg.ny || 0, nz, rg.rgb, b0, b1, w0, w1, rg.pCode);
       }
     }
-    // Stitch adjacent non-split rings with strictly outward CCW winding (handles ascending & descending tubes)
     for (let r = 0; r < rings.length - 1; r++) {
       if (rings[r + 1].seamSplit) continue;
       const s0 = ringStarts[r];
@@ -517,115 +529,162 @@ export function createHumanGeometry() {
     }
   }
 
-  /* 1) TORSO + PELVIS + NECK (7 radial segments, crisp belt & collar seam splits) */
+  /* 1) ANATOMICALLY SCULPTED TORSO + PELVIS + NECK (10 radial segs, waist/chest/shoulder contour) */
   addTube([
-    { y: 0.820, cx: 0.000, cz: 0, rx: 0.088, rz: 0.132, rgb: WHITE, b0: BONE_PELVIS, b1: BONE_PELVIS, w0: 1.00, w1: 0.00, pCode: 2, ny: -0.25 },
-    { y: 0.915, cx: 0.002, cz: 0, rx: 0.104, rz: 0.156, rgb: WHITE, b0: BONE_PELVIS, b1: BONE_SPINE,  w0: 0.85, w1: 0.15, pCode: 2 },
-    { y: 0.985, cx: 0.004, cz: 0, rx: 0.098, rz: 0.142, rgb: WHITE, b0: BONE_PELVIS, b1: BONE_SPINE,  w0: 0.45, w1: 0.55, pCode: 2 },
-    // Crisp belt boundary (paint 2 -> paint 1)
-    { y: 0.985, cx: 0.004, cz: 0, rx: 0.102, rz: 0.146, rgb: WHITE, b0: BONE_SPINE,  b1: BONE_PELVIS, w0: 0.65, w1: 0.35, pCode: 1, seamSplit: true },
-    { y: 1.145, cx: 0.006, cz: 0, rx: 0.112, rz: 0.154, rgb: WHITE, b0: BONE_SPINE,  b1: BONE_CHEST,  w0: 0.50, w1: 0.50, pCode: 1 },
-    { y: 1.310, cx: 0.008, cz: 0, rx: 0.122, rz: 0.180, rgb: WHITE, b0: BONE_CHEST,  b1: BONE_SPINE,  w0: 0.88, w1: 0.12, pCode: 1 },
-    { y: 1.425, cx: 0.002, cz: 0, rx: 0.104, rz: 0.194, rgb: WHITE, b0: BONE_CHEST,  b1: BONE_CHEST,  w0: 1.00, w1: 0.00, pCode: 1, ny: 0.25, shoulderClav: true },
-    { y: 1.475, cx: 0.002, cz: 0, rx: 0.064, rz: 0.072, rgb: WHITE, b0: BONE_CHEST,  b1: BONE_NECK,   w0: 0.55, w1: 0.45, pCode: 1, ny: 0.35 },
-    // Crisp collar boundary (paint 1 -> skin 0)
-    { y: 1.475, cx: 0.002, cz: 0, rx: 0.055, rz: 0.058, rgb: SKIN,  b0: BONE_NECK,   b1: BONE_CHEST,  w0: 0.75, w1: 0.25, pCode: 0, seamSplit: true },
-    { y: 1.565, cx: 0.006, cz: 0, rx: 0.050, rz: 0.052, rgb: SKIN,  b0: BONE_HEAD,   b1: BONE_NECK,   w0: 0.55, w1: 0.45, pCode: 0 },
-  ], 8, true, false);
+    { y: 0.815, cx: -0.004, cz: 0, rx: 0.088, rz: 0.132, rgb: WHITE, b0: BONE_PELVIS, b1: BONE_PELVIS, w0: 1.00, w1: 0.00, pCode: 2, ny: -0.25 },
+    { y: 0.915, cx: 0.000,  cz: 0, rx: 0.106, rz: 0.158, rgb: WHITE, b0: BONE_PELVIS, b1: BONE_SPINE,  w0: 0.85, w1: 0.15, pCode: 2 },
+    { y: 0.985, cx: 0.004,  cz: 0, rx: 0.097, rz: 0.140, rgb: WHITE, b0: BONE_PELVIS, b1: BONE_SPINE,  w0: 0.45, w1: 0.55, pCode: 2 },
+    // Crisp belt / shirt hem seam split
+    { y: 0.985, cx: 0.004,  cz: 0, rx: 0.103, rz: 0.146, rgb: WHITE, b0: BONE_SPINE,  b1: BONE_PELVIS, w0: 0.65, w1: 0.35, pCode: 1, seamSplit: true },
+    { y: 1.135, cx: 0.006,  cz: 0, rx: 0.111, rz: 0.152, rgb: WHITE, b0: BONE_SPINE,  b1: BONE_CHEST,  w0: 0.52, w1: 0.48, pCode: 1 },
+    { y: 1.295, cx: 0.010,  cz: 0, rx: 0.125, rz: 0.180, rgb: WHITE, b0: BONE_CHEST,  b1: BONE_SPINE,  w0: 0.88, w1: 0.12, pCode: 1 },
+    { y: 1.420, cx: 0.002,  cz: 0, rx: 0.105, rz: 0.198, rgb: WHITE, b0: BONE_CHEST,  b1: BONE_CHEST,  w0: 1.00, w1: 0.00, pCode: 1, ny: 0.28, shoulderClav: true },
+    { y: 1.475, cx: 0.002,  cz: 0, rx: 0.065, rz: 0.074, rgb: WHITE, b0: BONE_CHEST,  b1: BONE_NECK,   w0: 0.55, w1: 0.45, pCode: 1, ny: 0.42 },
+    // Crisp collar boundary
+    { y: 1.475, cx: 0.002,  cz: 0, rx: 0.053, rz: 0.056, rgb: SKIN,  b0: BONE_NECK,   b1: BONE_CHEST,  w0: 0.75, w1: 0.25, pCode: 0, seamSplit: true },
+    { y: 1.560, cx: 0.006,  cz: 0, rx: 0.049, rz: 0.051, rgb: SKIN,  b0: BONE_HEAD,   b1: BONE_NECK,   w0: 0.55, w1: 0.45, pCode: 0 },
+  ], 10, true, false);
 
-  /* 2) HEAD (sculpted 8-sided oval) */
+  /* 2) SCULPTED ORGANIC HEAD (10 radial segs, tucked jaw, brow/cranium contour) */
   addTube([
-    { y: 1.545, cx: 0.008, cz: 0, rx: 0.056, rz: 0.054, rgb: SKIN, b0: BONE_HEAD, b1: BONE_NECK, w0: 0.82, w1: 0.18, pCode: 0, ny: -0.55 },
-    { y: 1.615, cx: 0.014, cz: 0, rx: 0.095, rz: 0.086, rgb: SKIN, b0: BONE_HEAD, b1: BONE_NECK, w0: 0.96, w1: 0.04, pCode: 0, ny: -0.05 },
-    { y: 1.685, cx: 0.006, cz: 0, rx: 0.092, rz: 0.085, rgb: SKIN, b0: BONE_HEAD, b1: BONE_NECK, w0: 1.00, w1: 0.00, pCode: 0, ny: 0.28 },
-    { y: 1.735, cx: 0.000, cz: 0, rx: 0.048, rz: 0.044, rgb: SKIN, b0: BONE_HEAD, b1: BONE_NECK, w0: 1.00, w1: 0.00, pCode: 0, ny: 0.80 },
-  ], 8, true, true);
+    { y: 1.542, cx: 0.012, cz: 0, rx: 0.056, rz: 0.052, rgb: SKIN, b0: BONE_HEAD, b1: BONE_NECK, w0: 0.84, w1: 0.16, pCode: 0, ny: -0.62 },
+    { y: 1.592, cx: 0.018, cz: 0, rx: 0.084, rz: 0.077, rgb: SKIN, b0: BONE_HEAD, b1: BONE_NECK, w0: 0.94, w1: 0.06, pCode: 0, ny: -0.18 },
+    { y: 1.648, cx: 0.014, cz: 0, rx: 0.095, rz: 0.086, rgb: SKIN, b0: BONE_HEAD, b1: BONE_NECK, w0: 1.00, w1: 0.00, pCode: 0, ny: 0.06 },
+    { y: 1.702, cx: 0.005, cz: 0, rx: 0.088, rz: 0.082, rgb: SKIN, b0: BONE_HEAD, b1: BONE_NECK, w0: 1.00, w1: 0.00, pCode: 0, ny: 0.42 },
+    { y: 1.740, cx: 0.000, cz: 0, rx: 0.046, rz: 0.042, rgb: SKIN, b0: BONE_HEAD, b1: BONE_NECK, w0: 1.00, w1: 0.00, pCode: 0, ny: 0.86 },
+  ], 10, true, true);
 
-  /* 3) HAIR / HIJAB CAP (aPaint = 3 -> hair or Jakarta hijab palette in shader) */
+  /* 3) HAIR / CROWN / HELMET / PECI / HIJAB WRAP BASE (aPaint = 3, 10 radial segs) */
   addTube([
-    { y: 1.565, cx: -0.022, cz: 0, rx: 0.086, rz: 0.090, rgb: HAIR, b0: BONE_HEAD, b1: BONE_NECK, w0: 0.72, w1: 0.28, pCode: 3, ny: -0.20 },
-    { y: 1.645, cx: -0.012, cz: 0, rx: 0.104, rz: 0.095, rgb: HAIR, b0: BONE_HEAD, b1: BONE_NECK, w0: 0.95, w1: 0.05, pCode: 3, ny: 0.08 },
-    { y: 1.710, cx: -0.006, cz: 0, rx: 0.092, rz: 0.086, rgb: HAIR, b0: BONE_HEAD, b1: BONE_NECK, w0: 1.00, w1: 0.00, pCode: 3, ny: 0.45 },
-    { y: 1.750, cx: -0.004, cz: 0, rx: 0.042, rz: 0.038, rgb: HAIR, b0: BONE_HEAD, b1: BONE_NECK, w0: 1.00, w1: 0.00, pCode: 3, ny: 0.88 },
-  ], 7, false, true);
+    { y: 1.568, cx: -0.022, cz: 0, rx: 0.086, rz: 0.090, rgb: HAIR, b0: BONE_HEAD, b1: BONE_NECK, w0: 0.76, w1: 0.24, pCode: 3, ny: -0.22 },
+    { y: 1.648, cx: -0.010, cz: 0, rx: 0.104, rz: 0.096, rgb: HAIR, b0: BONE_HEAD, b1: BONE_NECK, w0: 0.96, w1: 0.04, pCode: 3, ny: 0.08 },
+    { y: 1.714, cx: -0.005, cz: 0, rx: 0.094, rz: 0.088, rgb: HAIR, b0: BONE_HEAD, b1: BONE_NECK, w0: 1.00, w1: 0.00, pCode: 3, ny: 0.48 },
+    { y: 1.756, cx: -0.003, cz: 0, rx: 0.044, rz: 0.040, rgb: HAIR, b0: BONE_HEAD, b1: BONE_NECK, w0: 1.00, w1: 0.00, pCode: 3, ny: 0.90 },
+  ], 10, false, true);
 
-  /* 4) LEFT & RIGHT ARMS (5 radial segments, sleeve-to-forearm crisp seam) */
+  /* 4) LEFT & RIGHT SCULPTED ARMS (6 radial segs, rounded deltoid, sleeve seam, tapered forearm & hand) */
   for (const [sd, clav, uArm, fArm, hand] of [
     [-1, BONE_CLAVICLE_L, BONE_UPPER_ARM_L, BONE_FOREARM_L, BONE_HAND_L],
     [ 1, BONE_CLAVICLE_R, BONE_UPPER_ARM_R, BONE_FOREARM_R, BONE_HAND_R],
   ]) {
-    const zSh = 0.195 * sd;
-    const zEl = 0.210 * sd;
+    const zSh = 0.198 * sd;
+    const zEl = 0.212 * sd;
     addTube([
-      { y: 1.415, cx: 0.000, cz: zSh, rx: 0.052, rz: 0.050, rgb: WHITE, b0: uArm, b1: clav, w0: 0.74, w1: 0.26, pCode: 1, ny: 0.30 },
-      { y: 1.255, cx: 0.000, cz: zEl, rx: 0.046, rz: 0.044, rgb: WHITE, b0: uArm, b1: fArm, w0: 0.90, w1: 0.10, pCode: 1 },
-      // Crisp short-sleeve boundary (shirt 1 -> forearm skin 0)
-      { y: 1.255, cx: 0.000, cz: zEl, rx: 0.042, rz: 0.040, rgb: SKIN,  b0: uArm, b1: fArm, w0: 0.86, w1: 0.14, pCode: 0, seamSplit: true },
-      { y: 1.150, cx: 0.002, cz: zEl, rx: 0.039, rz: 0.038, rgb: SKIN,  b0: uArm, b1: fArm, w0: 0.50, w1: 0.50, pCode: 0 },
-      { y: 0.920, cx: 0.005, cz: zEl, rx: 0.033, rz: 0.032, rgb: SKIN,  b0: fArm, b1: hand, w0: 0.45, w1: 0.55, pCode: 0 },
-      { y: 0.815, cx: 0.008, cz: zEl, rx: 0.032, rz: 0.022, rgb: SKIN,  b0: hand, b1: fArm, w0: 1.00, w1: 0.00, pCode: 0, ny: -0.45 },
-    ], 5, true, true);
+      { y: 1.425, cx: 0.000, cz: zSh, rx: 0.056, rz: 0.054, rgb: WHITE, b0: uArm, b1: clav, w0: 0.72, w1: 0.28, pCode: 1, ny: 0.36 },
+      { y: 1.265, cx: 0.000, cz: zEl, rx: 0.048, rz: 0.046, rgb: WHITE, b0: uArm, b1: fArm, w0: 0.90, w1: 0.10, pCode: 1 },
+      // Sleeve-to-forearm boundary (long/rolled sleeves shaded smoothly in fragment shader!)
+      { y: 1.265, cx: 0.000, cz: zEl, rx: 0.044, rz: 0.042, rgb: WHITE, b0: uArm, b1: fArm, w0: 0.86, w1: 0.14, pCode: 1, seamSplit: true },
+      { y: 1.150, cx: 0.002, cz: zEl, rx: 0.041, rz: 0.039, rgb: WHITE, b0: uArm, b1: fArm, w0: 0.50, w1: 0.50, pCode: 1 },
+      { y: 0.935, cx: 0.005, cz: zEl, rx: 0.032, rz: 0.031, rgb: WHITE, b0: fArm, b1: hand, w0: 0.45, w1: 0.55, pCode: 1 },
+      // Wrist-to-hand seam split (always bare hand skin!)
+      { y: 0.920, cx: 0.005, cz: zEl, rx: 0.030, rz: 0.028, rgb: SKIN,  b0: fArm, b1: hand, w0: 0.35, w1: 0.65, pCode: 0, seamSplit: true },
+      { y: 0.815, cx: 0.008, cz: zEl, rx: 0.031, rz: 0.020, rgb: SKIN,  b0: hand, b1: fArm, w0: 1.00, w1: 0.00, pCode: 0, ny: -0.50 },
+    ], 6, true, true);
   }
 
-  /* 5) LEFT & RIGHT LEGS (5 radial segments, smooth hip/knee/ankle blending) */
+  /* 5) LEFT & RIGHT SCULPTED LEGS + ROUNDED SNEAKERS/LOAFERS (6 radial segs) */
   for (const [sd, thigh, shin, foot, toe] of [
     [-1, BONE_THIGH_L, BONE_SHIN_L, BONE_FOOT_L, BONE_TOE_L],
     [ 1, BONE_THIGH_R, BONE_SHIN_R, BONE_FOOT_R, BONE_TOE_R],
   ]) {
     const zL = 0.095 * sd;
     addTube([
-      { y: 0.088, cx: 0.000, cz: zL, rx: 0.048, rz: 0.046, rgb: WHITE, b0: shin,  b1: foot,        w0: 0.60, w1: 0.40, pCode: 2 },
-      { y: 0.285, cx: -0.004, cz: zL, rx: 0.056, rz: 0.054, rgb: WHITE, b0: shin,  b1: thigh,       w0: 0.95, w1: 0.05, pCode: 2 },
-      { y: 0.480, cx: 0.004, cz: zL, rx: 0.062, rz: 0.060, rgb: WHITE, b0: thigh, b1: shin,        w0: 0.50, w1: 0.50, pCode: 2 },
-      { y: 0.690, cx: 0.000, cz: zL, rx: 0.072, rz: 0.070, rgb: WHITE, b0: thigh, b1: BONE_PELVIS, w0: 0.94, w1: 0.06, pCode: 2 },
-      { y: 0.895, cx: 0.000, cz: zL, rx: 0.078, rz: 0.074, rgb: WHITE, b0: thigh, b1: BONE_PELVIS, w0: 0.68, w1: 0.32, pCode: 2 },
-    ], 5, false, true);
+      { y: 0.088, cx: 0.000,  cz: zL, rx: 0.047, rz: 0.045, rgb: WHITE, b0: shin,  b1: foot,        w0: 0.60, w1: 0.40, pCode: 2 },
+      { y: 0.295, cx: -0.005, cz: zL, rx: 0.059, rz: 0.056, rgb: WHITE, b0: shin,  b1: thigh,       w0: 0.94, w1: 0.06, pCode: 2 },
+      { y: 0.480, cx: 0.005,  cz: zL, rx: 0.061, rz: 0.058, rgb: WHITE, b0: thigh, b1: shin,        w0: 0.50, w1: 0.50, pCode: 2 },
+      { y: 0.695, cx: 0.000,  cz: zL, rx: 0.074, rz: 0.072, rgb: WHITE, b0: thigh, b1: BONE_PELVIS, w0: 0.94, w1: 0.06, pCode: 2 },
+      { y: 0.895, cx: 0.000,  cz: zL, rx: 0.079, rz: 0.075, rgb: WHITE, b0: thigh, b1: BONE_PELVIS, w0: 0.68, w1: 0.32, pCode: 2 },
+    ], 6, false, true);
 
-    /* 6) SCULPTED SNEAKER / FOOT (3 X-sections along +X, sole flush at y = 0.000!) */
+    /* 6) SCULPTED ROUNDED SNEAKER / LOAFER (sole flush at y = 0.000!) */
     const shoeX = [
-      { x: -0.058, yBot: 0.000, yTop: 0.092, hz: 0.046, nx: -0.35, b0: foot, b1: shin, w0: 0.88, w1: 0.12 },
-      { x:  0.072, yBot: 0.000, yTop: 0.080, hz: 0.050, nx:  0.10, b0: foot, b1: toe,  w0: 0.62, w1: 0.38 },
-      { x:  0.188, yBot: 0.000, yTop: 0.042, hz: 0.040, nx:  0.45, b0: toe,  b1: foot, w0: 0.94, w1: 0.06 },
+      { x: -0.062, yBot: 0.000, yTop: 0.088, hz: 0.044, nx: -0.45, b0: foot, b1: shin, w0: 0.88, w1: 0.12 },
+      { x:  0.020, yBot: 0.000, yTop: 0.090, hz: 0.050, nx:  0.00, b0: foot, b1: toe,  w0: 0.78, w1: 0.22 },
+      { x:  0.115, yBot: 0.000, yTop: 0.068, hz: 0.049, nx:  0.22, b0: toe,  b1: foot, w0: 0.72, w1: 0.28 },
+      { x:  0.194, yBot: 0.000, yTop: 0.036, hz: 0.036, nx:  0.65, b0: toe,  b1: foot, w0: 0.96, w1: 0.04 },
     ];
     const sRings = [];
     for (let s = 0; s < shoeX.length; s++) {
       const sx = shoeX[s];
       const base = pos.length / 3;
       sRings.push(base);
-      // 4 corners in YZ around foot centerline (bottom-left, top-left, top-right, bottom-right)
-      pushVert(sx.x, sx.yBot, zL - sx.hz,        sx.nx, -0.7, -0.7, SHOE, sx.b0, sx.b1, sx.w0, sx.w1, 0);
-      pushVert(sx.x, sx.yTop, zL - sx.hz * 0.88, sx.nx,  0.7, -0.7, SHOE, sx.b0, sx.b1, sx.w0, sx.w1, 0);
-      pushVert(sx.x, sx.yTop, zL + sx.hz * 0.88, sx.nx,  0.7,  0.7, SHOE, sx.b0, sx.b1, sx.w0, sx.w1, 0);
-      pushVert(sx.x, sx.yBot, zL + sx.hz,        sx.nx, -0.7,  0.7, SHOE, sx.b0, sx.b1, sx.w0, sx.w1, 0);
+      const yMid = sx.yBot + (sx.yTop - sx.yBot) * 0.45;
+      pushVert(sx.x, sx.yBot, zL - sx.hz * 0.92, sx.nx, -0.75, -0.65, SHOE, sx.b0, sx.b1, sx.w0, sx.w1, 0);
+      pushVert(sx.x, yMid,    zL - sx.hz,        sx.nx,  0.10, -0.95, SHOE, sx.b0, sx.b1, sx.w0, sx.w1, 0);
+      pushVert(sx.x, sx.yTop, zL - sx.hz * 0.62, sx.nx,  0.85, -0.45, SHOE, sx.b0, sx.b1, sx.w0, sx.w1, 0);
+      pushVert(sx.x, sx.yTop, zL + sx.hz * 0.62, sx.nx,  0.85,  0.45, SHOE, sx.b0, sx.b1, sx.w0, sx.w1, 0);
+      pushVert(sx.x, yMid,    zL + sx.hz,        sx.nx,  0.10,  0.95, SHOE, sx.b0, sx.b1, sx.w0, sx.w1, 0);
+      pushVert(sx.x, sx.yBot, zL + sx.hz * 0.92, sx.nx, -0.75,  0.65, SHOE, sx.b0, sx.b1, sx.w0, sx.w1, 0);
     }
     for (let s = 0; s < shoeX.length - 1; s++) {
       const r0 = sRings[s], r1 = sRings[s + 1];
-      for (let k = 0; k < 4; k++) {
-        const kn = (k + 1) % 4;
-        // Outward CCW around YZ loop (bottom-L -> top-L -> top-R -> bottom-R) as X advances
+      for (let k = 0; k < 6; k++) {
+        const kn = (k + 1) % 6;
         indices.push(r0 + k, r0 + kn, r1 + k, r0 + kn, r1 + kn, r1 + k);
       }
     }
-    // Crisp flat-shaded heel cap (-X outward) & toe cap (+X outward)
+    // Closed heel (-X) & rounded toe (+X) caps
     const shH = shoeX[0], shT = shoeX[shoeX.length - 1];
-    const h0 = pushVert(shH.x, shH.yBot, zL - shH.hz,        -1, 0, 0, SHOE, shH.b0, shH.b1, shH.w0, shH.w1, 0);
-    const h1 = pushVert(shH.x, shH.yTop, zL - shH.hz * 0.88, -1, 0, 0, SHOE, shH.b0, shH.b1, shH.w0, shH.w1, 0);
-    const h2 = pushVert(shH.x, shH.yTop, zL + shH.hz * 0.88, -1, 0, 0, SHOE, shH.b0, shH.b1, shH.w0, shH.w1, 0);
-    const h3 = pushVert(shH.x, shH.yBot, zL + shH.hz,        -1, 0, 0, SHOE, shH.b0, shH.b1, shH.w0, shH.w1, 0);
-    indices.push(h0, h2, h1, h0, h3, h2);
-    const t0 = pushVert(shT.x, shT.yBot, zL - shT.hz,         1, 0, 0, SHOE, shT.b0, shT.b1, shT.w0, shT.w1, 0);
-    const t1 = pushVert(shT.x, shT.yTop, zL - shT.hz * 0.88,  1, 0, 0, SHOE, shT.b0, shT.b1, shT.w0, shT.w1, 0);
-    const t2 = pushVert(shT.x, shT.yTop, zL + shT.hz * 0.88,  1, 0, 0, SHOE, shT.b0, shT.b1, shT.w0, shT.w1, 0);
-    const t3 = pushVert(shT.x, shT.yBot, zL + shT.hz,         1, 0, 0, SHOE, shT.b0, shT.b1, shT.w0, shT.w1, 0);
-    indices.push(t0, t1, t2, t0, t2, t3);
+    const hCtr = pushVert(shH.x, (shH.yBot + shH.yTop) * 0.5, zL, -1, 0, 0, SHOE, shH.b0, shH.b1, shH.w0, shH.w1, 0);
+    const hBase = pos.length / 3;
+    const hPts = [
+      [shH.yBot, -shH.hz * 0.92], [shH.yTop * 0.45, -shH.hz], [shH.yTop, -shH.hz * 0.62],
+      [shH.yTop, shH.hz * 0.62],  [shH.yTop * 0.45, shH.hz],  [shH.yBot, shH.hz * 0.92],
+    ];
+    for (let k = 0; k < 6; k++) pushVert(shH.x, hPts[k][0], zL + hPts[k][1], -1, 0, 0, SHOE, shH.b0, shH.b1, shH.w0, shH.w1, 0);
+    for (let k = 0; k < 6; k++) indices.push(hCtr, hBase + ((k + 1) % 6), hBase + k);
+    const tCtr = pushVert(shT.x, (shT.yBot + shT.yTop) * 0.5, zL, 1, 0, 0, SHOE, shT.b0, shT.b1, shT.w0, shT.w1, 0);
+    const tBase = pos.length / 3;
+    const tPts = [
+      [shT.yBot, -shT.hz * 0.92], [shT.yTop * 0.45, -shT.hz], [shT.yTop, -shT.hz * 0.62],
+      [shT.yTop, shT.hz * 0.62],  [shT.yTop * 0.45, shT.hz],  [shT.yBot, shT.hz * 0.92],
+    ];
+    for (let k = 0; k < 6; k++) pushVert(shT.x, tPts[k][0], zL + tPts[k][1], 1, 0, 0, SHOE, shT.b0, shT.b1, shT.w0, shT.w1, 0);
+    for (let k = 0; k < 6; k++) indices.push(tCtr, tBase + k, tBase + ((k + 1) % 6));
   }
 
-  /* 7) CONDITIONAL COMMUTER BACKPACK (aPaint = 4, bound to BONE_BACKPACK + BONE_CHEST, zero separate mesh!) */
+  /* 7) CONDITIONAL 3D COMMUTER BACKPACK (aPaint = 4, BONE_BACKPACK + BONE_CHEST) */
   addTube([
-    { y: 1.035, cx: -0.158, cz: 0, rx: 0.072, rz: 0.118, rgb: BAG, b0: BONE_BACKPACK, b1: BONE_CHEST, w0: 0.90, w1: 0.10, pCode: 4, ny: -0.35 },
-    { y: 1.205, cx: -0.172, cz: 0, rx: 0.082, rz: 0.128, rgb: BAG, b0: BONE_BACKPACK, b1: BONE_CHEST, w0: 0.92, w1: 0.08, pCode: 4 },
-    { y: 1.385, cx: -0.148, cz: 0, rx: 0.068, rz: 0.112, rgb: BAG, b0: BONE_BACKPACK, b1: BONE_CHEST, w0: 0.88, w1: 0.12, pCode: 4, ny: 0.35 },
+    { y: 1.035, cx: -0.160, cz: 0, rx: 0.072, rz: 0.118, rgb: BAG, b0: BONE_BACKPACK, b1: BONE_CHEST, w0: 0.90, w1: 0.10, pCode: 4, ny: -0.35 },
+    { y: 1.205, cx: -0.175, cz: 0, rx: 0.084, rz: 0.130, rgb: BAG, b0: BONE_BACKPACK, b1: BONE_CHEST, w0: 0.92, w1: 0.08, pCode: 4 },
+    { y: 1.385, cx: -0.150, cz: 0, rx: 0.068, rz: 0.112, rgb: BAG, b0: BONE_BACKPACK, b1: BONE_CHEST, w0: 0.88, w1: 0.12, pCode: 4, ny: 0.35 },
   ], 6, true, true);
+
+  /* 8) REAL 3D LONG HAIR / FLOWING BACK HAIR & PONYTAIL (aPaint = 5, active when headgearId == 1) */
+  addTube([
+    { y: 1.355, cx: -0.105, cz: 0, rx: 0.044, rz: 0.078, rgb: HAIR, b0: BONE_CHEST, b1: BONE_NECK, w0: 0.55, w1: 0.45, pCode: 5, ny: -0.45 },
+    { y: 1.480, cx: -0.095, cz: 0, rx: 0.064, rz: 0.098, rgb: HAIR, b0: BONE_NECK,  b1: BONE_HEAD, w0: 0.50, w1: 0.50, pCode: 5 },
+    { y: 1.610, cx: -0.072, cz: 0, rx: 0.074, rz: 0.102, rgb: HAIR, b0: BONE_HEAD,  b1: BONE_NECK, w0: 0.92, w1: 0.08, pCode: 5, ny: 0.25 },
+  ], 6, true, true);
+
+  /* 9) REAL 3D HIJAB / JILBAB FLOWING SHAWL DRAPE (aPaint = 6, active when headgearId == 2) */
+  addTube([
+    { y: 1.285, cx: 0.008,  cz: 0, rx: 0.132, rz: 0.196, rgb: WHITE, b0: BONE_CHEST, b1: BONE_NECK, w0: 0.86, w1: 0.14, pCode: 6, ny: -0.30, shoulderClav: true },
+    { y: 1.415, cx: 0.004,  cz: 0, rx: 0.118, rz: 0.172, rgb: WHITE, b0: BONE_NECK,  b1: BONE_CHEST, w0: 0.52, w1: 0.48, pCode: 6 },
+    { y: 1.528, cx: -0.008, cz: 0, rx: 0.094, rz: 0.104, rgb: WHITE, b0: BONE_HEAD,  b1: BONE_NECK, w0: 0.72, w1: 0.28, pCode: 6 },
+    { y: 1.615, cx: -0.016, cz: 0, rx: 0.098, rz: 0.102, rgb: WHITE, b0: BONE_HEAD,  b1: BONE_NECK, w0: 0.96, w1: 0.04, pCode: 6, ny: 0.25 },
+  ], 8, true, true);
+
+  /* 10) REAL 3D TOPI / BASEBALL CAP / HARDHAT CURVED VISOR BRIM (aPaint = 7, active on cap/hardhat) */
+  addTube([
+    { y: 1.662, cx: 0.092, cz: 0, rx: 0.072, rz: 0.084, rgb: WHITE, b0: BONE_HEAD, b1: BONE_HEAD, w0: 1.0, w1: 0.0, pCode: 7, ny: -0.75 },
+    { y: 1.678, cx: 0.088, cz: 0, rx: 0.074, rz: 0.086, rgb: WHITE, b0: BONE_HEAD, b1: BONE_HEAD, w0: 1.0, w1: 0.0, pCode: 7, ny:  0.80 },
+  ], 6, true, true);
+
+  /* 11) REAL 3D HOODIE RESTING HOOD / THICK COLLAR ROLL (aPaint = 8, active when patId == 7 || rainGear) */
+  addTube([
+    { y: 1.385, cx: -0.082, cz: 0, rx: 0.088, rz: 0.148, rgb: WHITE, b0: BONE_CHEST, b1: BONE_NECK, w0: 0.82, w1: 0.18, pCode: 8, ny: -0.35 },
+    { y: 1.465, cx: -0.068, cz: 0, rx: 0.096, rz: 0.146, rgb: WHITE, b0: BONE_CHEST, b1: BONE_NECK, w0: 0.60, w1: 0.40, pCode: 8, ny:  0.15 },
+    { y: 1.525, cx: -0.048, cz: 0, rx: 0.082, rz: 0.112, rgb: WHITE, b0: BONE_NECK,  b1: BONE_CHEST, w0: 0.65, w1: 0.35, pCode: 8, ny:  0.65 },
+  ], 8, true, true);
+
+  /* 12) REAL 3D CLOSED FLARED SKIRT / GAMIS / DRESS SHELL (aPaint = 9, active when botId == 4 || 5) */
+  addTube([
+    { y: 0.220, cx: 0.000, cz: 0, rx: 0.148, rz: 0.205, rgb: WHITE, b0: BONE_PELVIS, b1: BONE_PELVIS, w0: 1.0, w1: 0.0, pCode: 9, ny: -0.25, skirtHip: 0.72 },
+    { y: 0.540, cx: 0.000, cz: 0, rx: 0.132, rz: 0.186, rgb: WHITE, b0: BONE_PELVIS, b1: BONE_PELVIS, w0: 1.0, w1: 0.0, pCode: 9, skirtHip: 0.48 },
+    { y: 0.840, cx: 0.000, cz: 0, rx: 0.114, rz: 0.168, rgb: WHITE, b0: BONE_PELVIS, b1: BONE_SPINE,  w0: 0.85, w1: 0.15, pCode: 9, skirtHip: 0.18 },
+    { y: 0.990, cx: 0.003, cz: 0, rx: 0.104, rz: 0.148, rgb: WHITE, b0: BONE_PELVIS, b1: BONE_SPINE,  w0: 0.55, w1: 0.45, pCode: 9, ny: 0.20 },
+  ], 8, true, false);
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
@@ -640,9 +699,10 @@ export function createHumanGeometry() {
 }
 
 /**
- * Lightweight Tier-2 Meso 1-bone skinned human geometry (~80 tris / ~64 verts, ZERO uv, exact same 6 vertex
- * attributes as `createHumanGeometry`) sharing `pedMat` ('ped3' -> 0 new patch() keys, 0 new samplers, 4 texelFetch/vert!).
- * Also attached as `pedMesh.userData.geoLo` so `renderDynShadow` cuts Micro DYN shadow triangles 6.2x automatically!
+ * Clean, 100% outward-wound (CCW) sculpted 1-bone mid-LOD & DYN-shadow human geometry
+ * (~148 tris, ZERO primitive boxes, ZERO inverted faces, closed bottom/top caps).
+ * Shares `pedMat` ('ped3') & `pedDepthMat` ('pedDepth') cleanly (0 new patch() keys, 4 texelFetch/vert).
+ * Used ONLY for mid-distance unified `PEDS` LOD (240..620 m) and `pedMesh.userData.geoLo` DYN shadows!
  */
 export function createMesoHumanGeometry() {
   const pos = [], nrm = [], col = [], skIdx = [], skWgt = [], paint = [], indices = [];
@@ -657,36 +717,81 @@ export function createMesoHumanGeometry() {
     paint.push(pCode);
     return idx;
   };
-  const addBox = (cx, cy, cz, hx, hy, hz, rgb, b0, pCode) => {
-    const faces = [
-      [[ 1, 0, 0], [[ hx,-hy,-hz],[ hx,-hy, hz],[ hx, hy, hz],[ hx, hy,-hz]]],
-      [[-1, 0, 0], [[-hx,-hy, hz],[-hx,-hy,-hz],[-hx, hy,-hz],[-hx, hy, hz]]],
-      [[ 0, 0, 1], [[ hx,-hy, hz],[-hx,-hy, hz],[-hx, hy, hz],[ hx, hy, hz]]],
-      [[ 0, 0,-1], [[-hx,-hy,-hz],[ hx,-hy,-hz],[ hx, hy,-hz],[-hx, hy,-hz]]],
-      [[ 0, 1, 0], [[-hx, hy,-hz],[ hx, hy,-hz],[ hx, hy, hz],[-hx, hy, hz]]],
-    ];
-    for (let fi = 0; fi < faces.length; fi++) {
-      const [fn, pts] = faces[fi];
-      const base = pushV(cx + pts[0][0], cy + pts[0][1], cz + pts[0][2], fn[0], fn[1], fn[2], rgb, b0, pCode);
-      pushV(cx + pts[1][0], cy + pts[1][1], cz + pts[1][2], fn[0], fn[1], fn[2], rgb, b0, pCode);
-      pushV(cx + pts[2][0], cy + pts[2][1], cz + pts[2][2], fn[0], fn[1], fn[2], rgb, b0, pCode);
-      pushV(cx + pts[3][0], cy + pts[3][1], cz + pts[3][2], fn[0], fn[1], fn[2], rgb, b0, pCode);
-      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  const addLoTube = (rings, radialSegs) => {
+    const ringStarts = [];
+    for (let r = 0; r < rings.length; r++) {
+      const rg = rings[r];
+      const start = pos.length / 3;
+      ringStarts.push(start);
+      for (let k = 0; k < radialSegs; k++) {
+        const th = (k / radialSegs) * TAU;
+        const ct = Math.cos(th), st = Math.sin(th);
+        pushV(
+          rg.cx + rg.rx * ct, rg.y, rg.cz + rg.rz * st,
+          ct / Math.max(0.02, rg.rx), rg.ny || 0, st / Math.max(0.02, rg.rz),
+          rg.rgb, rg.b0, rg.pCode,
+        );
+      }
     }
+    for (let r = 0; r < rings.length - 1; r++) {
+      const s0 = ringStarts[r], s1 = ringStarts[r + 1];
+      for (let k = 0; k < radialSegs; k++) {
+        const kn = (k + 1) % radialSegs;
+        const a = s0 + k, b = s0 + kn, c = s1 + kn, d = s1 + k;
+        // Strictly outward CCW for ascending Y rings (verified: cross(d-a, b-a) points outward!)
+        indices.push(a, d, b, b, d, c);
+      }
+    }
+    // Closed bottom cap (-Y outward)
+    const rB = rings[0];
+    const ctrB = pushV(rB.cx, rB.y, rB.cz, 0, -1, 0, rB.rgb, rB.b0, rB.pCode);
+    const sB = ringStarts[0];
+    for (let k = 0; k < radialSegs; k++) indices.push(ctrB, sB + k, sB + ((k + 1) % radialSegs));
+    // Closed top cap (+Y outward)
+    const rT = rings[rings.length - 1];
+    const ctrT = pushV(rT.cx, rT.y, rT.cz, 0, 1, 0, rT.rgb, rT.b0, rT.pCode);
+    const sT = ringStarts[rings.length - 1];
+    for (let k = 0; k < radialSegs; k++) indices.push(ctrT, sT + ((k + 1) % radialSegs), sT + k);
   };
-  const SKIN = [0.76, 0.56, 0.43], SHIRT = [1.0, 1.0, 1.0], PANTS = [1.0, 1.0, 1.0], HAIR = [0.10, 0.08, 0.07];
-  // 1) Torso (10 tris, 1 bone = BONE_CHEST)
-  addBox(0.0, 1.18, 0.0, 0.11, 0.28, 0.18, SHIRT, BONE_CHEST, 1);
-  // 2) Head (10 tris, BONE_HEAD) + Hair/Hijab cap (10 tris, aPaint=3)
-  addBox(0.01, 1.59, 0.0, 0.085, 0.10, 0.085, SKIN, BONE_HEAD, 0);
-  addBox(-0.005, 1.66, 0.0, 0.095, 0.055, 0.095, HAIR, BONE_HEAD, 3);
-  // 3) Arms (2 x 10 = 20 tris, 1 bone each)
-  addBox(0.0, 1.13, -0.23, 0.055, 0.25, 0.052, SHIRT, BONE_UPPER_ARM_L, 1);
-  addBox(0.0, 1.13,  0.23, 0.055, 0.25, 0.052, SHIRT, BONE_UPPER_ARM_R, 1);
-  // 4) Legs (2 x 10 = 20 tris, 1 bone each) + pelvis blend (10 tris = 80 tris total!)
-  addBox(0.0, 0.86,  0.0,  0.10, 0.08, 0.155, PANTS, BONE_PELVIS, 2);
-  addBox(0.0, 0.43, -0.095, 0.068, 0.41, 0.068, PANTS, BONE_THIGH_L, 2);
-  addBox(0.0, 0.43,  0.095, 0.068, 0.41, 0.068, PANTS, BONE_THIGH_R, 2);
+
+  const SKIN = [0.64, 0.46, 0.34], WHITE = [1.0, 1.0, 1.0], HAIR = [0.09, 0.07, 0.06];
+  // 1) Tapered sculpted torso + shoulders (5-sided)
+  addLoTube([
+    { y: 0.88, cx: 0.00, cz: 0, rx: 0.098, rz: 0.145, rgb: WHITE, b0: BONE_CHEST, pCode: 1, ny: -0.25 },
+    { y: 1.24, cx: 0.008, cz: 0, rx: 0.120, rz: 0.178, rgb: WHITE, b0: BONE_CHEST, pCode: 1 },
+    { y: 1.45, cx: 0.002, cz: 0, rx: 0.088, rz: 0.165, rgb: WHITE, b0: BONE_CHEST, pCode: 1, ny: 0.35 },
+  ], 5);
+  // 2) Sculpted oval head + hair/hijab crown (5-sided)
+  addLoTube([
+    { y: 1.48, cx: 0.006, cz: 0, rx: 0.052, rz: 0.052, rgb: SKIN, b0: BONE_HEAD, pCode: 0, ny: -0.45 },
+    { y: 1.63, cx: 0.012, cz: 0, rx: 0.094, rz: 0.086, rgb: SKIN, b0: BONE_HEAD, pCode: 0 },
+    { y: 1.74, cx: 0.002, cz: 0, rx: 0.054, rz: 0.050, rgb: SKIN, b0: BONE_HEAD, pCode: 0, ny: 0.70 },
+  ], 5);
+  addLoTube([
+    { y: 1.60, cx: -0.014, cz: 0, rx: 0.102, rz: 0.096, rgb: HAIR, b0: BONE_HEAD, pCode: 3 },
+    { y: 1.755, cx: -0.004, cz: 0, rx: 0.058, rz: 0.054, rgb: HAIR, b0: BONE_HEAD, pCode: 3, ny: 0.80 },
+  ], 5);
+  // 3) Tapered L/R arms (4-sided organic cylinders, not sharp planks)
+  for (const [sd, bArm] of [[-1, BONE_UPPER_ARM_L], [1, BONE_UPPER_ARM_R]]) {
+    const zA = 0.212 * sd;
+    addLoTube([
+      { y: 0.86, cx: 0.006, cz: zA, rx: 0.036, rz: 0.034, rgb: WHITE, b0: bArm, pCode: 1 },
+      { y: 1.41, cx: 0.000, cz: 0.195 * sd, rx: 0.052, rz: 0.050, rgb: WHITE, b0: bArm, pCode: 1, ny: 0.30 },
+    ], 4);
+  }
+  // 4) Pelvis + tapered L/R legs (4-sided)
+  addLoTube([
+    { y: 0.78, cx: 0, cz: 0, rx: 0.090, rz: 0.136, rgb: WHITE, b0: BONE_PELVIS, pCode: 2 },
+    { y: 0.96, cx: 0, cz: 0, rx: 0.104, rz: 0.152, rgb: WHITE, b0: BONE_PELVIS, pCode: 2 },
+  ], 5);
+  for (const [sd, bLeg] of [[-1, BONE_THIGH_L], [1, BONE_THIGH_R]]) {
+    const zL = 0.095 * sd;
+    addLoTube([
+      { y: 0.00, cx: 0.025, cz: zL, rx: 0.056, rz: 0.048, rgb: WHITE, b0: bLeg, pCode: 2 },
+      { y: 0.48, cx: 0.002, cz: zL, rx: 0.062, rz: 0.058, rgb: WHITE, b0: bLeg, pCode: 2 },
+      { y: 0.88, cx: 0.000, cz: zL, rx: 0.076, rz: 0.072, rgb: WHITE, b0: bLeg, pCode: 2 },
+    ], 4);
+  }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
@@ -698,6 +803,65 @@ export function createMesoHumanGeometry() {
   geo.setIndex(new THREE.BufferAttribute(new Uint16Array(indices), 1));
   geo.computeBoundingSphere();
   return geo;
+}
+
+/**
+ * Create a lightweight grounded contact-shadow decal mesh (0 new patch() keys, 1 draw call for all NPCs,
+ * works across desktop + mobile + every zoom + elevated JPOs/terraces so zero humans ever look floating!).
+ */
+export function createPedContactShadowResources(maxCount, clippingPlanes = null) {
+  const geo = new THREE.PlaneGeometry(1.0, 1.0);
+  geo.rotateX(-Math.PI * 0.5);
+  const sz = 64;
+  const data = new Uint8Array(sz * sz * 4);
+  for (let y = 0; y < sz; y++) {
+    for (let x = 0; x < sz; x++) {
+      const u = (x + 0.5) / sz * 2 - 1;
+      const v = (y + 0.5) / sz * 2 - 1;
+      const r2 = u * u + v * v;
+      const a = r2 >= 1 ? 0 : Math.pow(1 - r2, 1.85);
+      const o = (y * sz + x) * 4;
+      data[o] = 10; data[o + 1] = 14; data[o + 2] = 22;
+      data[o + 3] = Math.round(a * 175);
+    }
+  }
+  const tex = new THREE.DataTexture(data, sz, sz, THREE.RGBAFormat);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.flipY = false;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    opacity: 0.62,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    clippingPlanes,
+  });
+  const mesh = new THREE.InstancedMesh(geo, mat, maxCount);
+  mesh.name = 'pedContactShadows';
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  mesh.layers.set(1);
+  mesh.count = 0;
+  return {
+    mesh,
+    mat,
+    geo,
+    tex,
+    dispose() {
+      geo.dispose();
+      mat.dispose();
+      tex.dispose();
+    },
+  };
 }
 
 /** Exact lossless 24-bit seed stored in Float32 `aMeta.x` (kills the IEEE-754 mantissa collapse clone bug!). */
@@ -803,33 +967,33 @@ export function generateContinuousHumanTraits(seed, arch = 0, styleId = 0, cellI
     : ageBand === 1 ? (1.02 + u4 * 0.18)
     : (0.92 + u4 * 0.22);
 
-  /* Pattern & Headgear */
+  /* Pattern & Headgear: rich Jakarta street fashion (hoodie, sweater, batik, plaid, blazer, hijab, topi, peci, long hair) */
   let patternId = 0;
   if (styleId === PROFILE_EXECUTIVE) patternId = u4 < 0.72 ? 4 : 5;
-  else if (styleId === PROFILE_OFFICE) patternId = isFriday ? (u4 < 0.58 ? 1 : 5) : (u4 < 0.34 ? 5 : u4 < 0.52 ? 4 : u4 < 0.68 ? 2 : u4 < 0.80 ? 1 : 0);
+  else if (styleId === PROFILE_OFFICE) patternId = isFriday ? (u4 < 0.56 ? 1 : 5) : (u4 < 0.34 ? 5 : u4 < 0.52 ? 4 : u4 < 0.66 ? 2 : u4 < 0.78 ? 1 : u4 < 0.88 ? 7 : 0);
   else if (styleId === PROFILE_WAITER || styleId === PROFILE_PKL || styleId === PROFILE_CONSTRUCTION || styleId === PROFILE_PARKING) patternId = 6;
-  else if (!isUniform) patternId = (isFriday && u4 < 0.38) ? 1 : (u4 < 0.20 ? 1 : u4 < 0.38 ? 2 : u4 < 0.52 ? 3 : u4 < 0.68 ? 7 : 0);
+  else if (!isUniform) patternId = (isFriday && u4 < 0.34) ? 1 : (u4 < 0.16 ? 1 : u4 < 0.36 ? 7 : u4 < 0.54 ? 2 : u4 < 0.68 ? 3 : u4 < 0.80 ? 4 : 0);
 
-  let headgearId = u1 < 0.55 ? 0 : 1;
-  if (styleId === PROFILE_OJOL) headgearId = 5;
+  let headgearId = u1 < 0.48 ? 0 : 1; // short hair vs 3D flowing long hair/ponytail
+  if (styleId === PROFILE_OJOL || styleId === PROFILE_CYCLIST) headgearId = 5;
   else if (styleId === PROFILE_CONSTRUCTION) headgearId = 6;
   else if (styleId === PROFILE_SATPAM || styleId === PROFILE_WAITER || styleId === PROFILE_COURIER || styleId === PROFILE_PARKING) headgearId = 4;
-  else if (ageBand === 3 && u2 < 0.58) headgearId = u3 < 0.55 ? 7 : 3;
-  else if (u2 < 0.36) headgearId = 2; // hijab
-  else if ((isFriday && u2 < 0.54) || u2 < 0.43) headgearId = 3; // peci/kopiah
-  else if (u2 > 0.86) headgearId = 4; // casual cap
+  else if (ageBand === 3 && u2 < 0.56) headgearId = u3 < 0.55 ? 7 : 3;
+  else if (u2 < 0.32) headgearId = 2; // 3D draped hijab/jilbab
+  else if ((isFriday && u2 < 0.48) || u2 < 0.38) headgearId = 3; // 3D peci/kopiah
+  else if (u2 > 0.82) headgearId = 4; // 3D topi / baseball cap with visor brim
 
   let bottomStyle = u3 < 0.32 ? 0 : u3 < 0.64 ? 1 : 2;
   if (styleId === PROFILE_STUDENT) bottomStyle = 7;
   else if (styleId === PROFILE_JOGGER || styleId === PROFILE_CYCLIST) bottomStyle = 6;
   else if (styleId === PROFILE_TOURIST || (ageBand === 0 && u4 < 0.55)) bottomStyle = 3;
-  else if (!isUniform && headgearId === 2) bottomStyle = u4 < 0.55 ? 5 : (u4 < 0.78 ? 4 : 0);
-  else if (!isUniform && u3 > 0.78 && styleId !== PROFILE_EXECUTIVE) bottomStyle = u4 < 0.5 ? 4 : 5;
+  else if (!isUniform && headgearId === 2) bottomStyle = u4 < 0.52 ? 5 : (u4 < 0.78 ? 4 : 0);
+  else if (!isUniform && headgearId === 1 && u3 > 0.62 && styleId !== PROFILE_EXECUTIVE) bottomStyle = u4 < 0.55 ? 4 : 5;
 
   let sleeveHem = 0;
-  if (headgearId === 2 || styleId === PROFILE_EXECUTIVE || styleId === PROFILE_SATPAM) sleeveHem = 0;
+  if (headgearId === 2 || styleId === PROFILE_EXECUTIVE || styleId === PROFILE_SATPAM || patternId === 7 || patternId === 2) sleeveHem = 0;
   else if (styleId === PROFILE_JOGGER || styleId === PROFILE_CYCLIST || styleId === PROFILE_TOURIST) sleeveHem = 2;
-  else sleeveHem = u4 < 0.36 ? 0 : u4 < 0.62 ? 1 : 2;
+  else sleeveHem = u4 < 0.36 ? 0 : u4 < 0.64 ? 1 : 2;
 
   const hasBackpack = (styleId === PROFILE_STUDENT || styleId === PROFILE_OFFICE || styleId === PROFILE_COURIER || u3 > 0.64) ? 1 : 0;
   const hasGlasses = (styleId === PROFILE_EXECUTIVE || styleId === PROFILE_TOURIST || (cellIncome > 0.45 && u1 > 0.74) || (ageBand === 3 && u1 > 0.5)) ? 2 : 0;
@@ -1680,11 +1844,27 @@ void _pedEvalSkin(out vec4 dqR, out vec4 dqD, out float zoomK, out float bagVis)
   float w1 = aSkinWgt.y;
   // GPU-driven Meso phase when mesoAutoPhase bit (bit 22) is set -> 0 CPU phase uploads/frame!
   float basePh = ((tr & 0x400000u) != 0u) ? fract(aAnim0.y + uTime * max(0.35, aMeta.w)) : aAnim0.y;
-  // Conditional commuter backpack (uses lossless bit17 of traitWord or hash fallback for legacy callers!)
+  // Conditional 3D wardrobe sub-mesh visibility (zero extra draw calls; inactive zones collapse cleanly to bone pivot!)
   int cA = clamp(int(floor(aAnim0.x + 0.5)), 0, ${FULL_CLIP_COUNT - 1});
   float hideBag = step(7.5, float(cA)) * step(float(cA), 11.5);
+  int stIdV = int(tr & 31u);
+  uint patV = (tr >> 5u) & 7u;
+  uint headV = (tr >> 8u) & 7u;
+  uint botV = (tr >> 11u) & 7u;
+  float rainKV = (aMeta.y >= 0.0 && aMeta.y <= 1.0) ? clamp(aMeta.y, 0.0, 1.0) : clamp(fract(aMeta.y) / 0.99, 0.0, 1.0);
   float wantBag = (tr > 31u) ? float((tr >> 17u) & 1u) : step(0.60, _pedHash24(s24, 5u));
-  bagVis = (aPaint > 3.5) ? (wantBag * (1.0 - hideBag)) : 1.0;
+  float wantLongHair = (tr > 31u && headV == 1u && stIdV != 2 && stIdV != 4 && stIdV != 6 && stIdV != 9 && stIdV != 12) ? 1.0 : 0.0;
+  float wantHijab = ((tr > 31u && headV == 2u) || (tr <= 31u && _pedHash24(s24, 2u) < 0.30)) && stIdV != 2 && stIdV != 9 && stIdV != 12 ? 1.0 : 0.0;
+  float wantCapBrim = ((tr > 31u && (headV == 4u || headV == 6u)) || stIdV == 4 || stIdV == 6 || stIdV == 9 || stIdV == 10) ? 1.0 : 0.0;
+  float wantHoodie = ((tr > 31u && patV == 7u) || rainKV > 0.35) && stIdV != 1 && stIdV != 4 && stIdV != 6 ? 1.0 : 0.0;
+  float wantSkirt = (tr > 31u && (botV == 4u || botV == 5u)) ? 1.0 : 0.0;
+  bagVis = 1.0;
+  if (aPaint > 3.5 && aPaint < 4.5) bagVis = wantBag * (1.0 - hideBag);
+  else if (aPaint > 4.5 && aPaint < 5.5) bagVis = wantLongHair;
+  else if (aPaint > 5.5 && aPaint < 6.5) bagVis = wantHijab;
+  else if (aPaint > 6.5 && aPaint < 7.5) bagVis = wantCapBrim;
+  else if (aPaint > 7.5 && aPaint < 8.5) bagVis = wantHoodie;
+  else if (aPaint > 8.5 && aPaint < 9.5) bagVis = wantSkirt;
 
   int uTrack = clamp(int(floor(aAnim1.x + 0.5)), 0, ${UPPER_CLIP_COUNT});
   float uW = clamp(aAnim1.y, 0.0, 1.0);
@@ -1732,29 +1912,63 @@ void _pedEvalSkin(out vec4 dqR, out vec4 dqD, out float zoomK, out float bagVis)
 vec3 _pedMorphBindPose(vec3 p) {
   uint tr = uint(max(0.0, floor(aMeta.z + 0.5)));
   uint ab = uint(max(0.0, floor(aMeta.y)));
-  // Only apply rich morphs when packed trait/age-build bits are present (legacy callers get clean identity)
   if (tr > 31u || ab > 0u) {
+    int stIdM = int(tr & 31u);
+    uint patM = (tr >> 5u) & 7u;
+    uint headM = (tr >> 8u) & 7u;
+    uint botM = (tr >> 11u) & 7u;
     uint ageBand = (tr >> 20u) & 3u;
-    uint botSt = (tr >> 11u) & 7u;
     float buildN = ab > 0u ? (float(ab & 15u) / 15.0) : 0.5;
     // Continuous somatotype waist/shoulder shaping
     float torsoBand = smoothstep(0.86, 1.08, p.y) * (1.0 - smoothstep(1.36, 1.50, p.y));
     float bScale = 1.0 + (buildN - 0.5) * 0.24 * torsoBand;
+    // Real 3D garment volume: hoodies/sweaters/blazers/jackets have relaxed layered volume!
+    if (aPaint > 0.5 && aPaint < 1.5) {
+      if (patM == 7u) {
+        // Hoodie: puffed cozy torso & wider sleeves with slight waist cinch
+        float puff = 1.13 - 0.08 * smoothstep(1.06, 0.98, p.y);
+        bScale *= puff;
+      } else if (patM == 2u || patM == 3u) {
+        // Knit sweater / flannel overshirt relaxed drape
+        bScale *= 1.07;
+      } else if (patM == 4u || stIdM == 1) {
+        // Structured blazer / suit jacket squared shoulders
+        float shBoost = smoothstep(1.26, 1.43, p.y);
+        bScale *= (1.05 + 0.06 * shBoost);
+      }
+    }
     p.xz *= bScale;
-    // True child head-to-body ratio (not a shrunken adult homunculus!)
+    // Sculpted 3D headgear crown morphing (aPaint == 3)
+    if (aPaint > 2.5 && aPaint < 3.5) {
+      if (stIdM == 2 || stIdM == 12 || headM == 5u) {
+        // Ojol / cyclist glossy rounded helmet shell
+        p = vec3(0.004, 1.645, 0.0) + (p - vec3(0.004, 1.645, 0.0)) * vec3(1.18, 1.15, 1.18);
+      } else if (stIdM == 9 || headM == 6u) {
+        // Safety hardhat dome with flared lower rim
+        float rimK = 1.0 - smoothstep(1.62, 1.69, p.y);
+        p = vec3(0.0, 1.66, 0.0) + (p - vec3(0.0, 1.66, 0.0)) * vec3(1.14 + rimK * 0.14, 1.14, 1.14 + rimK * 0.14);
+      } else if (headM == 3u) {
+        // Peci / kopiah crisp flat-topped velvet pillbox silhouette
+        p.y = min(p.y + 0.018, 1.748);
+        if (p.y > 1.69) p.xz *= 1.12;
+      } else if (headM == 2u) {
+        // Hijab snug head wrap covering crown & temples
+        p = vec3(-0.006, 1.645, 0.0) + (p - vec3(-0.006, 1.645, 0.0)) * vec3(1.09, 1.06, 1.10);
+      }
+    }
+    // Midi skirt (botM == 4) vs Full-length Gamis/Dress (botM == 5) on 3D closed skirt shell (aPaint == 9)
+    if (aPaint > 8.5 && aPaint < 9.5) {
+      if (botM == 4u) {
+        p.y = mix(0.45, 0.99, clamp((p.y - 0.22) / 0.77, 0.0, 1.0));
+      } else if (botM == 5u) {
+        p.y = mix(0.14, 0.99, clamp((p.y - 0.22) / 0.77, 0.0, 1.0));
+      }
+    }
+    // True child head-to-body ratio & elder posture
     if (ageBand == 0u && p.y > 1.48) {
       p = vec3(0.0, 1.58, 0.0) + (p - vec3(0.0, 1.58, 0.0)) * 1.18;
     } else if (ageBand == 3u && p.y > 1.05) {
-      // Subtle elder forward kyphosis posture
       p.x += (p.y - 1.05) * 0.09;
-    }
-    // Flared skirt / gamis / sarong silhouette on leg vertices (0 extra triangles!)
-    if (aPaint > 1.5 && aPaint < 2.5 && (botSt == 4u || botSt == 5u)) {
-      float hemLow = botSt == 5u ? 0.14 : 0.42;
-      float skirtK = smoothstep(hemLow, 0.90, p.y) * (1.0 - smoothstep(0.88, 0.96, p.y));
-      float flare = 1.0 + 0.32 * (1.0 - smoothstep(hemLow, 0.88, p.y)) * step(hemLow, p.y);
-      p.x *= flare;
-      p.z = mix(p.z * flare, p.z * 0.62, skirtK * 0.55);
     }
   }
   return p;
@@ -1785,6 +1999,11 @@ export const PED_BAT_NORMAL_CHUNK = `#include <beginnormal_vertex>
   }`;
 
 export const PED_BAT_POS_CHUNK = `#include <begin_vertex>
+  vPedLPos = position;
+  vPedPaint = aPaint;
+  vPedSeed = aMeta.x;
+  vPedTraits = aMeta.z;
+  vPedRain = (aMeta.y >= 0.0 && aMeta.y <= 1.0) ? clamp(aMeta.y, 0.0, 1.0) : clamp(fract(aMeta.y) / 0.99, 0.0, 1.0);
   transformed = _pedMorphBindPose(transformed);
   transformed = _pedDqPoint(_pedDqR, _pedDqD, transformed);
   transformed = _pedApplyPosture(transformed, clamp(aAnim1.z, -0.35, 0.35), clamp(aAnim1.w, -0.35, 0.35), clamp(_pedProne, 0.0, 1.0));
@@ -1803,91 +2022,195 @@ export const PED_BAT_DEPTH_POS_CHUNK = `#include <begin_vertex>
 
 export const PED_BAT_COLOR_CHUNK = `vColor = vec3(1.0); vColor *= color;
   #ifdef USE_INSTANCING_COLOR
-  uint s24 = uint(max(0.0, floor(aMeta.x + 0.5))) & 0xFFFFFFu;
-  uint tr = uint(max(0.0, floor(aMeta.z + 0.5)));
-  int stId = int(tr & 31u);
-  uint patId = (tr >> 5u) & 7u;
-  uint headId = (tr >> 8u) & 7u;
-  uint botId = (tr >> 11u) & 7u;
-  uint slvId = (tr >> 14u) & 7u;
-  uint accM = (tr >> 17u) & 7u;
-  float hp = _pedHash24(s24, 1u), h2 = _pedHash24(s24, 2u), h3 = _pedHash24(s24, 3u), h4 = _pedHash24(s24, 4u);
-  float rainK = clamp(fract(aMeta.y) / 0.99, 0.0, 1.0);
-  if (aMeta.y >= 0.0 && aMeta.y <= 1.0) rainK = clamp(aMeta.y, 0.0, 1.0);
-
-  vec3 pants = hp < 0.22 ? vec3(0.08, 0.09, 0.12) : hp < 0.42 ? vec3(0.11, 0.16, 0.26) : hp < 0.58 ? vec3(0.36, 0.31, 0.24) : hp < 0.74 ? vec3(0.18, 0.26, 0.38) : hp < 0.87 ? vec3(0.24, 0.25, 0.27) : vec3(0.20, 0.15, 0.12);
-  if (stId == 1 || stId == 4) pants = vec3(0.06, 0.08, 0.14);
-  else if (stId == 2 || stId == 6) pants = vec3(0.09, 0.10, 0.12);
-  else if (stId == 7) pants = h2 < 0.5 ? vec3(0.11, 0.19, 0.38) : vec3(0.38, 0.43, 0.49);
-  else if (stId == 11 || stId == 12) pants = vec3(0.10, 0.11, 0.14);
-  else if (stId == 16) pants = vec3(0.62, 0.55, 0.43);
-  else if (botId == 4u || botId == 5u) pants = mix(pants, instanceColor.xyz * 0.72, 0.52); // coordinated skirt/gamis/sarong!
-
-  float isSkin = step(aPaint, 0.5) * step(0.30, color.r);
-  vec3 skinTone = mix(vec3(0.76, 0.65, 0.56), vec3(1.18, 1.10, 1.02), h2);
-  vec3 bareSkin = vec3(0.76, 0.56, 0.43) * skinTone;
-  float isHairCap = step(2.5, aPaint) * step(aPaint, 3.5);
-  vec3 hijabCol = h3 < 0.15 ? vec3(0.72, 0.47, 0.51) : h3 < 0.30 ? vec3(0.86, 0.81, 0.72) : h3 < 0.45 ? vec3(0.14, 0.22, 0.38) : h3 < 0.60 ? vec3(0.40, 0.52, 0.44) : h3 < 0.75 ? vec3(0.48, 0.16, 0.22) : h3 < 0.88 ? vec3(0.74, 0.58, 0.24) : vec3(0.16, 0.15, 0.17);
-  vec3 hairShade = mix(vec3(0.07, 0.06, 0.05), vec3(0.24, 0.16, 0.11), h4);
-  vec3 headCol = hairShade;
-  if (isHairCap > 0.5) {
-    if (stId == 2 || headId == 5u) headCol = vec3(0.04, 0.52, 0.16); // Ojol helmet
-    else if (stId == 4) headCol = vec3(0.07, 0.10, 0.18); // Satpam cap
-    else if (stId == 6) headCol = vec3(0.12, 0.12, 0.14); // Crew cap
-    else if (stId == 9 || headId == 6u) headCol = h2 < 0.7 ? vec3(0.95, 0.78, 0.06) : vec3(0.94, 0.95, 0.96); // Hardhat
-    else if (stId == 12) headCol = vec3(0.88, 0.18, 0.16); // Cyclist helmet
-    else if (headId == 2u || (tr <= 31u && h2 < 0.34)) headCol = hijabCol; // Hijab
-    else if (headId == 3u) headCol = h4 < 0.7 ? vec3(0.06, 0.06, 0.07) : vec3(0.92, 0.91, 0.88); // Peci / kopiah
-    else if (headId == 4u) headCol = mix(vec3(0.16, 0.22, 0.34), vec3(0.72, 0.24, 0.20), h4); // Baseball cap
-    else if (headId == 7u || stId == 15) headCol = vec3(0.74, 0.73, 0.71); // Elder silver hair
-  }
-
-  float isShirt = step(0.5, aPaint) * step(aPaint, 1.5);
-  float isPants = step(1.5, aPaint) * step(aPaint, 2.5);
-  vec3 baseShirt = instanceColor.xyz;
-  if (isShirt > 0.5) {
-    // Rich procedural garment patterns (batik parang, stripes, plaid, blazer+inner, lanyard, aprons)
-    if (patId == 1u) {
-      float bp = 0.78 + 0.34 * sin(position.y * 40.0 + position.z * 32.0 + float(s24 & 63u)) * cos(position.y * 22.0 - position.z * 26.0);
-      baseShirt = mix(baseShirt, baseShirt * vec3(0.92, 0.74, 0.52) * bp, 0.65);
-    } else if (patId == 2u) {
-      float stp = step(0.5, fract(position.y * 16.0 + h4));
-      baseShirt = mix(baseShirt, baseShirt * 0.74 + vec3(0.14), stp * 0.45);
-    } else if (patId == 3u) {
-      float pl = step(0.5, fract(position.y * 14.0)) * 0.5 + step(0.5, fract(position.z * 14.0)) * 0.5;
-      baseShirt = mix(baseShirt, baseShirt * 0.68 + vec3(0.10, 0.08, 0.06), pl * 0.52);
-    } else if (patId == 4u && position.x > 0.04 && position.y > 1.18 && abs(position.z) < 0.075) {
-      baseShirt = vec3(0.95, 0.96, 0.98); // Open blazer / jacket white inner V-lapel
-    } else if (patId == 5u && position.x > 0.05 && position.y > 1.06 && position.y < 1.36 && abs(position.z) < 0.022) {
-      baseShirt = h3 < 0.5 ? vec3(0.12, 0.36, 0.76) : vec3(0.76, 0.16, 0.22); // Tie / ID card lanyard
-    } else if (patId == 7u && position.y > 1.28) {
-      baseShirt = mix(baseShirt, vec3(0.92, 0.91, 0.89), 0.45); // Two-tone shoulder yoke / hoodie
-    }
-    if (stId == 1 && position.x > 0.04 && position.y > 1.24 && abs(position.z) < 0.075) baseShirt = vec3(0.95, 0.96, 0.98);
-    else if (stId == 2 && position.y > 1.31) baseShirt = vec3(0.08, 0.09, 0.10);
-    else if (stId == 2 && abs(position.y - 1.24) < 0.025) baseShirt = vec3(0.82, 0.94, 0.84);
-    else if (stId == 6 && position.y < 1.22) baseShirt = vec3(0.11, 0.12, 0.14);
-    else if (stId == 3 && position.y < 1.18 && position.x > 0.02) baseShirt = vec3(0.18, 0.22, 0.28);
-    else if ((stId == 9 || stId == 10) && abs(position.y - 1.16) < 0.028) baseShirt = vec3(0.92, 0.94, 0.96);
-    else if (stId == 4 && position.y > 1.28 && position.y < 1.34 && position.z > 0.04) baseShirt = vec3(0.12, 0.22, 0.48);
-    // Short / rolled sleeves expose bare forearm skin cleanly
-    if (abs(position.z) > 0.17 && ((slvId == 2u && position.y < 1.24) || (slvId == 1u && position.y < 1.10))) {
-      baseShirt = bareSkin;
-    }
-  }
-  // Shorts / athletic shorts expose lower leg skin
-  if (isPants > 0.5 && (botId == 3u || botId == 6u) && position.y < 0.48) {
-    pants = bareSkin;
-  }
-  // Optional sunglasses / eyeglasses tint on face eye band
-  vec3 skinOrBase = mix(vColor, vColor * skinTone, isSkin);
-  if (isSkin > 0.5 && (accM & 2u) != 0u && position.x > 0.04 && position.y > 1.56 && position.y < 1.62 && abs(position.z) < 0.075) {
-    skinOrBase = vec3(0.09, 0.10, 0.13);
-  }
-  vec3 ponchoCol = hp < 0.34 ? vec3(0.16, 0.52, 0.86) : hp < 0.68 ? vec3(0.92, 0.78, 0.18) : vec3(0.14, 0.64, 0.38);
-  vec3 shirtCol = mix(baseShirt, ponchoCol, rainK * 0.82);
-  vColor = isPants > 0.5 ? vColor * pants : (isHairCap > 0.5 ? headCol : (isShirt > 0.5 ? vColor * shirtCol : skinOrBase));
+  vPedInstCol = instanceColor.xyz;
+  #else
+  vPedInstCol = vec3(0.75, 0.78, 0.82);
   #endif`;
+
+export const PED_BAT_FRAG_COLOR_CHUNK = `#include <color_fragment>
+  {
+    uint s24 = uint(max(0.0, floor(vPedSeed + 0.5))) & 0xFFFFFFu;
+    uint tr = uint(max(0.0, floor(vPedTraits + 0.5)));
+    int stId = int(tr & 31u);
+    uint patId = (tr >> 5u) & 7u;
+    uint headId = (tr >> 8u) & 7u;
+    uint botId = (tr >> 11u) & 7u;
+    uint slvId = (tr >> 14u) & 7u;
+    uint accM = (tr >> 17u) & 7u;
+    // Hash helper inline in fragment shader for crisp pixel-level Jakarta fashion!
+    uint _h1 = (s24 ^ 0x9e3779b9u); _h1 ^= _h1 >> 13u; _h1 *= 0x27d4eb2du; _h1 ^= _h1 >> 15u;
+    uint _h2 = (s24 ^ 0x3c6ef372u); _h2 ^= _h2 >> 13u; _h2 *= 0x27d4eb2du; _h2 ^= _h2 >> 15u;
+    uint _h3 = (s24 ^ 0xdaa66d2bu); _h3 ^= _h3 >> 13u; _h3 *= 0x27d4eb2du; _h3 ^= _h3 >> 15u;
+    uint _h4 = (s24 ^ 0x78dde6e4u); _h4 ^= _h4 >> 13u; _h4 *= 0x27d4eb2du; _h4 ^= _h4 >> 15u;
+    float hp = float(_h1 & 0xFFFFu) * (1.0 / 65536.0);
+    float h2 = float(_h2 & 0xFFFFu) * (1.0 / 65536.0);
+    float h3 = float(_h3 & 0xFFFFu) * (1.0 / 65536.0);
+    float h4 = float(_h4 & 0xFFFFu) * (1.0 / 65536.0);
+
+    vec3 lp = vPedLPos;
+    float pZone = vPedPaint;
+    vec3 skinTone = mix(vec3(0.76, 0.65, 0.56), vec3(1.18, 1.10, 1.02), h2);
+    vec3 bareSkin = vec3(0.66, 0.48, 0.36) * skinTone;
+    vec3 hairShade = mix(vec3(0.06, 0.05, 0.045), vec3(0.24, 0.16, 0.10), h4);
+    vec3 hijabCol = h3 < 0.14 ? vec3(0.74, 0.48, 0.54) : h3 < 0.28 ? vec3(0.86, 0.80, 0.72) : h3 < 0.42 ? vec3(0.14, 0.22, 0.38) : h3 < 0.56 ? vec3(0.40, 0.52, 0.45) : h3 < 0.70 ? vec3(0.48, 0.16, 0.22) : h3 < 0.84 ? vec3(0.74, 0.58, 0.28) : vec3(0.18, 0.17, 0.19);
+    vec3 capCol = h4 < 0.25 ? vec3(0.14, 0.20, 0.32) : h4 < 0.50 ? vec3(0.68, 0.18, 0.16) : h4 < 0.75 ? vec3(0.16, 0.17, 0.19) : vec3(0.78, 0.72, 0.62);
+
+    vec3 pants = hp < 0.22 ? vec3(0.08, 0.09, 0.12) : hp < 0.42 ? vec3(0.12, 0.18, 0.30) : hp < 0.58 ? vec3(0.38, 0.32, 0.24) : hp < 0.74 ? vec3(0.18, 0.28, 0.42) : hp < 0.87 ? vec3(0.24, 0.25, 0.28) : vec3(0.20, 0.15, 0.12);
+    if (stId == 1 || stId == 4) pants = vec3(0.06, 0.08, 0.14);
+    else if (stId == 2 || stId == 6) pants = vec3(0.09, 0.10, 0.12);
+    else if (stId == 7) pants = h2 < 0.5 ? vec3(0.11, 0.19, 0.38) : vec3(0.38, 0.43, 0.49);
+    else if (stId == 11 || stId == 12) pants = vec3(0.10, 0.11, 0.14);
+    else if (stId == 16) pants = vec3(0.62, 0.55, 0.43);
+    else if (botId == 1u) pants *= (0.94 + 0.06 * sin(lp.y * 85.0 + lp.z * 60.0)); // subtle denim weave
+
+    vec3 baseShirt = vPedInstCol;
+    vec3 ponchoCol = hp < 0.34 ? vec3(0.16, 0.52, 0.86) : hp < 0.68 ? vec3(0.92, 0.78, 0.18) : vec3(0.14, 0.64, 0.38);
+
+    if (pZone < 0.5) {
+      // Bare skin (head/neck/hands) vs Sculpted sneakers/loafers
+      if (diffuseColor.r > 0.28) {
+        vec3 sk = diffuseColor.rgb * skinTone;
+        // Crisp sunglasses / eyeglasses frame on upper face
+        if ((accM & 2u) != 0u && lp.x > 0.055 && lp.y > 1.615 && lp.y < 1.652 && abs(lp.z) < 0.068) {
+          float lens = step(0.008, abs(lp.z)) * step(abs(lp.z), 0.062);
+          sk = mix(vec3(0.16, 0.15, 0.14), vec3(0.04, 0.05, 0.07), lens);
+        }
+        diffuseColor.rgb = sk;
+      } else {
+        // Sneaker rubber white midsole trim + subtle upper variation
+        vec3 shoeUp = mix(vec3(0.10, 0.11, 0.14), vec3(0.84, 0.85, 0.87), step(0.62, h3));
+        if (stId == 1 || stId == 4) shoeUp = vec3(0.08, 0.08, 0.09);
+        diffuseColor.rgb = lp.y < 0.024 ? vec3(0.86, 0.86, 0.84) : shoeUp;
+      }
+    } else if (pZone < 1.5 || (pZone > 7.5 && pZone < 8.5)) {
+      // Shirt, Hoodie (patId==7 + 3D hood zone 8), Knit Sweater (patId==2), Plaid (patId==3), Blazer (4), Batik (1)
+      vec3 shC = baseShirt;
+      if (pZone < 1.5) {
+        if (patId == 1u) {
+          // Crisp pixel-resolution Indonesian Batik Parang / Kawung diagonal motif
+          float d1 = sin((lp.y * 46.0 + lp.z * 38.0 + lp.x * 24.0) + float(s24 & 31u));
+          float d2 = cos((lp.y * 30.0 - lp.z * 34.0) + h3 * 6.28);
+          float motif = smoothstep(-0.15, 0.35, d1 * d2);
+          shC = mix(shC * 0.72, mix(shC, vec3(0.88, 0.70, 0.42), 0.55), motif);
+        } else if (patId == 2u) {
+          // Knit Sweater: crisp horizontal stripes + ribbed collar & waist hem
+          float band = smoothstep(0.45, 0.55, fract(lp.y * 15.0 + h4));
+          shC = mix(shC, shC * 0.68 + vec3(0.16), band * 0.52);
+          if (lp.y < 1.03 || lp.y > 1.445) shC *= 0.84;
+        } else if (patId == 3u) {
+          // Flannel Plaid overshirt: sharp woven crosshatch
+          float py = smoothstep(0.42, 0.58, fract(lp.y * 17.0));
+          float pz = smoothstep(0.42, 0.58, fract((lp.z + lp.x * 0.6) * 18.0));
+          shC = mix(shC, shC * 0.52 + vec3(0.09, 0.07, 0.06), (py * 0.5 + pz * 0.5) * 0.62);
+        } else if (patId == 4u) {
+          // Open Blazer / Suit Jacket with crisp white inner V-front & dark lapels
+          float vWidth = max(0.0, (lp.y - 1.12) * 0.26);
+          if (lp.x > 0.03 && lp.y > 1.12 && abs(lp.z) < vWidth) {
+            shC = vec3(0.94, 0.95, 0.97);
+          } else if (lp.x > 0.03 && lp.y > 1.10 && abs(abs(lp.z) - vWidth) < 0.018) {
+            shC *= 0.76;
+          }
+        } else if (patId == 5u) {
+          // Collared Office Shirt + Tie or ID-card Lanyard
+          if (lp.x > 0.04 && lp.y > 1.08 && lp.y < 1.43 && abs(lp.z) < 0.016) {
+            shC = h3 < 0.5 ? vec3(0.10, 0.34, 0.76) : vec3(0.76, 0.14, 0.20);
+          } else if (lp.y > 1.44) {
+            shC = mix(shC, vec3(0.95), 0.22);
+          }
+        } else if (patId == 7u) {
+          // Hoodie: kangaroo front pocket + vertical drawstrings + ribbed cuff/waist hem
+          if (lp.x > 0.05 && lp.y > 1.01 && lp.y < 1.15 && abs(lp.z) < 0.092) {
+            shC *= 0.88; // subtle pocket seam shade
+          }
+          if (lp.x > 0.06 && lp.y > 1.24 && lp.y < 1.43 && abs(abs(lp.z) - 0.030) < 0.0065) {
+            shC = vec3(0.92, 0.91, 0.88); // hoodie drawstrings
+          }
+          if (lp.y < 1.025) shC *= 0.84; // ribbed hem
+        }
+        // Iconic Jakarta Uniforms (Executive, Ojol, Waiter, PKL, Construction/Parking hi-vis, Satpam)
+        if (stId == 1 && lp.x > 0.03 && lp.y > 1.22 && abs(lp.z) < 0.070) shC = vec3(0.95, 0.96, 0.98);
+        else if (stId == 2 && lp.y > 1.32) shC = vec3(0.08, 0.09, 0.10);
+        else if (stId == 2 && abs(lp.y - 1.24) < 0.022) shC = vec3(0.86, 0.95, 0.88);
+        else if (stId == 6 && lp.y < 1.22) shC = vec3(0.11, 0.12, 0.14);
+        else if (stId == 3 && lp.y < 1.18 && lp.x > 0.02) shC = vec3(0.18, 0.22, 0.28);
+        else if ((stId == 9 || stId == 10) && abs(lp.y - 1.16) < 0.025) shC = vec3(0.92, 0.95, 0.96);
+        else if (stId == 4 && lp.y > 1.28 && lp.y < 1.34 && lp.z > 0.04) shC = vec3(0.12, 0.22, 0.48);
+        // Pixel-crisp sleeve hem cutoff (long / 3-quarter rolled / short tee)
+        if (abs(lp.z) > 0.165) {
+          float cutY = (slvId == 2u) ? 1.255 : (slvId == 1u ? 1.095 : 0.920);
+          if (lp.y < cutY) shC = bareSkin;
+          else if (lp.y < cutY + 0.018 && slvId > 0u) shC *= 0.84; // sleeve cuff seam
+        }
+      } else {
+        // 3D resting hoodie hood (slightly richer fold shadow inside)
+        shC *= 0.92;
+      }
+      diffuseColor.rgb = mix(shC, ponchoCol, vPedRain * 0.82);
+    } else if (pZone < 2.5) {
+      // Pants / Shorts
+      vec3 pCol = pants;
+      if ((botId == 3u || botId == 6u) && lp.y < 0.48) pCol = bareSkin;
+      if (lp.y > 0.955 && lp.y < 0.985 && stId != 11) pCol = vec3(0.12, 0.09, 0.07); // belt line
+      diffuseColor.rgb = pCol;
+    } else if (pZone < 3.5) {
+      // Base Hair / Crown / Helmet / Hardhat / Peci / Cap Crown / Hijab Wrap
+      vec3 hc = hairShade;
+      if (stId == 2 || headId == 5u) {
+        hc = stId == 12 ? vec3(0.88, 0.18, 0.16) : vec3(0.04, 0.52, 0.16);
+        if (lp.x > 0.045 && lp.y > 1.60 && lp.y < 1.665) hc = vec3(0.05, 0.06, 0.08); // helmet visor
+      } else if (stId == 4) hc = vec3(0.07, 0.10, 0.18);
+      else if (stId == 6) hc = vec3(0.12, 0.12, 0.14);
+      else if (stId == 9 || headId == 6u) hc = h2 < 0.7 ? vec3(0.95, 0.78, 0.06) : vec3(0.94, 0.95, 0.96);
+      else if (stId == 12) hc = vec3(0.88, 0.18, 0.16);
+      else if (headId == 2u || (tr <= 31u && h2 < 0.30)) hc = hijabCol;
+      else if (headId == 3u) hc = h4 < 0.7 ? vec3(0.05, 0.05, 0.06) : vec3(0.92, 0.91, 0.88);
+      else if (headId == 4u) hc = capCol;
+      else if (headId == 7u || stId == 15) hc = vec3(0.74, 0.73, 0.71);
+      diffuseColor.rgb = hc;
+    } else if (pZone < 4.5) {
+      // Commuter Backpack (varied nylon colors + subtle top zip)
+      vec3 bCol = h3 < 0.35 ? vec3(0.13, 0.15, 0.20) : h3 < 0.65 ? vec3(0.24, 0.20, 0.17) : h3 < 0.85 ? vec3(0.14, 0.26, 0.34) : vec3(0.46, 0.16, 0.16);
+      if (stId == 2) bCol = vec3(0.02, 0.52, 0.14); // GoFood green thermal pack
+      diffuseColor.rgb = bCol;
+    } else if (pZone < 5.5) {
+      // 3D Long Hair / Ponytail
+      diffuseColor.rgb = (headId == 7u || stId == 15) ? vec3(0.74, 0.73, 0.71) : hairShade * (0.92 + 0.08 * sin(lp.z * 50.0));
+    } else if (pZone < 6.5) {
+      // 3D Hijab / Jilbab Flowing Shawl Drape (matches crown hijabCol seamlessly!)
+      diffuseColor.rgb = hijabCol * (0.94 + 0.06 * smoothstep(1.30, 1.60, lp.y));
+    } else if (pZone < 7.5) {
+      // 3D Topi / Baseball Cap / Hardhat Curved Visor Brim
+      vec3 brimC = capCol * 0.86;
+      if (stId == 4) brimC = vec3(0.05, 0.07, 0.14);
+      else if (stId == 6) brimC = vec3(0.09, 0.09, 0.11);
+      else if (stId == 9 || headId == 6u) brimC = h2 < 0.7 ? vec3(0.92, 0.74, 0.05) : vec3(0.90, 0.91, 0.92);
+      diffuseColor.rgb = brimC;
+    } else {
+      // 3D Closed Flared Skirt / Gamis / Dress Shell (aPaint == 9)
+      vec3 skC = mix(pants, baseShirt * 0.78, 0.56);
+      if (patId == 1u) {
+        float d1 = sin((lp.y * 42.0 + lp.z * 32.0) + float(s24 & 31u));
+        skC = mix(skC * 0.78, mix(skC, vec3(0.86, 0.68, 0.40), 0.45), smoothstep(-0.1, 0.4, d1));
+      }
+      diffuseColor.rgb = skC;
+    }
+  }`;
+
+export const PED_BAT_FRAG_ROUGH_CHUNK = `#include <roughnessmap_fragment>
+  {
+    uint trR = uint(max(0.0, floor(vPedTraits + 0.5)));
+    int stR = int(trR & 31u);
+    uint hdR = (trR >> 8u) & 7u;
+    if (vPedPaint > 2.5 && vPedPaint < 3.5 && (stR == 2 || stR == 9 || stR == 12 || hdR == 5u || hdR == 6u)) {
+      roughnessFactor = 0.24; // glossy helmet / safety hardhat!
+    } else if (vPedPaint < 0.5) {
+      roughnessFactor = diffuseColor.r > 0.28 ? 0.62 : 0.54; // soft skin vs sneaker leather/rubber
+    } else if (vPedRain > 0.35 && vPedPaint > 0.5 && vPedPaint < 1.5) {
+      roughnessFactor = 0.32; // slick wet rain poncho
+    } else {
+      roughnessFactor = 0.85; // crisp matte cotton/knit/hijab fabric
+    }
+  }`;
 
 /**
  * Lightweight procedural held prop BufferGeometries (zero uv, vertex-colored) reusing `umbMat` ('pedUmb' -> 0 new patch() keys!).
@@ -1971,22 +2294,31 @@ export function createHumanMaterials(patch, uniforms = {}, opts = {}) {
   const repFn = opts.rep || ((s, a, b) => s.replace(a, b));
 
   // Reuses existing literal key 'ped3' (inline material constructor preserves 0 new patch() key budget!)
+  const pedVaryDecl = `varying float vPedY;
+varying vec3 vPedLPos;
+flat varying vec3 vPedInstCol;
+varying float vPedPaint;
+flat varying float vPedSeed;
+flat varying float vPedTraits;
+flat varying float vPedRain;`;
   const pedMat = patch(new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.78,
+    roughness: 0.82,
     clippingPlanes: clipPlanes,
     clipShadows: true,
   }), 'ped3', sh => {
     sh.uniforms.uPedBat = batUniform;
     if (sh.vertexShader.includes('/*__JK_VLIB__*/')) {
-      sh.vertexShader = repFn(sh.vertexShader, '/*__JK_VLIB__*/', `/*__JK_VLIB__*/\n${PED_BAT_VERT_DECL}\nvarying float vPedY;`);
+      sh.vertexShader = repFn(sh.vertexShader, '/*__JK_VLIB__*/', `/*__JK_VLIB__*/\n${PED_BAT_VERT_DECL}\n${pedVaryDecl}`);
     } else {
-      sh.vertexShader = repFn(sh.vertexShader, '#include <common>', `#include <common>\nuniform float uTime;\nuniform float uZoom;\n${PED_BAT_VERT_DECL}\nvarying float vPedY;`);
+      sh.vertexShader = repFn(sh.vertexShader, '#include <common>', `#include <common>\nuniform float uTime;\nuniform float uZoom;\n${PED_BAT_VERT_DECL}\n${pedVaryDecl}`);
     }
     sh.vertexShader = repFn(sh.vertexShader, '#include <beginnormal_vertex>', PED_BAT_NORMAL_CHUNK);
     sh.vertexShader = repFn(sh.vertexShader, '#include <begin_vertex>', PED_BAT_POS_CHUNK);
     sh.vertexShader = repFn(sh.vertexShader, '#include <color_vertex>', PED_BAT_COLOR_CHUNK);
-    sh.fragmentShader = repFn(sh.fragmentShader, '#include <common>', '#include <common>\nvarying float vPedY;');
+    sh.fragmentShader = repFn(sh.fragmentShader, '#include <common>', `#include <common>\n${pedVaryDecl}`);
+    sh.fragmentShader = repFn(sh.fragmentShader, '#include <color_fragment>', PED_BAT_FRAG_COLOR_CHUNK);
+    sh.fragmentShader = repFn(sh.fragmentShader, '#include <roughnessmap_fragment>', PED_BAT_FRAG_ROUGH_CHUNK);
     sh.fragmentShader = repFn(sh.fragmentShader, '#include <aomap_fragment>', PED_BAT_FRAG_AO_CHUNK);
   });
 

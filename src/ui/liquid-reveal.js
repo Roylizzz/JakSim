@@ -204,16 +204,9 @@ vec3 sceneAt(vec2 uv) { return texture(city,uv).rgb; }
 void main() {
   vec2 uv=(gl_FragCoord.xy-origin)/crop;
   vec2 p=vec2(uv.x,1.-uv.y)*crop/ratio-insetPx;
-  // Body-only liquid switch: keep header + category icon rail (p.y < clipTop)
-  // rock-solid stationary while ONLY the variant items below clipTop liquefy & sweep!
-  if(clipTop>.5 && p.y<clipTop) {
-    if(p.x<0. || p.x>=size.x || p.y<0.) discard;
-    vec4 topInk=textureLod(panel,clamp(p/size,vec2(0.),vec2(1.)),0.);
-    if(topInk.a<=0.) discard;
-    vec3 bgTop=sceneAt(uv);
-    color=vec4(topInk.rgb+(1.-topInk.a)*bgTop,1.);
-    return;
-  }
+  // Body-only liquid switch: live DOM stays visible & untouched above clipTop,
+  // so WebGL strictly renders below clipTop with zero header/clock/font flicker.
+  if(clipTop>.5 && p.y<clipTop) discard;
   float se=4.*reveal*(1.-reveal);
   float h=mix(header,size.y,opened);
   float top=clipTop>.5 ? (p.y-clipTop) : (p.y-(size.y-h));
@@ -270,9 +263,10 @@ function panelStyles() {
 }
 
 // An SVG image cannot reach the page's web fonts, so the capture fell back to
-// a heavier system face and the text jumped at the handoff. Inline the HUD
-// face once (latin subset) as data URLs; until it is ready, capture without.
+// a heavier system face and the text jumped at the handoff. Inline ALL 3 HUD
+// faces once (latin subset, font-display:block) as data URLs so glyphs never swap.
 let hudFonts = null, hudFontCss = null;
+const fontReadyListeners = new Set();
 function embedHudFonts() {
   if (hudFonts) return hudFonts;
   const href = document.getElementById?.('gfonts')?.href;
@@ -280,7 +274,7 @@ function embedHudFonts() {
   hudFonts = hudFontCss === '' ? Promise.resolve('') : fetch(href)
     .then(r => r.ok ? r.text() : '')
     .then(css => Promise.all((css.match(/@font-face\s*{[^}]*}/g) || [])
-      .filter(b => /Instrument Sans|Bricolage Grotesque/.test(b) && /unicode-range:\s*U\+0000-00FF/.test(b))
+      .filter(b => /Instrument Sans|Bricolage Grotesque|JetBrains Mono/.test(b) && /unicode-range:\s*U\+0000-00FF/.test(b))
       .map(async block => {
         const url = block.match(/url\((https:[^)]+)\)/)?.[1];
         if (!url) return '';
@@ -288,11 +282,15 @@ function embedHudFonts() {
         const data = await new Promise((ok, no) => {
           const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(blob);
         });
-        return block.replace(url, data);
+        return block.replace(/font-display:\s*swap/g, 'font-display:block').replace(url, data);
       })))
     .then(blocks => blocks.join(''))
     .catch(() => '')
-    .then(css => (hudFontCss = css));
+    .then(css => {
+      hudFontCss = css;
+      for (const cb of fontReadyListeners) { try { cb(); } catch {} }
+      return css;
+    });
   return hudFonts;
 }
 
@@ -301,7 +299,8 @@ async function snapshot(node, rect, css, ratio, choicePulse = false) {
   // Capture full-height controls but preserve the source chevron until settle.
   if (copy.classList.contains('collapsed')) copy.querySelector('#dockTog svg').style.transform='rotate(180deg)';
   // Preserve #dockSlide's live inline clip-path and SVG rim when capturing unified #dock
-  copy.classList.remove('collapsed','rows-moving','liquid-sheet');
+  copy.classList.remove('collapsed','rows-moving','liquid-sheet','liquid-body');
+  copy.style?.removeProperty?.('--liquid-clip-y');
   copy.removeAttribute('inert');
   copy.querySelectorAll('[inert]').forEach(el => el.removeAttribute('inert'));
   const slider = copy.querySelector('#time');
@@ -331,26 +330,36 @@ async function snapshot(node, rect, css, ratio, choicePulse = false) {
       el.style.outlineOffset=look.outlineOffset;
     });
   }
-  const style = document.createElement('style');
-  style.textContent = css + `
+  // Cloned synchronously above: waiting here never captures a later state.
+  const pending = embedHudFonts();
+  const fonts = hudFontCss ?? await Promise.race([pending, new Promise(ok => setTimeout(() => ok(''), 400))]);
+  // Mirror :root tokens onto #node.id so custom properties (--menu, --sans, --mono)
+  // resolve identically inside <foreignObject> across Chromium & WebKit.
+  const safeCss = css.replace(/:root\b/g, `:root,#${node.id}`);
+  const fullCss = (fonts || '') + safeCss + `
     *{animation:none!important;transition:none!important;backdrop-filter:none!important}
     #${node.id}{position:relative!important;inset:auto!important;width:${rect.width}px!important;
-      height:${rect.height}px!important;color:var(--ink);font:14px/1.4 var(--sans);-webkit-font-smoothing:antialiased;max-width:none!important;max-height:none!important;opacity:1!important;filter:none!important}
+      height:${rect.height}px!important;color:var(--ink);font:14px/1.4 var(--sans);-webkit-font-smoothing:antialiased;max-width:none!important;max-height:none!important;opacity:1!important;filter:none!important;clip-path:none!important;-webkit-clip-path:none!important}
     #dockSlide{height:100%}
     #dockMore>div{transform:translateY(-${node.querySelector('#dockMore')?.scrollTop || 0}px)}
     button{transform:none!important}
     #${node.id}{overflow:hidden!important}
     *{scrollbar-width:none!important}`;
-  copy.prepend(style);
-  // Cloned synchronously above: waiting here never captures a later state.
-  const pending = embedHudFonts();
-  const fonts = hudFontCss ?? await Promise.race([pending, new Promise(ok => setTimeout(() => ok(''), 250))]);
-  if (fonts) style.textContent = fonts + style.textContent;
   const w = Math.round(rect.width*ratio), h = Math.round(rect.height*ratio);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${rect.width} ${rect.height}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(copy)}</foreignObject></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${rect.width} ${rect.height}"><style><![CDATA[${fullCss.replace(/\]\]>/g, ']]&gt;')}]]></style><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(copy)}</foreignObject></svg>`;
   const image = new Image();
-  image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-  await image.decode();
+  let objUrl = null;
+  if (typeof Blob === 'function' && typeof URL?.createObjectURL === 'function') {
+    objUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+    image.src = objUrl;
+  } else {
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+  try {
+    await image.decode();
+  } finally {
+    if (objUrl) URL.revokeObjectURL(objUrl);
+  }
   const bitmap = document.createElement('canvas');
   bitmap.width=w; bitmap.height=h;
   bitmap.getContext('2d').drawImage(image,0,0);
@@ -395,17 +404,27 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
   const reduced = matchMedia('(prefers-reduced-motion:reduce)');
   let show=1, open=Number(!initialFold), goalShow=show, goalOpen=open;
   let rowsOnly=false, rowMaterial, visibilityMaterial, sheet=null, choice=null, choicePoint=null, from=null;
-  let clipTop=0, sweepDir=1, targetCacheKey=null;
+  let clipTop=0, sweepDir=1, targetCacheKey=null, revealStartedAt=0;
+  let holdPanel=null, warmTimer=0;
   const snapCache=new Map();
   let version=0, pending=false, failed=false, watchdog=0, panels=[];
   let previousRow, rowMs;
   let start=0, fromShow, fromOpen, duration, ratio, bufW, bufH, tri, uniforms;
   const viewport=new THREE.Vector4(), scissor=new THREE.Vector4();
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
-  // Warm the inlined HUD face off the first interaction's critical path.
-  const warm=setTimeout(embedHudFonts,1500);
-  scope.trackCleanup(()=>clearTimeout(warm));
+  // Warm inlined HUD faces as soon as page fonts finish loading (and clear any pre-font snapshots).
+  const onFontsReady = () => { snapCache.clear(); ctx.warmHudSheet?.(dock, 'city'); };
+  fontReadyListeners.add(onFontsReady);
+  const warm=setTimeout(embedHudFonts, 120);
+  if (document.fonts?.ready?.then) document.fonts.ready.then(() => { if (!scope.disposed) embedHudFonts(); });
+  scope.trackCleanup(()=>{ clearTimeout(warm); clearTimeout(warmTimer); fontReadyListeners.delete(onFontsReady); });
 
+  function clearHold() {
+    if (!holdPanel) return;
+    holdPanel.panel?.dispose();
+    holdPanel.city?.dispose();
+    holdPanel = null;
+  }
   function commit() {
     dock.classList.toggle('collapsed',!goalOpen);
     document.body.classList.toggle('hud-hidden',!goalShow);
@@ -413,11 +432,13 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
   function stop() {
     version++;
     clearTimeout(watchdog);
+    clearHold();
     ctx.renderHudLiquid=undefined;
     pending=false;
-    sheet?.classList.remove('liquid-sheet');
+    sheet?.classList.remove('liquid-sheet','liquid-body');
+    sheet?.style?.removeProperty?.('--liquid-clip-y');
     sheet=choice=choicePoint=from=null;
-    clipTop=0; sweepDir=1; targetCacheKey=null;
+    clipTop=0; sweepDir=1; targetCacheKey=null; revealStartedAt=0;
     show=goalShow; open=goalOpen;
     if (!scope.disposed) commit();
     document.body.classList.remove('liquid-active','liquid-mini');
@@ -438,6 +459,8 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     stop();
   }
   const exposeOnFocus = e => {
+    // Live top strip (#timecard/#dockTog) & disaster tabs stay interactive during body-only sweeps!
+    if(clipTop > .5 && dock.contains(e.target)) return;
     if(rowsOnly && (mini.contains(e.target) || e.target===dock.querySelector('#dockTog'))) return;
     if(pending || panels.length) stop();
   };
@@ -450,7 +473,7 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
   scope.trackCleanup(() => {
     stop();
     snapCache.clear();
-    ctx.revealHudSheet=ctx.captureHudSheet=undefined;
+    ctx.revealHudSheet=ctx.captureHudSheet=ctx.warmHudSheet=undefined;
     tri?.geometry.dispose();
     visibilityMaterial?.dispose();
     rowMaterial?.dispose();
@@ -486,21 +509,31 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
 
   function cacheKeyFor(node, key, rect, r) {
     if (!key) return null;
-    let hdr = '';
-    if (node === dock) {
-      const clk = node.querySelector('#clock')?.textContent || '';
-      const ph = node.querySelector('#phaseTxt')?.textContent || '';
-      const tm = node.querySelector('#time')?.value || '';
-      const pl = node.querySelector('#play')?.getAttribute('aria-pressed') || '';
-      const lv = node.querySelector('#live')?.getAttribute('aria-pressed') || '';
-      hdr = `|${clk}|${ph}|${Number(tm).toFixed(2)}|${pl}|${lv}`;
+    // Body-only transitions keep #timecard live in DOM, so #clock ticks never invalidate
+    // the cached body bitmap (keying strictly on body state + size + ratio)!
+    let stateSig = '';
+    if (node === dock && key === 'city') {
+      const wx = node.querySelector('#wx button[aria-pressed="true"]')?.dataset?.v ?? '';
+      const sc = node.querySelector('#schedLbl')?.textContent ?? '';
+      const pj = node.querySelector('#pjb')?.getAttribute('aria-pressed') ?? '';
+      const cl = node.querySelector('#celb')?.getAttribute('aria-pressed') ?? '';
+      const lb = node.querySelector('#lbls')?.getAttribute('aria-pressed') ?? '';
+      const wn = node.querySelector('#windb')?.getAttribute('aria-pressed') ?? '';
+      const au = node.querySelector('#audiob')?.getAttribute('aria-pressed') ?? '';
+      stateSig = `|${wx}|${sc}|${pj}|${cl}|${lb}|${wn}|${au}`;
     }
-    return `${node.id}|${key}${hdr}|${Math.round(rect.width)}x${Math.round(rect.height)}|${r.toFixed(2)}`;
+    return `${node.id}|${key}${stateSig}|${Math.round(rect.width)}x${Math.round(rect.height)}|${r.toFixed(2)}`;
   }
   function cachePut(k, bmp) {
     if (!k || !bmp) return;
-    if (snapCache.size >= 16) snapCache.delete(snapCache.keys().next().value);
+    // Never cache a fallback-font bitmap before Google Fonts finished embedding!
+    if (document.getElementById?.('gfonts')?.href && !hudFontCss) return;
+    if (snapCache.size >= 24) snapCache.delete(snapCache.keys().next().value);
     snapCache.set(k, bmp);
+  }
+  function snapRatioFor(isBody) {
+    const r = renderer?.getPixelRatio ? renderer.getPixelRatio() : 1;
+    return isBody ? Math.min(2, r) : Math.min(1.5, r);
   }
 
   async function prepare(token) {
@@ -514,14 +547,15 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     const header=sheet ? 0 : dock.querySelector('#timecard').getBoundingClientRect().bottom
       -slide.getBoundingClientRect().top+parseFloat(getComputedStyle(slide).paddingBottom);
     const outgoing=from;
+    const isBody = clipTop > .5;
     const items=(sheet?[sheet]:rowsOnly?[dock]:[dock,mini]).filter(n=>n.offsetWidth).map(node=>{
       const rect=node.getBoundingClientRect();
-      const box=panelCrop(sheetBounds(rect,outgoing?.rect),ratio,bufW,bufH,rowsOnly || clipTop>.5);
+      const box=panelCrop(sheetBounds(rect,outgoing?.rect),ratio,bufW,bufH,rowsOnly || isBody);
       if(box) { box.left=rect.left-box.x/ratio; box.top=rect.top-(bufH-box.y-box.h)/ratio; }
       return {node,rect,box};
     });
     if (!items.length || items.some(i=>!i.box)) return stop();
-    const snapRatio=Math.min(1.5,ratio);
+    const snapRatio=snapRatioFor(isBody);
     const [old,...images]=await Promise.all([outgoing?.image ?? null,
       ...items.map(p=>{
         const ck=p.node===sheet && !choice ? cacheKeyFor(p.node,targetCacheKey,p.rect,snapRatio) : null;
@@ -529,6 +563,11 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
         return snapshot(p.node,p.rect,css,snapRatio,!!choice).then(bmp=>{ cachePut(ck,bmp); return bmp; });
       })]);
     if(token!==version) return;
+    // Cold-cache anti-jump guard: if there was NO synchronous hold frame and the browser
+    // already painted the mutated DOM for >2 frames (>36ms), skip rewinding backwards!
+    if (isBody && !holdPanel && !choice && revealStartedAt && (performance.now() - revealStartedAt) > 36) {
+      return stop();
+    }
     if(!tri) init();
     // Both gestures composite display-encoded snapshots rather than scene light.
     const accent=getComputedStyle(sheet || dock).getPropertyValue('--lime').trim() || '#c9f23b';
@@ -563,14 +602,73 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
       panels.push({box,rect,panel,city,prev,from:prev?outgoing.rect:null,
         span:[span.left-rect.left,span.right-rect.left],mini:node===mini,header:node===mini?0:header});
     });
+    clearHold();
     pending=false;
     retarget();
+  }
+
+  function scissorFor(r, rect, cutY) {
+    const sx = r.x / ratio;
+    const sy = r.y / ratio;
+    const sw = r.w / ratio;
+    let sh = r.h / ratio;
+    if (cutY > .5) {
+      const splitGl = (bufH / ratio) - (rect.top + Math.round(cutY));
+      sh = Math.max(0, splitGl - sy);
+    }
+    renderer.setScissor(sx, sy, sw, sh);
   }
 
   // Runs only after the existing final composer pass and only while moving.
   function draw() {
     if (renderer.domElement.width!==bufW || renderer.domElement.height!==bufH ||
         renderer.getPixelRatio()!==ratio || renderer.getRenderTarget()) return stop();
+    // Synchronous GPU hold frame: keeps the outgoing body painted at reveal=0 while the
+    // incoming DOM snapshot decodes (eliminates 1-3 frame flash race condition completely!).
+    if (pending && holdPanel) {
+      const oldClear=renderer.autoClear;
+      const oldTest=renderer.getScissorTest();
+      renderer.getViewport(viewport);
+      renderer.getScissor(scissor);
+      try {
+        if (!tri) init();
+        const {box:r, rect, panel:holdTex, city:holdCity, clipY} = holdPanel;
+        renderer.autoClear=false;
+        renderer.setScissorTest(true);
+        renderer.copyFramebufferToTexture(holdCity, r);
+        renderer.setViewport(r.x/ratio, r.y/ratio, r.w/ratio, r.h/ratio);
+        scissorFor(r, rect, clipY);
+        const u=uniforms;
+        tri.material=visibilityMaterial;
+        u.ratio.value=ratio;
+        u.reveal.value=0;
+        u.panel.value=holdTex;
+        u.city.value=holdCity;
+        u.prev.value=holdTex;
+        u.hasPrev.value=1;
+        u.span.value.set(0, rect.width);
+        u.prevOffset.value.set(0, 0);
+        u.prevSize.value.set(rect.width, rect.height);
+        u.origin.value.set(r.x, r.y);
+        u.crop.value.set(r.w, r.h);
+        u.insetPx.value.set(r.left, r.top);
+        u.size.value.set(rect.width, rect.height);
+        u.header.value=0;
+        u.clipTop.value=clipY;
+        u.opened.value=1;
+        u.mirror.value=sweepDir;
+        renderer.render(tri, camera);
+      } catch(error) {
+        fail(error);
+      } finally {
+        renderer.autoClear=oldClear;
+        renderer.setViewport(viewport);
+        renderer.setScissor(scissor);
+        renderer.setScissorTest(oldTest);
+      }
+      return;
+    }
+    if (!panels.length) return;
     const now=performance.now();
     const first=start===null;
     const local=rowsOnly || !!sheet;
@@ -611,8 +709,9 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
       }
       for(const p of panels) {
         const {box:r,rect}=p;
+        const cutY = p.mini ? 0 : clipTop;
         renderer.setViewport(r.x/ratio,r.y/ratio,r.w/ratio,r.h/ratio);
-        renderer.setScissor(r.x/ratio,r.y/ratio,r.w/ratio,r.h/ratio);
+        scissorFor(r, rect, cutY);
         u.panel.value=p.panel;
         u.city.value=p.city;
         u.prev.value=p.prev;
@@ -627,13 +726,21 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
         u.insetPx.value.set(r.left,r.top);
         u.size.value.set(rect.width,rect.height);
         u.header.value=p.header;
-        u.clipTop.value=p.mini ? 0 : clipTop;
+        u.clipTop.value=cutY;
         u.opened.value=sheet || p.mini?1:open;
         u.mirror.value=p.mini?-1:sweepDir;
         renderer.render(tri,camera);
       }
       // Keep the live sheet visible until its first GPU frame succeeds.
-      if (first && sheet) sheet.classList.add('liquid-sheet');
+      // For clipTop body sweeps, keep the top live DOM intact via .liquid-body clip-path!
+      if (first && sheet) {
+        if (clipTop > .5) {
+          sheet.style?.setProperty?.('--liquid-clip-y', Math.round(clipTop) + 'px');
+          sheet.classList.add('liquid-body');
+        } else {
+          sheet.classList.add('liquid-sheet');
+        }
+      }
       // Re-arm once after a potential cold compile, not on every frame.
       if (first && local) {
         clearTimeout(watchdog);
@@ -663,6 +770,21 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
   // cancellation token, never race two owners of the final framebuffer.
   const available=()=>!failed && !reduced.matches && !document.hidden && renderer?.isWebGLRenderer &&
     !renderer.getContext().isContextLost();
+  // Pre-warm a body snapshot in the background so captureHudSheet returns syncBitmap
+  // immediately at click time (0-frame flash race elimination).
+  ctx.warmHudSheet=(node, cacheKey='city', delayMs=160)=>{
+    clearTimeout(warmTimer);
+    if (!node || !available()) return;
+    warmTimer=setTimeout(()=>{
+      if (scope.disposed || pending || panels.length || !node.offsetWidth || node.classList.contains('collapsed')) return;
+      if (document.getElementById?.('gfonts')?.href && !hudFontCss) return;
+      const rect=node.getBoundingClientRect();
+      const snapRatio=snapRatioFor(true);
+      const ck=cacheKeyFor(node,cacheKey,rect,snapRatio);
+      if (!ck || snapCache.has(ck)) return;
+      snapshot(node,rect,panelStyles(),snapRatio).then(bmp=>cachePut(ck,bmp)).catch(()=>{});
+    }, delayMs);
+  };
   // Freeze what is on screen now, before the caller changes the DOM; pass
   // the result to revealHudSheet so the new items sweep over it with zero race.
   ctx.captureHudSheet=(node, cacheKey=null)=>{
@@ -671,14 +793,22 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     // If a sheet transition is already live on this exact node, reuse its active
     // decoded canvas synchronously so rapid clicks never capture a hidden/stale DOM!
     if(panels.length && sheet===node && panels[0]?.panel?.image) {
-      return {rect, image:Promise.resolve(panels[0].panel.image)};
+      const bmp = panels[0].panel.image;
+      return {rect, image:Promise.resolve(bmp), syncBitmap:bmp};
     }
-    const snapRatio=Math.min(1.5,renderer.getPixelRatio());
+    if(holdPanel && sheet===node && holdPanel.panel?.image) {
+      const bmp = holdPanel.panel.image;
+      return {rect, image:Promise.resolve(bmp), syncBitmap:bmp};
+    }
+    const snapRatio=snapRatioFor(true);
     const ck=cacheKeyFor(node,cacheKey,rect,snapRatio);
-    if(ck && snapCache.has(ck)) return {rect, image:Promise.resolve(snapCache.get(ck))};
+    if(ck && snapCache.has(ck)) {
+      const bmp = snapCache.get(ck);
+      return {rect, image:Promise.resolve(bmp), syncBitmap:bmp};
+    }
     const image=snapshot(node,rect,panelStyles(),snapRatio).then(bmp=>{ cachePut(ck,bmp); return bmp; });
     image.catch(()=>{});
-    return {rect,image};
+    return {rect,image,syncBitmap:null};
   };
   ctx.revealHudSheet=(node,pressed=null,point=null,outgoing=null,opts=null)=>{
     if(sheet) stop();
@@ -688,11 +818,35 @@ export function createLiquidReveal(ctx,scope,dock,mini,initialFold) {
     choice=pressed;
     choicePoint=point;
     from=pressed?null:outgoing;
-    clipTop=Math.max(0,Number(opts?.clipTop)||0);
+    clipTop=Math.max(0,Math.round(Number(opts?.clipTop)||0));
     sweepDir=opts?.dir===-1?-1:1;
     targetCacheKey=opts?.cacheKey||null;
     rowsOnly=!!choice;
     show=0;
+    revealStartedAt=performance.now();
+    // Synchronously lock the outgoing bitmap onto GPU before the browser paints a single
+    // frame of the mutated DOM (eliminates the 1-3 frame flash/jump race condition!).
+    if (!pressed && clipTop > .5 && outgoing?.syncBitmap && outgoing.rect) {
+      ratio=renderer.getPixelRatio();
+      bufW=renderer.domElement.width;
+      bufH=renderer.domElement.height;
+      const box=panelCrop(outgoing.rect,ratio,bufW,bufH,true);
+      if (box) {
+        box.left=outgoing.rect.left-box.x/ratio;
+        box.top=outgoing.rect.top-(bufH-box.y-box.h)/ratio;
+        const holdTex=new THREE.CanvasTexture(outgoing.syncBitmap);
+        holdTex.flipY=false;
+        holdTex.premultiplyAlpha=true;
+        holdTex.generateMipmaps=false;
+        holdTex.minFilter=THREE.LinearFilter;
+        const holdCity=new THREE.FramebufferTexture(box.w,box.h);
+        holdCity.magFilter=holdCity.minFilter=THREE.LinearFilter;
+        holdPanel={box,rect:outgoing.rect,panel:holdTex,city:holdCity,clipY:clipTop};
+        sheet.style?.setProperty?.('--liquid-clip-y', clipTop + 'px');
+        sheet.classList.add('liquid-body');
+        ctx.renderHudLiquid=draw;
+      }
+    }
     begin();
   };
 
