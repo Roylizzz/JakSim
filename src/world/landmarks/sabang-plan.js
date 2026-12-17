@@ -31,7 +31,7 @@ export const MIDRISE = {
   w495324462: {n: 'Bank UOB Wahid Hasyim', H: 17.5, fl: 5, style: 'curtain', wall: 'white', trim: 'blue', accent: 'red', roof: 'plant', face: [0.01, -1], logo: 'uob'},
   w485813376: {n: 'Kantor Wahid Hasyim Dalam', H: 35, fl: 10, style: 'ribbon', wall: 'cream', trim: 'sand', accent: 'clay', roof: 'plant', face: [-0.04, 1]},
   w442715120: {n: 'Gedung Parkir BPPT', H: 10.5, fl: 4, style: 'deck', wall: 'grey', trim: 'white', accent: 'grey', roof: 'park', face: [0.06, 1]},
-  w481723454: {n: 'Penang Bistro Kebon Sirih', H: 10.5, fl: 3, style: 'balcony', wall: 'cream', trim: 'wood', accent: 'green', roof: 'terra', face: [1, 0.02], sign: 'PENANG BISTRO', t: 'gold'},
+  w481723454: {n: 'Penang Bistro Kebon Sirih', H: 16, fl: 4, style:'restaurant', face:[0,-1], sign:'PENANG BISTRO'},
   w487370361: {n: 'Equal Park', H: 10.5, fl: 3, style: 'grid', wall: 'slate', trim: 'wood', accent: 'orange', roof: 'deck', face: [-0.19, 0.98], sign: 'EQUAL PARK'},
   w219866669: {n: 'Grand Cemara Hotel', H: 21, fl: 6, style: 'hotel', wall: 'white', trim: 'sand', accent: 'green', roof: 'plant', face: [-0.98, -0.18], sign: 'GRAND CEMARA', blade: 'green'},
   w483587470: {n: 'AONE Hotel Jakarta Wahid Hasyim', kind: 'hotel', H: 35, fl: 10, style: 'curtain', wall: 'white', trim: 'slate', accent: 'red', roof: 'deck', face: [-0.02, 1], sign: 'A-ONE HOTEL', blade: 'red'},
@@ -179,7 +179,7 @@ const NOTE = 'Kawasan Sabang dan Wahid Hasyim; nama dari peta, fasad interpretas
 export const SABANG_CURATION = Object.fromEntries([
   ...Object.entries(MIDRISE).map(([id, d]) => [id, id === 'w495324477'
     ? { ...row(d.n, d.H, type(d), 'Oria Hotel 8 lantai; massa menara exact 35 m (OSM height pada building:part w1416868055) + aneks exact 11 m, menggantikan estimasi levels 28/30.4 m. Tingkat kolam belum terverifikasi.'), hs: 0, heightSource: 'exact_osm_height' }
-    : row(d.n, d.H, type(d), NOTE)]),
+    : id === 'w481723454' ? {...row(d.n,d.H,'restaurant','Jl. Kebon Sirih 59; parkir di lantai dasar, restoran di atas, Maison Tatsuya di lantai 4 (Arena). Limasan tunggal tidak sesuai citra udara. Tinggi/detail atap perkiraan.'), lv:4} : row(d.n, d.H, type(d), NOTE)]),
   ...RUSUN.map((id,i) => [id, {
     ...row(i<14 ? 'Rusun Kebon Kacang · Jl. Kebon Kacang XI' : 'Hunian · Kebon Kacang XI',
       KACANG_RIDGE, 'apartments', i<14
@@ -205,6 +205,16 @@ export function planSabang(roads, blds, lots, sideAprons = [], channels = []) {
   for (const r of roads) {
     if (!/^(living_street|residential|service)$/.test(r.c || '')) continue;
     for (let s = 1; s < r.l.length; s++) { const a = r.l[s - 1], b = r.l[s], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!L) continue; const tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L; for (let d = 4; d < L - 2; d += 11) for (const side of [-1, 1]) { const o = r.w / 2 + 0.5, x = r2(a[0] + tx * d - tz * side * o), z = r2(a[1] + tz * d + tx * side * o); if (!ZONES.some(Z => x > Z.x[0] && x < Z.x[1] && z > Z.z[0] && z < Z.z[1]) || lots.some(W => inPoly(W, x, z))) continue; if (K.road(x, z) > 0.25 && K.bld(x, z) > 0.55) alley.push([x, z, r2(Math.atan2(tz, tx)), alley.length]); } }
+  }
+  // At Kebon Sirih 59 the north approach to the undercroft and the through side
+  // lane are mapped vehicle routes. Test the whole size of each decorative
+  // item, not just its origin. Never introduce additional access to neighbours.
+  const byBistro=(x,z)=>x>=-115&&x<=64&&z>=-88&&z<=18;
+  for(const [kind,padding] of Object.entries({hedges:2.58,beds:2.23,parterres:3.4,trees:.72}))
+    streets[kind]=streets[kind].filter(([x,z])=>!byBistro(x,z)||K.road(x,z)>padding);
+  for(let i=alley.length-1;i>=0;i--){
+    const [x,z]=alley[i];
+    if(byBistro(x,z)&&K.road(x,z)<=2.0)alley.splice(i,1);
   }
   // Resident galleries, planted courts and bays now have their own siting.
   for (const key of Object.keys(streets)) streets[key] = streets[key].filter(([x,z])=>!westOfCideng(x,z));

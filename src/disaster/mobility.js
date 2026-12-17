@@ -1,4 +1,8 @@
+import { Euler } from 'three';
 import { craterUniforms } from './crater-shader.js';
+import { evalAnomalySDF } from './alien-vortex.js';
+import { ALIEN_TUNING, evalGravityKinematics } from './alien-tuning.js';
+import { sweptHitAnomaly } from './ffd-mesh.js';
 import { hash } from './random.js';
 import { createLastWave, isMeteorRoll, lastWaveGain, lastWaveTime } from './meteor-dust.js';
 import { riftAt } from './quake-rift.js';
@@ -9,6 +13,9 @@ import { createVehicleWrecks } from './vehicle-wreck.js';
 import { createHazardSample, HAZARD_THRESHOLDS } from './hazard-field.js';
 // Keep actors in their real lane, tile and render pool. Only the damage and
 // temporary route decisions belong to the disaster clock.
+const _mobKin = {};
+const _vehEul = new Euler(0, 0, 0, 'YZX');
+let _mobTick = 0;
 const BODIES = {
   moto: { w: 0.7, h: 1.1, throw: 19, loft: 1.2, spin: 0.55 },
   car: { w: 1.75, h: 1.5, throw: 13, loft: 1, spin: 0.32 },
@@ -141,7 +148,9 @@ export function createMobility(ctx, sim) {
   // along the deck, phased by the road's own hash.
   function lostSpans(e, event) {
     const key = String(e.r?.id ?? e.i);
-    const hole = event.crater > 0 ? event.crater * 1.04 : 0;
+    const isRift = !!(event.implode && !event.emergenceOnly);
+    const baseR = isRift ? Math.max(event.crater || 0, (event.domeRx || 0) * 1.8) : (event.crater || 0);
+    const hole = baseR > 0 ? baseR * 1.04 : 0;
     const lift = event.nuclear ? .85 : .8;
     const out = [];
     // Pier stations along this edge, then each bay between two stations.
@@ -549,14 +558,218 @@ export function createMobility(ctx, sim) {
     w.lastWaveAt = sim.time;
   }
 
+  const pulledPeds = new Set();
+  const _vehPos = [0, 0, 0], _trPos = [0, 0, 0, 0];
+  const _gwSrc = { implode: true, spinSign: 1, x: 0, z: 0, seed: 0, time: 0 };
+  const maxRapierVeh = ctx.CFG?.mobileLite ? 4 : 16;
+  let rapierVehCount = 0;
+  function findPedById(id) {
+    if (id == null || id < 0) return null;
+    const peds = ctx.state?.PEDS || ctx.PEDS;
+    if (!peds?.length) return null;
+    if (peds[id]?.id === id) return peds[id];
+    for (let i = 0; i < peds.length; i++) if (peds[i]?.id === id) return peds[i];
+    return null;
+  }
+  function absorbPed(p, source) {
+    if (!p || p._absorbedByVoid) return;
+    if (p._groundBefore == null) p._groundBefore = Number.isFinite(p.y) ? p.y : (ctx.getGroundY?.(p.x, p.z) ?? 0);
+    p._absorbedByVoid = true;
+    p._inVoidPull = false;
+    p._visSnap = false;
+    p._knock = null;
+    p.y = -9999;
+    p._vx = p._vy = p._vz = 0;
+    p.railTrainId = null;
+    p.tjBusId = null;
+    p.hailReq = null;
+    pulledPeds.delete(p);
+    markCasualty(p, source, 'void-absorbed');
+  }
+  function absorbOnboard(carrier, source) {
+    if (!carrier) return;
+    if (carrier.passengerId != null && carrier.passengerId >= 0) {
+      const pax = findPedById(carrier.passengerId);
+      if (pax) absorbPed(pax, source);
+      carrier.passengerId = -1;
+    }
+    if (carrier.passengers instanceof Set && carrier.passengers.size) {
+      for (const pid of carrier.passengers) {
+        const pax = findPedById(pid);
+        if (pax) absorbPed(pax, source);
+      }
+      carrier.passengers.clear();
+    }
+  }
+  function absorbWreck(w, source) {
+    if (!w || w.absorbed) return;
+    w.absorbed = true;
+    w.y = -999;
+    w.lift = -999;
+    w.moving = false;
+    w.vx = w.vy = w.vz = 0;
+    if (w._rapierPromoted) {
+      w._rapierPromoted = false;
+      rapierVehCount = Math.max(0, rapierVehCount - 1);
+    }
+    bodies.mark(w);
+    if (w._veh) absorbOnboard(w._veh, source);
+  }
+  function sampleVehPos(v, out) {
+    if (v.spbu && ctx.trafficHazards?.sample) {
+      const sp = v.spbu;
+      const y = ctx.trafficHazards.sample(sp.dock, sp.ln, sp.s, at);
+      out[0] = at[0]; out[1] = y; out[2] = at[1];
+      return true;
+    }
+    if (v.portal?.p?.atInto) {
+      const u = Math.max(0, Math.min(1, (v.portal.s || 0) / Math.max(1, v.portal.p.arcLen || 1)));
+      v.portal.p.atInto(u, at);
+      out[0] = at[0]; out[1] = ctx.getGroundY?.(at[0], at[1]) ?? 0; out[2] = at[1];
+      return true;
+    }
+    const e = v.e, lane = e?.lanes?.[v.lane ?? 0];
+    if (lane?.atInto) {
+      const s = Math.max(0, Math.min(e.pl?.L ?? lane.L ?? 0, v.s || 0));
+      lane.atInto(s, at);
+      const lat = (v.lat || 0) + (v.laneSlide || 0);
+      out[0] = at[0] + lat * at[3];
+      out[2] = at[1] - lat * at[2];
+      out[1] = e.yat ? e.yat(s) : (ctx.getGroundY?.(out[0], out[2]) ?? 0);
+      return true;
+    }
+    return false;
+  }
+  function sampleTrainCar(T, i, out) {
+    const c = T.c, pl = c?.pl;
+    if (!pl?.atInto) return false;
+    const L = pl.L, dir = T.dir || 1;
+    const carPitch = T.carPitch || ctx.TRAINS?.PITCH || 20;
+    const cSpec = T.carLayout ? T.carLayout[i] : null;
+    const sc = (T.h || 0) - dir * (cSpec ? cSpec.sOff : (i * carPitch + carPitch * 0.5));
+    const sCl = Math.max(0, Math.min(L, sc));
+    pl.atInto(sCl, at);
+    const ext = sc < 0 ? sc : sc > L ? sc - L : 0;
+    out[0] = at[0] + at[2] * ext;
+    out[2] = at[1] + at[3] * ext;
+    const yBase = c.yAt ? c.yAt(sCl) : (ctx.getGroundY?.(out[0], out[2]) ?? 0);
+    out[1] = yBase + (yBase > 4 ? 0.40 : 0.22);
+    out[3] = Math.atan2(-at[3] * dir, at[2] * dir);
+    return !(T.isMRT && (out[2] < 5518 || sc < -4 || sc > L + 18));
+  }
+  function promoteVehicleToRapier(w, gx, curY, gz) {
+    if (w._rapierPromoted || w.absorbed || rapierVehCount >= maxRapierVeh) return false;
+    if (!sim.debris?.stats?.().physicsReady || !sim.debris.spawn) return false;
+    const len = w.type === 'bus' || w.type === 'container' ? 9.5 : w.type === 'truck' || w.type === 'coach' ? 7.2 : w.type?.startsWith('moto') ? 2.0 : 4.2;
+    const release = () => {
+      if (!w._rapierPromoted) return;
+      w._rapierPromoted = false;
+      rapierVehCount = Math.max(0, rapierVehCount - 1);
+    };
+    const pose = (pos, rot) => {
+      if (w.absorbed) return;
+      w.ox = pos.x - w.x;
+      w.oz = pos.z - w.z;
+      w.y = pos.y;
+      w.base = bodies.groundAt(w, pos.x, pos.z);
+      w.lift = Math.max(0, pos.y - w.base);
+      _vehEul.setFromQuaternion(rot, 'YZX');
+      w.yaw = _vehEul.y - (w.heading || 0);
+      w.pitch = _vehEul.z;
+      w.roll = _vehEul.x;
+      bodies.mark(w);
+    };
+    pose.moveY = y => {
+      if (w.absorbed) return;
+      w.y = y;
+      bodies.mark(w);
+    };
+    pose.hide = () => {
+      release();
+      absorbWreck(w, null);
+    };
+    pose.onSettle = () => {
+      release();
+      w.vx = w.vy = w.vz = 0;
+      w.pitch = 0;
+      w.moving = false;
+    };
+    const ok = sim.debris.spawn({
+      x: gx, y: curY + w.h * 0.5, z: gz,
+      sx: len, sy: w.h || 1.5, sz: w.w || 1.8,
+      vx: w.vx, vy: w.vy, vz: w.vz,
+      angle: (w.heading || 0) + (w.yaw || 0),
+      material: 'steel', color: 0x333740,
+      seed: hash(w.id) ^ 0x517cc, entityId: w.id,
+      pose, preferRigid: true,
+    });
+    if (!ok) return false;
+    w._rapierPromoted = true;
+    rapierVehCount++;
+    return true;
+  }
+
   // Ballistic flight, ground bounce with Coulomb friction, and walls. Returns
-  // false once the body is at rest on one of its stable faces.
+  // false once the body is at rest on one of its stable faces (or absorbed by a void dome).
   function fly(w, dt) {
+    if (w.absorbed) return false;
+    if (w._rapierPromoted) return true;
     const gx = w.x + w.ox, gz = w.z + w.oz;
+    if (sim.inside && !sim.inside(gx, gz)) {
+      w.absorbed = true;
+      w.moving = false;
+      w.vx = w.vy = w.vz = 0;
+      bodies.mark(w);
+      return false;
+    }
     if (w.rollFront) catchRoll(w, gx, gz);
     const ground = bodies.groundAt(w, gx, gz);
     w.lift = Math.max(0, w.lift + w.base - ground);
     w.base = ground;
+    // Continuous world-space gravitational suction from active Alien singularities:
+    // Active -> fast inward spiral; Collapse -> 0 swirl full vacuum snap-in (ZERO vehicles left floating!).
+    const wells = sim.gravityWells;
+    let inGravityWell = false;
+    if (wells?.length && ALIEN_TUNING.dbgAttraction > 0.5) {
+      const curY = ground + w.lift;
+      const clipOn = ALIEN_TUNING.dbgClip > 0.5;
+      for (let wi = 0; wi < wells.length; wi++) {
+        const gw = wells[wi];
+        if (!gw.active || !(gw.strength > 0.02)) continue;
+        const ddx = gw.x - gx, ddz = gw.z - gz;
+        const pullR = gw.pullRadius || 160;
+        const dH2 = ddx * ddx + ddz * ddz;
+        if (dH2 > pullR * pullR) continue;
+        const dH = Math.sqrt(dH2);
+        const massK = w.w > 2.2 ? 0.72 : w.w < 1.0 ? 1.50 : 1.18;
+        const kin = evalGravityKinematics(gx, curY, gz, w.vx, w.vy, w.vz, gw, massK, dt, _mobKin);
+        const Rx = Math.max(1.5, gw.Rx || gw.horizonR || 8);
+        const curSpd = Math.hypot(w.vx, w.vy, w.vz);
+        const nearClip = clipOn && dH < ((kin.collapsing || kin.terminal) ? Rx * 2.2 + 28 + curSpd * dt : Rx * 1.55 + 16);
+        if (nearClip && ((kin.collapsing && dH < Math.max(Rx * 1.05, 7.0)) || sweptHitAnomaly(evalAnomalySDF, w._prevGx ?? gx, w._prevGy ?? curY, w._prevGz ?? gz, gx, curY, gz, gw, 0.02))) {
+          gw.notifyGulp?.(0.18);
+          absorbWreck(w, gw);
+          return false;
+        }
+        inGravityWell = true;
+        w.vx += kin.ax * dt;
+        w.vz += kin.az * dt;
+        if (kin.collapsing || dH < Rx * 4.8) {
+          w.vy += kin.ay * dt;
+          w.spin += (gw.spinSign ?? 1) * (kin.collapsing ? 0.6 : 2.2) * gw.strength * dt;
+          if (dH < Rx * 3.0 && promoteVehicleToRapier(w, gx, curY, gz)) return true;
+        }
+        const spd = Math.hypot(w.vx, w.vy, w.vz);
+        if (spd > kin.maxSpeed) { const sK = kin.maxSpeed / spd; w.vx *= sK; w.vy *= sK; w.vz *= sK; }
+        const nearClip2 = clipOn && dH < ((kin.collapsing || kin.terminal) ? Rx * 2.2 + 28 + spd * dt : Rx * 1.55 + 16);
+        if (nearClip2 && sweptHitAnomaly(evalAnomalySDF, gx, curY, gz, gx + w.vx * dt, Math.max(ground, curY + w.vy * dt), gz + w.vz * dt, gw, 0.02)) {
+          gw.notifyGulp?.(0.18);
+          absorbWreck(w, gw);
+          return false;
+        }
+      }
+    }
+    w._prevGx = gx; w._prevGy = ground + w.lift; w._prevGz = gz;
     const airborne = w.lift > 0.02 || w.vy > 0;
     if (airborne) {
       if (sim.ledger.zones?.length) {
@@ -566,15 +779,21 @@ export function createMobility(ctx, sim) {
           w.vz += pulse.wz * dt * 6;
         }
       }
-      w.vy -= 9.81 * dt;
+      w.vy -= (inGravityWell ? 6.2 : 9.81) * dt;
       w.roll += w.spin * dt;
+      if (inGravityWell) {
+        const hSpd = Math.hypot(w.vx, w.vz);
+        const tgtPitch = Math.max(-1.15, Math.min(1.15, Math.atan2(w.vy, Math.max(2.0, hSpd)) * 0.95));
+        w.pitch = (w.pitch || 0) + (tgtPitch - (w.pitch || 0)) * Math.min(1, dt * 6.5);
+      }
     } else {
-      const v = Math.hypot(w.vx, w.vz), stop = 0.62 * 9.81 * dt;
+      const v = Math.hypot(w.vx, w.vz), stop = (inGravityWell ? 0.24 : 0.62) * 9.81 * dt;
       const k = v > stop ? (v - stop) / v : 0;
       w.vx *= k; w.vz *= k;
       // Settle onto the nearest resting face rather than freezing mid-roll.
       w.roll += (w.rest - w.roll) * Math.min(1, dt * 7);
-      w.spin = 0;
+      w.pitch = (w.pitch || 0) * Math.exp(-dt * 8);
+      if (!inGravityWell) w.spin = 0;
     }
     const nx = w.ox + w.vx * dt, nz = w.oz + w.vz * dt;
     if (w.vx || w.vz) {
@@ -582,9 +801,19 @@ export function createMobility(ctx, sim) {
       to.x = w.x + nx; to.z = w.z + nz;
       const hit = sim.sweep ? sim.sweep(from, to, 0.6) : null;
       if (hit && hit.fid >= 0) {
-        // Crumple against the wall: lose the horizontal motion, keep falling.
-        w.vx *= -0.12; w.vz *= -0.12;
-        w.spin *= 0.4;
+        if (inGravityWell) {
+          // Deflect/slide upward over obstacles instead of dead-stopping against a wall inside a live gravity well.
+          const vn = w.vx * hit.nx + w.vz * hit.nz;
+          if (vn < 0) { w.vx -= hit.nx * vn * 1.15; w.vz -= hit.nz * vn * 1.15; }
+          w.vy = Math.max(w.vy + 14 * dt, 9.5);
+          w.spin += (w.spin >= 0 ? 1 : -1) * 2.2;
+          w.ox += w.vx * dt * 0.5;
+          w.oz += w.vz * dt * 0.5;
+        } else {
+          // Crumple against the wall: lose the horizontal motion, keep falling.
+          w.vx *= -0.12; w.vz *= -0.12;
+          w.spin *= 0.4;
+        }
       } else { w.ox = nx; w.oz = nz; }
     }
     w.lift = Math.max(0, w.lift + w.vy * dt);
@@ -594,8 +823,15 @@ export function createMobility(ctx, sim) {
     }
     w.yaw += w.yawRate * dt * (airborne ? 1 : Math.min(1, Math.hypot(w.vx, w.vz) / 3));
     w.y = ground + w.lift + rollLift(w.roll, w.w, w.h);
+    if (sim.inside && !sim.inside(w.x + w.ox, w.z + w.oz)) {
+      w.absorbed = true;
+      w.moving = false;
+      w.vx = w.vy = w.vz = 0;
+      bodies.mark(w);
+      return false;
+    }
     bodies.mark(w);
-    w.moving = airborne || Math.hypot(w.vx, w.vz) > 0.05 || Math.abs(w.rest - w.roll) > 0.01;
+    w.moving = inGravityWell || airborne || Math.hypot(w.vx, w.vz) > 0.05 || Math.abs(w.rest - w.roll) > 0.01;
     return w.moving || !!w.rollFront;
   }
   const at = new Float64Array(4), pulse = { x: 0, z: 0, p: 0 };
@@ -695,6 +931,7 @@ export function createMobility(ctx, sim) {
 
   function wreck(v, x, y, z, power, stationary, dirX, dirZ, source) {
     if (v._wreck) return;
+    if (sim.inside && !sim.inside(x, z)) return;
     const type = stationary ? v.kind || 'car' : v.type;
     const tilt = Math.sin(x * 71 + z * 13) < 0 ? -1 : 1;
     const body = vehicleBody(type);
@@ -702,7 +939,15 @@ export function createMobility(ctx, sim) {
     // Oblique meteor impacts add downrange entry momentum so vehicles fly along
     // the combined radial + entry vector throughout the sweep radius.
     let vxDir = dirX, vzDir = dirZ, dirGain = 1;
-    if (source && !source.nuclear && !source.quake) {
+    if (source?.implode) {
+      const dl0 = Math.hypot(dirX, dirZ) || 1;
+      const ux = -(dirX / dl0), uz = -(dirZ / dl0);
+      const sw = (source.spinSign ?? 1) * (ALIEN_TUNING.activeSwirl || 0);
+      const radK = 1 / Math.hypot(1, sw);
+      vxDir = (ux - uz * sw) * radK;
+      vzDir = (uz + ux * sw) * radK;
+      dirGain = 1.15;
+    } else if (source && !source.nuclear && !source.quake) {
       const hv = Math.hypot(source.vx || 0, source.vz || 0);
       const v3 = Math.hypot(source.vx || 0, source.vy || 0, source.vz || 0);
       const dl0 = Math.hypot(dirX, dirZ) || 1;
@@ -721,10 +966,11 @@ export function createMobility(ctx, sim) {
     const base = y ?? 0.12;
     const damage = {
       id: stationary ? `park:${x}:${z}` : `vehicle:${v.uid}`, type, x, z,
-      y: base, base, time: sim.time, power, roll: 0, yaw: 0, parked: stationary,
+      y: base, base, time: sim.time, power, roll: 0, pitch: 0, yaw: 0, parked: stationary,
       ox: 0, oz: 0, lift: 0, vx: dl ? vxDir / dl * speed : 0, vz: dl ? vzDir / dl * speed : 0,
       vy: speed * (0.22 + 0.3 * power) * body.loft, spin: tilt * speed * body.spin, yawRate: tilt * (0.4 + 1.6 * power),
       rest: restingRoll(type, power, tilt), w: body.w, h: body.h, moving: true, _activeWreck: true,
+      _veh: stationary ? null : v, _wasVoidPulled: !!source?.implode,
     };
     const roll = rolls.get(source);
     if (roll && sim.time < lastWaveTime(roll.wave, Math.hypot(x - roll.x, z - roll.z)) &&
@@ -736,7 +982,8 @@ export function createMobility(ctx, sim) {
     thrown.push(damage);
     // Wrecked vehicles inside a dry thermal blast can suffer fuel-tank ignition
     // (higher probability on cars/buses/trucks than motorbikes), emitting diesel smoke & fire.
-    if (source && !source.water && !source.quake && power >= .32 && sim.effects?.igniteFuel) {
+    // Gravitational singularities pull & absorb vehicles cleanly without terrestrial fireballs.
+    if (source && !source.water && !source.quake && !source.implode && !source.alien && power >= .32 && sim.effects?.igniteFuel) {
       const h = (Math.imul(((x * 73) | 0) ^ ((z * 197) | 0) ^ (source.seed || 0), 2654435761) >>> 0) % 1000 / 1000;
       const fuelP = type === 'bus' || type === 'tj' || type === 'truck' ? .52 : type === 'moto' || type === 'bike' ? .14 : .34;
       if (h < fuelP * Math.min(1.2, power * 1.15)) {
@@ -769,7 +1016,221 @@ export function createMobility(ctx, sim) {
     if (pendingCuts.length) applyCuts();
     if (quake) stepQuake();
     if (quakeParked.length) processQuakeParked();
-    if (!events.length && !edges.length && !wrecks.length && !quakeParked.length && !sim.hazardField?.hasSources?.()) return;
+    if (!events.length && !edges.length && !wrecks.length && !quakeParked.length && !sim.hazardField?.hasSources?.() && !sim.gravityWells?.length) return;
+    // Re-wake settled wrecks & pull inner-zone pedestrians continuously into active Alien gravity wells.
+    _mobTick++;
+    if (sim.gravityWells?.length) {
+      if (!ctx.disasterMobility) ctx.disasterMobility = api;
+      const scanWrecks = (_mobTick % 3) === 1;
+      const clipOn = ALIEN_TUNING.dbgClip > 0.5;
+      const attractOn = ALIEN_TUNING.dbgAttraction > 0.5;
+      for (let wi = 0; wi < sim.gravityWells.length; wi++) {
+        const gw = sim.gravityWells[wi];
+        if (!gw.active || !(gw.strength > 0.04)) continue;
+        const pullR = gw.pullRadius || 160;
+        const pullR2 = (pullR * 0.92) * (pullR * 0.92);
+        const Rx = Math.max(1.5, gw.Rx || gw.horizonR || 8);
+        const urgent = gw.collapsing || (gw.terminalK || 0) > 0.02;
+        if (attractOn && (scanWrecks || urgent)) {
+          for (let k = 0; k < wrecks.length; k++) {
+            const w = wrecks[k];
+            if (w._activeWreck || w.absorbed) continue;
+            const wx = (w.x + w.ox) - gw.x, wz = (w.z + w.oz) - gw.z;
+            if (wx * wx + wz * wz < pullR2) {
+              w._activeWreck = true;
+              w._wasVoidPulled = true;
+              w.moving = true;
+              thrown.push(w);
+            }
+          }
+          _gwSrc.spinSign = gw.spinSign ?? 1;
+          _gwSrc.x = gw.x; _gwSrc.z = gw.z; _gwSrc.time = sim.time;
+          const vehs = ctx.VEH;
+          if (vehs?.length) {
+            for (let vi = 0; vi < vehs.length; vi++) {
+              const v = vehs[vi];
+              if (!v || v._wreck) continue;
+              if (!sampleVehPos(v, _vehPos)) continue;
+              const dx = _vehPos[0] - gw.x, dz = _vehPos[2] - gw.z;
+              if (dx * dx + dz * dz > pullR2) continue;
+              wreck(v, _vehPos[0], _vehPos[1], _vehPos[2], Math.max(0.45, gw.strength), false, dx, dz, _gwSrc);
+            }
+          }
+          const anchors = ctx.WORLD_ANCHORS?.parkedVehicles;
+          const grid = anchors?.length ? ctx.trafficHazards?.parkedGrid?.(anchors) : null;
+          if (grid) {
+            const pr = pullR * 0.92;
+            for (let gx = Math.floor((gw.x - pr) / 240); gx <= (gw.x + pr) / 240; gx++) {
+              for (let gz = Math.floor((gw.z - pr) / 240); gz <= (gw.z + pr) / 240; gz++) {
+                const cell = grid.get(((gx + 1024) << 12) | (gz + 1024));
+                if (!cell) continue;
+                for (let ci = 0; ci < cell.length; ci++) {
+                  const pk = cell[ci];
+                  if (!pk || pk._wreck) continue;
+                  const dx = pk.x - gw.x, dz = pk.z - gw.z;
+                  if (dx * dx + dz * dz > pullR2) continue;
+                  wreck(pk, pk.x, pk.y, pk.z, Math.max(0.45, gw.strength), true, dx, dz, _gwSrc);
+                }
+              }
+            }
+          }
+        }
+        // Inner-zone ballistic NPC gravitational capture (outer NPCs evacuate via npc-evacuation.js + hazardField)
+        const peds = ctx.state?.PEDS || ctx.PEDS;
+        if (attractOn && peds?.length) {
+          const capR = Math.max(Rx * 2.8, pullR * 0.95);
+          for (let pi = 0; pi < peds.length; pi++) {
+            const p = peds[pi];
+            if (!p || p.active === false || p._absorbedByVoid) continue;
+            if (p.st === 'in_vehicle' || p.st === 'riding_tj' || p.st === 'riding_rail' || p.st === 'inside_portal') continue;
+            const dx = gw.x - p.x, dz = gw.z - p.z;
+            if (Math.abs(dx) > capR || Math.abs(dz) > capR) continue;
+            const dH = Math.hypot(dx, dz);
+            if (dH > capR) continue;
+            const gY = ctx.getGroundY?.(p.x, p.z) ?? (gw.groundY ?? 0);
+            const curY = Number.isFinite(p.y) ? p.y : gY;
+            if (p._groundBefore == null) p._groundBefore = curY;
+            const prevX = p.x, prevY = curY, prevZ = p.z;
+            const kin = evalGravityKinematics(p.x, curY, p.z, p._vx || 0, p._vy || 0, p._vz || 0, gw, 1.35, dt, _mobKin);
+            p._vx = (p._vx || 0) + kin.ax * dt;
+            p._vy = (p._vy || 0) + (kin.ay - 4.2) * dt;
+            p._vz = (p._vz || 0) + kin.az * dt;
+            const spd = Math.hypot(p._vx, p._vy, p._vz);
+            if (spd > kin.maxSpeed) { const sk = kin.maxSpeed / spd; p._vx *= sk; p._vy *= sk; p._vz *= sk; }
+            p.x += p._vx * dt;
+            p.z += p._vz * dt;
+            const nextG = ctx.getGroundY?.(p.x, p.z) ?? gY;
+            p.y = Math.max(nextG, curY + p._vy * dt);
+            if (p.y <= nextG && p._vy < 0) p._vy = 0;
+            p.yaw = (p.yaw || 0) + (gw.spinSign ?? 1) * (4.2 + 3.2 * gw.strength) * dt;
+            p.mv = 0;
+            p._inVoidPull = true;
+            p._voidTouchTick = _mobTick;
+            p.disasterPose = (p.y - nextG > 1.2) ? 'fall_prone' : 'stumble';
+            pulledPeds.add(p);
+            const offSlab = sim.inside && !sim.inside(p.x, p.z);
+            const hitVoid = offSlab || (clipOn && (dH < Rx * 0.85 || sweptHitAnomaly(evalAnomalySDF, prevX, prevY, prevZ, p.x, p.y, p.z, gw, 0.02)));
+            if (hitVoid) {
+              gw.notifyGulp?.(0.06);
+              absorbPed(p, gw);
+            }
+          }
+        }
+        // Surface/elevated train car gravitational pull & absorption (underground MRT skipped)
+        const trains = ctx.TRAINS;
+        if (attractOn && trains?.length) {
+          const nDef = trains.NCAR || 8;
+          for (let ti = 0; ti < trains.length; ti++) {
+            const T = trains[ti];
+            if (!T || T.idle > 0 || !T.c?.pl) continue;
+            const nCars = T.nCars || nDef;
+            for (let ci = 0; ci < nCars; ci++) {
+              let k = T._wreck?.cars?.[ci];
+              if (k?.absorbed) continue;
+              let cx, cy, cz, cyaw;
+              if (k?.pulled) {
+                cx = k.x; cy = k.y; cz = k.z; cyaw = k.yaw || 0;
+              } else {
+                if (!sampleTrainCar(T, ci, _trPos)) continue;
+                cx = _trPos[0]; cy = _trPos[1]; cz = _trPos[2]; cyaw = _trPos[3];
+                if ((cx - gw.x) ** 2 + (cz - gw.z) ** 2 > pullR2) continue;
+                if (!T._wreck) {
+                  T._wreck = { event: { implode: true, x: gw.x, z: gw.z, seed: 0, time: sim.time }, time: sim.time, power: Math.max(0.8, gw.strength), cars: [] };
+                  T.v = T.acc = T.doorOpen = T.dwell = 0;
+                  derailed++;
+                  emitHook('onTrainDerailed', { train: T, wreck: T._wreck });
+                }
+                const cars = T._wreck.cars ||= [];
+                k = cars[ci] = { pulled: true, x: cx, y: cy, z: cz, vx: 0, vy: 0, vz: 0, yaw: cyaw, pitch: 0, roll: 0, absorbed: false, _settled: false, _touchTick: 0 };
+              }
+              const ddx = gw.x - cx, ddz = gw.z - cz;
+              const dH2 = ddx * ddx + ddz * ddz;
+              if (dH2 > pullR * pullR) continue;
+              const dH = Math.sqrt(dH2);
+              const prevX = cx, prevY = cy, prevZ = cz;
+              const kin = evalGravityKinematics(cx, cy, cz, k.vx, k.vy, k.vz, gw, 0.48, dt, _mobKin);
+              k.vx += kin.ax * dt;
+              k.vy += (kin.ay - 4.8) * dt;
+              k.vz += kin.az * dt;
+              const spd = Math.hypot(k.vx, k.vy, k.vz);
+              if (spd > kin.maxSpeed) { const sk = kin.maxSpeed / spd; k.vx *= sk; k.vy *= sk; k.vz *= sk; }
+              k.x += k.vx * dt;
+              k.z += k.vz * dt;
+              const nextG = ctx.getGroundY?.(k.x, k.z) ?? 0;
+              k.y = Math.max(nextG + 0.8, cy + k.vy * dt);
+              if (k.y <= nextG + 0.8 && k.vy < 0) k.vy = 0;
+              const spinS = (gw.spinSign ?? 1) * ((ci & 1) ? 1 : -1);
+              k.roll += spinS * 1.6 * gw.strength * dt;
+              k.pitch += 0.9 * gw.strength * dt;
+              k.yaw += spinS * 0.8 * gw.strength * dt;
+              k._settled = false;
+              k._touchTick = _mobTick;
+              const offSlab = sim.inside && !sim.inside(k.x, k.z);
+              const hit = offSlab || (clipOn && (dH < Math.max(Rx * 1.05 + 4, 8) || sweptHitAnomaly(evalAnomalySDF, prevX, prevY, prevZ, k.x, k.y, k.z, gw, 0.04)));
+              if (hit) {
+                k.absorbed = true;
+                k.y = -9999;
+                k.vx = k.vy = k.vz = 0;
+                gw.notifyGulp?.(0.32);
+              }
+            }
+          }
+        }
+        // CFD cyclists entering the inner event horizon
+        const bikes = ctx.CFD_BIKES;
+        if (attractOn && clipOn && bikes?.length) {
+          const br = Math.max(4, Rx * 1.25), br2 = br * br;
+          for (let bi = 0; bi < bikes.length; bi++) {
+            const b = bikes[bi];
+            if (!b || b._absorbedByVoid || !b.e?.pl?.atInto) continue;
+            b.e.pl.atInto(Math.max(0, Math.min(b.e.pl.L, b.s || 0)), at);
+            const bx = at[0] + at[3] * (b.lat || 0), bz = at[1] - at[2] * (b.lat || 0);
+            if ((bx - gw.x) ** 2 + (bz - gw.z) ** 2 <= br2) {
+              b._absorbedByVoid = true;
+              b._down = true;
+            }
+          }
+        }
+      }
+    }
+    if (pulledPeds.size && dt > 0) {
+      for (const p of pulledPeds) {
+        if (p._absorbedByVoid || p.active === false) { p._inVoidPull = false; pulledPeds.delete(p); continue; }
+        if (p._voidTouchTick === _mobTick) continue;
+        p._vy = (p._vy || 0) - 9.81 * dt;
+        p.x += (p._vx || 0) * dt;
+        p.z += (p._vz || 0) * dt;
+        const gY = ctx.getGroundY?.(p.x, p.z) ?? 0;
+        p.y = (p.y ?? gY) + p._vy * dt;
+        if (p.y <= gY) {
+          p.y = gY;
+          p._vx = p._vy = p._vz = 0;
+          p._inVoidPull = false;
+          p.disasterPose = p._casualty ? 'casualty' : 'fall_prone';
+          pulledPeds.delete(p);
+        }
+      }
+    }
+    if (derailed > 0 && ctx.TRAINS?.length && dt > 0) {
+      for (let ti = 0; ti < ctx.TRAINS.length; ti++) {
+        const cars = ctx.TRAINS[ti]?._wreck?.cars;
+        if (!cars?.length) continue;
+        for (let ci = 0; ci < cars.length; ci++) {
+          const k = cars[ci];
+          if (!k || !k.pulled || k.absorbed || k._settled || k._touchTick === _mobTick) continue;
+          k.vy -= 9.81 * dt;
+          k.x += k.vx * dt;
+          k.z += k.vz * dt;
+          k.y += k.vy * dt;
+          const floor = (ctx.getGroundY?.(k.x, k.z) ?? 0) + 1.4;
+          if (k.y <= floor) {
+            k.y = floor;
+            k.vx = k.vy = k.vz = 0;
+            k._settled = true;
+          }
+        }
+      }
+    }
     bodies.recheck(wrecks, thrown);
     for (let i = thrown.length - 1; i >= 0; i--) {
       if (!fly(thrown[i], dt)) {
@@ -827,7 +1288,7 @@ export function createMobility(ctx, sim) {
       swept.pop();
     }
     bodies.cutTraffic(edges, (v, x, y, z, dx, dz) => wreck(v, x, y, z, 0, false, dx, dz, null));
-    if (sim.time > until) { bodies.sync(); return; }
+    if (sim.time > until && !sim.gravityWells?.length) { bodies.sync(); return; }
     for (const e of edges) {
       if (!e._vehCnt) continue;
       for (let li = 0; li < e.veh.length; li++) {
@@ -1142,7 +1603,8 @@ export function createMobility(ctx, sim) {
       // Close to the strike nobody gets back up.
       const down = power > SWEEP.casualty;
       const pose = down ? 'casualty' : power > 0.22 ? 'fall_prone' : 'stumble';
-      p._knock = { left: down ? Infinity : 1.1 + 4 * power, vx: (p.x - e.x) / away * s, vz: (p.z - e.z) / away * s,
+      const knockSign = e.implode ? -1 : 1;
+      p._knock = { left: down ? Infinity : 1.1 + 4 * power, vx: (p.x - e.x) / away * s * knockSign, vz: (p.z - e.z) / away * s * knockSign,
         vy: e.nuclear ? Math.min(9, 6 * power) : 0, lift: 0, drag: e.nuclear ? 1.6 : 4.5, pose };
       recordKnockedEvent(p, evKey);
       if (down) markCasualty(p, e, 'blast');
@@ -1262,6 +1724,20 @@ export function createMobility(ctx, sim) {
     const hz = hazard ?? (sim.hazardField ? sim.hazardField.sampleHazard(wx, wy, wz, hzScratch) : null);
     const severe = !!(w || (hz && (hz.severity >= 0.45 || hz.blocked || hz.waterDepth >= 0.55 || hz.fireHeat >= 0.45)));
     if (!severe) return { action: 'none', x: wx, y: wy, z: wz };
+
+    const voidAbsorbed = !!(w?.absorbed || v?._wreck?.absorbed ||
+      (isTrain && w?.cars?.length && (w.cars.every(c => c?.absorbed) ||
+        (w.cars.some(c => c?.absorbed) && sim.clearedRifts?.some(cr => (wx - cr.x) ** 2 + (wz - cr.z) ** 2 <= cr.r2)))));
+    if (voidAbsorbed) {
+      if (v?.passengers instanceof Set) v.passengers.delete(p.id);
+      if (v && v.passengerId === p.id) v.passengerId = -1;
+      p.x = wx; p.z = wz;
+      absorbPed(p, w?.event ?? hz);
+      p.onDeck = false;
+      const res = { action: 'casualty', x: wx, y: -9999, z: wz, pose: 'casualty', healthState: 'CASUALTY', absorbed: true };
+      emitHook('onTransitEgress', { agent: p, vehicle: v, ...res });
+      return res;
+    }
 
     const rawPower = Math.max(
       w?.power || 0,
@@ -1434,6 +1910,132 @@ export function createMobility(ctx, sim) {
     };
   }
 
+  function onRiftPinchOff(info) {
+    if (!info || !(info.clearR > 0)) return;
+    const { x: cx, z: cz, clearR: r } = info;
+    const r2 = r * r, airR2 = (r * 1.6) * (r * 1.6);
+    _gwSrc.spinSign = 1; _gwSrc.x = cx; _gwSrc.z = cz; _gwSrc.time = sim.time;
+    for (let i = 0; i < wrecks.length; i++) {
+      const w = wrecks[i];
+      if (w.absorbed) continue;
+      const d2 = (w.x + w.ox - cx) ** 2 + (w.z + w.oz - cz) ** 2;
+      if (d2 <= r2 || (w._wasVoidPulled && w.lift > 1.5 && d2 <= airR2)) absorbWreck(w, info);
+    }
+    const vehs = ctx.VEH;
+    if (vehs?.length) {
+      for (let i = 0; i < vehs.length; i++) {
+        const v = vehs[i];
+        if (!v || v._wreck) continue;
+        if (!sampleVehPos(v, _vehPos)) continue;
+        const dx = _vehPos[0] - cx, dz = _vehPos[2] - cz;
+        if (dx * dx + dz * dz > r2) continue;
+        wreck(v, _vehPos[0], _vehPos[1], _vehPos[2], 1, false, dx, dz, _gwSrc);
+        if (v._wreck) absorbWreck(v._wreck, info);
+      }
+    }
+    const anchors = ctx.WORLD_ANCHORS?.parkedVehicles;
+    if (anchors?.length) {
+      const grid = ctx.trafficHazards?.parkedGrid?.(anchors);
+      if (grid) {
+        for (let gx = Math.floor((cx - r) / 240); gx <= (cx + r) / 240; gx++) {
+          for (let gz = Math.floor((cz - r) / 240); gz <= (cz + r) / 240; gz++) {
+            const cell = grid.get(((gx + 1024) << 12) | (gz + 1024));
+            if (!cell) continue;
+            for (let ci = 0; ci < cell.length; ci++) {
+              const pk = cell[ci];
+              if (!pk || pk._wreck) continue;
+              const dx = pk.x - cx, dz = pk.z - cz;
+              if (dx * dx + dz * dz > r2) continue;
+              wreck(pk, pk.x, pk.y, pk.z, 1, true, dx, dz, _gwSrc);
+              if (pk._wreck) absorbWreck(pk._wreck, info);
+            }
+          }
+        }
+      } else {
+        for (let i = 0; i < anchors.length; i++) {
+          const pk = anchors[i];
+          if (!pk || pk._wreck) continue;
+          const dx = pk.x - cx, dz = pk.z - cz;
+          if (dx * dx + dz * dz > r2) continue;
+          wreck(pk, pk.x, pk.y, pk.z, 1, true, dx, dz, _gwSrc);
+          if (pk._wreck) absorbWreck(pk._wreck, info);
+        }
+      }
+    }
+    if (pulledPeds.size) {
+      for (const p of Array.from(pulledPeds)) {
+        if (!p || p._absorbedByVoid) { pulledPeds.delete(p); continue; }
+        const d2 = (p.x - cx) ** 2 + (p.z - cz) ** 2;
+        const gY = ctx.getGroundY?.(p.x, p.z) ?? 0;
+        if (d2 <= r2 || ((p.y ?? gY) > gY + 1.5 && d2 <= airR2)) absorbPed(p, info);
+      }
+    }
+    const peds = ctx.state?.PEDS || ctx.PEDS;
+    if (peds?.length) {
+      for (let i = 0; i < peds.length; i++) {
+        const p = peds[i];
+        if (!p || p.active === false || p._absorbedByVoid) continue;
+        if (p.st === 'in_vehicle' || p.st === 'riding_tj' || p.st === 'riding_rail' || p.st === 'inside_portal') continue;
+        if ((p.x - cx) ** 2 + (p.z - cz) ** 2 <= r2) absorbPed(p, info);
+      }
+    }
+    const trains = ctx.TRAINS;
+    if (trains?.length) {
+      const nDef = trains.NCAR || 8;
+      for (let ti = 0; ti < trains.length; ti++) {
+        const T = trains[ti];
+        if (!T || T.idle > 0 || !T.c?.pl) continue;
+        const nCars = T.nCars || nDef;
+        let anyAbsorbed = false;
+        for (let ci = 0; ci < nCars; ci++) {
+          const k = T._wreck?.cars?.[ci];
+          if (k?.absorbed) { anyAbsorbed = true; continue; }
+          let tx, ty, tz;
+          if (k?.pulled) { tx = k.x; ty = k.y; tz = k.z; }
+          else {
+            if (!sampleTrainCar(T, ci, _trPos)) continue;
+            tx = _trPos[0]; ty = _trPos[1]; tz = _trPos[2];
+          }
+          const d2 = (tx - cx) ** 2 + (tz - cz) ** 2;
+          const floor = ctx.getGroundY?.(tx, tz) ?? 0;
+          if (d2 > r2 && !(k?.pulled && ty > floor + 2.5 && d2 <= airR2)) continue;
+          if (!T._wreck) {
+            T._wreck = { event: { implode: true, x: cx, z: cz, seed: info.seed || 0, time: sim.time }, time: sim.time, power: 1, cars: [] };
+            T.v = T.acc = T.doorOpen = T.dwell = 0;
+            derailed++;
+            emitHook('onTrainDerailed', { train: T, wreck: T._wreck });
+          }
+          const cars = T._wreck.cars ||= [];
+          cars[ci] = { ...(k || {}), pulled: true, absorbed: true, x: tx, y: -9999, z: tz, vx: 0, vy: 0, vz: 0 };
+          anyAbsorbed = true;
+        }
+        if (anyAbsorbed) absorbOnboard(T, info);
+      }
+    }
+    const bikes = ctx.CFD_BIKES;
+    if (bikes?.length) {
+      for (let i = 0; i < bikes.length; i++) {
+        const b = bikes[i];
+        if (!b || b._absorbedByVoid || !b.e?.pl?.atInto) continue;
+        b.e.pl.atInto(Math.max(0, Math.min(b.e.pl.L, b.s || 0)), at);
+        const bx = at[0] + at[3] * (b.lat || 0), bz = at[1] - at[2] * (b.lat || 0);
+        if ((bx - cx) ** 2 + (bz - cz) ** 2 <= r2) { b._absorbedByVoid = true; b._down = true; }
+      }
+    }
+    for (let i = 0; i < pendingCuts.length; i++) {
+      const pc = pendingCuts[i];
+      if (pc.e?.pl?.atInto) {
+        pc.e.pl.atInto(Math.max(0, Math.min(pc.e.pl.L, pc.s || 0)), edgeAt);
+        if ((edgeAt[0] - cx) ** 2 + (edgeAt[1] - cz) ** 2 <= r2) pc.due = sim.time;
+      }
+    }
+    if (pendingCuts.length) {
+      pendingCuts.sort((a, b) => b.due - a.due);
+      applyCuts();
+    }
+    bodies.sync();
+  }
+
   function reset() {
     pendingCuts.length = 0;
     roadSupport.reset();
@@ -1460,6 +2062,7 @@ export function createMobility(ctx, sim) {
       if (v._noExit) v._noExit = false;
     }
     for (const t of ctx.TRAINS || []) { t._shockUntil = 0; t._braking = false; t._wreck = null; }
+    for (const b of ctx.CFD_BIKES || []) { b._absorbedByVoid = false; b._down = false; }
     if (quakeEdges) for (const tile of ctx.EDGE_TILES || []) for (const e of tile.edges) e._qkFrom = e._qkUntil = 0;
     quake = null;
     quakeEdges = false;
@@ -1477,6 +2080,9 @@ export function createMobility(ctx, sim) {
       p._lastKnockEventId = null;
       p._casualty = false;
       p._injured = false;
+      p._absorbedByVoid = false;
+      p._inVoidPull = false;
+      p._vx = p._vy = p._vz = 0;
       p.disasterPose = 'none';
       p.healthState = 'ALIVE';
       if (p._groundBefore != null) {
@@ -1489,6 +2095,15 @@ export function createMobility(ctx, sim) {
     casualties = derailed = 0;
     until = cursor = reroutes = emergencyStops = dirty = debrisCount = parkedCount = 0;
     fleeing.clear();
+    for (const p of pulledPeds) {
+      p._inVoidPull = false;
+      p._vx = p._vy = p._vz = 0;
+      p._absorbedByVoid = false;
+      p.disasterPose = 'none';
+      if (p._groundBefore != null) { p.y = p._groundBefore; p._groundBefore = null; p._visSnap = false; }
+    }
+    pulledPeds.clear();
+    rapierVehCount = 0;
     pedestrians.reset();
     ctx.disasterMobility = null;
   }
@@ -1512,7 +2127,7 @@ export function createMobility(ctx, sim) {
   const pedestrians = createPedestrianEvacuation({ sim, danger, clearPath, queryDestroyedZone,
     react: (p, dt, threat, heightAt) => flee(p, dt, threat, heightAt, true) });
   const api = {
-    impact, airburst, step, reset, dispose: reset, roadGap, clearPath, railGap, isRailBlackout,
+    impact, airburst, onRiftPinchOff, step, reset, dispose: reset, roadGap, clearPath, railGap, isRailBlackout,
     near, danger, flee, pedestrians, damage, quake: shakeStreets,
     onBuildingDamaged, queryDestroyedZone, resolveTransitHazard, replayLateRegion,
     on, setHooks, supportLost,

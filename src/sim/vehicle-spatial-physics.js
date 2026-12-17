@@ -850,7 +850,7 @@ export class VehicleSpatialWorld {
       for (let wi = 0; wi < wreckVehs.length; wi++) {
         const v = wreckVehs[wi];
         const w = v._wreck;
-        if (!w) continue;
+        if (!w || w.absorbed) continue;
         const dim = VEH_OBB_DIM[v.type] || VEH_OBB_DIM.car;
         const yaw = (w.heading || 0) + (w.yaw || 0);
         const tx = Math.cos(yaw), tz = -Math.sin(yaw);

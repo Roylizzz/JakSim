@@ -404,9 +404,20 @@ export class WorldContext {
     const tarawihK = isRamadan ? smoothstep(h, 19.0, 19.4) * (1 - smoothstep(h, 20.7, 21.4)) * disCalm : 0;
     const lebaranK = isLebaran ? 1 : 0;
     const eidPrayerK = isLebaran ? smoothstep(h, 5.7, 6.4) * (1 - smoothstep(h, 8.0, 8.8)) * disCalm : 0;
-    const gbkIngressK = isGbk ? smoothstep(h, 16.0, 17.4) * (1 - smoothstep(h, 19.1, 19.9)) * disCalm : 0;
-    const gbkEgressK = isGbk ? smoothstep(h, 21.0, 21.6) * (1 - smoothstep(h, 22.8, 23.8)) * disCalm : 0;
-    const gbkEventK = isGbk ? clamp(Math.max(gbkIngressK, gbkEgressK, smoothstep(h, 17.5, 19.0) * (1 - smoothstep(h, 21.8, 23.0)) * 0.85 * disCalm), 0, 1) : 0;
+    const gbkIngressK = isGbk ? Math.max(
+      smoothstep(h, 6.2, 7.6) * (1 - smoothstep(h, 9.4, 10.4)),
+      smoothstep(h, 16.0, 17.4) * (1 - smoothstep(h, 19.1, 19.9))
+    ) * disCalm : 0;
+    const gbkEgressK = isGbk ? Math.max(
+      smoothstep(h, 10.2, 11.0) * (1 - smoothstep(h, 12.0, 13.0)),
+      smoothstep(h, 21.0, 21.6) * (1 - smoothstep(h, 22.8, 23.8))
+    ) * disCalm : 0;
+    const gbkEventK = isGbk ? clamp(Math.max(
+      gbkIngressK,
+      gbkEgressK,
+      smoothstep(h, 7.2, 8.2) * (1 - smoothstep(h, 11.0, 12.2)) * 0.90 * disCalm,
+      smoothstep(h, 17.5, 19.0) * (1 - smoothstep(h, 21.8, 23.0)) * 0.85 * disCalm
+    ), 0, 1) : 0;
     const satNightK = isSatNight
       ? clamp(Math.max(smoothstep(h, 18.5, 20.2) * (1 - smoothstep(h, 23.6, 24.0)), (1 - smoothstep(h, 0.5, 2.8)) * 0.85) * disCalm, 0, 1)
       : 0;

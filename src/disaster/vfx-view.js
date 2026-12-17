@@ -9,14 +9,16 @@ const INITIAL_BODIES = 8 * (1 + Math.max(...Object.values(PROFILES).map(p => Mat
 const SEGMENTS = 80, STRIDE = 12;
 const fieldHidden = p => p.sheetFlash?.visual || !!p.sheet?.visual;
 
-// Crosswind variance grows with elapsed time, independent of the meteor
-// diameter: diffusive at first (variance ~ t), then the trail is caught by
-// ever larger eddies and spreads faster (Richardson, variance ~ t^2 here,
-// kept gentle for a diorama). Pass the same radius to shading and the LOD
-// budget; post/meteor-field.js uses the same law for the in-dust trail.
-export const WAKE_SPREAD = Object.freeze({ k1: 3.2, k2: .022 });
+// Two-regime atmospheric turbulent dispersion for meteor wakes:
+// early Fickian vortex diffusion (variance ~ t) preserves the coherent post-impact
+// trail, then transitions after onset into scale-coupled inertial-subrange Richardson
+// eddy dispersion so wind-drifted wakes physically widen 3x-9x before fading.
+export const WAKE_SPREAD = Object.freeze({ k1: 3.2, k2: .028, onset: 16, k3: .18, k4: .042 });
 export function wakeRadius(p) {
-  return Math.sqrt((.85 * p.radius) ** 2 + WAKE_SPREAD.k1 * p.age + WAKE_SPREAD.k2 * p.age * p.age);
+  const r0 = .85 * p.radius, a = p.age;
+  const late = Math.max(0, a - WAKE_SPREAD.onset);
+  const rich = late > 0 ? late * late * (WAKE_SPREAD.k3 + WAKE_SPREAD.k4 * r0 * Math.pow(late, .16)) : 0;
+  return Math.sqrt(r0 * r0 + WAKE_SPREAD.k1 * a + WAKE_SPREAD.k2 * a * a + rich);
 }
 
 function stone() {
@@ -109,7 +111,15 @@ function batch(root, name, base, mat, limit) {
     instances.updateRanges.push(range);
     instances.needsUpdate = true;
   }
-  return { get data() { return instances.array; }, ensure, submit, mesh };
+  function shrink() {
+    if (!instances || instances.count <= limit) return 0;
+    const freed = (instances.count - limit) * STRIDE * 4;
+    g.dispose();
+    instances = null;
+    ensure(limit);
+    return freed;
+  }
+  return { get data() { return instances.array; }, ensure, submit, shrink, mesh };
 }
 
 function write(data, i, x, y, z, r, vx, vy, vz, w, kind, intensity, t, seed) {
@@ -153,11 +163,11 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
   // Bucket sort alpha volumes without mutating the simulation's emitter order.
   const heads = new Int32Array(256), next = new Int32Array(capacity);
   const items = new Array(capacity), depths = new Float32Array(capacity);
-  let n = 0, near = 0, far = 0;
+  let n = 0, near = 0, far = 0, hideWake = false;
   function gather(list, m) {
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
-      if (fieldHidden(p) || (p.kind === CROWN && p.event.column.volume)) continue;
+      if (fieldHidden(p) || (hideWake && p.kind === WAKE) || (p.kind === CROWN && p.event.column.volume)) continue;
       const depth = m ? p.x * m[2] + p.y * m[6] + p.z * m[10] : 0;
       if (!n || depth < near) near = depth;
       if (!n || depth > far) far = depth;
@@ -181,7 +191,8 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
     return first;
   }
 
-  function render(sim, alpha, clouds, motes, fires, fronts) {
+  function render(sim, alpha, clouds, motes, fires, fronts, volumetricWake = false) {
+    hideWake = Boolean(volumetricWake);
     uniforms.clock.value = sim.time;
     const count = sim.projectiles.length;
     bodies.ensure(count);
@@ -222,12 +233,12 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
     // discard particles or change the lifetime of a ledger entry for LOD.
     let area = 0;
     for (const p of clouds) {
-      if (fieldHidden(p) || (p.kind === CROWN && p.event.column.volume)) continue;
+      if (fieldHidden(p) || (hideWake && p.kind === WAKE) || (p.kind === CROWN && p.event.column.volume)) continue;
       const radius = p.sheet ? p.radius * p.sheet.scale : p.kind === WAKE ? wakeRadius(p)
         : p.kind === CROWN ? p.radius
         : p.kind === SMOKE ? p.radius * (0.86 + 2.25 * Math.sqrt(p.age / p.life))
         : p.radius * (0.74 + 2.5 * Math.sqrt(p.age / p.life));
-      area += radius * radius;
+      area += (p.kind === WAKE ? 0.35 : 1) * radius * radius;
     }
     const cover = Math.PI * area * uniforms.ppm.value ** 2;
     const budget = ctx.CFG?.mobileLite ? 520000 : 2200000;
@@ -279,6 +290,7 @@ export function createVfxView(ctx, root, scope, capacity, frontCount) {
 
   function reset() {
     root.visible = false;
+    bodies.shrink(); plasma.shrink(); rings.shrink(); sprites.shrink();
     bodies.submit(0); plasma.submit(0); rings.submit(0); sprites.submit(0);
   }
   reset();

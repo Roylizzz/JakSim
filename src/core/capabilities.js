@@ -282,17 +282,20 @@ export function createConfig(gpu) {
      render 1.1 CSS px with 4x MSAA (1.5 cost 86% more fill for a gain TAA/MSAA mostly recover) and the weakest tier
      keeps 1.0 with 2x MSAA. pxBudget caps total device pixels so tablets, 5K/4K monitors and zoomed-out pages
      cannot multiply fill-rate past what the tier sustains. */
-  /* Locked performance-favored DPR + Empirically-Proven AA:
-     - Default (Desktop & Mobile non-ultra): Hardware 2x MSAA directly on sceneRT + Fused Luma-Edge FXAA-lite in GRADE
-       (Live Chrome A/B proved 0.00% static osc, 5.1x lower pan osc, 3.2x lower orbit osc, 2.2x lower zoom delta, 11% faster, -24MB VRAM vs TAA!)
-     - Opt-in (?taa): Temporal AA with stationary-convergent jitter (or zero-jitter temporal blend on msaa>=2). */
-  const deskDprCap = T4(1.00, 1.00, 1.05, 1.10);
-  const dprCap = mobileUltra ? 0.85 : mobileLite ? 0.90 : MOBILE ? 1.00 : deskDprCap;
+  /* Source-Level AA + Selective Spatial AA (Default across Desktop & Mobile):
+     - Primary geometric AA: Hardware 2x MSAA directly on sceneRT (when supported by WebGL2 format).
+     - Secondary selective spatial AA: Restrained fused FXAA-lite in GRADE (zero extra FBO/pass).
+     - TAA, SMAA, projection jitter, and CAS sharpening: OFF by default (TAA strictly opt-in via ?taa).
+     - Internal DPR: Desktop baseline 1.05 (benchmark 1.25 via ?dpr=1.25), Mobile 1.00 (mobileUltra 0.85).
+     - Anisotropic filtering: 8x Desktop, 4x Mobile. */
+  const deskDprCap = T4(1.00, 1.00, 1.05, 1.05);
+  const dprCap = mobileUltra ? 0.85 : (mobileLite || MOBILE) ? 1.00 : deskDprCap;
   const pxBudgetTier = mobileUltra ? 0.38e6 : (mobileLite || MOBILE) ? 0.46e6 : IS_TABLET ? 1.4e6 : T4(1.5e6, 2.0e6, 2.4e6, 2.8e6);
   const rtHalfFloat = !mobileUltra && gpu.colorBufferHalfFloat;
   const msaaMax = Math.max(0, Math.min(rtHalfFloat ? gpu.msaaHalfFloat : gpu.msaaRgba8, gpu.msaaDepth));
   const useTaa = !fastMobile && _qs.has('taa');
   const msaaWant = mobileUltra ? 0 : 2;
+  const anisotropy = (mobileLite || MOBILE) ? 4 : 8;
 
   const qDpr = parseFloat(_qs.get('dpr') || '0');
   const dprMax = qDpr > 0 ? Math.min(4, qDpr) : dprCap; // up to 4 so tests can render a supersampled reference
@@ -323,6 +326,10 @@ export function createConfig(gpu) {
     cityShadow: mobileLite ? 0 : T4(1024, 1536, 2048, 2048),
     dynEvery: mobileLite ? 6 : T4(4, 3, 3, 3),
     taa: useTaa,
+    fxaaLite: !useTaa,
+    projectionJitter: false,
+    casSharpen: false,
+    anisotropy,
     msaa: qMsaa >= 0 ? qMsaa : Math.min(msaaWant, msaaMax),
     bloomMips: mobileUltra ? 0 : (mobileLite ? 2 : T4(3, 3, 4, 4)),
     bokeh: !mobileUltra,

@@ -155,11 +155,15 @@ function renderCityShadow(L, shRefreshed = false) {
     const transient = ctx.craterUniforms?.uQkL?.value;
     const live = transient?.[3];
     if (transient) transient[3] = 0;
+    const heaveU = ctx.craterUniforms?.uHeave?.value;
+    const heave0 = heaveU?.[3], heave1 = heaveU?.[7];
+    if (heaveU) heaveU[3] = heaveU[7] = 0;
     const _cityTimed = !ctx.state.__warming && gpuTimerBegin('cityShadow');
     try {
       renderer.clear(true, true, false); renderer.render(scene, C);
     } finally {
       if (transient) transient[3] = live;
+      if (heaveU) { heaveU[3] = heave0; heaveU[7] = heave1; }
       if (_cityTimed) gpuTimerEnd();
     }
     U.uCityShMat.value.copy(CITYSH.bias).multiply(C.projectionMatrix).multiply(C.matrixWorldInverse);

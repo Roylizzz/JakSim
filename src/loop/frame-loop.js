@@ -1537,7 +1537,7 @@ function tickBody(rafNow) {
       taa.out.uniforms.uK.value = 0.0; JIT.yaw = CAM.cur.yaw; JIT.vpPrev.copy(JIT.vp); JIT.had = true;
       const settleK = 1.0 - THREE.MathUtils.smoothstep(JIT.stillF, 3, 10);
       const k = (JIT.k++ % 8) + 1;
-      const jScale = CFG.msaa >= 2 ? 0.0 : ((0.64 - 0.14 * zVelK) * settleK);
+      const jScale = (CFG.projectionJitter && CFG.msaa < 2) ? ((0.64 - 0.14 * zVelK) * settleK) : 0.0;
       const jx = (halton(k, 2) - 0.5) * jScale, jy = (halton(k, 3) - 0.5) * jScale, e = ctx.state.cam.projectionMatrix.elements;
       renderer.getDrawingBufferSize(_drawBufSz);
       const jw = Number.isFinite(_drawBufSz.x) && _drawBufSz.x > 0 ? _drawBufSz.x : vpW;

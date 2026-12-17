@@ -58,9 +58,12 @@ test('rock has recessed cavities, asymmetric silhouette and consistently outward
 test('fixed flight uses interpolated positions, real spin and ablated radii for every fragment', t => {
   const { sim, mesh, fx, ledger } = fixture(t);
   for (const size of Object.keys(PROFILES)) {
+    let burnouts = 0;
+    sim.install('burnoutProbe', { burnout(p) { if (p.secondary && p.burnout) burnouts++; } });
     assert.ok(sim.launch(size, target, 184));
     sim.advanceFrame(PROFILES[size].flight * 0.78);
-    assert.equal(sim.projectiles.length, PROFILES[size].fragments + 1);
+    assert.ok(sim.projectiles.length >= 2, `${size} keeps primary plus surviving fragments in flight`);
+    assert.equal(sim.projectiles.length + burnouts, PROFILES[size].fragments + 1, `${size} conserves every fragment across active + mid-air burnout`);
     assert.ok(ledger.smoke.length > 0);
     const state = structuredClone(sim.projectiles);
     fx.render(0.25);
@@ -1185,7 +1188,7 @@ test('kinetic meteor grammar (Option 1+2): 45-deg ejecta curtain, oblique vapor 
     'meteorField renders kinetic ejecta curtain and vapor jet');
   assert.ok(/float spread\(vec2 xz, vec2 rd, int s\)/.test(solverSrc) && solverSrc.includes('bfly'),
     'the dust solver drives an irregular, downrange-biased (butterfly) sweep with an uprange forbidden zone');
-  assert.ok(mfSrc.includes('uMeteorFieldDir[3]') && !mfSrc.includes('ashBall'),
+  assert.ok(mfSrc.includes('uMeteorFieldDir[4]') && !mfSrc.includes('ashBall'),
     'meteorField uses per-slot entry direction and retired symmetric nuclear ashBall');
   assert.ok(pipeSrc.includes('machGround') && pipeSrc.includes('uMeteorFieldDir'),
     'pipeline implements Mach-cone ground-track slap and wires uMeteorFieldDir');

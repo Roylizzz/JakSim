@@ -130,8 +130,8 @@ test('GPU dust volume: thick rolling surge, sheared by wind, blocked by building
     const renderer = window.__r ??= new THREE.WebGLRenderer({ canvas: document.getElementById('gl') });
     const v4 = n => ({ value: Array.from({ length: n }, () => new THREE.Vector4()) });
     const u = { tMeteorVol: { value: null }, uMeteorFieldCount: { value: 0 }, uMeteorVolGrid: { value: new THREE.Vector4() },
-      uMeteorVolBox: v4(3), uMeteorVolInfo: v4(3), uMeteorFieldBox: v4(3), uMeteorFieldInfo: v4(3), uMeteorFieldDrift: v4(3),
-      uMeteorFieldDir: v4(3), uMeteorFieldAir: { value: [0, 0, 0].map(() => new THREE.Vector2()) }, uMeteorContactY: { value: new THREE.Vector4() } };
+      uMeteorVolBox: v4(4), uMeteorVolInfo: v4(4), uMeteorFieldBox: v4(4), uMeteorFieldInfo: v4(4), uMeteorFieldDrift: v4(4),
+      uMeteorFieldDir: v4(4), uMeteorFieldAir: { value: [0, 0, 0, 0].map(() => new THREE.Vector2()) }, uMeteorContactY: { value: new THREE.Vector4() }, uMeteorCurtain: { value: new THREE.Vector4(.7, .7, .7, .7) } };
     const block = spec.block;
     const sim = { time: 0, ledger: { entities: new Map() },
       query: () => block ? [{ id: 'b', x0: block[0], z0: block[1], x1: block[2], z1: block[3], y0: 0, y1: block[4] }] : [] };
@@ -281,6 +281,17 @@ test('dev tuning reaches the impact profile: crater, power, and the diff merges 
     assert.equal(setMeteorTuning('besar', 'power', -1), false);
     resetMeteorTuning('besar');
     assert.equal(PROFILES.besar.crater, 49);
+    assert.equal(PROFILES.kecil.sparks, 4.45);
+    assert.equal(PROFILES.besar.sparks, 4.45);
+    assert.equal(PROFILES.raksasa.sparks, 5);
+    assert.equal(METEOR_DEFAULTS.kecil.curtain, .7);
+    assert.equal(METEOR_DEFAULTS.besar.curtain, .7);
+    assert.equal(METEOR_DEFAULTS.raksasa.curtain, 1.21);
+    assert.equal(setMeteorTuning('raksasa', 'curtain', 1.4), true);
+    assert.equal(characterOf({ size: 'besar' }).curtain, .7);
+    assert.equal(characterOf({ size: 'raksasa' }).curtain, 1.4);
+    assert.equal(setMeteorTuning('look', 'curtain', 1.4), false);
+    resetMeteorTuning('raksasa');
     assert.deepEqual(meteorTuningDiff(), {});
   } finally { resetMeteorTuning(); }
 });

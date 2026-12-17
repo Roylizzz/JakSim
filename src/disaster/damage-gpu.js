@@ -65,12 +65,14 @@ varying float vTreeScorch;`;
 export const TREE_BLAST_VERT = `
 {
   float _scorch = 0.0, _strip = 0.0, _topple = 0.0, _snap = 0.0; vec2 _lean = vec2(0.0);
+  float _bestPull = 0.0, _treeLift = 0.0; vec2 _treePullDir = vec2(0.0); bool _treeSwallowed = false;
   float _tSeed = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453);
   for (int bi = 0; bi < 4; bi++) {
     if (bi >= uDamageBlastN) break;
     vec4 B = uDamageBlast[bi], Fr = uDamageFront[bi], Bd = uBlastDir[bi];
     if (Fr.z < 0.05) continue;
     bool _isNuke = Fr.z >= 0.95;
+    bool _isImplode = Bd.w < -0.5;
     vec2 d = ip.xz - B.xy; float r = length(d);
     vec2 rDir = d / max(r, 1.0);
     float _align = dot(rDir, Bd.xy);
@@ -81,7 +83,7 @@ export const TREE_BLAST_VERT = `
     float _thermR = max(28.0, _isNuke
       ? max(Bd.w * (3.6 + 1.4 * Bd.z * max(0.0, _align)), B.z * (0.48 + 0.28 * Bd.z * max(0.0, _align)))
       : B.w * (1.0 + 0.4 * Bd.z * max(0.0, _align)));
-    float _craterHeat = clamp(1.0 - r / _thermR, 0.0, 1.0);
+    float _craterHeat = _isImplode ? 0.0 : clamp(1.0 - r / _thermR, 0.0, 1.0);
     _scorch = max(_scorch, clamp(1.0 - r / max(1.0, B.w), 0.0, 1.0) * (_isNuke ? 1.0 : 0.0));
     if (!_isNuke) _scorch = max(_scorch, _craterHeat * 0.96);
     if (r > Fr.x) continue;
@@ -89,16 +91,37 @@ export const TREE_BLAST_VERT = `
     float behind = clamp((Fr.x - r) / max(8.0, B.z * 0.07), 0.0, 1.0);
     float flatF = Fr.y / max(1.0, B.z);
     // Pressure-driven directional tree felling strictly scaled by radius + entry momentum:
-    // trees topple flat along the combined radial + downrange blast vector.
+    // explosions topple outward; gravitational implosions bend & advect straight INWARD without scorch.
     float fellBand = 1.0 - smoothstep(flatF * 0.52, flatF * (1.06 + 0.30 * _tSeed), q);
-    _topple = max(_topple, fellBand * behind);
+    if (!_isImplode) _topple = max(_topple, fellBand * behind);
     if (_isNuke) _snap = max(_snap, (1.0 - smoothstep(flatF * 0.28, flatF * 0.52, q)) * behind);
     float push = (1.0 - smoothstep(0.28, 1.22, q)) * min(1.35, Fr.z + 0.38) * behind;
-    // Trees close to a meteor crater lose leaves from the fireball & blast; outer sweep strips partially.
-    float leafLoss = max(push * (_isNuke ? 0.95 : 0.72), max(fellBand * (_isNuke ? 0.92 : 0.65), _craterHeat * 0.92) * behind);
+    // Trees close to a meteor crater lose leaves from fireball & blast; rift pull preserves lush foliage.
+    float leafLoss = _isImplode
+      ? fellBand * 0.16 * behind
+      : max(push * (_isNuke ? 0.95 : 0.72), max(fellBand * (_isNuke ? 0.92 : 0.65), _craterHeat * 0.92) * behind);
     _strip = max(_strip, leafLoss);
-    vec2 _fDir = normalize(rDir + Bd.xy * (0.32 * Bd.z * smoothstep(-0.25, 0.85, _align)));
-    _lean += _fDir * max(push, fellBand * 1.55 * behind);
+    vec2 _fDir = _isImplode
+      ? -rDir
+      : normalize(rDir + Bd.xy * (0.32 * Bd.z * smoothstep(-0.25, 0.85, _align)));
+    _lean += _fDir * (_isImplode ? max(push, fellBand * 1.15 * behind) : max(push, fellBand * 1.55 * behind));
+    // Trees owned by CPU tree-wind (aTreePulse.w <= -500) already warp, spiral, and swallow cleanly on the GPU.
+    // For untouched trees, pull strictly inside clearR (2.82 * Rx) so zero outer trees get displaced over the crater rim.
+    if (_isImplode && aTreePulse.w > -500.0) {
+      float _rRx = max(14.0, -Bd.w);
+      if (r <= _rRx * 2.82) {
+        float _tAge = smoothstep(0.0, 0.95, max(0.0, Fr.w - (r / max(180.0, B.z)) * 0.25));
+        float _pull = _tAge * min(r * 1.18, _rRx * 3.4);
+        if (Fr.w > 1.35 || r - _pull < _rRx * 0.92) {
+          _treeSwallowed = true;
+        } else if (_pull > _bestPull) {
+          _bestPull = _pull;
+          _treePullDir = -rDir;
+          float _liveWin = 1.0 - smoothstep(1.1, 3.6, Fr.w);
+          _treeLift = _tAge * _liveWin * (3.0 + 16.0 * smoothstep(_rRx * 2.6, _rRx * 0.85, r - _pull));
+        }
+      }
+    }
   }
   vTreeScorch = _scorch;
   float _sy = sqrt(max(dot(im3[1], im3[1]), 1e-4)), _hw = max(transformed.y, 0.0) * _sy;
@@ -119,6 +142,14 @@ export const TREE_BLAST_VERT = `
     _off.xz += _ld * ((_ca - 1.0) * _along + _sa * _off.y);
     _off.y = max(0.04, _ca * _off.y - _sa * _along);
     transformed = (transpose(im3) * _off) * vec3(isc2, 1.0 / max(dot(im3[1], im3[1]), 1e-4), isc2);
+  }
+  if (aTreePulse.w > -500.0) {
+    if (_treeSwallowed) {
+      transformed = vec3(0.0);
+    } else if (_bestPull > 0.01) {
+      vec3 _advW = vec3(_treePullDir.x * _bestPull, _treeLift, _treePullDir.y * _bestPull);
+      transformed += (transpose(im3) * _advW) * vec3(isc2, 1.0 / max(dot(im3[1], im3[1]), 1e-4), isc2);
+    }
   }
 }`;
 // Leaves brown then char with fluence; bark blackens. Lit like any albedo.

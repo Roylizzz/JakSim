@@ -23,11 +23,14 @@ export function initDisasters(ctx) {
     return loading;
   };
   sim.ui = createDisasterUI(ctx, sim);
-  // ?dev (or ?dev=meteor): live meteor tuning panel, never in the normal bundle path.
-  if (new URLSearchParams(location.search).has('dev')) {
+  // /dev or ?dev (or ?dev=alien): live disaster tuning panel, never in the normal bundle path.
+  const devParam = new URLSearchParams(location.search).get('dev');
+  const isDevRoute = new URLSearchParams(location.search).has('dev') || /\/dev\/?$/i.test(location.pathname);
+  if (isDevRoute) {
     import('../ui/meteor-dev.js').then(({ mountMeteorDev }) => {
       if (scope.disposed) return;
-      const panel = mountMeteorDev(ctx, sim);
+      const initialTab = devParam === 'meteor' ? 'meteor' : devParam === 'nuclear' || devParam === 'nuklir' ? 'nuclear' : 'alien';
+      const panel = mountMeteorDev(ctx, sim, { initialTab });
       scope.trackCleanup(() => panel.dispose());
     }).catch(error => console.warn('[meteor-dev]', error));
   }

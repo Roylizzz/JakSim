@@ -63,7 +63,7 @@ export function initAudio(ctx) {
   const occlusion = createOcclusionSolver(ctx, gis);
   const frustum = createSpatialFrustum(ctx, occlusion);
   const director = createEventDirector();
-  const spatialMix = { frustum, frame: null, createVoice: hero => entities.createSpatialVoice(hero) };
+  const spatialMix = { frustum, frame: null, createVoice: (hero, forceHrtf) => entities.createSpatialVoice(hero, forceHrtf) };
 
   const stored = safeGet('dio.audio');
   let muted = stored === '0';

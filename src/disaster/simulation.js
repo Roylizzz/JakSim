@@ -3,6 +3,7 @@ import { advance, entryHeading, meteor, PROFILES, STEP } from './meteor.js';
 import { hash } from './random.js';
 import { createWorldDamage, standingHeight } from './world-damage.js';
 import { NUCLEAR_PROFILES } from './nuclear-tuning.js';
+import { ALIEN_PROFILES } from './alien-profiles.js';
 import { createHazardField } from './hazard-field.js';
 
 import { arrival, gustLag, frontRadius, impactEnergy, peakPressure } from './energy.js';
@@ -19,6 +20,8 @@ export const DISASTERS = Object.freeze({
   crustal: Object.freeze({ quake: true, kind: 'crustal', reach: 1400, crater: 0, frame: 3600 }),
   megathrust: Object.freeze({ quake: true, kind: 'megathrust', reach: 700, crater: 0, frame: 5200 }),
   intraslab: Object.freeze({ quake: true, kind: 'intraslab', reach: 700, crater: 0, frame: 5200 }),
+  // Alien Incursion: autonomous Void Tripods & Crimson Rift gravitational implosions.
+  ...ALIEN_PROFILES,
 });
 
 const pressure = peakPressure;
@@ -78,15 +81,15 @@ export function createSimulation(ctx) {
     zones: [], launches: [], impacts: [], entities: new Map(), craters: [], trees: new Map(),
     debris: [], fires: [], wrecks: [], smoke: [], roads: new Map(), props: new Map(),
   };
-  const projectiles = [], fronts = [], modules = new Map(), worldDamage = createWorldDamage(ledger.entities);
+  const projectiles = [], fronts = [], gravityWells = [], clearedRifts = [], modules = new Map(), worldDamage = createWorldDamage(ledger.entities);
   const rubble = obstacles(ledger, ctx.getGroundY);
   let ticks = 0, remainder = 0, ready = false;
-  const sim = { time: 0, ledger, worldDamage, projectiles, profiles: DISASTERS,
+  const sim = { time: 0, ledger, worldDamage, projectiles, gravityWells, clearedRifts, profiles: DISASTERS,
     contaminated(x, z) {
       return ledger.zones.some(({ event, radius, until, quake }) => !quake && sim.time < until &&
         (x-event.x)**2 + (z-event.z)**2 <= Math.min(radius, sim.wave(event))**2);
-    }, pressure, field, advanceFrame,
-    launch, reset, stats, damage, landing, fragmentContact, dispose, install, airburst, landed, obstruct: rubble.add, wave: e => frontRadius(e, sim.time - e.time), arrival,
+    }, pressure, field, advanceFrame, applyAlienGravityStage,
+    launch, reset, stats, damage, landing, fragmentContact, dispose, install, airburst, burnout, landed, onRiftPinchOff, obstruct: rubble.add, wave: e => frontRadius(e, sim.time - e.time), arrival,
     rubbleBlocked: (x, y, z, pad = 0) => rubble.blocked(x, z, pad, y),
     blocked: (x, z, pad = 0) => !!sim.terrain?.blocked(x, z, pad) || rubble.blocked(x, z, pad) ||
       !!sim.quake?.blocked?.(x, z, pad) || !!sim.hazardField?.fieldBlockedAt?.(x, z, pad),
@@ -108,6 +111,7 @@ export function createSimulation(ctx) {
   function field(x, z, out) {
     out.source = null;
     out.surfaceWind = false;
+    out.implode = false;
     out.x = out.z = out.p = out.wind = out.wx = out.wz = 0;
     for (let i = 0; i < fronts.length; i++) {
       const e = fronts[i], dx = x - e.x, dz = z - e.z;
@@ -123,17 +127,48 @@ export function createSimulation(ctx) {
       const trailing = Math.max(0, behind - gustLag(e, dist));
       const wind = peak * E.wind * Math.exp(-trailing / (E.duration * 1.2)) * Math.min(1, trailing * 8);
       // A later wave can overtake an earlier gust. Select each independently.
+      const invD = 1 / Math.max(.01, dist);
+      const rx = dx * invD, rz = dz * invD;
       if (p > out.p) {
-        out.x = p * dx / Math.max(.01, dist);
-        out.z = p * dz / Math.max(.01, dist);
+        out.x = p * rx;
+        out.z = p * rz;
         out.p = p;
         out.source = e;
       }
       if (wind <= out.wind) continue;
       out.surfaceWind = !!e.nuclear;
       out.wind = wind;
-      out.wx = wind * dx / Math.max(.01, dist);
-      out.wz = wind * dz / Math.max(.01, dist);
+      out.wx = wind * rx;
+      out.wz = wind * rz;
+    }
+    // Authoritative world-space Alien gravitational suction wells (inward radial + tangential vortex).
+    for (let i = 0; i < gravityWells.length; i++) {
+      const w = gravityWells[i];
+      if (!w.active || !(w.strength > 0.01)) continue;
+      const rx = w.x - x, rz = w.z - z;
+      const pullR = w.pullRadius || 160;
+      if (Math.abs(rx) > pullR || Math.abs(rz) > pullR) continue;
+      const dist = Math.hypot(rx, rz);
+      if (dist > pullR) continue;
+      const invD = 1 / Math.max(1.2, dist);
+      const ux = rx * invD, uz = rz * invD;
+      const fall = Math.max(0, 1 - dist / pullR);
+      const p = w.strength * (fall ** 1.35) * 0.92;
+      const wind = (w.pullG || 62) * 0.85 * w.strength * (fall ** 1.15);
+      const sw = w.spinSign ?? 1;
+      if (p > out.p) {
+        out.p = p;
+        out.x = p * ux;
+        out.z = p * uz;
+        out.source = w;
+        out.implode = true;
+      }
+      if (wind > out.wind) {
+        out.wind = wind;
+        out.wx = wind * (ux * 0.82 - uz * 0.57 * sw);
+        out.wz = wind * (uz * 0.82 + ux * 0.57 * sw);
+        out.implode = true;
+      }
     }
     return out;
   }
@@ -150,6 +185,12 @@ export function createSimulation(ctx) {
       seed = seed == null ? hash([size, target.x, target.z, ++attempt].join(':')) : seed >>> 0;
       ledger.launches.push({ id, size, target: { ...target }, seed, tick: ticks });
       return !!sim.quake.trigger(spec, target, seed, sim.time);
+    }
+    if (spec.alien) {
+      if (!sim.alien) return false;
+      seed = seed == null ? hash([size, target.x, target.z, ++attempt].join(':')) : seed >>> 0;
+      ledger.launches.push({ id, size, target: { ...target }, seed, tick: ticks });
+      return !!sim.alien.trigger(spec, target, seed, sim.time);
     }
     if (spec.nuclear) {
       const { x, z } = target;
@@ -179,8 +220,16 @@ export function createSimulation(ctx) {
   function airburst(p) {
     for (const mod of modules.values()) mod.airburst?.(p);
   }
+  function burnout(p) {
+    for (const mod of modules.values()) mod.burnout?.(p);
+  }
   function landed(p) {
     for (const mod of modules.values()) mod.landed?.(p);
+  }
+  function onRiftPinchOff(info) {
+    if (!info || !(info.clearR > 0)) return;
+    clearedRifts.push({ id: info.id, x: info.x, z: info.z, r: info.clearR, r2: info.clearR * info.clearR, crater: info.crater || 0 });
+    for (const mod of modules.values()) mod.onRiftPinchOff?.(info);
   }
   function publish(e) {
     // A fountain has water at first contact but no continuing supply. Keep
@@ -193,6 +242,24 @@ export function createSimulation(ctx) {
     ledger.impacts.push(e);
     fronts.push(e);
     for (const mod of modules.values()) mod.impact?.(e);
+  }
+  // Independent Alien gravitational stage dispatch: drives terrain subsidence,
+  // structural/prop/vegetation/mobility inward responders and persistent damage ledger
+  // WITHOUT firing outward meteor/nuclear blast fronts, fires, vents, or shock flashes.
+  function applyAlienGravityStage(e) {
+    e.energy = impactEnergy(e);
+    ledger.impacts.push(e);
+    if (e.crater > 0) sim.terrain?.impact?.(e);
+    if (e.emergenceOnly) {
+      sim.debris?.impact?.(e);
+      return;
+    }
+    sim.debris?.impact?.(e);
+    sim.structures?.impact?.(e);
+    sim.damageView?.impact?.(e);
+    sim.vegetation?.impact?.(e);
+    sim.props?.impact?.(e);
+    sim.mobility?.impact?.(e);
   }
   // Transfer a fraction of lost gravitational potential to nearby supports.
   // Only ground contacts couple into the street. No new crater or ignition.
@@ -239,7 +306,7 @@ export function createSimulation(ctx) {
     for (const mod of modules.values()) mod.damage?.(record, event);
   }
   function advanceFrame(dt) {
-    if (!ledger.launches.length && !sim.hazardField?.hasSources?.()) return;
+    if (!ledger.launches.length && !sim.hazardField?.hasSources?.() && !sim.alien?.hasActive?.()) return;
     remainder += dt;
     while (remainder + 1e-10 >= STEP) {
       sim.time = ++ticks * STEP;
@@ -263,7 +330,7 @@ export function createSimulation(ctx) {
     worldDamage.reset();
     sim.hazardField?.reset?.();
     rubble.reset();
-    ticks = remainder = sim.time = projectiles.length = fronts.length = 0;
+    ticks = remainder = sim.time = projectiles.length = fronts.length = gravityWells.length = clearedRifts.length = 0;
     if (ctx.SH) ctx.SH.needStatic = ctx.SH._forceImmediate = true;
     if (ctx.taa) ctx.taa.valid = false;
     if (opt?.keepOpen) sim.ui?.onCityReset?.();

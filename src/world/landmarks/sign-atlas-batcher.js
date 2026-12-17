@@ -47,7 +47,7 @@ function createCanvas2D(w, h) {
  */
 export function createSignAtlasBatcher(ctx) {
   const { LMK_DETAIL, patch, renderer, rep, scene } = ctx;
-  const maxAniso = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() || 4);
+  const maxAniso = Math.min(ctx.CFG?.anisotropy || (ctx.CFG?.mobileLite ? 4 : 8), renderer?.capabilities?.getMaxAnisotropy?.() || 4);
 
   const opaquePages = [];
   const cutoutPages = [];
@@ -61,6 +61,7 @@ export function createSignAtlasBatcher(ctx) {
     const mat = new THREE.MeshStandardMaterial({
       map: tex,
       alphaTest: isCutout ? 0.18 : 0,
+      alphaToCoverage: Boolean(isCutout && (ctx.CFG?.msaa || 0) >= 2),
       side: THREE.DoubleSide,
       roughness: 0.34,
       metalness: 0.08,
@@ -81,6 +82,16 @@ export function createSignAtlasBatcher(ctx) {
         sh.fragmentShader = rep(sh.fragmentShader, '#include <common>', `#include <common>
           varying vec4 vSignGlow;
           varying vec2 vSignCtrl;`);
+        if (sh.fragmentShader.includes('#include <alphatest_fragment>')) {
+          sh.fragmentShader = rep(sh.fragmentShader, '#include <alphatest_fragment>', `#ifdef USE_ALPHATEST
+            #ifdef ALPHA_TO_COVERAGE
+              diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 0.001) + 0.5, 0.0, 1.0);
+              if (diffuseColor.a < 0.05) discard;
+            #else
+              if (diffuseColor.a < alphaTest) discard;
+            #endif
+          #endif`);
+        }
         sh.fragmentShader = rep(sh.fragmentShader, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           if (vSignCtrl.y > 1.5) {
             totalEmissiveRadiance += diffuseColor.rgb * vSignGlow.rgb * vSignGlow.w * mix(0.06, 1.55, smoothstep(0.04, 0.65, max(uNight, uStormDark * 0.90)));

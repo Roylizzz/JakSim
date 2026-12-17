@@ -197,7 +197,7 @@ vec4 cloud(vec2 uv, float chord, int kind) {
   bool sheet = kind == 12 || kind == 16;
   vec3 flowOrigin = (kind == 11 || sheet) ? vPos : vCentre;
   if (kind == 14) flowOrigin.xz -= vPos.yz;
-  vec3 evolution = kind == 11 ? vec3(0., -.032 * clock, 0.) : vec3(0., -.21 * clock, .07 * clock);
+  vec3 evolution = kind == 11 ? vec3(0.0) : vec3(0., -.21 * clock, .07 * clock);
   if (sheet) evolution = vec3(0., -.078 * clock, .025 * clock);
   mat3 basis = transpose(mat3(viewMatrix));
   vec3 local = basis * vec3(uv, 0.0);

@@ -1,3 +1,4 @@
+import { PENANG_ID, penangSite, penangPalette } from './penang-sirih.js';
 import { buildKacangXI } from './kebon-kacang-xi.js';
 import { buildWave3Hotel } from './thamrin-seven-hotels.js';
 import { buildAone } from './wahid-hasyim-hotels-26.js';
@@ -30,6 +31,7 @@ export function initSabang(ctx) {
   };
   const additional = {...archive, silver:archive.metal, deck:wood, light:archive.letters};
   for (const [id, d] of Object.entries(SB.MIDRISE)) addDet(id, b => {
+    if(id===PENANG_ID)return penangSite(ctx,b,penangPalette(ctx,KIT,civicKit(ctx)));
     if(id==='w495324488')return buildTamarin(ctx,b,archive);
     if(id==='w48031280')return buildHorison(ctx,b,archive);
     if(id==='w483587466')return buildAloft(ctx,b,additional);

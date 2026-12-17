@@ -36,9 +36,21 @@ const MATERIAL = Object.freeze({
     matSootExt: .11, matPhaseG: .42, matWetDark: .2, matThermalBounce: 1.15,
   }),
   alien_vortex: Object.freeze({
-    matHot: '#ffd1eb', matWarm: '#e01b5d', matBody: '#7a1938', matAsh: '#42162d', matSoil: '#2b0e1e', matSoot: '#1a0612',
-    matGlow: 4.5, matGlowTau: 30, matHeat: .85, matAtmos: .35, matMottle: .55, matCoolTau: 40,
-    matSootExt: .095, matPhaseG: .62, matWetDark: .08, matThermalBounce: 1.35,
+    matHot: '#ffd1eb', matWarm: '#e01b5d', matBody: '#8f8b85', matAsh: '#7d7870', matSoil: '#695c4e', matSoot: '#221c20',
+    matGlow: 3.6, matGlowTau: 24, matHeat: .65, matAtmos: .58, matMottle: .44, matCoolTau: 24,
+    matSootExt: .068, matPhaseG: .48, matWetDark: .32, matThermalBounce: 1.25,
+  }),
+  // Rift Phase 3-4 hollow decompression: shaded on the exact meteor/nuclear raymarch path (zero fire glow).
+  // Dense pulverized concrete grey with dark absorbing soot in rolling undersides, cooling into pale mineral ash.
+  rift_aftermath: Object.freeze({
+    matHot: '#d6d2cc', matWarm: '#aba6a0', matBody: '#7b7874', matAsh: '#c7c9cc', matSoil: '#5b5651', matSoot: '#211f22',
+    matGlow: 0, matGlowTau: 1, matHeat: .18, matAtmos: .54, matMottle: .44, matCoolTau: 11,
+    matSootExt: .074, matPhaseG: .48, matWetDark: .38, matThermalBounce: 0,
+  }),
+  stride: Object.freeze({
+    matHot: '#d8d3ca', matWarm: '#b5afa6', matBody: '#969087', matAsh: '#7d7870', matSoil: '#695c4e', matSoot: '#252324',
+    matGlow: 0, matGlowTau: 1, matHeat: .12, matAtmos: .58, matMottle: .42, matCoolTau: 8,
+    matSootExt: .055, matPhaseG: .46, matWetDark: .42, matThermalBounce: .22,
   }),
 });
 export const DUST_MATERIAL_DEFAULTS = MATERIAL;
@@ -47,7 +59,9 @@ export const materialKind = size => size === 'localized' || size === 'regional' 
   : size === 'kecil' || size === 'besar' || size === 'raksasa' ? 'meteor'
   : size === 'crustal' || size === 'intraslab' || size === 'megathrust' || size === 'earthquake' ? 'earthquake'
   : size === 'fire' ? 'fire'
-  : size === 'alien' || size === 'alien_vortex' ? 'alien_vortex' : null;
+  : size === 'alien' || size === 'alien_vortex' ? 'alien_vortex'
+  : size === 'rift_aftermath' ? 'rift_aftermath'
+  : size === 'stride' ? 'stride' : null;
 export const isHexColour = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 
 // Linear RGB of a hex colour into out (Vector4-like), w left as given.

@@ -4,6 +4,8 @@ import { initAviation } from './aviation.js';
 import { craterUniforms } from '../disaster/crater-shader.js';
 import { FOUNTAIN_PUMP_GLSL } from '../disaster/fountain-basins.js';
 
+import { createPemudaStreams } from './monument-pool-streams.js';
+
 export function initCloudsAviationPrecip(ctx) {
   const {
     GLSL_COMMON, JET_ARR, JET_SPEC, MOBILE, PL, R, REC, SLAB_CLIP, SX0, SX1, SZ0, SZ1, T3, U, _pedY, _xA, beamGeo, colorize, fillAttr, inView, patch, pick, pts2, rainAtSafe, rr, scene, toXZ, vehMat
@@ -534,6 +536,8 @@ const splMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, 
     gl_FragColor = vec4(col, ring * min(vLocR, 1.2) * mix(0.55, 0.88, uCel)); }` });
 const splash = new THREE.Mesh(splGeo, splMat); splash.frustumCulled = false; splash.layers.set(1); splash.visible = false; scene.add(splash);
 const REAL_JETS = [];
+const pemudaStreams=createPemudaStreams(ctx);
+if(pemudaStreams) scene.add(pemudaStreams);
 // Fountain pumps run off the grid: inside a disaster blackout the jets die.
 for (const [cx, cz, ring, JN0, y0, hBoost = 1.0] of JET_SPEC) { const JN = Math.round(JN0 * 2.2);
   const jg = new THREE.InstancedBufferGeometry(); jg.copy(new THREE.IcosahedronGeometry(Math.max(0.075, ring * 0.0055), 0)); /* tetesan kecil, direntang searah kecepatan di shader → terbaca pancaran air, bukan gumpal kapas */

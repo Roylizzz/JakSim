@@ -976,7 +976,7 @@ function setEventMode(v) {
   CITY_SCHED.eventMode = String(v || 'none');
   if (CITY_SCHED.eventMode === 'ramadan') { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 17.0; timeEl.value = ENV.hour; }
   else if (CITY_SCHED.eventMode === 'lebaran' && (ENV.hour < 6.0 || ENV.hour > 9.0)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 7.25; timeEl.value = ENV.hour; }
-  else if ((CITY_SCHED.eventMode === 'gbk_match' || CITY_SCHED.eventMode === 'gbk_concert') && (ENV.hour < 16.5 || ENV.hour > 22.5)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 18.25; timeEl.value = ENV.hour; }
+  else if (CITY_SCHED.eventMode === 'gbk_match' || CITY_SCHED.eventMode === 'gbk_concert') { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 8.5; timeEl.value = ENV.hour; }
   else if (CITY_SCHED.eventMode === 'sat_nightlife' && (ENV.hour > 3.0 && ENV.hour < 19.0)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 20.5; timeEl.value = ENV.hour; }
   CITY_SCHED.update(ENV.hour);
   ctx.bldgOccGpu?.markDirty?.();
@@ -1054,7 +1054,7 @@ const phaseCondOf = h => {
   if (ev === 'ramadan' && h >= 16.2 && h < 19.5) return { key: 'jumat', title: 'Ngabuburit & Buka Puasa' };
   if (ev === 'ramadan' && h >= 19.5 && h < 21.2) return { key: 'jumat', title: 'Tarawih' };
   if (ev === 'lebaran' && h >= 6.0 && h < 8.8) return { key: 'jumat', title: 'Shalat Idul Fitri' };
-  if (ev === 'gbk_match' && h >= 16.5 && h < 23.0) return { key: 'rush', title: 'GBK Match Surge' };
+  if (ev === 'gbk_match' && ((h >= 6.0 && h < 12.0) || (h >= 16.5 && h < 23.0))) return { key: 'rush', title: 'GBK Event Surge' };
   if (ev === 'sat_nightlife' && (h >= 19.5 || h < 2.5)) return { key: 'rush', title: 'Jakarta Nightlife' };
   if (CITY_SCHED.dayMode === 2 && h >= 6.0 && h < 10.0) return { key: 'cfd', title: 'Car Free Day (CFD)' };
   if (wd && h >= 7.0 && h < 9.25) return { key: 'rush', title: 'Morning rush hour' };

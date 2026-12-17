@@ -5,6 +5,10 @@ import {
 } from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { advanceLastWave } from './meteor-dust.js';
+import { craterUniforms, VOID_SINK_VERT_GLSL, VOID_SINK_FRAG_GLSL } from './crater-shader.js';
+import { evalAnomalySDF } from './alien-vortex.js';
+import { ALIEN_TUNING, evalGravityKinematics } from './alien-tuning.js';
+import { sweptHitAnomaly } from './ffd-mesh.js';
 import { rng } from './random.js';
 
 const UP = new Vector3(0, 1, 0);
@@ -40,11 +44,43 @@ function fracture(seed, bite) {
 function createBatches(ctx, scope, capacity) {
   const color = new Color(), matrix = new Matrix4(), pos = new Vector3(), rot = new Quaternion();
   const batches = [];
-  // Moving pieces inside the bowl must not inherit the static city's crater cut.
+  const voidU = craterUniforms(ctx);
+  function bindVoidSink(mat, key) {
+    mat.customProgramCacheKey = () => key;
+    mat.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, voidU);
+      sh.vertexShader = VOID_SINK_VERT_GLSL + 'varying vec3 vDebrisW;\n' + sh.vertexShader.replace('#include <project_vertex>', `
+        #include <project_vertex>
+        vec4 _dw = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          vec4 _dc = modelMatrix * vec4(instanceMatrix[3].xyz, 1.0);
+          float _dr = max(0.8, (length(instanceMatrix[0].xyz) + length(instanceMatrix[1].xyz)) * 0.45);
+          _dw = instanceMatrix * _dw;
+        #else
+          vec4 _dc = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          float _dr = 1.5;
+        #endif
+        _dw = modelMatrix * _dw;
+        if (uVoidCount > 0 && uVoidCfg.x > 0.5 && uVoidCfg.w > 0.001) {
+          _dw.xyz = voidTidalDeform(_dw.xyz, _dc.xyz, _dr, 1.0);
+          mvPosition = viewMatrix * _dw;
+          gl_Position = projectionMatrix * mvPosition;
+        }
+        vDebrisW = _dw.xyz;
+      `);
+      sh.fragmentShader = VOID_SINK_FRAG_GLSL + 'varying vec3 vDebrisW;\n' + sh.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, `$&
+        if (inVoidDome(vDebrisW) || outOfSlab(vDebrisW)) discard;
+      `);
+    };
+  }
+  // Moving pieces inside the bowl must not inherit the static city's crater cut,
+  // but DO stretch and clip cleanly as they intersect an active Alien void dome.
   const depth = scope.trackMaterial(new MeshDepthMaterial({ depthPacking: RGBADepthPacking }));
+  bindVoidSink(depth, 'disaster-debris-depth');
   function batch(seed, bite, roughness, metalness) {
-    const mesh = new InstancedMesh(scope.trackGeometry(fracture(seed, bite)),
-      scope.trackMaterial(new MeshStandardMaterial({ roughness, metalness })), capacity);
+    const mat = scope.trackMaterial(new MeshStandardMaterial({ roughness, metalness }));
+    bindVoidSink(mat, `disaster-debris-${seed}`);
+    const mesh = new InstancedMesh(scope.trackGeometry(fracture(seed, bite)), mat, capacity);
     mesh.name = `disaster-debris-${seed}`;
     mesh.customDepthMaterial = depth;
     mesh.userData.dyn = true;
@@ -103,6 +139,12 @@ function createBatches(ctx, scope, capacity) {
       b.tinted = false;
     }
   }
+  function hide(p) {
+    if (p.pose) { p.pose.hide?.(); return; }
+    matrix.makeScale(0, 0, 0);
+    p.batch.mesh.setMatrixAt(p.index, matrix);
+    p.batch.first = Math.min(p.batch.first, p.index);
+  }
   function clear() {
     for (const b of batches) {
       b.mesh.count = 0;
@@ -111,7 +153,7 @@ function createBatches(ctx, scope, capacity) {
       b.mesh.visible = b.tinted = false;
     }
   }
-  return { attach, write, moveY, flush, clear };
+  return { attach, write, moveY, hide, flush, clear };
 }
 
 // Only keep tiles under live rigid bodies. Rapier heightfields are column-major (z varies first).
@@ -162,6 +204,16 @@ function nearImpact(impacts, x, z) {
   }
   return false;
 }
+function nearGravityWell(wells, x, z) {
+  if (!wells?.length) return false;
+  for (let i = 0; i < wells.length; i++) {
+    const w = wells[i];
+    if (!w.active) continue;
+    const r = w.pullRadius || 180;
+    if ((w.x - x) ** 2 + (w.z - z) ** 2 <= r * r) return true;
+  }
+  return false;
+}
 
 // Vertical projection of the three rotated half axes, including during the last half-turn.
 function halfHeight({ rot: { x, y, z, w }, scale }) {
@@ -200,7 +252,8 @@ export async function createDebris(ctx, sim, opts = {}) {
   let R = lazyPhysics ? null : await (engine ??= loadPhysics());
   const scope = ctx.resources.createScope('disaster-debris');
   const lite = ctx.CFG?.mobileLite;
-  const rigidLimit = lite ? 12 : 32, activeLimit = lite ? 128 : 384, capacity = lite ? 1024 : 3072;
+  const rigidLimit = lite ? 32 : 96, activeLimit = lite ? 192 : 640, capacity = lite ? 1024 : 3072;
+  const poseReserve = lite ? 40 : 128, rigidPoseReserve = lite ? 6 : 16;
   const sweeps = [];
   const active = [], supports = [], slots = [], joints = [], settled = sim.ledger.debris;
   const draw = createBatches(ctx, scope, capacity);
@@ -231,14 +284,20 @@ export async function createDebris(ctx, sim, opts = {}) {
   }
   if (R) createWorld();
 
+  const inSlab = (x, z) => (sim.inside ? sim.inside(x, z) : true);
+  const slabGroundY = (x, z) => (inSlab(x, z) ? ctx.getGroundY(x, z) : -120);
+
   function spawn(src) {
     if (scope.disposed) return false;
     const { x, y, z, sx, sy, sz, vx, vy, vz, color, material, seed, angle = 0, entityId } = src;
+    if (!inSlab(x, z)) { dropped++; return false; }
     // A full solver retires its least visible piece (a sliding or small loose
     // fragment) to the ground before it refuses a larger one: a thrown kiosk
     // or roof sheet outranks the fortieth pebble of the same shower.
-    if (active.length >= activeLimit && Number.isFinite(sx + sy + sz)) retire(Math.hypot(sx, sy, sz) * .5, !!src.pose);
-    if (active.length >= activeLimit || active.length + settled.length >= capacity ||
+    // Dedicated additive slice for streamed props & promoted vehicles so saturated rubble showers cannot starve them.
+    const slotCap = src.pose ? (activeLimit + poseReserve) : activeLimit;
+    if (active.length >= slotCap && Number.isFinite(sx + sy + sz)) retire(Math.hypot(sx, sy, sz) * .5, !!src.pose);
+    if (active.length >= slotCap || active.length + settled.length >= capacity ||
         ![x, y, z, sx, sy, sz, vx, vy, vz, color, seed, angle].every(Number.isFinite) ||
         Math.min(sx, sy, sz) <= 0 || Math.max(sx, sy, sz) > 100 ||
         Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) > 1e5 ||
@@ -264,10 +323,13 @@ export async function createDebris(ctx, sim, opts = {}) {
       color, material, seed, entityId, sheet: src.sheet, hostFid: src.hostFid, chainDepth: src.chainDepth ?? 0, born: sim.time, sliding: false,
       friction: metal ? .48 : .8, restitution: metal ? .23 : .12, body: null,
     };
-    // Keep room for articulated screens in the first shower of gravel.
+    // Dedicated additive rigid headroom for streamed props & near-rift vehicles (keeps rigidLimit exact for rubble tests).
     const gravel = material === 'rock' || material === 'asphalt';
-    const solid = sx*sy*sz >= .22 && thickness >= .12 && nearImpact(sim.ledger.impacts,x,z);
-    if (R && world && rigid < rigidLimit-(gravel ? 5 : 0) && p.radius < 12 && (solid || src.panel)) {
+    const isHero = !!(src.pose || src.preferRigid);
+    const inWell = nearGravityWell(sim.gravityWells, x, z);
+    const solid = sx*sy*sz >= .22 && thickness >= .12 && (nearImpact(sim.ledger.impacts,x,z) || inWell);
+    const effRigidCap = isHero ? (rigidLimit + rigidPoseReserve) : (rigidLimit - (gravel ? 5 : 0));
+    if (R && world && rigid < effRigidCap && p.radius < 12 && (solid || isHero || src.panel)) {
       const desc = R.RigidBodyDesc.dynamic().setTranslation(x, pos.y, z).setRotation(rot)
         .setLinvel(vx, vy, vz).setAngvel(spin.clone().multiplyScalar(p.omega))
         .setLinearDamping(.09).setAngularDamping(.38).setCanSleep(true).setCcdEnabled(true);
@@ -313,15 +375,28 @@ export async function createDebris(ctx, sim, opts = {}) {
     }
     if (best < 0 || (!posed && score >= radius)) return;
     const p = active[best];
-    p.pos.y = ctx.getGroundY(p.pos.x, p.pos.z) + Math.min(p.scale.x, p.scale.y, p.scale.z) * .5;
-    p.rot.copy(p.rest);
-    settle(p);
+    if (!inSlab(p.pos.x, p.pos.z)) {
+      draw.hide(p);
+    } else {
+      p.pos.y = ctx.getGroundY(p.pos.x, p.pos.z) + Math.min(p.scale.x, p.scale.y, p.scale.z) * .5;
+      p.rot.copy(p.rest);
+      settle(p);
+    }
     active[best] = active[active.length - 1];
     active.pop();
     retired++;
   }
   function settle(p) {
     const { x, y, z } = p.pos;
+    if (!inSlab(x, z)) {
+      if (p.body && world) {
+        world.removeRigidBody(p.body);
+        p.body = null;
+        rigid--;
+      }
+      draw.hide(p);
+      return;
+    }
     const m = bounds.compose(p.pos, p.rot, p.scale).elements;
     // Obstruction tests use world-space extents, not the local dimensions of a tumbling slab.
     const sx = Math.abs(m[0]) + Math.abs(m[4]) + Math.abs(m[8]);
@@ -332,6 +407,7 @@ export async function createDebris(ctx, sim, opts = {}) {
     const slot = { pose: p.pose, batch: p.batch, index: p.index, ground: ctx.getGroundY(x, z), body: p.body };
     slots.push(slot);
     draw.write(p, 1);
+    p.pose?.onSettle?.();
     if (!p.body || !R || !world) return;
     rigid--;
     p.body.setBodyType(R.RigidBodyType.Fixed, false);
@@ -339,8 +415,10 @@ export async function createDebris(ctx, sim, opts = {}) {
     supports.push(slot);
     if (supports.length > rigidLimit * 3) {
       const old = supports.shift();
-      world.removeRigidBody(old.body);
-      old.body = null;
+      if (old?.body && world) {
+        try { world.removeRigidBody(old.body); } catch {}
+        old.body = null;
+      }
     }
   }
 
@@ -365,23 +443,31 @@ export async function createDebris(ctx, sim, opts = {}) {
       const heading = Math.atan2(e.vz || 0, e.vx || 0);
       for (let i = 0; i < count; i++) {
         const a = i * 2.39996 + random() * .38;
-        const dx = Math.cos(a), dz = Math.sin(a), dist = e.crater * (.56 + random() * .38);
+        const isImplode = !!e.implode;
+        const dx = Math.cos(a), dz = Math.sin(a);
+        const dist = e.crater * (isImplode ? (.65 + random() * 1.15) : (.56 + random() * .38));
         const x = e.x + dx * dist, z = e.z + dz * dist;
-        if (sim.terrain?.waterAt?.(x, z)) continue;
+        if (!inSlab(x, z) || sim.terrain?.waterAt?.(x, z)) continue;
         // Small fast gravel fans past the slower, heavier rim blocks.
         const grade = random() ** 3;
         const span = .09 + grade * .36 * Math.sqrt(e.crater);
         const align = Math.cos(a - heading);
-        const bias = isMeteor
+        const bias = isMeteor && !isImplode
           ? Math.max(.46, 1 + .85 * skew * align + .16 * skew * (1 - 2 * align * align))
           : 1;
         const speed = launch * (isMeteor ? (1.72 - .88 * grade) : (1.5 - .85 * grade)) * (.72 + .6 * random()) * bias;
-        const vy = isMeteor
+        const vy = isImplode
+          ? speed * (.45 + .55 * random())
+          : isMeteor
           ? speed * (.82 + .36 * random())
           : launch * (.65 + random() * .95);
+        const sw = (e.spinSign ?? 1) * (ALIEN_TUNING.activeSwirl || 0);
+        const radK = isImplode ? (1.0 / Math.hypot(1.0, sw)) : 1.0;
+        const lvX = isImplode ? (-dx - dz * sw) * radK * speed : dx * speed;
+        const lvZ = isImplode ? (-dz + dx * sw) * radK * speed : dz * speed;
         const asphalt = ctx.roadIntel?.isOnGroundCarriageway(x, z, .5);
         if (!spawn({ x, y: ctx.getGroundY(x,z) + span, z, sx: span, sy: span * (asphalt ? .16 : .43),
-          sz: span * (.48 + random() * .45), angle: a, vx: dx * speed, vz: dz * speed,
+          sz: span * (.48 + random() * .45), angle: a, vx: lvX, vz: lvZ,
           vy, material: asphalt ? 'asphalt' : 'rock',
           color: asphalt ? 0x414041 : i % 2 ? 0x795241 : 0x534037, seed: random() * 4294967296 >>> 0 })) break;
       }
@@ -481,6 +567,84 @@ export async function createDebris(ctx, sim, opts = {}) {
     p.omega = Math.min(7, p.omega + k * dt * 9);
   }
 
+  // Live gravitational singularity force-field + coupled fluid drag entrainment:
+  // pulls Rapier rigid bodies and ballistic debris inward along spirals and absorbs
+  // cleanly once centroids cross the exact dynamic SDF horizon (matching GPU clip).
+  let consumed = 0;
+  const _fluidVel = { vx: 0, vy: 0, vz: 0, active: false };
+  const _kin = {};
+  function applyGravityWells(dt) {
+    if (ALIEN_TUNING.dbgAttraction < 0.5) return;
+    const wells = sim.gravityWells;
+    if (!wells?.length || !active.length) return;
+    const clipOn = ALIEN_TUNING.dbgClip > 0.5;
+    for (let i = active.length - 1; i >= 0; i--) {
+      const p = active[i];
+      let swallow = false;
+      let swallowWell = null;
+      let pulled = false;
+      for (let wi = 0; wi < wells.length; wi++) {
+        const w = wells[wi];
+        if (!w.active || !(w.strength > 0.01)) continue;
+        const dH = Math.hypot(w.x - p.pos.x, w.z - p.pos.z);
+        if (dH > w.pullRadius) continue;
+        if (p.body && !pulled) {
+          if (p.body.isSleeping()) p.body.wakeUp();
+          p.body.linvel(p.speed);
+        }
+        const kin = evalGravityKinematics(p.pos.x, p.pos.y, p.pos.z, p.speed.x, p.speed.y, p.speed.z, w, 1.15, dt, _kin);
+        // Swept dynamic SDF horizon intersection (no tunneling at terminal speeds, no forced straggler wipe)
+        if (clipOn && sweptHitAnomaly(evalAnomalySDF, p.prev.x, p.prev.y, p.prev.z, p.pos.x, p.pos.y, p.pos.z, w, 0.02)) {
+          swallow = true;
+          swallowWell = w;
+          break;
+        }
+        pulled = true;
+        p.speed.x += kin.ax * dt;
+        p.speed.y += kin.ay * dt;
+        p.speed.z += kin.az * dt;
+        // Fluid-to-solid inward entrainment drag for lightweight fragments (only while active)
+        if (!kin.collapsing && ALIEN_TUNING.dbgFluid > 0.5 && sim.multiphysics?.evalFluidEntrainment) {
+          const fl = sim.multiphysics.evalFluidEntrainment(p.pos.x, p.pos.y, p.pos.z, _fluidVel);
+          if (fl.active) {
+            const dragK = Math.min(2.6, 0.85 / Math.max(0.35, p.radius));
+            p.speed.x += (fl.vx - p.speed.x) * dragK * dt;
+            p.speed.y += (fl.vy - p.speed.y) * dragK * 0.55 * dt;
+            p.speed.z += (fl.vz - p.speed.z) * dragK * dt;
+          }
+        }
+        const spd = p.speed.length();
+        if (spd > kin.maxSpeed) p.speed.multiplyScalar(kin.maxSpeed / spd);
+        if (clipOn && (dH < (w.Rx || 10) * (kin.collapsing ? 3.2 : 2.5) + spd * dt + (kin.collapsing ? 24 : 0)) &&
+            ((kin.collapsing && dH < Math.max((w.Rx || 4) * 1.15, 7.0)) ||
+             sweptHitAnomaly(evalAnomalySDF, p.pos.x, p.pos.y, p.pos.z, p.pos.x + p.speed.x * dt, p.pos.y + p.speed.y * dt, p.pos.z + p.speed.z * dt, w, 0.02))) {
+          swallow = true;
+          swallowWell = w;
+          break;
+        }
+        p.sliding = false;
+        p.omega = Math.min(10, p.omega + 3.2 * w.strength * dt);
+      }
+      if (swallow) {
+        swallowWell?.notifyGulp?.(Math.min(0.25, 0.04 + p.radius * 0.03));
+        if (p.body && world) {
+          world.removeRigidBody(p.body);
+          p.body = null;
+          rigid--;
+        }
+        if (p.pose?.hide) p.pose.hide(); else draw.hide(p);
+        active[i] = active[active.length - 1];
+        active.pop();
+        consumed++;
+        continue;
+      }
+      if (pulled && p.body) {
+        p.body.setLinvel(p.speed, true);
+        p.body.setAngvel(turnAxis.copy(p.spin).multiplyScalar(p.omega), true);
+      }
+    }
+  }
+
   function step(dt) {
     for (let i=sweeps.length-1; i>=0; i--) {
       const w = sweeps[i];
@@ -488,19 +652,24 @@ export async function createDebris(ctx, sim, opts = {}) {
       kick(w,true,dt);
       if (sim.time-w.e.time >= surgeTime(w.e)+1.25) sweeps.splice(i,1);
     }
-    if (!active.length || !(dt > 0)) return;
+    const mpStats = sim.multiphysics?.stats?.();
+    const hasExternalBodies = (mpStats?.heroSlabs || 0) > 0 || (mpStats?.legProxyUnits || 0) > 0 || !!sim.lattice?.hasDynamicBodies?.();
+    if ((!active.length && !hasExternalBodies) || !(dt > 0)) return;
+    if (active.length) applyGravityWells(dt);
+    if (!active.length && !hasExternalBodies) return;
     for (let i=joints.length-1; i>=0; i--) {
       const {joint,a,b,until} = joints[i];
       if (sim.time < until && !a.contacts && !b.contacts) continue;
       if (joint.isValid()) world.removeImpulseJoint(joint,true);
       joints.splice(i,1);
     }
-    if (rigid && world && terrain) {
+    if ((rigid || hasExternalBodies) && world && terrain) {
       for (const p of active) if (p.body) terrain.cover(p);
       terrain.prune();
       world.timestep = dt;
       world.step();
     }
+    if (!active.length) return;
     for (let i = active.length - 1; i >= 0; i--) {
       const p = active[i];
       p.prev.copy(p.pos);
@@ -512,10 +681,20 @@ export async function createDebris(ctx, sim, opts = {}) {
         deflect(p);
         if (!p.body.isSleeping() || !supported(p)) {
           if (p.body.isSleeping()) p.body.wakeUp();
-          const floor = ctx.getGroundY(p.pos.x, p.pos.z);
-          if (p.pos.y < floor - p.radius) {
-            p.pos.y = floor + p.radius;
-            p.body.setTranslation(p.pos, true);
+          if (!inSlab(p.pos.x, p.pos.z)) {
+            world.removeRigidBody(p.body);
+            p.body = null;
+            rigid--;
+            draw.hide(p);
+            active[i] = active[active.length - 1];
+            active.pop();
+            continue;
+          } else {
+            const floor = ctx.getGroundY(p.pos.x, p.pos.z);
+            if (p.pos.y < floor - p.radius) {
+              p.pos.y = floor + p.radius;
+              p.body.setTranslation(p.pos, true);
+            }
           }
           // A long slide or unstable stack must not monopolise a solver slot.
           if (sim.time - p.born > 15) {
@@ -528,7 +707,13 @@ export async function createDebris(ctx, sim, opts = {}) {
           continue;
         }
         slept++;
-      } else if (!ballistic(p, dt, ctx.getGroundY, turn)) {
+      } else if (!ballistic(p, dt, slabGroundY, turn)) {
+        if (!inSlab(p.pos.x, p.pos.z)) {
+          draw.hide(p);
+          active[i] = active[active.length - 1];
+          active.pop();
+          continue;
+        }
         deflect(p);
         continue;
       }
@@ -545,7 +730,7 @@ export async function createDebris(ctx, sim, opts = {}) {
   }
   function clear() {
     sweeps.length = active.length = supports.length = slots.length = joints.length = settled.length = 0;
-    rigid = dropped = slept = demoted = retired = 0;
+    rigid = dropped = slept = demoted = retired = consumed = 0;
     draw.clear();
     if (world) { world.free(); world = null; }
     terrain?.tiles.clear();
@@ -560,9 +745,49 @@ export async function createDebris(ctx, sim, opts = {}) {
   function stats() {
     return {
       active: active.length, joints: joints.length, rigid, analytic: active.length - rigid, settled: settled.length,
-      slept, dropped, demoted, retired, supports: supports.length, tiles: terrain?.tiles.size || 0, rigidLimit, activeLimit, capacity,
+      slept, dropped, demoted, retired, consumed, supports: supports.length, tiles: terrain?.tiles.size || 0, rigidLimit, activeLimit, poseReserve, capacity,
       physicsReady: !!(R && world),
     };
   }
-  return { spawn, panels, step, render, impact, reset, ensurePhysics, dispose: scope.dispose, stats };
+  function onRiftPinchOff(info) {
+    if (!info || !(info.clearR > 0)) return;
+    const { x: cx, z: cz, clearR: r } = info;
+    const r2 = r * r, airR2 = (r * 1.6) * (r * 1.6);
+    let hid = false;
+    for (let i = active.length - 1; i >= 0; i--) {
+      const p = active[i];
+      const d2 = (p.pos.x - cx) ** 2 + (p.pos.z - cz) ** 2;
+      const airborne = p.pos.y > (ctx.getGroundY?.(p.pos.x, p.pos.z) ?? 0) + 2.0;
+      if (d2 > r2 && !(airborne && d2 <= airR2)) continue;
+      if (p.body && world) {
+        world.removeRigidBody(p.body);
+        p.body = null;
+        rigid--;
+      }
+      if (p.pose?.hide) p.pose.hide(); else draw.hide(p);
+      active[i] = active[active.length - 1];
+      active.pop();
+      consumed++;
+      hid = true;
+    }
+    for (let i = settled.length - 1; i >= 0; i--) {
+      const s = settled[i], sl = slots[i];
+      if (!s || (s.x - cx) ** 2 + (s.z - cz) ** 2 > r2) continue;
+      if (sl?.body && world) {
+        try { world.removeRigidBody(sl.body); } catch {}
+        sl.body = null;
+      }
+      if (sl?.pose?.hide) sl.pose.hide(); else if (sl?.batch) draw.hide(sl);
+      settled[i] = settled[settled.length - 1]; settled.pop();
+      slots[i] = slots[slots.length - 1]; slots.pop();
+      consumed++;
+      hid = true;
+    }
+    for (let i = supports.length - 1; i >= 0; i--) {
+      if (!supports[i]?.body) supports.splice(i, 1);
+    }
+    if (hid) draw.flush();
+  }
+
+  return { spawn, panels, step, render, impact, onRiftPinchOff, reset, ensurePhysics, getPhysicsWorld: () => ({ R, world }), dispose: scope.dispose, stats };
 }

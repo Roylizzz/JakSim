@@ -5,6 +5,9 @@ import { hash, rng } from './random.js';
 import { STEP } from './meteor.js';
 import { meteorThermalRadius } from './energy.js';
 import { createLastWave, isMeteorRoll, lastWaveGain, lastWaveTime } from './meteor-dust.js';
+import { ALIEN_TUNING } from './alien-tuning.js';
+
+const riftPullGain = () => Math.max(0.45, Math.min(5.2, (ALIEN_TUNING.pullGMul ?? 6.0) * 0.55));
 
 // Gameplay thresholds, not surveyed root strengths. Trunk section and root
 // volume resist overturning; narrow crowns spill wind and palms flex.
@@ -42,7 +45,7 @@ function scatter(sim, record, spec, scale, wood) {
 
 export function createVegetation(ctx, sim) {
   const scope = ctx.resources.createScope('disaster-vegetation');
-  const wind = ctx.treeWind, trees = sim.ledger.trees, fronts = [], quakeShakes = [];
+  const wind = ctx.treeWind, trees = sim.ledger.trees, fronts = [], quakeShakes = [], pulledTrees = [];
   let settleAt = 0, recoverAt = 0, emitted = 0;
   // Trees already set alight, per strike: a tree catches once, standing or down.
   const lit = new Set();
@@ -74,7 +77,7 @@ export function createVegetation(ctx, sim) {
   // effects.igniteFuel so parks and tree-lined boulevards burn as brush and
   // canopy fires). The zone is the one the GPU browns foliage in.
   function ignite(e, front, id, x, z, y, height, spec, scale, fallen, distance) {
-    if (e.water || front.quake || (e.secondary && !e.nuclear) || !sim.effects?.igniteFuel) return;
+    if (e.water || e.implode || front.quake || (e.secondary && !e.nuclear) || !sim.effects?.igniteFuel) return;
     const key = `${e.id}/${id}`;
     if (lit.has(key)) return;
     const sE = e.nuclear ? (e.regional ? 1 : .65) : Math.min(1, Math.max(0, ((e.crater || 19) - 19) / 83));
@@ -152,24 +155,42 @@ export function createVegetation(ctx, sim) {
     const roof = base > 1;
     const ground = ctx.terrain.getBaseY(x, z);
     const drop = roof ? 0 : Math.min(0, ctx.getGroundY(x, z) - ground);
+    const riftPullR = Math.max((e.domeRx || e.crater || 44) * 2.82, e.reach * 0.72);
+    const riftPullZone = !!(e.implode && !e.emergenceOnly && distance <= riftPullR);
+    if (old?.absorbed) return;
     if (old?.fallen) {
+      if (riftPullZone && !old.riftPulled) {
+        const len = distance || 1;
+        old.dx = distance ? -(x - e.x) / len : -1;
+        old.dz = distance ? -(z - e.z) / len : 0;
+        old.riftPulled = true;
+        old.obstacle = null;
+        const speedTag = (0.72 + (ctx.hj(x * 1.3, z * 0.9) || 0.25) * 0.56) * riftPullGain();
+        wind.pulse(batch, slot, old.dx * speedTag, old.dz * speedTag, sim.time, -1000.0 - Math.min(3500, Math.round(distance)));
+        pulledTrees.push({ record: old, batch, slot, speedTag, d0: Math.max(1, distance), time: sim.time, clearR: riftPullR });
+        settleAt = Math.max(settleAt, sim.time + 1.2);
+        return;
+      }
       if (drop < old.drop) {
         old.drop = drop;
-        wind.pulse(batch, slot, old.dx, old.dz, old.time, drop - 1);
+        if (!old.riftPulled) wind.pulse(batch, slot, old.dx, old.dz, old.time, drop - 1);
         settleAt = Math.max(settleAt, sim.time);
       }
       return;
     }
     // Residual wind moves crowns outside the structural damage radius.
     const gust = front.quake || e.secondary ? 0 : e.strength * Math.sqrt(Math.max(0, 1 - distance / (1.22 * e.reach)));
-    if (pressure < .025 && gust < .04 && drop > -.2) return;
+    if (!riftPullZone && pressure < .025 && gust < .04 && drop > -.2) return;
     const spec = ctx.SPEC[sp], park = wind.isPark(x, z);
     const scale = computeTreeInstanceScale(src, ctx.hj(x, z), shr, park);
     const response = treeResponse(spec, pressure, scale, roof, ctx.hj(x + 3, z), !!old);
-    const fallen = response.fallen || drop < -.2, broken = response.broken || !!old;
+    const fallen = response.fallen || drop < -.2 || riftPullZone, broken = response.broken || !!old;
     const radial = distance || Math.hypot(e.vx || 0, e.vz || 0);
     let dx = distance ? (x - e.x) / distance : radial ? e.vx / radial : 1;
     let dz = distance ? (z - e.z) / distance : radial ? e.vz / radial : 0;
+    if (e.implode) {
+      dx = -dx; dz = -dz;
+    }
     if (front.roll) {
       const hv = Math.hypot(e.vx || 0, e.vz || 0), v3 = Math.hypot(e.vx || 0, e.vy || 0, e.vz || 0);
       if (hv > 1e-3 && v3 > 0) {
@@ -187,7 +208,12 @@ export function createVegetation(ctx, sim) {
     const prev = batch.attr;
     if (!fallen && !broken && prev && time - prev.getZ(slot) < 1.25 &&
         Math.hypot(prev.getX(slot), prev.getY(slot)) > force) return;
-    wind.pulse(batch, slot, dx * force, dz * force, time, fallen ? drop - 1 : broken ? 2 : 1);
+    const speedTag = riftPullZone ? (0.72 + (ctx.hj(x * 1.3, z * 0.9) || 0.25) * 0.56) * riftPullGain() : 1;
+    if (riftPullZone) {
+      wind.pulse(batch, slot, dx * speedTag, dz * speedTag, time, -1000.0 - Math.min(3500, Math.round(distance)));
+    } else {
+      wind.pulse(batch, slot, dx * force, dz * force, time, fallen ? drop - 1 : broken ? 2 : 1);
+    }
     // A zoom-triggered bake can freeze an elastic bend. Recast after recovery.
     if (!fallen) recoverAt = Math.max(recoverAt, time + 4.2);
     if (fallen || broken) settleAt = Math.max(settleAt, time + 1.2);
@@ -198,9 +224,12 @@ export function createVegetation(ctx, sim) {
     }
     const record = { id, x, z, y: roof ? base : ground + base, species: spec.name, height,
       fallen, broken: true, drop, time, pressure, dx, dz, seed: hash(`${e.seed}/${id}`),
-      roof, trunkRadius: Math.max(0.18, spec.r * scale), obstacle: null };
+      roof, trunkRadius: Math.max(0.18, spec.r * scale), obstacle: null, riftPulled: riftPullZone };
     trees.set(id, record);
-    if (fallen) registerTreeObstacle(record, roof, record.trunkRadius);
+    if (fallen && !riftPullZone) registerTreeObstacle(record, roof, record.trunkRadius);
+    else if (riftPullZone) {
+      pulledTrees.push({ record, batch, slot, speedTag, d0: Math.max(1, distance), time, clearR: riftPullR });
+    }
 
     ignite(e, front, id, x, z, record.y, height, spec, scale, fallen, distance);
 
@@ -246,6 +275,45 @@ export function createVegetation(ctx, sim) {
   }
 
   function step() {
+    if (pulledTrees.length) {
+      const wells = sim.gravityWells;
+      for (let i = pulledTrees.length - 1; i >= 0; i--) {
+        const it = pulledTrees[i];
+        const rec = it.record;
+        let bestW = null, bestD = Infinity;
+        if (wells?.length) {
+          for (let wi = 0; wi < wells.length; wi++) {
+            const gw = wells[wi];
+            if (!gw.active || !(gw.strength > 0.01) || !(gw.Rx > 0.2)) continue;
+            const d = Math.hypot(gw.x - rec.x, gw.z - rec.z);
+            if (d < bestD) { bestD = d; bestW = gw; }
+          }
+        }
+        const age = Math.max(0, sim.time - it.time);
+        if (bestW) {
+          const d0 = Math.max(1, bestD);
+          const prog = Math.pow(age * it.speedTag * (0.96 + 76 / Math.max(14, d0)), 1.42);
+          if (prog >= 0.96 || d0 * (1 - prog) < bestW.Rx * 0.85) {
+            rec.absorbed = true;
+            wind.pulse(it.batch, it.slot, rec.dx, rec.dz, sim.time, -9000.0);
+            bestW.notifyGulp?.(0.03);
+            pulledTrees.splice(i, 1);
+          }
+        } else {
+          const liveDrop = rec.roof ? 0 : Math.min(0, (ctx.getGroundY?.(rec.x, rec.z) ?? 0) - (ctx.terrain?.getBaseY?.(rec.x, rec.z) ?? 0));
+          if (rec.absorbed || age > 0.8 || liveDrop < -0.15 || (it.clearR > 0 && it.d0 <= it.clearR)) {
+            rec.absorbed = true;
+            wind.pulse(it.batch, it.slot, rec.dx, rec.dz, sim.time, -9000.0);
+          } else {
+            rec.riftPulled = false;
+            rec.drop = liveDrop;
+            wind.pulse(it.batch, it.slot, rec.dx * 0.8, rec.dz * 0.8, it.time, liveDrop - 1);
+            registerTreeObstacle(rec, rec.roof, rec.trunkRadius);
+          }
+          pulledTrees.splice(i, 1);
+        }
+      }
+    }
     for (let i = 0; i < fronts.length;) {
       const front = fronts[i], radius = front.quake ? sim.time : radiusAt(sim, front);
       while (front.next < (front.end ?? front.hits.length) && (front.hits[front.next].due ?? front.hits[front.next].distance) <= radius) {
@@ -265,9 +333,54 @@ export function createVegetation(ctx, sim) {
     }
   }
 
+  function onRiftPinchOff(info) {
+    if (!info || !(info.clearR > 0)) return;
+    const { x: cx, z: cz } = info;
+    const r = info.clearR * 1.02;
+    const r2 = r * r;
+    let cleared = 0;
+    for (let i = pulledTrees.length - 1; i >= 0; i--) {
+      const it = pulledTrees[i], rec = it.record;
+      if ((rec.x - cx) ** 2 + (rec.z - cz) ** 2 <= r2 * 1.44 || it.d0 <= r) {
+        rec.absorbed = true;
+        wind.pulse(it.batch, it.slot, rec.dx, rec.dz, sim.time, -9000.0);
+        pulledTrees.splice(i, 1);
+        cleared++;
+      }
+    }
+    for (const tile of ctx.TREE_TILES || []) {
+      if (tile.minX > cx + r || tile.maxX < cx - r || tile.minZ > cz + r || tile.maxZ < cz - r) continue;
+      for (const batch of tile.wind.values()) {
+        const slots = batch.slots;
+        for (let i = 0; i < slots.length; i += 2) {
+          const index = slots[i];
+          const tree = ctx.TREES?.[index];
+          if (!tree || wind.culled?.has?.(tree)) continue;
+          const dx = tree[0] - cx, dz = tree[1] - cz;
+          if (dx * dx + dz * dz > r2) continue;
+          const id = `tree:${index}`, old = trees.get(id);
+          if (old?.absorbed) continue;
+          const len = Math.hypot(dx, dz) || 1;
+          const rec = old || { id, x: tree[0], z: tree[1], y: tree[6] ?? 0, fallen: true, broken: true, drop: 0, time: sim.time, dx: -dx / len, dz: -dz / len, roof: (tree[6] ?? 0) > 1, trunkRadius: 0.3 };
+          rec.absorbed = true; rec.fallen = true; rec.riftPulled = true; rec.obstacle = null;
+          trees.set(id, rec);
+          wind.pulse(batch, i / 2, rec.dx, rec.dz, sim.time, -9000.0);
+          cleared++;
+        }
+      }
+    }
+    for (let i = fronts.length - 1; i >= 0; i--) {
+      const fe = fronts[i].event;
+      if (fe && ((info.id != null && fe.riftId === info.id) || (fe.implode && !fe.emergenceOnly && Math.hypot(fe.x - cx, fe.z - cz) <= 4))) {
+        fronts.splice(i, 1);
+      }
+    }
+    if (cleared) invalidate(true);
+  }
+
   function reset() {
     if (trees.size || settleAt || recoverAt) invalidate(true);
-    fronts.length = quakeShakes.length = settleAt = recoverAt = emitted = 0;
+    fronts.length = quakeShakes.length = pulledTrees.length = settleAt = recoverAt = emitted = 0;
     lit.clear();
     wind.reset();
   }
@@ -288,12 +401,17 @@ export function createVegetation(ctx, sim) {
       shake(q.src, q.at, first);
       replayed++;
     }
+    for (const cr of sim.clearedRifts || []) {
+      onRiftPinchOff({ id: cr.id, x: cr.x, z: cr.z, clearR: cr.r });
+      replayed++;
+    }
     return replayed;
   }
 
   wind.onGrowth = first => {
     for (const event of sim.ledger.impacts) impact(event, first);
     for (const q of quakeShakes) shake(q.src, q.at, first);
+    for (const cr of sim.clearedRifts || []) onRiftPinchOff({ id: cr.id, x: cr.x, z: cr.z, clearR: cr.r });
   };
   scope.trackCleanup(() => {
     wind.onGrowth = null;
@@ -324,7 +442,7 @@ export function createVegetation(ctx, sim) {
   }
 
   return {
-    impact, airburst, shake, step, reset, replayLateRegion,
+    impact, airburst, shake, onRiftPinchOff, step, reset, replayLateRegion,
     render(alpha = 0) { wind.clock.value = sim.time + alpha * STEP; },
     stats() {
       let fallen = 0;

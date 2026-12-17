@@ -33,7 +33,7 @@ export function impactEnergy(e) {
     wind: base * (.6 + .7 * s) * (wet ? .8 : 1), // blast wind momentum behind the front
     thermal: wet ? 0 : base * (.5 + .5 * s) * (.7 + .3 * steep),
     ejecta: base * (.5 + .8 * s) * (wet ? .4 : 1) * (.5 + .5 * steep),
-    travel: 1.9 + 3.6 * s ** .9,                 // seconds for the front to reach e.reach
+    travel: (e.implode && !e.emergenceOnly) ? Math.max(.18, Math.min(.55, (e.reach || 200) / 520)) : (1.9 + 3.6 * s ** .9),
   };
 }
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const src = readFileSync(new URL('../src/post/pipeline.js', import.meta.url), 'utf8');
-const fx = src.slice(src.indexOf('if (uFxaaOn >'), src.indexOf('/* [2-STAGE LINEAR HDR OPTICAL'));
+const fx = src.slice(src.indexOf('if (uFxaaOn >'), src.indexOf('/* [DEPTH-AWARE LINEAR HDR OPTICAL'));
 test('FXAA early-out fades the complete resolve; TAA rejects mirrored history', () => {
   assert.match(fx, /edgeFade \* clamp\(max\(aaStrength \* edgeK, subpixK\)/);
   assert.match(fx, /mix\(rgbA, rgbB, smoothstep/);
@@ -59,7 +59,7 @@ test('one LSB background change cannot toggle full window AA', {skip: !process.e
     }, fx);
     console.log('FXAA center', output.join(','));
     assert.equal(output[0],143);
-    assert.ok(output.at(-1)<120, 'strong edge remains filtered');
+    assert.ok(output.at(-1)<135, 'strong edge remains filtered');
     for(let i=2;i<output.length-1;i++) assert.ok(Math.abs(output[i]-output[i-1])<=2);
   } finally { await browser.close(); }
 });

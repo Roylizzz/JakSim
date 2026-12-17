@@ -1,7 +1,11 @@
+import { TC_SCHOOL_ID, buildTcSchoolExterior, buildTcPublicThresholds } from './thamrin-city-public-front.js';
 import { TC_FRONT_HOSTS, TC_NORTH_FORECOURT, addTcLandscape, addTcSouthEntrance, buildTcNorthArcade, buildTcOppositeHouse, buildThamrinCityWordmark } from './thamrin-city-arrival.js';
+import { TC_SOUTH_ROW, TC_ADJACENT } from './thamrin-city-parcel-plan.js';
+import { buildTcGroundShell, buildTcNorthParking, buildTcNeighbor, buildTcSite } from './thamrin-city-parcels.js';
 import { buildPullmanRearParking } from './pullman-rear-26.js';
 import { buildTheresia } from './theresia-campus.js';
 import { buildSarinahDeck, buildSarinahCanopy } from './theresia-north.js';
+import { buildTanjungKarang } from './tanjung-karang.js';
 import { buildAi, buildLiberty, buildSmart, buildSmartPorch, buildClay } from './dukuh-hotels.js';
 import { buildThamrinRuko } from './thamrin-ruko.js';
 import { buildMelatiStreet } from "./melati-street.js";
@@ -14,6 +18,7 @@ import { pointInRing, distToRingBoundary } from '../arch/tectonic-kernel.js';
 import { mkOfficialLogoMat, pickEdgeFacing } from './official-logos.js';
 import { buildOneTower, buildOneAnnex, joinIndonesiaOne } from './indonesia-one.js';
 import { buildBca, buildBcaArrival } from './menara-bca.js';
+import { computeBrandNightGainHex } from '../arch/material-roles.js';
 import { put3DText, put3DTextOnRing, put3DStandingSign, put3DTextOnArc, mk3DChannelMat } from './text-3d.js';
 import {
   putMiteredBasePlinth, putMiteredParapetCrown, putRecessedFacadeRing,
@@ -33,8 +38,8 @@ import {
 export const THAMRIN_CFD_SHOWCASE_CURATION = {
   w121706055: { n: 'Thamrin City Mall & Cosmo Park Rooftop', h: 38.5, st: 3, t: 'commercial', own: true, note: 'Thamrin City (JaCC, DP Architects / Airmas Asri): pusat belanja batik & grosir modern dengan fasad atrium lengkung utara, rotunda kaca biru NE & SE, huruf serif 3D merah ThamrinCity™, 3 menara lentera piramida emas, & komplek perumahan atap Cosmo Park (73 rumah klaster 2 lantai sesuai OSM, jalan lingkar ber-medali radial merah-krem, kolam laguna jembatan kayu, lapangan tenis utara-selatan & taman zig-zag!).' },
   w849812055: { n: 'Thamrin City · North Curved Skylight Arcade', h: 10.5, st: 3, t: 'commercial', own: true, note: 'Kanopi arkade skylight kaca hijau-biru melengkung di sepanjang drop-off utama utara Jl. H.M. Saleh Ishak.' },
-  w849812054: { n: 'Thamrin City · North Main Porte-Cochere', h: 7.0, st: 3, t: 'commercial', own: true, note: 'Porte-cochere lobi utama utara 5-bay berusuk beton putih + jembatan pejalan kaki beratap menuju halte drop-off Jl. H.M. Saleh Ishak.' },
-  w155106895: { n: 'SDN Kebon Kacang · Kompleks No. 48', h: 10.3, lv: 2, st: 3, t: 'school', own: true, note: 'Kompleks sekolah di seberang Thamrin City, Jl. Kebon Kacang Raya No. 48. Tapak publik dan atap sesuai peta serta citra udara; visi fasad diperkirakan.' },
+  w849812054: { n: 'Thamrin City · North Split-Level Arrival', h: 7.65, st: 3, t: 'roof', own: true, note: 'Porte-cochère putih dan dek masuk bertingkat dari foto fasad. Ukuran dan relasi ramp terhadap persil adalah interpretasi, bukan denah parkir pengelola.' },
+  w155106895: { n: 'SD Negeri Kebon Kacang 01', h: 10.0, lv: 2, st: 3, t: 'school', own: true, note: 'SDN Kebon Kacang 01 (NPSN 20104586), Jl. Kebon Kacang Raya No. 48. Identitas, papan dan dua lambang berdasarkan dokumentasi publik Juni 2026. Penempatan tampak interpretasi, bukan survei.' },
   w494044946: { n: 'Bangunan Sebelah Shalva · Kebon Kacang', h: 8.4, st: 3, own: true, note: 'Tapak terpisah di seberang pusat belanja; fungsi dan penyewa tidak diverifikasi.' },
   w494044938: { n: 'Bangunan M. Mashabi · Utara Thamrin City', h: 8.8, st: 3, own: true, note: 'Deret bangunan rendah dari atlas dan citra udara. Nama penyewa tidak diterka.' },
   w494044984: { n: 'Bangunan Pendamping M. Mashabi', h: 8.6, st: 3, own: true, note: 'Tapak sempit di M. Mashabi; konfigurasi muka merupakan perkiraan visual.' },
@@ -75,9 +80,17 @@ export const THAMRIN_CFD_SHOWCASE_CURATION = {
   w203858729: { n: 'Deutsche Bank Entrance Pavilion', h: 12, st: 3, t: 'office', own: true, note: 'Paviliun Lobi Timur Deutsche Bank Building (Jl. Imam Bonjol): kaca lobi modern & kanopi perak.' },
   w203858715: { n: 'Daun Muda Soulfood Menteng', h: 14, st: 3, t: 'restaurant', own: true, note: 'Daun Muda Menteng (Jl. Imam Bonjol / Wolter Monginsidi): vila kolonial tropis beratap genteng terakota & taman teduh.' },
   w338596271: { n: 'Seribu Rasa Menteng', h: 9, st: 3, t: 'restaurant', own: true, note: 'Seribu Rasa Menteng (Jl. H. Agus Salim): restoran tropis modern ber-kanopi kayu-batu & taman palem.' },
-  w120827523: { n: 'Gedung Tatapuri Thamrin', h: 45, st: 3, t: 'office', own: true, note: 'Gedung Tatapuri (Jl. Kebon Kacang / Thamrin Nine selatan): menara perkantoran modernis krem-kaca & parapet gelap.' },
+  w120827523: { n:'Gedung Tatapuri Perdana', h:33.54, lv:8, st:3, t:'office', own:true, note:'Jl. Tanjung Karang × Sungai Gerong. Delapan lantai, Bank Mega Syariah dan Starbucks. Elevasi, atap servis barat dan ramp parkir perkiraan.' },
   /* Mercure Jakarta Thamrin (w120827522) owned canonically by kebon-sirih-hotels.js (zero duplicate shell!) */
-  w499209227: { n: 'Asia Pro Building', h: 25, st: 3, t: 'office', own: true, note: 'Asia Pro Building (Jl. Kota Bumi / Thamrin Nine selatan): gedung kantor kaca biru-krem.' },
+  w499209227: { n:'Asia Pro Building', h:29.63, lv:7, st:3, t:'office', own:true, note:'Jl. Sungai Gerong. Loggia di kedua sisi, tangga tengah, akses basement di kanan. Proporsi perkiraan.' },
+  w481713084: { n:'Central Village · Sukiyaki Rin', h:16.18, lv:4, st:3, t:'commercial', own:true, note:'Jl. Tanjung Karang, belakang Pintu B MRT. Fasad kaca, teras beratap dan kios Janji Jiwa. Dimensi dan status terkini kios belum terukur.' },
+  w482147096: { n:'Sagitarius Hotel & Spa', h:16.13, lv:4, st:3, t:'hotel', own:true, note:'Jalan Plaju. Kisi geometris emas dan kanopi dari foto jalan, tinggi perkiraan.' },
+  w123620197: { n:'', h:5.91, lv:1, st:1, t:'house', own:true, note:'Bangunan rendah di belakang ramp Tatapuri. Atap hijau dan halaman dari foto jalan, fungsi tidak dipastikan.' },
+  w120827532: { n:'', h:18.64, st:3, t:'commercial', own:true, note:'Ujung Jalan Talang Betutu. Sudut kaca biru bersegi dengan sayap merah muda. Penghuni dan ukuran belum terverifikasi.' },
+  w482147019: { n:'Taman Dukuh Atas · Selasar dan skylight', h:7.05, rf:0, st:5, t:'building', own:true, note:'Massa batu berjalusi dan dua lentera kaca di tepi jalur hijau. Proporsi perkiraan, bukan pintu masuk baru.' },
+  w482147110: { n:'', h:5.09, rf:0, st:5, t:'building', own:true, note:'Paviliun kecil di Taman Dukuh Atas. Selubung dan ukuran perkiraan.' },
+  w492962234: { n:'', h:7.36, rf:0, st:5, t:'power_substation', own:true, note:'Bangunan utilitas utara sisi Tanjung Karang. Penutup batu dan kisi dari foto jalan.' },
+  w494142783: { n:'', h:5.6, rf:0, st:5, t:'building', own:true, note:'Paviliun di selatan taman. Posisi OSM, selubung dan tinggi diperkirakan.' },
   w303431173: { n: 'Clay Hotel Jakarta', h: 25, st: 3, t: 'hotel', own: true, note: 'Clay Hotel Jakarta, Jl. Blora. Bidang berlubang keunguan, akses bertangga dan kanopi kaca.' },
 };
 
@@ -127,6 +140,7 @@ export function initThamrinCfdShowcase(ctx) {
   const matTcGreenG   = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x234c48, roughness: 0.06, metalness: 0.20, ...w1PO }), 'tcGrnG', { floorH: 3.35, bayW: 2.0, envBoost: 1.82, nightLit: 1.62, warmTint: true });
   const ROOF_PARK_CARS = []; // Shared with ground PARK_CARS InstancedMesh (supports per-instance Y!)
 
+  const matTcRoofGreen=archSolidPBR(new THREE.MeshStandardMaterial({color:0x4c716f,roughness:.76,metalness:.16}),'tcSouthSheetMetal',{scale:.4,wetK:.19});
   const matTcRotundaG = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x1e6da6, roughness: 0.05, metalness: 0.24, ...w1PO }), 'tcRotG', { floorH: 3.6, bayW: 2.0, envBoost: 2.08, nightLit: 1.45, warmTint: true });
   const matBcaGlass   = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x1c4a5e, roughness: 0.05, metalness: 0.26, ...w1PO }), 'tcBcaG', { floorH: 3.8, bayW: 2.0, envBoost: 2.15, nightLit: 1.25 });
   const matInd1Glass  = archGlassPBR(new THREE.MeshStandardMaterial({ color: 0x866d42, roughness: 0.06, metalness: 0.28, ...w1PO }), 'tcIn1G', { floorH: 4.7, bayW: 2.1, envBoost: 1.37, nightLit: 0 });
@@ -279,17 +293,21 @@ export function initThamrinCfdShowcase(ctx) {
     steel:archSolidPBR(new THREE.MeshStandardMaterial({color:0x147d8d,roughness:.43,metalness:.23}),'tcSteelEntrance',{scale:.41,wetK:.19}),
     paver:matTcAsphalt, lightG:matTcGranite, leaf:matLeafD, stone:matTcTan,
     clay:matTcTerra, rust:matCosmoRoof, charcoal:matTcDark, glass:matTcRotundaG,
+    ochre:matTcStripeY, metalRoof:matTcGreyBelt, roofZinc:matTcGranite, roofGreen:matTcRoofGreen,
+    schoolWall:archSolidPBR(new THREE.MeshStandardMaterial({color:0xca9b67,roughness:.71,metalness:0}),'tcSchoolStucco',{scale:.42,wetK:.18}),
+    schoolTrim:archSolidPBR(new THREE.MeshStandardMaterial({color:0x318085,roughness:.60,metalness:.12}),'tcSchoolTrim',{scale:.34,wetK:.14}),
+    schoolGlass:archSolidPBR(new THREE.MeshStandardMaterial({color:0x416168,roughness:.40,metalness:.18}),'tcSchoolPublicGlass',{scale:.30,wetK:.12}), schoolInk:matTcRotundaG,
   };
-  TC_FRONT_HOSTS.forEach((id,i)=>addDet(id,b=>buildTcOppositeHouse(ctx,b,tcArrivalM,i)));
+  TC_FRONT_HOSTS.forEach((id,i)=>{
+    if(id===TC_SCHOOL_ID) addDet(id,b=>buildTcSchoolExterior(ctx,b,tcArrivalM, id=>mkOfficialLogoMat(ctx,id,{mode:'cutout',wPx:256,hPx:256,nightGain:0.80})));
+    else addDet(id,b=>buildTcOppositeHouse(ctx,b,tcArrivalM,i));
+  });
+  TC_SOUTH_ROW.forEach((id,i)=>addDet(id,b=>buildTcNeighbor(ctx,b,tcArrivalM,
+    {h:15.2,lv:4,roof:'flat',tone:i===0?2:i<10?1:0,roofColor:i>=11&&i<17?'roofGreen':i<6?'roofZinc':'metalRoof',side:'south',row:true})));
+  Object.entries(TC_ADJACENT).forEach(([id,style])=>addDet(id,b=>buildTcNeighbor(ctx,b,tcArrivalM,style)));
   addDet('w121706055', ({ r, fid, ring, o, cx, cz, scaleR }) => {
     const H = 38.5;
-    /* 1. Grounded mitered base plinth + recessed retail ground floor + recessed louvered parking envelope */
-    putMiteredBasePlinth(LMK, ctx.LK, { plinth: matAndesite, coping: matTcCream }, ring, 0, 1.8, fid, { outBot: 0.32, outTop: 0.12 });
-    putRecessedFacadeRing(LMK, ctx.LK, {
-      wall: matTcCream, slab: matTcCream, glass: matResWarmG,
-    }, ring, cx, cz, 1.8, 7.6, fid, {
-      floorH: 5.8, bayW: 7.6, recess: 0.58, spandrelH: 1.05, pierW: 0.92, cornerPierW: 1.48, minEdge: 10.0, openingMode: 'none',
-    });
+    buildTcGroundShell(ctx,{ring,fid},tcArrivalM);
     putRecessedFacadeRing(LMK, ctx.LK, {
       wall: matTcCream, slab: matTcTan, trim: matTcWhite, glass: matTcDark,
     }, ring, cx, cz, 7.6, H - 1.2, fid, {
@@ -414,16 +432,8 @@ export function initThamrinCfdShowcase(ctx) {
       }
       addTcSouthEntrance(ctx,fid,tcArrivalM);
 
-      /* Right Wing: Recessed Blue-Glass Cantilevered Box Grounded on Tectonic Pilotis + Smooth Pier Ramp */
-      LMK.put(matTcRotundaG, box(fRot, 22.0, 11.2, 7.2, 16.0, 10.4, 11.0), fid);
-      LMK.put(matTcAlu,      box(fRot, 22.0, 11.2, 6.65, 17.0, 0.62, 12.0), fid);
-      LMK.put(matTcAlu,      box(fRot, 22.0, 11.2, 17.60, 17.2, 0.68, 12.2), fid);
-      for (const yt of [10.6, 14.1]) LMK.put(matTcAlu, box(fRot, 22.0, 11.2, yt, 16.6, 0.24, 11.6), fid);
-      for (let mu = 14.2; mu <= 29.8; mu += 3.9) LMK.put(matTcAlu, box(fRot, mu, 16.95, 7.2, 0.24, 10.4, 0.38), fid);
-      for (const [pu, pv] of [[15.2, 15.8], [28.8, 15.8], [28.8, 6.8]]) {
-        putTectonicColumn(LMK, ctx.LK, { plinth: matAndesite, shaft: matTcCream, capital: matTcAlu },
-          ...fRot.P(pu, pv), 0.0, 6.85, 0.44, fid, { square: true });
-      }
+      // March 2026 street photos show the shallow continuous white
+      // marquee, not the old isolated cantilevered blue box in the driveway.
       // The old freestanding ramp crossed Jalan Teluk Betung and did not
       // meet a real deck. Keep the mapped entry drive and the existing
       // rooftop ramp inside the actual mall, not this speculative flyover.
@@ -753,46 +763,7 @@ export function initThamrinCfdShowcase(ctx) {
 
   addDet('w849812055', b => buildTcNorthArcade(ctx,b,tcArrivalM));
 
-  /* Thamrin City North Main 5-Bay Ribbed Porte-Cochere + Covered Pedestrian Bridge & Shelter (w849812054 — step_26.png 1:1!) */
-  addDet('w849812054', ({ r, fid, ring }) => {
-    const fPc = frame(-1253.5, 1155.5, 0.12); // -v points North toward Jl. H.M. Saleh Ishak!
-    const yRoof = 6.95; // 2.3 m ABOVE the 4.65 m pedestrian bridge roof so 3D `ThamrinCity` has 100% unobstructed sightline!
-    /* Open-sided 5-bay skylight canopy with 6 bold white transverse structural ribs (step_26.png center!) */
-    LMK.put(matTcRotundaG, box(fPc, 0, 0, yRoof, 24.4, 0.36, 11.4), fid);
-    LMK.put(matWarmLed,    box(fPc, 0, 0, yRoof - 0.08, 22.0, 0.10, 9.2), fid);
-    LMK.put(matTcWhite,    box(fPc, 0, -5.55, yRoof - 0.14, 25.4, 1.52, 0.72), fid); // North hero header fascia!
-    LMK.put(matTcWhite,    box(fPc, 0,  5.55, yRoof - 0.14, 25.4, 1.25, 0.65), fid);
-    for (let k = 0; k <= 5; k++) {
-      const uRib = -12.0 + k * 4.8;
-      LMK.put(matTcWhite, box(fPc, uRib, 0, yRoof + 0.18, 0.86, 0.72, 11.9), fid);
-      if (k === 0 || k === 2 || k === 3 || k === 5) {
-        putTectonicColumn(LMK, ctx.LK, { plinth: matAndesite, shaft: matTcWhite, capital: matTcAlu },
-          ...fPc.P(uRib, -5.2), 0.0, yRoof, 0.38, fid, { square: true });
-        putTectonicColumn(LMK, ctx.LK, { plinth: matAndesite, shaft: matTcWhite, capital: matTcAlu },
-          ...fPc.P(uRib,  5.2), 0.0, yRoof, 0.38, fid, { square: true });
-      }
-    }
-    /* White-roofed Covered Pedestrian Bridge spanning North across drop-off driveway to outer Jl. H.M. Saleh Ishak curved shelter (step_26.png!) */
-    LMK.put(matTcWhite, box(fPc, 0, -13.5, 4.65, 3.8, 0.42, 15.8), fid);
-    LMK.put(matTcAlu,   box(fPc, -1.65, -13.5, 4.45, 0.18, 0.22, 15.4), fid);
-    LMK.put(matTcAlu,   box(fPc,  1.65, -13.5, 4.45, 0.18, 0.22, 15.4), fid);
-    for (const vP of [-9.5, -17.5]) {
-      for (const uP of [-1.6, 1.6]) {
-        const [x,z]=fPc.P(uP,vP);
-        if(ctx.roadIntel?.minGroundEdgeClearance(x,z,{driveOnly:true,maxDist:12})>.4)
-          LMK.put(matTcAlu,cyl(x,z,0,4.65,.12,.12,6),fid);
-      }
-    }
-    /* Long Cream-White Curved Drop-Off / Bus Shelter Canopy lining Jl. H.M. Saleh Ishak (step_26.png upper-center!) */
-    const fSh = frame(-1251.9, 1136.65, 0.192);
-    LMK.put(matTcGranite, box(fSh, 0, 0, -0.04, 27.0, 0.215, 3.81), fid);
-    LMK.put(matTcCream,   box(fSh, 0, 0,  3.85, 28.4, 0.35, 4.25), fid);
-    LMK.put(matWarmLed,   box(fSh, 0, 0,  3.78, 25.4, 0.08, 1.22), fid);
-    for (let uS = -12.25; uS <= 12.25; uS += 6.125) {
-      putTectonicColumn(LMK, ctx.LK, { plinth: matAndesite, shaft: matTcWhite, capital: matTcAlu },
-        ...fSh.P(uS, 0), 0.18, 3.88, 0.20, fid);
-    }
-  });
+  addDet('w849812054', b => buildTcNorthParking(ctx,b,tcArrivalM));
 
   const addPartDet = (id, fn) => {
     const r = (REC.b && REC.b.find(x => x.id === id)) || (REC.p && REC.p.find(x => x.id === id));
@@ -1150,7 +1121,10 @@ export function initThamrinCfdShowcase(ctx) {
   const bcaPalette = {
     glass:matBcaGlass, aqua:matAscottG, metal:matTcAlu, cream:matTcCream, granite:matTcGranite,
     dark:matTcDark, wood:matTcWood, water:w1Pool, cool:matCoolLed, warm:matWarmLed,
-    stone:matTcGreyBelt, soil:matAndesite, letters:mat3dWhite, ochre:matTcOchre,
+    stone:matTcGreyBelt, soil:matAndesite, ochre:matTcOchre,
+    letters:mk3DChannelMat(patch,rep,'bcaRim',0xf6f7fa,'vec3(1.02,1.03,1.06)',{
+      dayGlow:.08, nightGlow:computeBrandNightGainHex('#f6f7fa'), roughness:.38, metalness:.13,
+    }),
     white:matTcWhite, champ:w1Champ, beacon:mat3dRed,
   };
   addDet('w492250605', host => {
@@ -1269,6 +1243,7 @@ export function initThamrinCfdShowcase(ctx) {
   const dukuh={ivory:matTcCream,stone:matTcGranite,metal:matTcAlu,dark:matTcDark,roof:matTcRoofDeck,
     white:matTcWhite,channel:mat3dWhite,sand:matTcTan,glass:matResWarmG,blueglass:matBcaGlass,
     paving:matAscottStn,leaf:matLeafD,info:THAMRIN_CFD_SHOWCASE_CURATION};
+  buildTanjungKarang(ctx,{...dukuh,red:mat3dRed});
   addDet('w123620142', b=>buildAi(ctx,b,dukuh));
   addDet('w499209228', b=>buildLiberty(ctx,b,dukuh));
   addDet('w120827500', b=>buildSmart(ctx,b,dukuh));
@@ -1284,8 +1259,6 @@ export function initThamrinCfdShowcase(ctx) {
     ['w203858729', 12.0, matTcAlu,   matBcaGlass, 'flat'],
     ['w203858715', 14.0, matTcCream, matResWarmG, 'terra'],
     ['w338596271',  9.0, matTcTan,   matResWarmG, 'terra'],
-    ['w120827523', 45.0, matTcCream, matBcaGlass, 'flat'],
-    ['w499209227', 25.0, matTcCream, matBcaGlass, 'flat'],
   ]) {
     addDet(id, ({ r, fid, ring, cx, cz, scaleR }) => {
       LMK.put(matAndesite, ext([scaleR(ring, 1.004)], 0, 1.5), fid);
@@ -1323,6 +1296,8 @@ export function initThamrinCfdShowcase(ctx) {
     if (!ctx.state.EXTRA_TREES) ctx.state.EXTRA_TREES = [];
     if (!window.__EXTRA_SHRUBS) window.__EXTRA_SHRUBS = [];
     addTcLandscape(ctx, tcArrivalM);
+    buildTcSite(ctx, tcArrivalM);
+    buildTcPublicThresholds(ctx,tcArrivalM);
 
     const pushTree = (x, z, sp) => {
       if (ctx.thamrinStreetEdge?.(x,z,1.5)) return;
@@ -1431,6 +1406,10 @@ export function initThamrinCfdShowcase(ctx) {
       if (withShrub) pushShrub(x + 1.3, z - 0.9, 1.45);
       return true;
     };
+    // The authored Thamrin Nine forecourts precede this optional scatter.
+    // Keep shrubs, palm roots and each full turf tile off their reserved ground.
+    const nineBeds = (ctx.CUSTOM_STERILE_RECTS||[]).filter(r=>
+      ['agora','le-parc-garden','le-parc-porte','chubb-lobby','uob-drive'].includes(r.tag));
     const scatterParkBelt = (x0, x1, z0, z1, stepX = 11.5, stepZ = 11.5, palmChance = 0.28, addTurf = false) => {
       let sG = ((Math.round(x0 * 7) ^ Math.round(z0 * 13)) >>> 0) + 9137;
       const rn = () => { sG = (sG * 1664525 + 1013904223) >>> 0; return sG / 4294967296; };
@@ -1446,6 +1425,8 @@ export function initThamrinCfdShowcase(ctx) {
           if(px< -525 && pz>=752 && pz<925)continue;
           if(px>=-372.5 && px< -330 && pz>=1054.8 && pz<1154)continue; // own outdoor parking
           if(ctx.thamrinStreetEdge?.(px,pz,1.5))continue;
+          if (pz>=1480 && pz<=1780 && nineBeds.some(r=>px>=r.x0-stepX*.43 && px<=r.x1+stepX*.43
+            && pz>=r.z0-stepZ*.43 && pz<=r.z1+stepZ*.43)) continue;
           pushTree(px, pz, sp);
           pushShrub(sx,sz,size);
           if (addTurf && !inHiBld(px, pz, 4.2) && !nearHiRoad(px, pz, 4.2)) {
@@ -1549,7 +1530,6 @@ export function initThamrinCfdShowcase(ctx) {
 
     /* ---- NEW THAMRIN CITY / WADUK MELATI / KEBON KACANG SURFACE PARKING LOTS (ELIMINATES ALL EMPTY CONCRETE VOIDS!) ---- */
     // Executive's eastern lot is open planted ground, not a parking plaza.
-    fillParkingLot(-1372, -1258, 1296, 1368, 11.5, 3.4, true, true);  // Zone C: Thamrin City SW Kebon Kacang Surface Parking!
     fillParkingLot(-994,  -916,  1540, 1574, 11.0, 3.4, true, true);  // Waduk Melati SE Community & Pujasera Parking Strip!
 
     if (PARK_CARS.length && ctx.WORLD_ANCHORS) {
@@ -1602,7 +1582,7 @@ export function initThamrinCfdShowcase(ctx) {
              Waduk Melati (w28789240) & Saluran Cideng (w28958445) + UPK Badan Air floating barge + Pump House + 2 Bridges!
            - Taman Kota Timur Waduk Melati (x=-1008..-906, z=1350..1542): lush green park, paved jogging path, 3 gazebos,
              outdoor basketball/futsal court, park benches, boundary wall, Pujasera tents, & dense tropical tree canopy!
-           - Thamrin City South & SW Public Plazas: pos parkir + boom barrier gates, covered Parkir Motor canopies,
+           - Thamrin City South & SW: curated parcel frontage and planted paths.
              Ojol/TransJakarta Feeder shelters, shuttle vans, kanstin sidewalks, bollards, streetlamps, & zebra crossings!
        ============================================================================ */
     {
@@ -1760,81 +1740,7 @@ export function initThamrinCfdShowcase(ctx) {
 
       /* 7H-3) THAMRIN CITY SOUTH & SW PUBLIC PARKING PLAZA PROPS: POS PARKIR, BOOM GATES, PARKIR MOTOR, SHUTTLE VANS, OJOL SHELTERS & CROSSWALKS! */
       {
-        const addPosParkirAndGate = (gx, gz, ang) => {
-          if (inHiBld(gx, gz, 2.5) || nearHiRoad(gx, gz, 2.2)) return;
-          const fG = frame(gx, gz, ang);
-          LMK.put(matTcGranite, box(fG, 0.6, 0, -0.06, 5.2, 0.28, 3.4), fidWm); // grounded concrete island plinth!
-          LMK.put(matBcaGlass,  box(fG, 0, 0, 0.22, 2.4, 2.45, 2.2), fidWm);    // recessed booth glazing core
-          LMK.put(matTcWhite,   box(fG, 0, 0, 0.22, 2.8, 1.05, 2.6), fidWm);    // lower masonry knee wall
-          for (const sx of [-1.22, 1.22]) for (const sz of [-1.12, 1.12]) LMK.put(matTcWhite, box(fG, sx, sz, 1.25, 0.36, 1.50, 0.36), fidWm);
-          LMK.put(matMrtBlue,   box(fG, 0, 0, 2.72, 3.5, 0.44, 3.3), fidWm);
-          LMK.put(matTcStripeO, box(fG, 2.1, 0, 0.20, 0.48, 1.15, 0.48), fidWm);
-          for (let b = 0; b < 5; b++) {
-            LMK.put(b % 2 ? matTcWhite : matTcStripeR, box(fG, 2.7 + b * 0.85, 0, 1.02, 0.82, 0.12, 0.10), fidWm);
-          }
-          LMK.put(matTcGranite, box(fG, -2.4, 0, -0.06, 0.9, 0.30, 0.9), fidWm);
-          LMK.put(matTcAlu,     cyl(...fG.P(-2.4, 0), 0.22, 4.1, 0.09, 0.10, 6), fidWm);
-          LMK.put(matMrtBlue,   box(fG, -2.4, 0, 4.2, 1.4, 1.4, 0.26), fidWm);
-          LMK.put(matTcWhite,   box(fG, -2.4, 0.15, 4.45, 0.65, 0.85, 0.08), fidWm);
-        };
-        const addMotorbikeCanopy = (mx, mz, ang, len = 18.0) => {
-          if (inHiBld(mx, mz, 3.0) || nearHiRoad(mx, mz, 2.8)) return;
-          const fM = frame(mx, mz, ang);
-          LMK.put(matTcGranite, box(fM, 0, 0, -0.04, len + 0.4, 0.28, 5.4), fidWm);
-          LMK.put(matTcDark,    box(fM, 0, -2.2, 2.66, len + 0.2, 0.16, 0.16), fidWm); // longitudinal steel purlins
-          LMK.put(matTcDark,    box(fM, 0,  2.2, 2.66, len + 0.2, 0.16, 0.16), fidWm);
-          LMK.put(matTcAlu,     box(fM, 0, 0, 2.82, len + 0.8, 0.14, 5.6), fidWm);
-          for (let u = -len * 0.45; u <= len * 0.45 + 0.1; u += len * 0.3) {
-            LMK.put(matTcDark, box(fM, u, 0, 2.64, 0.14, 0.16, 4.6), fidWm); // transverse steel rafters
-            for (const sv of [-2.2, 2.2]) {
-              LMK.put(matTcDark, box(fM, u, sv, 0.20, 0.30, 0.14, 0.30), fidWm); // base plate
-              LMK.put(matTcDark, cyl(...fM.P(u, sv), 0.28, 2.42, 0.08, 0.08, 6), fidWm);
-            }
-          }
-          const mCols = [matTcDark, matTcStripeR, matTcWhite, matTcStripeB, matTcAlu];
-          for (let u = -len * 0.42; u <= len * 0.42; u += 1.45) {
-            for (const sv of [-1.25, 1.25]) {
-              LMK.put(mCols[(Math.abs(Math.round(u * 3)) + (sv > 0 ? 1 : 0)) % mCols.length], box(fM, u, sv, 0.26, 0.62, 0.82, 1.85), fidWm);
-            }
-          }
-        };
-        const addShuttleBus = (bx, bz, ang, matCol) => {
-          if (inHiBld(bx, bz, 2.5) || nearHiRoad(bx, bz, 2.2)) return;
-          const fB = frame(bx, bz, ang);
-          LMK.put(matCol,     box(fB, 0, 0, 0.42, 2.35, 2.35, 7.6), fidWm);
-          LMK.put(matTcDark,  box(fB, 0, 0, 1.65, 2.40, 0.85, 6.4), fidWm);
-          LMK.put(matTcWhite, box(fB, 0, 0, 2.78, 1.65, 0.32, 3.8), fidWm);
-        };
-        const addOjolShelter = (ox, oz, ang) => {
-          if (inHiBld(ox, oz, 2.5) || nearHiRoad(ox, oz, 2.2)) return;
-          const fO = frame(ox, oz, ang);
-          LMK.put(matTcGranite, box(fO, 0, 0, -0.04, 9.8, 0.30, 3.6), fidWm);
-          LMK.put(matTcDark,    box(fO, 0, -1.2, 2.72, 9.4, 0.16, 0.18), fidWm);
-          LMK.put(matMrtGreen,  box(fO, 0, 0, 2.86, 10.0, 0.24, 3.8), fidWm);
-          LMK.put(matWarmLed,   box(fO, 0, 0, 2.76, 8.2, 0.08, 0.45), fidWm);
-          for (const du of [-4.2, 0, 4.2]) {
-            LMK.put(matTcDark, box(fO, du, -1.2, 0.22, 0.28, 0.14, 0.28), fidWm);
-            LMK.put(matTcAlu,  cyl(...fO.P(du, -1.2), 0.30, 2.50, 0.08, 0.08, 6), fidWm);
-            LMK.put(matTcDark, box(fO, du, 0.0, 2.74, 0.12, 0.14, 2.8), fidWm);
-          }
-          LMK.put(matTcWood, box(fO, 0, -0.8, 0.58, 6.5, 0.10, 0.62), fidWm);
-          LMK.put(matTcDark, box(fO, 0, -0.8, 0.24, 6.0, 0.34, 0.54), fidWm);
-        };
-
-        // Keep the vegetated Executive east lot free of the fictional shuttle plaza.
-
-        /* Zone C (Thamrin City SW Kebon Kacang Surface Parking & Warung Kiosk Terrace, x=-1378..-1252, z=1292..1368) */
-        addPosParkirAndGate(-1266.0, 1304.0, 0.0);
-        addMotorbikeCanopy(-1348.0, 1306.0, -0.10, 20.0);
-        addOjolShelter(-1295.0, 1296.0, -0.10);
-        addShuttleBus(-1274.0, 1336.0, 0.0, matTcWhite);
-        addShuttleBus(-1274.0, 1348.0, 0.0, matTcStripeO);
-        for (let k = 0; k < 4; k++) {
-          const kx = -1356 + k * 7.5, kz = 1358.0;
-          if (inHiBld(kx, kz, 2.5) || nearHiRoad(kx, kz, 2.5)) continue;
-          for (const sx of [-1.5, 1.5]) for (const sz of [-1.5, 1.5]) LMK.put(matTcAlu, cyl(kx + sx, kz + sz, 0.14, 2.35, 0.05, 0.05, 5), fidWm);
-          LMK.put(k % 2 ? matTcWhite : matTcStripeR, new THREE.ConeGeometry(2.5, 1.05, 4).rotateY(Math.PI * 0.25).translate(kx, 3.0, kz), fidWm);
-        }
+        // No speculative surface car park, shuttle staging or street stalls in Kebon Melati.
 
         /* Crisp Zebra Crossings & PJU Streetlamps lining Jl. Thamrin Boulevard, Jl. Kebon Kacang Raya & Jl. H.M. Saleh Ishak! */
         for (const [zx, zz, ang] of [
@@ -1846,9 +1752,6 @@ export function initThamrinCfdShowcase(ctx) {
 
         // Planned forecourts and street trees now use the mapped frontages
         // above. No guessed boom gates or repeated planting in the lanes.
-        scatterParkBelt(-1405, -1324, 1260, 1430, 12.0, 12.0, 0.24, false); // Keep courtyard and Avenue I clear; frontage owns its planting.
-        scatterParkBelt(-1220, -1196, 1320, 1438, 12.0, 12.0, 0.45, false); // West edge palm screen beside Thamrin Executive & South Parking!
-        scatterParkBelt(-1035,  -925, 1135, 1345, 12.0, 12.0, 0.38, false); // Ascott Jakarta & Jl. Kebon Kacang Raya tropical palms!
       }
     }
   }

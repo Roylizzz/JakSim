@@ -240,7 +240,15 @@ export function createQuake(ctx, sim) {
   }
   function writeUniforms(tNow = sim.time) {
     const s = main?.shaking, q = main?.q;
-    if (!q) { U.uQk.value[3] = 0; U.uQkL.value[3] = 0; U.uQkF2.value[3] = 0; U.uQkGap.value[2] = U.uQkRiftM.value[0] = 0; return; }
+    if (!q) {
+      U.uQk.value[3] = 0; U.uQkL.value[3] = 0; U.uQkF2.value[3] = 0;
+      if (!sim.terrain?.hasAlienRifts?.()) {
+        U.uQkGap.value[2] = 0; U.uQkGap.value[3] = 0;
+        U.uQkRiftM.value[0] = 0;
+        U.uQkRiftBox?.value?.set([1e9, 1e9, -1e9, -1e9]);
+      }
+      return;
+    }
     const live = !!s && sim.time < s.until;
     if (s && !live) {
       main.shaking = null;
@@ -677,7 +685,7 @@ export function createQuake(ctx, sim) {
     quakes.push(q);
     main.rifts = buildRifts(q, { bounds: { x0: ctx.SX0, z0: ctx.SZ0, x1: ctx.SX1, z1: ctx.SZ1 }, cells: site.cells, field: F.field });
     main.riftsOpen = main.rifts.reduce((t, r) => Math.max(t, r.tA, r.tB), 0) + 3;
-    packRifts(main.rifts, U.uQkRift.value);
+    packRifts(main.rifts, U.uQkRift.value, U.uQkRiftBox?.value);
     ribbon = createRiftMesh(ctx, scope, main.rifts);
     // Publish span/rift support before any entity asks about the ground.
     queueBuildings(src, 1, q.seed, true);
@@ -834,7 +842,12 @@ export function createQuake(ctx, sim) {
     damaged = [0, 0, 0, 0, 0];
     if (ribbon) { ribbon.removeFromParent(); ribbon.geometry.dispose(); ribbon.material.dispose(); ribbon = null; }
     if (boils) { boils.mesh.removeFromParent(); boils.mesh.geometry.dispose(); boils.mesh.material.dispose(); boils = null; }
-    U.uQk.value[3] = 0; U.uQkL.value[3] = 0; U.uQkF2.value[3] = 0; U.uQkGap.value[2] = U.uQkRiftM.value[0] = 0;
+    U.uQk.value[3] = 0; U.uQkL.value[3] = 0; U.uQkF2.value[3] = 0;
+    if (!sim.terrain?.hasAlienRifts?.()) {
+      U.uQkGap.value[2] = 0; U.uQkGap.value[3] = 0;
+      U.uQkRiftM.value[0] = 0;
+      U.uQkRiftBox?.value?.set([1e9, 1e9, -1e9, -1e9]);
+    }
     if (!keepSite) quakes.length = 0;
   }
 

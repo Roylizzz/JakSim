@@ -150,9 +150,9 @@ export function mkOfficialLogoMat(ctx, logoId, opts = {}) {
   drawBase();
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = mLite ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  tex.generateMipmaps = !mLite;
-  tex.minFilter = mLite ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = Math.min(ctx.CFG?.anisotropy || (mLite ? 4 : 8), renderer.capabilities.getMaxAnisotropy());
+  tex.generateMipmaps = !ctx.CFG?.mobileUltra;
+  tex.minFilter = ctx.CFG?.mobileUltra ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
 
   const paintLogo = (img) => {
@@ -216,6 +216,7 @@ export function mkOfficialLogoMat(ctx, logoId, opts = {}) {
     map: tex,
     transparent: false,
     alphaTest: isTransparent ? 0.16 : 0.0,
+    alphaToCoverage: Boolean(isTransparent && (ctx.CFG?.msaa || 0) >= 2),
     roughness: opts.roughness ?? 0.30,
     metalness: opts.metalness ?? 0.14,
     side: opts.double ? THREE.DoubleSide : THREE.FrontSide,
@@ -231,6 +232,16 @@ export function mkOfficialLogoMat(ctx, logoId, opts = {}) {
 
   const patched = patch(mat, 'offLogo_shared', sh => {
     sh.fragmentShader = rep(sh.fragmentShader, '#include <common>', '#include <common>\nuniform vec3 uLogoGlowCol;\nuniform vec2 uLogoGlow;');
+    if (sh.fragmentShader.includes('#include <alphatest_fragment>')) {
+      sh.fragmentShader = rep(sh.fragmentShader, '#include <alphatest_fragment>', `#ifdef USE_ALPHATEST
+        #ifdef ALPHA_TO_COVERAGE
+          diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 0.001) + 0.5, 0.0, 1.0);
+          if (diffuseColor.a < 0.05) discard;
+        #else
+          if (diffuseColor.a < alphaTest) discard;
+        #endif
+      #endif`);
+    }
     sh.fragmentShader = rep(sh.fragmentShader, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { float _lLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
         float _lCap = mix(1.0, 0.56, smoothstep(0.45, 0.85, _lLuma));
@@ -316,9 +327,9 @@ export function mkCutoutWordmarkMat(ctx, text, opts = {}) {
 
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = mLite ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  tex.generateMipmaps = !mLite;
-  tex.minFilter = mLite ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = Math.min(ctx.CFG?.anisotropy || (mLite ? 4 : 8), renderer.capabilities.getMaxAnisotropy());
+  tex.generateMipmaps = !ctx.CFG?.mobileUltra;
+  tex.minFilter = ctx.CFG?.mobileUltra ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   if (mLite) {
     tex.onUpdate = () => { cv.width = cv.height = 0; tex.onUpdate = null; };
@@ -335,6 +346,7 @@ export function mkCutoutWordmarkMat(ctx, text, opts = {}) {
     map: tex,
     transparent: false,
     alphaTest: 0.14,
+    alphaToCoverage: Boolean((ctx.CFG?.msaa || 0) >= 2),
     roughness: opts.roughness ?? 0.26,
     metalness: opts.metalness ?? 0.28,
     side: opts.double ? THREE.DoubleSide : THREE.FrontSide,
@@ -349,6 +361,16 @@ export function mkCutoutWordmarkMat(ctx, text, opts = {}) {
   };
   const patched = patch(mat, 'offLogo_shared', sh => {
     sh.fragmentShader = rep(sh.fragmentShader, '#include <common>', '#include <common>\nuniform vec3 uLogoGlowCol;\nuniform vec2 uLogoGlow;');
+    if (sh.fragmentShader.includes('#include <alphatest_fragment>')) {
+      sh.fragmentShader = rep(sh.fragmentShader, '#include <alphatest_fragment>', `#ifdef USE_ALPHATEST
+        #ifdef ALPHA_TO_COVERAGE
+          diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 0.001) + 0.5, 0.0, 1.0);
+          if (diffuseColor.a < 0.05) discard;
+        #else
+          if (diffuseColor.a < alphaTest) discard;
+        #endif
+      #endif`);
+    }
     sh.fragmentShader = rep(sh.fragmentShader, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { float _lLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
         float _lCap = mix(1.0, 0.56, smoothstep(0.45, 0.85, _lLuma));

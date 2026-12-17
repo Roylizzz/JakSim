@@ -1268,6 +1268,7 @@ function patch(mat, key, fn, opt) {
   const _buildLayer = _resolveBuildLayer(mat, key, _noRise);
   // Canonical buckets share one program even when their source keys differ.
   const _damage = (_uniArchFlag && (!fn || fn === hoverable || _isUniEmi))
+    || key === 'monasPlaza'
     || ((_buildLayer === 2 || _buildLayer === 3) && !key.startsWith('tree') && !key.startsWith('shrub'));
   mat.userData.damage = _damage;
   if (_buildLayer !== 2) {
@@ -1318,13 +1319,13 @@ function patch(mat, key, fn, opt) {
           #include <lights_physical_fragment>`);
       }
     }
-    /* Specular AA (Kaplanyan-Hill): anisotropic + isotropic normal variance filtering kills subpixel bevel/mullion crawl without dulling flat glass! */
+    /* Specular AA (Kaplanyan-Hill): anisotropic + isotropic normal variance filtering kills subpixel bevel/mullion/railing crawl without dulling flat glass! */
     if (sh.fragmentShader.includes('#include <lights_physical_fragment>')) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', `{ vec3 nAA = normalize(normal), dnx = dFdx(nAA), dny = dFdy(nAA);
         float isoVar = 0.25 * (dot(dnx, dnx) + dot(dny, dny));
         float anisoVar = max(dot(dnx, dnx), dot(dny, dny));
-        float varAA = mix(isoVar, anisoVar * 0.55, 0.55), aAA = roughnessFactor * roughnessFactor;
-        float farAA = (1.0 - smoothstep(0.32, 1.15, uZoom)) * 0.052 * (1.0 - metalnessFactor * 0.45);
-        roughnessFactor = sqrt(sqrt(clamp(aAA * aAA + min(1.55 * varAA, 0.42) + farAA, 0.0, 1.0)));
+        float varAA = mix(isoVar, anisoVar * 0.60, 0.55), aAA = roughnessFactor * roughnessFactor;
+        float farAA = (1.0 - smoothstep(0.32, 1.15, uZoom)) * 0.056 * (1.0 - metalnessFactor * 0.45);
+        roughnessFactor = sqrt(sqrt(clamp(aAA * aAA + min(1.65 * varAA, 0.45) + farAA, 0.0, 1.0)));
         /* Vivid Semi-Realistic Maquette Grammar (Realism Mode): prevent chalky white blowout while keeping
            architectural colors, terracotta roofs, and tropical foliage rich & vivid across all 50+ modules! */
         if (uCel < 0.5 && metalnessFactor < 0.25) {
@@ -1557,10 +1558,10 @@ const setMeta = (g, id, hs = 0, col = -1) => { const n = g.attributes.position.c
     const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = THREE.NoColorSpace;
-    t.generateMipmaps = !CFG.mobileLite;
-    t.minFilter = CFG.mobileLite ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = !CFG.mobileUltra;
+    t.minFilter = CFG.mobileUltra ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
     t.magFilter = THREE.LinearFilter;
-    t.anisotropy = CFG.mobileLite ? 1 : Math.min(16, renderer.capabilities.getMaxAnisotropy());
+    t.anisotropy = Math.min(CFG.anisotropy || (CFG.mobileLite ? 4 : 8), renderer.capabilities.getMaxAnisotropy());
     t.onUpdate = () => { if (t.image?.data) t.image.data = null; t.onUpdate = null; };
     t.needsUpdate = true;
     return t;

@@ -1,3 +1,4 @@
+import { fitPemudaBusway, islandEnd as pemudaIslandEnd } from './pemuda-island-plan.js';
 import { fitPlazaSalehRoad } from './streetscape/plaza-saleh-road.js';
 import { theresiaBendWalk } from './streetscape/theresia-edge.js';
 import { GAMBIR_PJ_ID, gambirPejambonLanding, isGambirPejambonXw } from './streetscape/gambir-public-plan.js';
@@ -309,7 +310,7 @@ for (const r of REC.r) {
   /* Simpang Semanggi Koridor 1 Busway (w449670342 NB & w1214084111 SB): OSM tagged bogus w=7.4m/ln=2 on 1-way bus lanes,
      burying ~3.3 m of flanking Jl. Jenderal Sudirman arterial asphalt under terracotta red paint! Lock to authentic 1-lane 3.6 m! */
   if (r.id === 'w449670342' || r.id === 'w1214084111') { r.w = 3.6; r.ln = 1; }
-  if (r.c === 'busway') normalizeSarinahBusway(r);
+  if (r.c === 'busway') { normalizeSarinahBusway(r); fitPemudaBusway(r); }
   if (r.c==='busway'||r.c==='primary') fitThamrinWidth(r);
   fitPlazaSalehRoad(r);
   /* Jl. M.H. Thamrin southbound below Sarinah: 2.5 m lanes in the tag, 3.3 m on the ground */
@@ -1830,7 +1831,7 @@ const DRIVE_ANY = c => /^(primary|secondary|tertiary|residential|unclassified|bu
       || (inTomangX && pl.L < 36)
     );
     const noMark = (isIntConn || unlinedSlipi.has(r.id) || (!yb && (hasEnclekCustomPaint(r.id) || cidengNoPaint(r) || r._garageUnmarked))) ? 64 : 0;
-    const loopMute = (loop.mute.get(r.id) || 0) | (thamrin?.mute.get(r.id) || 0) | slipiSplitMask(r.id);
+    const loopMute = (loop.mute.get(r.id) || 0) | (thamrin?.mute.get(r.id) || 0) | slipiSplitMask(r.id) | (!yb && !foot ? (pemudaIslandEnd(pStart) ? 16 : 0) | (pemudaIslandEnd(pEnd) ? 32 : 0) : 0);
     const skipZebS = (!noZeb && !noMark && cls > 3.5 && pl.L > 40 && ((loopMute & 16) || colStart || nearOsmXw(pStart[0], pStart[1], 32))) ? 16 : 0;
     const skipZebE = (!noZeb && !noMark && cls > 3.5 && pl.L > 40 && ((loopMute & 32) || colEnd || nearOsmXw(pEnd[0], pEnd[1], 32))) ? 32 : 0;
     const muteFlags = (r._muteCurbs ? (512 + 1024) : 0) | ((dedupe?.muteNeg || r._biOuterWalk) ? 512 : 0) | (dedupe?.mutePos ? 1024 : 0);
