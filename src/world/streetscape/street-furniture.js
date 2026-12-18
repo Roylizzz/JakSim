@@ -1,5 +1,3 @@
-import { openPemudaBusway } from '../pemuda-island-plan.js';
-import { IRTI_PARKING } from '../landmarks/irti-site-plan.js';
 import { theresiaEdge } from './theresia-edge.js';
 import { WISMA_LOT } from './wisma-mandiri-access.js';
 import { onSugbkPaving, sugbkNoThroughTraffic } from '../landmarks/sugbk-loop.js';
@@ -120,15 +118,7 @@ export function createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, 
   const _frust = new THREE.Frustum(), _vpM4 = new THREE.Matrix4(), _sph = new THREE.Sphere();
   const cellRad = CELL_S * 0.72 + 18;
   let mountedLazy = 0, visibleLazy = 0, builtLazy = 0, evictedLazy = 0, residentBytes = 0, streamVisible = true;
-  const _wantCands = [], _evictCands = [], clearedShrubZones = [];
-  const isShrubCleared = (x, z) => {
-    for (let zi = 0; zi < clearedShrubZones.length; zi++) {
-      const zc = clearedShrubZones[zi];
-      const dx = x - zc.x, dz = z - zc.z;
-      if (dx * dx + dz * dz <= zc.r2) return true;
-    }
-    return false;
-  };
+  const _wantCands = [], _evictCands = [];
   const mountLazyCell = (entry, curFrame, castNow) => {
     if (entry.mesh) return false;
     let mesh = null;
@@ -143,12 +133,8 @@ export function createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, 
       const colBuf = new Float32Array(cnt * 3);
       for (let i = 0; i < cnt; i++) {
         const o = i * 10;
-        if (clearedShrubZones.length && isShrubCleared(qBuf[o], qBuf[o + 2])) {
-          Mx.makeScale(0, 0, 0);
-        } else {
-          Q.setFromAxisAngle(Y, qBuf[o + 3]);
-          Mx.compose(P.set(qBuf[o], qBuf[o + 1], qBuf[o + 2]), Q, S.set(qBuf[o + 4], qBuf[o + 5], qBuf[o + 6]));
-        }
+        Q.setFromAxisAngle(Y, qBuf[o + 3]);
+        Mx.compose(P.set(qBuf[o], qBuf[o + 1], qBuf[o + 2]), Q, S.set(qBuf[o + 4], qBuf[o + 5], qBuf[o + 6]));
         matBuf.set(Mx.elements, i * 16);
         const gMax = Math.max(0.18, qBuf[o + 8]);
         C.setRGB(
@@ -233,23 +219,6 @@ export function createStreetStreamer({ ctx, scene, streetStreamRoot, lazyCells, 
       }
     },
     releaseFurniture: unmountLazyCell,
-    clearShrubsIn(x, z, r) {
-      if (!(r > 0)) return;
-      clearedShrubZones.push({ x, z, r2: r * r });
-      const reach = r + CELL_S * .5;
-      for (const entry of lazyCells) {
-        if (entry.kind === 'shrub' && entry.mesh && Math.abs(x - entry.cx) <= reach && Math.abs(z - entry.cz) <= reach) {
-          unmountLazyCell(entry);
-        }
-      }
-    },
-    clearShrubZones() {
-      if (!clearedShrubZones.length) return;
-      clearedShrubZones.length = 0;
-      for (const entry of lazyCells) {
-        if (entry.kind === 'shrub' && entry.mesh) unmountLazyCell(entry);
-      }
-    },
     reserveMotion(entry, enabled, bytes = 16) {
       const delta = entry.nV * bytes * (enabled ? 1 : -1);
       entry.estBytes += delta;
@@ -746,7 +715,7 @@ ctx.updateSignals = updateSignals;
 if (typeof window !== 'undefined') window.__apillAudit = () => apillSystem.getAudit();
 
 /* ---------- kerb + EKSPOR TROTOAR BERSIH ASPAL & GEDUNG (WORLD_ANCHORS.sidewalks) ---------- */
-loaderSet('Kerb & halte…', 0.74); await tick0();
+loaderSet('Bordillos y paradas…', 0.74); await tick0();
 const gunawarmanWays = [], senopatiShops = [];
 { const kerbChunks = new Map(), ST = 4.2;
   const swOut = ctx.WORLD_ANCHORS ? ctx.WORLD_ANCHORS.sidewalks : null;
@@ -941,7 +910,7 @@ _yt0 = performance.now();
    5) Lahan kosong (grid 5 m, sel yang tidak kena gedung/jalan/area/pohon): halaman parkir berisi mobil dekat gedung besar,
       pekarangan (semak, pot, motor, gudang kecil) dekat rumah/ruko/kampung, pagar tembok di sisi yang menghadap jalan, semak liar di lahan lepas.
    6) Pedagang kaki lima (gerobak + payung) & motor parkir di depan ruko ---------- */
-loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
+loaderSet('Espacio vial y parcelas…', 0.76); await tick0();
 {
   const h1 = x => { x = Math.sin(x * 127.1) * 43758.5453; return x - Math.floor(x); };
   const vn = (x, z) => { const i = Math.floor(x), j = Math.floor(z), f = x - i, g = z - j, u = f * f * (3 - 2 * f), w = g * g * (3 - 2 * g), a = hj(i, j), b = hj(i + 1, j), c = hj(i, j + 1), d = hj(i + 1, j + 1); return a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w; }; // value noise halus
@@ -1713,7 +1682,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
     if (!arr) return false;
     for (let i = 0; i < arr.length; i++) {
       const p = arr[i];
-      if (authoredOnly && !SCBD_COURTS[p.r.id] && !isGbkSouthLot(p.r.id) && !isPaninLot(p.r.id) && p.r.id!==WISMA_LOT && p.r.id!==IRTI_PARKING) continue;
+      if (authoredOnly && !SCBD_COURTS[p.r.id] && !isGbkSouthLot(p.r.id) && !isPaninLot(p.r.id) && p.r.id!==WISMA_LOT) continue;
       if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1 && inRing(x, z, p.rg)) return true;
     }
     return false;
@@ -1890,7 +1859,6 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
           const px = x + tz * sd * (w / 2 + 0.14), pz = z - tx * sd * (w / 2 + 0.14);
           // Railings and boarding nosings own the *inside* station edge.
           if (platformEdge(r.id,sd,pz) || ctx.thamrinFrontage?.crossing?.(px,pz,.72)) continue;
-          if (openPemudaBusway(r.id,px,pz)) continue; // keep the whole weaving zone open
           if (px > -3222.4 && px < -3210.6 && pz > 5502 && pz < 5630) continue;
           if (px > -785 && px < -692 && pz > -1822 && pz < -1732) continue; // Keep Simpang Harmoni open junction clear of busway separator islands
           if ((!isArchBus || yCurb < rd.y0 + 0.5) && cutBusSep(px, pz, rdIdx, tx, tz)) continue;
@@ -2218,7 +2186,7 @@ loaderSet('Ruang jalan & lahan…', 0.76); await tick0();
       const { r: lot, rg, x0, x1, z0, z1 } = PA_AREAS[pi];
       // GBK's lazy landmark owns coherent pavement, paint and native vehicle
       // anchors. Never decimate its bays as a random city-wide roadside row.
-      if (isGbkSouthLot(lot.id) || isPaninLot(lot.id) || lot.id===WISMA_LOT || lot.id===IRTI_PARKING || lot.id==='w203858825') continue;
+      if (isGbkSouthLot(lot.id) || isPaninLot(lot.id) || lot.id===WISMA_LOT || lot.id==='w203858825') continue;
       const wA = x1 - x0, dA = z1 - z0;
       if (wA < 10 || dA < 10) continue;
       const cxP = (x0 + x1) * 0.5, czP = (z0 + z1) * 0.5;

@@ -73,7 +73,7 @@ for(const path of ['compiled/world','compiled/world-canonical']) test(path+': Su
       assert.ok(bands.length>=18);
     }
     if(id==='w122140863') {
-      assert.match(ctx.FT[id].hTxt,/5 lt/);
+      assert.match(ctx.FT[id].hTxt,/5 plantas/);
       assert.ok(group.filter(s=>s.mat==='ivory' && s.lo.y>7 && s.hi.y>21).length>84);
     }
   }

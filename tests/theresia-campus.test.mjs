@@ -61,7 +61,7 @@ for(const suffix of ['','-canonical'])test('Theresia geometry /'+(suffix||'defau
     assert.ok(!isTheresiaCourtFill(ghost,[]));
     for(const change of [{n:'survey'},{lv:4},{cf:'high'},{t:'roof'},{heightSource:'surveyed'}])assert.ok(!isTheresiaCourtFill({...ghost,...change},b));
     for(const id of ['w485813909','w485813881'])assert.ok(pts(rows.find(r=>r.id===id).r[0]).some(p=>pointInRing(...p,ringOf(ghost))));
-    assert.equal(ctx.FT[ids.indexOf('w486500803')].compoundLabel,'Kampus Santa Theresia');
+    assert.equal(ctx.FT[ids.indexOf('w486500803')].compoundLabel,'Campus Santa Theresia');
   });
   await t.test('Eave projection counts every square metre exactly once, including the wing returns',()=>{
     assert.equal(site.roofs.length,7);

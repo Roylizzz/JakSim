@@ -60,11 +60,11 @@ test('Rapid reversals restore focus, fold state and keyboard access', t => {
   const { $, ctx, saved, key } = setup(t, true);
   const more = $('#dockMore'), fold = $('#dockTog'), hud = $('#hudTog');
   assert.equal(more.inert, true);
-  assert.equal(fold.getAttribute('aria-label'), 'Expand menu');
+  assert.equal(fold.getAttribute('aria-label'), 'Expandir menú');
   assert.deepEqual(saved, []);
   for (const opts of [{repeat:true}, {ctrlKey:true}, {metaKey:true}, {altKey:true}]) key('m', opts);
   fold.click();
-  assert.equal(fold.getAttribute('aria-label'), 'Collapse menu');
+  assert.equal(fold.getAttribute('aria-label'), 'Contraer menú');
   more.focus();
   key('M');
   assert.equal(document.activeElement, fold);
@@ -75,10 +75,10 @@ test('Rapid reversals restore focus, fold state and keyboard access', t => {
   key('m');
   assert.equal($('#dock').inert, true);
   assert.equal($('#mini').inert, true);
-  assert.equal(hud.getAttribute('aria-label'), 'Show HUD');
+  assert.equal(hud.getAttribute('aria-label'), 'Mostrar HUD');
   hud.click();
   assert.equal($('#dock').inert, false);
-  assert.equal(hud.getAttribute('aria-label'), 'Hide HUD');
+  assert.equal(hud.getAttribute('aria-label'), 'Ocultar HUD');
   assert.equal(more.inert, true);
   for (let i = 0; i < 21; i++) key('m');
   assert.equal(more.inert, false);
@@ -137,18 +137,19 @@ test('a cold renderer cannot spend the whole fold on a single frame',()=>{
   }
 });
 
-test('HUD labels start in English across the header, compass, dock, and map', () => {
+test('HUD labels start in Spanish across the header, compass, dock, and map', () => {
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-  assert.match(html, /<html lang="en"/);
-  assert.match(html, /id="here"><span>AREA<\/span><b id="hereT">Gambir<\/b>/);
+  assert.match(html, /<html lang="es"/);
+  assert.match(html, /id="here"><span>ZONA<\/span><b id="hereT">Gambir<\/b>/);
   assert.match(html, /id="coords"><span>CURSOR<\/span>/);
-  assert.match(html, /id="scale"><span class="lbl">Scale<\/span>/);
-  assert.match(html, /id="compass" aria-label="Reset view to north"/);
-  assert.match(html, /id="wx" role="group" aria-label="Weather"/);
-  assert.match(html, /id="schedBtn"[^>]*aria-label="Jakarta city schedule and events"/);
+  assert.match(html, /id="scale"><span class="lbl">Escala<\/span>/);
+  assert.match(html, /id="compass" aria-label="Restablecer la vista al norte"/);
+  assert.match(html, /id="wx" role="group" aria-label="Clima"/);
+  assert.match(html, /id="schedBtn"[^>]*aria-label="Horario y eventos de la ciudad de Jakarta"/);
   assert.match(html, /id="schedCurve"[^>]*role="listbox"/);
   assert.match(html, /id="dockMore"[\s\S]*id="dockCity"[\s\S]*id="disaster-panel"/);
-  assert.match(html, /<span>Map<\/span><span>N ↑<\/span>/);
+  assert.match(html, /<span>Mapa<\/span><span>N ↑<\/span>/);
+  assert.match(html, /modified by royliz/);
 });
 
 test('Slim 34px concentric floating vernier curve hugs #dock top-right corner with 10px gap, curved SVG spine, and mobile bar fallback', () => {

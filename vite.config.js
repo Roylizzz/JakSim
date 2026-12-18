@@ -263,12 +263,6 @@ const jaksimContentAddressedAssetsPlugin = {
     };
     server.middlewares.use((req, res, next) => {
       const urlPath = (req.url || '').split('?')[0];
-      if (urlPath === '/dev' || urlPath === '/dev/') {
-        const qs = (req.url || '').includes('?') ? (req.url || '').slice((req.url || '').indexOf('?')) : '';
-        req.url = `/index.html${qs}`;
-        next();
-        return;
-      }
       if (urlPath === '/asset-manifest.json') {
         const { manifest } = getPlan();
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -292,16 +286,6 @@ const jaksimContentAddressedAssetsPlugin = {
           fs.createReadStream(hit.srcAbs).pipe(res);
           return;
         }
-      }
-      next();
-    });
-  },
-  configurePreviewServer(server) {
-    server.middlewares.use((req, _res, next) => {
-      const urlPath = (req.url || '').split('?')[0];
-      if (urlPath === '/dev' || urlPath === '/dev/') {
-        const qs = (req.url || '').includes('?') ? (req.url || '').slice((req.url || '').indexOf('?')) : '';
-        req.url = `/index.html${qs}`;
       }
       next();
     });

@@ -101,7 +101,7 @@ test('ParcelStore rejects a sidecar from a different atlas and reads rows by rec
   const bad = new ArrayBuffer(EVIDENCE_HEADER_BYTES + EVIDENCE_STRIDE);
   const bdv = new DataView(bad);
   bdv.setUint32(0, EVIDENCE_MAGIC, true); bdv.setUint16(4, EVIDENCE_VERSION, true); bdv.setUint16(6, EVIDENCE_STRIDE, true); bdv.setUint32(8, 1, true);
-  assert.throws(() => store.attachEvidence(bad), /Invalid parcels-evidence/);
+  assert.throws(() => store.attachEvidence(bad), /parcels-evidence no válido/);
 });
 
 const variants = [['', 'legacy'], ['-canonical', 'canonical']];

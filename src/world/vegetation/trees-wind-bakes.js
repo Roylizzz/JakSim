@@ -1,5 +1,3 @@
-import { ownsPemudaArt, blocksPemudaTree, PEMUDA_PARK } from '../pemuda-island-plan.js';
-import { irtiAccess, irtiFence } from '../landmarks/irti-site-plan.js';
 import { aplJpoClear, APL_CROWN_CLEARANCE } from '../streetscape/apl-jpo.js';
 import { tubunJpoClear } from '../streetscape/ks-tubun-public-plan.js';
 import { CIDENG_WORKS_PAVING, isCidengWorksiteFill } from '../landmarks/cideng-thamrin-plan.js';
@@ -66,13 +64,9 @@ const gbkWalk = softballWalkPlan((cx,cz,a) => {
   const u=[Math.cos(a),Math.sin(a)], v=[-u[1],u[0]];
   return {cx,cz,a,u,v,P:(du,dv)=>[cx+u[0]*du+v[0]*dv,cz+u[1]*du+v[1]*dv]};
 });
-const pemudaIsland=REC.a.find(a=>a.id===PEMUDA_PARK);
-const pemudaRing=pemudaIsland?.r?.[0] ? pts2(pemudaIsland.r[0]) : null;
-const treeInPemuda=(x,z,sp,src,sc)=>x>-3151 && x< -3053 && z>4984 && z<5093 &&
-  blocksPemudaTree(pemudaRing,x,z,effectiveCrownRadius(resolveTreeSpeciesIndex(sp),computeTreeInstanceScale(src,hj(x,z),sc||1,false)));
 const gbkPlayingSurface = createGbkPlayingSurfaceMask(REC.a, pts2, [gbkWalk.deck,gbkWalk.spur,gbkWalk.apron]);
 const westway = westwayRefuge(ctx.roadIntel);
-loaderSet('Menumbuhkan pohon…', 0.52); await tick0();
+loaderSet('Haciendo crecer los árboles…', 0.52); await tick0();
 const _vp = {}, _vpM = (k, t0) => { _vp[k] = Math.round(performance.now() - t0); };
 let _vpt = performance.now();
 const ATLAS_N = 10, CELL = Math.min(128, CFG.atlas, Math.floor((renderer.capabilities.maxTextureSize || 4096) / ATLAS_N)), C0 = 256; // 10 sel atlas botani ringan (1280x128 -> L2 cache-friendly, gugus daun bersih tanpa noise urat mikro!)
@@ -184,7 +178,7 @@ const leafAtlas = (() => {
   }
   const t = new THREE.DataTexture(rgb, W, H, THREE.RGBAFormat);
   t.flipY = true; t.generateMipmaps = true;
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(CFG.anisotropy || (CFG.mobileLite ? 4 : 8), renderer.capabilities.getMaxAnisotropy());
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = CFG.mobileLite ? 1 : 8;
   t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
   if (CFG.mobileLite) {
     t.onUpdate = () => { if (t.image?.data) t.image.data = null; t.onUpdate = null; };
@@ -472,9 +466,8 @@ const TREE_V = `
 // Every tree instance answers a nuclear blast on the GPU (damage-gpu.js).
 const treeBlast = sh => { const u = damageUniforms(ctx); sh.uniforms.uDamageBlast = u.uDamageBlast; sh.uniforms.uDamageBlastN = u.uDamageBlastN; sh.uniforms.uDamageFront = u.uDamageFront; sh.uniforms.uBlastDir = u.uBlastDir; };
 function treeMat(leaf, far) {
-  const useA2C = Boolean(leaf && CFG.msaa >= 2);
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: leaf ? 1.0 : 0.92, metalness: 0.0, envMapIntensity: leaf ? 0.2 : 1.0, side: leaf ? THREE.DoubleSide : THREE.FrontSide, map: leaf ? leafAtlas : null, alphaTest: leaf ? (far ? 0.38 : 0.5) : 0, alphaToCoverage: useA2C });
-  m.defines = { NO_VOL: '', TREE_VOID_PULL: '' }; if (far) m.defines.TREE_FAR = ''; if (leaf) m.defines.TREE_LEAF = ''; if (useA2C) m.defines.TREE_A2C = ''; // overdraw daun tinggi: raymarch 9 sampel per fragmen daun = pemborosan, cukup tanah & bangunan yang membawa shafts
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: leaf ? 1.0 : 0.92, metalness: 0.0, envMapIntensity: leaf ? 0.2 : 1.0, side: leaf ? THREE.DoubleSide : THREE.FrontSide, map: leaf ? leafAtlas : null, alphaTest: leaf ? (far ? 0.38 : 0.5) : 0 });
+  m.defines = { NO_VOL: '' }; if (far) m.defines.TREE_FAR = ''; if (leaf) m.defines.TREE_LEAF = ''; // overdraw daun tinggi: raymarch 9 sampel per fragmen daun = pemborosan, cukup tanah & bangunan yang membawa shafts
   return patch(m, 'tree3' + (leaf ? 'L' : 'W') + (far ? 'F' : ''), sh => {
     treeWind.patch(sh);
     treeBlast(sh);
@@ -493,12 +486,7 @@ function treeMat(leaf, far) {
         #else
           float thr = 0.50 - clamp(fwidth(vTUv.x) * ${CELL * ATLAS_N}.0 * 0.035, 0.0, 0.16);
         #endif
-        #ifdef TREE_A2C
-          diffuseColor.a = clamp((diffuseColor.a - thr) / max(fwidth(diffuseColor.a), 0.001) + 0.5, 0.0, 1.0);
-          if (diffuseColor.a < 0.05) discard;
-        #else
-          if (diffuseColor.a < thr) discard; diffuseColor.a = 1.0;
-        #endif
+        if (diffuseColor.a < thr) discard; diffuseColor.a = 1.0;
         float _wT = (uRainOn >= 0.005 || uWet >= 0.005 || uOvercast >= 0.50) ? wetAt(vWPos.xz) : 0.0;
         float _nTree = vnoise(vWPos.xz * 0.48 + vWPos.y * 0.36);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.03, 1.01, 0.90), smoothstep(0.55, 0.75, _nTree) * 0.34) * mix(1.0, 0.70, _wT);
@@ -560,7 +548,7 @@ function treeMat(leaf, far) {
     }
   }, { propTier: true });
 }
-function treeDepthMat(leaf, far) { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leaf ? leafAtlas : null, alphaTest: leaf ? (far ? 0.24 : 0.42) : 0 }); m.defines = { TREE_VOID_PULL: '' }; if (far) m.defines.TREE_FAR = ''; if (leaf) m.defines.TREE_LEAF = '';
+function treeDepthMat(leaf, far) { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leaf ? leafAtlas : null, alphaTest: leaf ? (far ? 0.24 : 0.42) : 0 }); if (far) m.defines = { TREE_FAR: '' }; if (leaf) m.defines = Object.assign(m.defines || {}, { TREE_LEAF: '' });
   m.userData.dynCast = false; /* Keep near-LOD trees inside high-res static Cascade 0 shadow map instead of low-res DYN! */ return patch(m, 'tree3D' + (leaf ? 'L' : 'W') + (far ? 'F' : ''), sh => { sh.vertexShader = rep(sh.vertexShader, '#include <common>', '#include <common>\nattribute vec3 aWind; attribute vec2 aPh; attribute vec4 aLeaf; varying float vGu;' + TREE_BLAST_DECL);
     treeWind.patch(sh);
     treeBlast(sh);
@@ -2238,7 +2226,6 @@ compactTrees(([x,z,sp,src,sc]) => {
       aplJpoClear(x,z,effectiveCrownRadius(resolveTreeSpeciesIndex(sp),computeTreeInstanceScale(src,hj(x,z),sc || 1,isMonasZone(x,z)))+APL_CROWN_CLEARANCE)) return true;
   if (x> -2160 && x< -2110 && z>294 && z<365 && tubunJpoClear(x,z,
       effectiveCrownRadius(resolveTreeSpeciesIndex(sp),computeTreeInstanceScale(src,hj(x,z),sc || 1,isMonasZone(x,z)))+.48)) return true;
-  if (treeInPemuda(x,z,sp,src,sc)) return true; // outer street trees remain outside the island/crown envelope
   if (gbkPlayingSurface.contains(x, z, 1.15)) { gbkPlayingSurfaceDrop++; return true; }
   if (onSugbkPaving(x,z) || paninStalls(x,z,.6)) return true;
   if (isGbkSouthParkingStrip(x,z)) { gbkParkingStripDrop++; return true; }
@@ -2255,7 +2242,7 @@ if (window.__treeClear) Object.assign(window.__treeClear, { gbkPlayingSurfaceDro
    Ini model sederhana (2D, satu lapisan ketinggian), bukan CFD: urutan besaran benar, detail pusaran tidak.
    ================================================================ */
 _vpM('treeClear', _vpt); _vpt = performance.now();
-loaderSet('Medan angin…', 0.5); await tick0();
+loaderSet('Campo de viento…', 0.5); await tick0();
 { const _wt0 = performance.now(), CS = 16, GW = Math.ceil(SW / CS), GH = Math.ceil(SD / CS), N = GW * GH;
   const attachWindTexture = (bytes, nd, scale, metaTag) => {
     const texArr = new THREE.DataArrayTexture(bytes, GW, GH, nd);
@@ -2613,7 +2600,6 @@ let _stage1TreesDone = false;
       }
       if (ctx.thamrinFrontage?.treeConflict?.(px,pz)) continue;
       if (protMode !== 3 && inStage1NoRect(px, pz)) continue;
-      if (treeInPemuda(px,pz,sp,0,sc)) continue;
       if (gbkPlayingSurface.contains(px, pz, 1.15) || isGbkSouthParkingStrip(px,pz) || paninStalls(px,pz,.6)) continue;
       if (isInOpenWater(px, pz, 0.90)) continue;
       /* Zero JPO Deck, Flyover Deck, Open-Water Overhang & Bus-Shelter Penetration for Stage-1 ground trees */
@@ -2932,7 +2918,7 @@ function updateTreeLOD(force) {
 
 /* ---------- tekstur yang dibake: AO kontak, kolam cahaya lampu, masker hijau (100% O(N) typed-array, NOL shadowBlur & NOL GPU readback stall!) ---------- */
 _vpM('treeGroups', _vpt); _vpt = performance.now();
-loaderSet('Membake AO kontak…', 0.62); await tick0();
+loaderSet('Horneando la oclusión ambiental de contacto…', 0.62); await tick0();
 function clampBakeDims(reqW) {
   const baseCap = CFG.bakeMaxRes || (MOBILE ? 1024 : 2048);
   const maxTex = renderer?.capabilities?.maxTextureSize || 4096;
@@ -3360,11 +3346,11 @@ _vpM('smogBake', _vpt); _vpt = performance.now();
 /* [GROUND v2] muat atlas tekstur tanah SETELAH frame pertama (tidak menahan loading). Strip vertikal 4×512² -> DataArrayTexture + mipmap.
    Tier 0 / ?nogtex: tetap prosedural. Gagal muat -> diam, jalur prosedural tetap. */
 if (!CFG.mobileLite && GPU.tier >= 1 && !/[?&]nogtex/.test(location.search)) setTimeout(async () => { try {
-  const ld = async (u, srgb) => { const res = await fetch(u); if (!res.ok) throw new Error(`HTTP ${res.status} loading ${u}`); const b = await res.blob(), im = await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const ld = async (u, srgb) => { const res = await fetch(u); if (!res.ok) throw new Error(`HTTP ${res.status} al cargar ${u}`); const b = await res.blob(), im = await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const S = im.width, n = Math.round(im.height / S), cv = new OffscreenCanvas(S, S * n), cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0);
     const px = cx.getImageData(0, 0, S, S * n).data, t = new THREE.DataArrayTexture(new Uint8Array(px.buffer), S, S, n);
     t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-    t.anisotropy = Math.min(CFG.anisotropy || 8, renderer.capabilities.getMaxAnisotropy()); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy()); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.onUpdate = () => { if (t.image?.data) t.image.data = null; t.onUpdate = null; };
     t.needsUpdate = true; return t; };
   const [A, D] = await Promise.all([
@@ -3540,8 +3526,7 @@ _vpM('luBake', _vpt); _vpt = performance.now();
   const monasGreen = new THREE.Color().setRGB(0.085, 0.205, 0.13, THREE.SRGBColorSpace);
   const isPetojoParkingWall = (b, pts) => b.k === 'wall' && pts.length >= 2 && pts.every(([x, z]) => x >= -845 && x <= -645 && z >= -1295 && z <= -1240);
   const carRoads = carRoadsFrom(ROADS), kerbFit = { ways: 0, moved: 0, dropped: 0 };
-  const publicIrtiAccess = irtiAccess(REC.r, pts2);
-  for (const b of (DX.bar?.d || [])) { const mapped = pts2(b.p), raw = b.k==='fence' ? irtiFence(mapped, publicIrtiAccess) : mapped; if (raw.length<2 || MF_TUGU.has(b) || isDprMainGateBarrier(raw) || isPetojoParkingWall(b, raw)) continue; const isMonas = MF.srcSet.has(b); let [r, g, bl, h0, kind] = KC[b.k]; const rawH = Number(b.h); let h = Math.min(4.8, Math.max(0.5, (Number.isFinite(rawH) && rawH > 0 && rawH <= 6.0) ? rawH : h0)); let u = 0; let col = new THREE.Color().setRGB(r, g, bl, THREE.SRGBColorSpace);
+  for (const b of (DX.bar?.d || [])) { const raw = pts2(b.p); if (MF_TUGU.has(b) || isDprMainGateBarrier(raw) || isPetojoParkingWall(b, raw)) continue; const isMonas = MF.srcSet.has(b); let [r, g, bl, h0, kind] = KC[b.k]; const rawH = Number(b.h); let h = Math.min(4.8, Math.max(0.5, (Number.isFinite(rawH) && rawH > 0 && rawH <= 6.0) ? rawH : h0)); let u = 0; let col = new THREE.Color().setRGB(r, g, bl, THREE.SRGBColorSpace);
     let y0 = 0; if (isMonas) { kind = 3; col = monasGreen; y0 = MONAS_FENCE.kerbH; h = MF_TUGU.has(b) ? MONAS_FENCE.innerPanelH : MONAS_FENCE.panelH; }
     const runs = isMonas ? [raw] : fitBarrierToKerb(raw, carRoads); if (runs[0] !== raw) { kerbFit.ways++; kerbFit.moved += runs.moved || 0; kerbFit.dropped += runs.dropped || 0; }
     for (const pts of runs) for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], l = Math.hypot(bx - ax, bz - az); if (l < 0.1) continue; const nx = (bz - az) / l, nz = -(bx - ax) / l;
@@ -3637,7 +3622,6 @@ const stoneM = patch(new THREE.MeshStandardMaterial({ color: 0xd1cab9, roughness
   const geo = { b: [], s: [] }; const add = (g, k, id, x, z, rot = 0) => { g.rotateY(rot); g.translate(x, 0, z); g.deleteAttribute('uv'); geo[k].push(setMeta(g.index ? g.toNonIndexed() : g, id)); };
   const V2 = (a, b) => new THREE.Vector2(a, b), V3 = (a, b, c) => new THREE.Vector3(a, b, c);
   for (const [x2, z2, n, t] of (DX.art?.d || [])) { const x = x2 * Qd, z = z2 * Qd; if (x < SX0 || x > SX1 || z < SZ0 || z > SZ1) continue;
-    if (ownsPemudaArt(n,x,z)) continue; // single owner for the landmark
     const id = addFeat('m', { n, t, id: '' }, [x, z], 18); FT[id].note = 'Posisi dari node OSM (' + t + '). Bentuk pahatan arsitektural prosedural.';
     if (/Selamat Datang/.test(n)) { /* Monumen Selamat Datang (Henk Ngantung / Edhi Sunarso, 1962 — 1:1 Foto Siang & Malam!):
          pulau kolam bundar + voetstuk PILAR KEMBAR BER-CELAH VERTIKAL TERBUKA 23 m (twin-pier open-slot travertine pylon) +

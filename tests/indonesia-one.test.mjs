@@ -74,7 +74,7 @@ for(const file of ['jakpus','jakpus-canonical']){
       assert.ok(Math.abs(peak-r.h)<1);
       if(fid===2)continue;
       assert.ok(list.some(o=>o.name==='form'));
-      assert.equal(ctx.FT[fid].hTxt,r.h+' m · rencana');
+      assert.equal(ctx.FT[fid].hTxt,r.h+' m · en proyecto');
       assert.ok(cast(list,cx,cz,r.h+1,6));
     }
   });

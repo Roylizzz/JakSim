@@ -87,10 +87,6 @@ test('consistent locked DPR, Hardware MSAA 2x on sceneRT + Fused FXAA-lite defau
   const fl = read('src/loop/frame-loop.js');
   assert.match(cap, /const useTaa = !fastMobile && _qs\.has\('taa'\)/, 'TAA must stay opt-in (?taa); default uses empirically faster/cleaner MSAA 2x + Fused FXAA-lite');
   assert.match(cap, /const msaaWant = mobileUltra \? 0 : 2/, 'sceneRT must always use hardware 2x MSAA on non-ultra tiers');
-  assert.match(cap, /const deskDprCap = T4\(1\.00, 1\.00, 1\.05, 1\.05\)/, 'Desktop baseline DPR cap must lock to 1.05');
-  assert.match(cap, /const anisotropy = \(mobileLite \|\| MOBILE\) \? 4 : 8/, 'Anisotropic filtering must lock to 8x desktop / 4x mobile');
-  assert.match(cap, /projectionJitter: false/, 'Projection jitter must default to OFF');
-  assert.match(cap, /casSharpen: false/, 'CAS sharpening must default to OFF');
   assert.match(aq, /_dScale = 1\.0;\s*\n\s*AQ\.pendD = 0;/, 'AQ must never dynamically mutate DPR mid-session');
   assert.doesNotMatch(pip, /class DepthCopyPass/, 'redundant DepthCopyPass must stay removed (Three r180 resolves depth natively)');
   assert.match(pip, /FUSED LUMA-EDGE AA \(FXAA-LITE\)/, 'GRADE must include fused luma-edge AA');

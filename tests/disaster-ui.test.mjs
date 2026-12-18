@@ -9,7 +9,6 @@ import { createDisasterUI } from '../src/disaster/ui.js';
 import { bindHudPanels } from '../src/ui/hud-panels.js';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const css = readFileSync(new URL('../src/styles/main.css', import.meta.url), 'utf8');
 
 class Control extends EventTarget {
   attrs = new Map();
@@ -31,11 +30,7 @@ function fixture(t) {
   const nodes = new Map();
   for (const [, id, attrs] of html.matchAll(/\sid="([^"]+)"([^>]*)>/g)) {
     const fam = attrs.match(/data-family="([^"]+)"/)?.[1];
-    const cat = attrs.match(/data-category="([^"]+)"/)?.[1];
-    const dataset = {};
-    if (fam) dataset.family = fam;
-    if (cat) dataset.category = cat;
-    nodes.set(`#${id}`, Object.assign(new Control(), { id, dataset, hidden: /\bhidden\b/.test(attrs) }));
+    nodes.set(`#${id}`, Object.assign(new Control(), { id, dataset: fam ? { family: fam } : {}, hidden: attrs.includes('hidden') }));
   }
   const $ = key => nodes.get(key);
   const choices = [...html.matchAll(/<button type="button" data-size="([^"]+)" aria-label="([^"]+)"/g)]
@@ -47,11 +42,7 @@ function fixture(t) {
       return b;
     });
   const dock = $('#dock'), panel = $('#disaster-panel'), dockMore = $('#dockMore');
-  panel.children = [
-    ...choices,
-    $('#disaster-cat-realistic'), $('#disaster-cat-scifi'),
-    $('#disaster-meteor'), $('#disaster-nuclear'), $('#disaster-quake'), $('#disaster-alien'),
-  ];
+  panel.children = [...choices, $('#disaster-meteor'), $('#disaster-nuclear'), $('#disaster-quake')];
   dock.getBoundingClientRect = () => ({ left: 16, top: 380, right: 332, bottom: 580, width: 316, height: 200 });
   dockMore.getBoundingClientRect = () => ({ left: 26, top: 432, right: 322, bottom: 570, width: 296, height: 138 });
   panel.getBoundingClientRect = () => ({ left: 26, top: 439, right: 322, bottom: 570, width: 296, height: 131 });
@@ -97,15 +88,13 @@ function fixture(t) {
     window.dispatchEvent(event);
     return event.defaultPrevented;
   }
-  function open(cat = null) {
+  function open() {
     $('#disaster-btn').click();
-    if (cat === 'realistic') $('#disaster-cat-realistic').click();
-    else if (cat === 'scifi') $('#disaster-cat-scifi').click();
   }
   return { $, cam, ctx, key, choices, sim, picks, launches, sheets, sheetOpts, pulses, origins, panel, ui, open };
 }
 
-test('Disasters opens two-category gate (Realistic vs Sci-Fi) without arming crosshair, then sweeps into chosen category via body-only liquid shader', async t => {
+test('Disasters switches ONLY the dock body via clipTop liquid shader, keeping dock clock/slider/expand intact, previews profiles, and launches on tap', async t => {
   const { $, cam, ctx, choices: all, picks, launches, sheets, sheetOpts, pulses, panel, ui, open } = fixture(t);
   const dock = $('#dock'), dockCity = $('#dockCity');
   const root = ctx.scene.getObjectByName('disaster-target');
@@ -116,28 +105,9 @@ test('Disasters opens two-category gate (Realistic vs Sci-Fi) without arming cro
   assert.ok(sheetOpts[0].clipTop >= 40, 'City -> Disaster switch must preserve #timecard & #dockTog above clipTop');
   assert.equal(dockCity.hidden, true);
   assert.equal(panel.hidden, false);
-  // Step 1: Category gate is visible, no disaster tab or crosshair is armed yet!
-  assert.equal(panel.getAttribute('data-view'), 'categories');
-  assert.equal($('#disaster-categories').hidden, false);
-  assert.equal($('#disaster-families').hidden, true);
-  assert.equal($('#disaster-sizes').hidden, true);
-  assert.equal($('#disaster-back-label').textContent, 'City');
-  assert.equal($('#disaster-title').textContent, 'Disasters');
-  assert.equal(ctx.disasterTap, undefined, 'opening Disasters must NOT arm crosshair before picking category & variant');
-  assert.equal(root.visible, false);
-  // Step 2: Enter Realistic category -> only Realistic tabs visible, still not armed until variant clicked
-  $('#disaster-cat-realistic').click();
-  assert.equal(panel.getAttribute('data-view'), 'family');
-  assert.equal($('#disaster-categories').hidden, true);
-  assert.equal($('#disaster-families').hidden, false);
-  assert.equal($('#disaster-sizes').hidden, false);
-  assert.equal($('#disaster-back-label').textContent, 'Back');
-  assert.equal($('#disaster-title').textContent, 'Realistic');
-  assert.ok(!$('#disaster-meteor').hidden && !$('#disaster-nuclear').hidden && !$('#disaster-quake').hidden && $('#disaster-alien').hidden);
-  assert.equal(ctx.disasterTap, undefined, 'entering Realistic must NOT auto-arm crosshair before clicking a variant');
   const choices = all.filter(b => !b.hidden);
   assert.deepEqual(choices.map(b => b.dataset.size), Object.keys(PROFILES));
-  assert.deepEqual(choices.map(b => b.label), ['Small', 'Large', 'Giant']);
+  assert.deepEqual(choices.map(b => b.label), ['Pequeño', 'Grande', 'Gigante']);
   for (const b of choices) {
     const oldPulseCount = pulses.length;
     b.click();
@@ -148,7 +118,7 @@ test('Disasters opens two-category gate (Realistic vs Sci-Fi) without arming cro
     assert.equal(pulses.length, oldPulseCount + 2, 'each deliberate click replays the glass pulse');
     const p = PROFILES[b.dataset.size];
     assert.equal(b.querySelector('.meteor-diameter').textContent, '⌀ ' + (2 * p.radius) + ' m');
-    assert.match(b.getAttribute('aria-label'), /meters in diameter/);
+    assert.match(b.getAttribute('aria-label'), /metros de diámetro/);
     assert.ok(root.visible);
     assert.equal(root.children[0].scale.x, p.reach);
     assert.equal(root.children[0].material.uniforms.crater.value, p.crater / p.reach);
@@ -187,12 +157,12 @@ test('Only the active preparation can arm Launch; a miss or rejected launch is r
   const { $, ctx, sim, choices, key, launches, panel, open } = fixture(t);
   const queue = [];
   sim.prepare = () => new Promise((resolve, reject) => queue.push({ resolve, reject }));
-  open('realistic');
+  open();
   choices[0].click();
   ctx.disasterTap(121, 240);
   assert.ok(key('Escape'));
   assert.equal(document.activeElement, $('#disaster-btn'));
-  open('realistic');
+  open();
   choices[1].click();
   ctx.disasterTap(201, 240);
   queue[0].resolve();
@@ -200,13 +170,9 @@ test('Only the active preparation can arm Launch; a miss or rejected launch is r
   assert.equal(launches.length, 0);
   queue[1].reject(new Error('offline'));
   await Promise.resolve();
-  assert.match($('#disaster-status').textContent, /retry/);
-  // First click on Back returns to category gate; second click (City) closes to City controls.
+  assert.match($('#disaster-status').textContent, /reintentar/);
   $('#disaster-cancel').click();
-  assert.equal(panel.getAttribute('data-view'), 'categories');
-  $('#disaster-cancel').click();
-  assert.equal(panel.hidden, true);
-  open('realistic');
+  open();
   choices[2].click();
   queue[2].resolve();
   await Promise.resolve();
@@ -216,14 +182,14 @@ test('Only the active preparation can arm Launch; a miss or rejected launch is r
   assert.equal(launches.length, 0);
   sim.launch = () => false;
   assert.ok(key('Enter'));
-  assert.match($('#disaster-status').textContent, /unavailable/);
+  assert.match($('#disaster-status').textContent, /no disponible/);
   $('#disaster-reset').click();
   assert.ok(sim.resetCalled && !panel.hidden && $('#dock').classes.has('disaster-open'), 'reset button keeps disaster panel open instead of returning to main menu');
 });
 
 test('Arrow placement supports fine adjustment; fold, hide, reset and disposal release the camera', async t => {
   const { $, ctx, sim, choices, key, panel, picks, ui, open } = fixture(t);
-  open('realistic');
+  open();
   await Promise.resolve();
   choices[0].focus();
   choices[0].click();
@@ -239,10 +205,10 @@ test('Arrow placement supports fine adjustment; fold, hide, reset and disposal r
   key('u');
   assert.ok(panel.hidden && !ctx.disasterTap && $('#dock').inert);
   key('u');
-  open('realistic');
+  open();
   sim.reset();
   assert.ok(panel.hidden);
-  open('realistic');
+  open();
   choices[0].click();
   ui.dispose();
   await Promise.resolve();
@@ -253,13 +219,12 @@ test('Arrow placement supports fine adjustment; fold, hide, reset and disposal r
 });
 
 test('Meteor queues a single arbitrary tap during load and yields camera control', async t => {
-  const { ctx, sim, choices, launches, panel, open, ui } = fixture(t);
+  const { ctx, sim, launches, panel, open, ui } = fixture(t);
   ctx.CAM = { goal: { x: 0, z: 0, zoom: 2, yaw: .5, proj: 0 } };
   ctx.CFG = { frustumH: 900, zoom: { min: .18, max: 36 } };
   sim.time = 0;
   sim.ledger = { launches };
-  open('realistic');
-  choices[0].click();
+  open();
   ctx.disasterTap(273.25, 455.5);
   assert.equal(launches.length, 0);
   await Promise.resolve();
@@ -276,16 +241,15 @@ test('Meteor queues a single arbitrary tap during load and yields camera control
 });
 
 test('approach framing follows the launch offset, yields on zoom and respects mute', async t => {
-  const { $, ctx, sim, choices, launches, open, ui } = fixture(t);
+  const { $, ctx, sim, launches, open, ui } = fixture(t);
   ctx.audio = { muted: true };
   ctx.CAM = { goal: { x: 0, z: 0, zoom: 2, yaw: .5, proj: 0 } };
   ctx.CFG = { frustumH: 900, zoom: { min: .18, max: 36 } };
   sim.ledger = { launches };
   sim.time = 0;
-  open('realistic');
+  open();
   await Promise.resolve();
-  choices[0].click();
-  assert.match($('#disaster-status').textContent, /City audio off/);
+  assert.match($('#disaster-status').textContent, /Audio de la ciudad apagado/);
   ctx.CFG.pitch = Math.atan(1 / Math.SQRT2);
   sim.projectiles.push({x:500,y:1340,z:-200});
   ctx.disasterTap(400,300);
@@ -307,7 +271,7 @@ test('approach framing follows the launch offset, yields on zoom and respects mu
 
 test('pointer pulses originate at the click; keyboard uses the button center', async t => {
   const { choices, origins, open, launches } = fixture(t);
-  open('realistic');
+  open();
   await Promise.resolve();
   choices[1].dispatchEvent(Object.assign(new Event('click'), { detail: 1, clientX: 79, clientY: 612 }));
   assert.deepEqual(origins.at(-1), { x: 79, y: 612 });
@@ -316,19 +280,17 @@ test('pointer pulses originate at the click; keyboard uses the button center', a
   assert.equal(launches.length, 0);
 });
 
-test('Realistic category 3-tab rail switches directly via body-only liquid shader and never squeezes tabs into overlap', async t => {
-  const { $, ctx, choices, launches, sheetOpts, open } = fixture(t);
-  open('realistic');
+test('Persistent disaster tray switches directly between families via body-only liquid shader without a Back maze', async t => {
+  const { $, ctx, choices, launches, sheetOpts } = fixture(t);
+  $('#disaster-btn').click();
   await Promise.resolve();
   const visible = () => choices.filter(b => !b.hidden).map(b => b.dataset.size);
   assert.deepEqual(visible(), Object.keys(PROFILES));
-  // Only the 3 Realistic tabs are visible; Alien stays strictly inside Sci-Fi.
-  assert.ok(!$('#disaster-meteor').hidden && !$('#disaster-nuclear').hidden && !$('#disaster-quake').hidden && $('#disaster-alien').hidden);
-  assert.match(css, /#disaster-families\{[^}]*display:flex/, 'sub-tab rail must use flex layout so tab labels never collide');
-  assert.match(css, /#disaster-families button\{[^}]*flex:1 0 auto/, 'sub-tab buttons must never shrink narrower than their own icon+label');
+  // All family icons remain visible simultaneously in the persistent category rail.
+  assert.ok(!$('#disaster-meteor').hidden && !$('#disaster-nuclear').hidden && !$('#disaster-quake').hidden);
   $('#disaster-nuclear').click();
   assert.deepEqual(visible(), ['localized', 'regional']);
-  assert.ok(sheetOpts.at(-1).clipTop > 100, 'family switch animates ONLY the variant items below family tabs and #timecard');
+  assert.ok(sheetOpts.at(-1).clipTop > 100, 'category switch animates ONLY the variant items below family tabs and #timecard');
   assert.equal(sheetOpts.at(-1).dir, 1, 'moving right sweeps left-to-right');
   $('#disaster-meteor').click();
   assert.deepEqual(visible(), Object.keys(PROFILES));
@@ -343,8 +305,8 @@ test('Realistic category 3-tab rail switches directly via body-only liquid shade
 });
 
 test('Earthquake tab lists its three sources directly and preserves the user camera', async t => {
-  const { $, ctx, choices, launches, open } = fixture(t);
-  open('realistic');
+  const { $, ctx, choices, launches } = fixture(t);
+  $('#disaster-btn').click();
   $('#disaster-quake').click();
   await Promise.resolve();
   const visible = () => choices.filter(b => !b.hidden).map(b => b.dataset.size);
@@ -362,10 +324,10 @@ test('Earthquake tab lists its three sources directly and preserves the user cam
 });
 
 test('Nuclear trigger pulls camera back wide enough for the full shock dome and never zooms in closer', async t => {
-  const { $, ctx, choices, open } = fixture(t);
+  const { $, ctx, choices } = fixture(t);
   ctx.CFG = { frustumH: 900, zoom: { min: .18, max: 36 } };
   ctx.CAM = { goal: { x: 0, z: 0, zoom: 2.2 } };
-  open('realistic');
+  $('#disaster-btn').click();
   $('#disaster-nuclear').click();
   await Promise.resolve();
   choices.find(b => b.dataset.size === 'localized').click();
@@ -373,37 +335,10 @@ test('Nuclear trigger pulls camera back wide enough for the full shock dome and 
   assert.ok(ctx.CAM.goal.zoom <= .46, `localized nuclear should frame wide (zoom ${ctx.CAM.goal.zoom.toFixed(3)})`);
   // If already zoomed out wider than targetZoom, launching nuclear must NOT shove the camera closer.
   ctx.CAM.goal.zoom = .22;
-  open('realistic');
+  $('#disaster-btn').click();
   $('#disaster-nuclear').click();
   await Promise.resolve();
   choices.find(b => b.dataset.size === 'localized').click();
   ctx.disasterTap(300, 200);
   assert.equal(ctx.CAM.goal.zoom, .22, 'never zoom in closer when user is already overlooking wide');
-});
-
-test('Sci-Fi category exposes Alien (Colossus, Titan, Titan Incursion), disarms on Back to categories, and launches cleanly', async t => {
-  const { $, ctx, choices, launches, sheetOpts, panel, open } = fixture(t);
-  ctx.CFG = { frustumH: 900, zoom: { min: .18, max: 36 } };
-  ctx.CAM = { goal: { x: 0, z: 0, zoom: 4.5 } };
-  open('scifi');
-  await Promise.resolve();
-  const visible = () => choices.filter(b => !b.hidden).map(b => b.dataset.size);
-  assert.deepEqual(visible(), ['colossus', 'titan', 'incursion']);
-  assert.equal($('#disaster-title').textContent, 'Sci-Fi');
-  assert.ok(!$('#disaster-alien').hidden && $('#disaster-meteor').hidden && $('#disaster-nuclear').hidden && $('#disaster-quake').hidden);
-  assert.equal($('#disaster-alien').getAttribute('aria-selected'), 'true');
-  assert.ok(sheetOpts.at(-1).clipTop >= 40, 'entering Sci-Fi sweeps body below #timecard');
-  choices.find(b => b.dataset.size === 'titan').click();
-  assert.ok(!!ctx.disasterTap, 'clicking Titan arms map aim');
-  // Clicking Back returns to Realistic vs Sci-Fi gate and disarms cleanly.
-  $('#disaster-cancel').click();
-  assert.equal(panel.getAttribute('data-view'), 'categories');
-  assert.equal(ctx.disasterTap, undefined, 'returning to category gate disarms crosshair');
-  assert.equal(sheetOpts.at(-1).dir, -1);
-  // Re-enter Sci-Fi and launch Titan
-  $('#disaster-cat-scifi').click();
-  choices.find(b => b.dataset.size === 'titan').click();
-  ctx.disasterTap(310, 210);
-  assert.equal(launches.at(-1)[0], 'titan');
-  assert.ok(ctx.CAM.goal.zoom <= 1.8, 'Titan frames wide enough for a 450 m tripod and its singularity');
 });

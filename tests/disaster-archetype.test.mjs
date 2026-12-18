@@ -9,7 +9,7 @@ import { createStructures } from '../src/disaster/structures.js';
 import { contact, solve } from '../src/disaster/fracture-support.js';
 import { classify, ARCHETYPES } from '../src/disaster/archetype.js';
 import { createCollapses } from '../src/disaster/collapse-view.js';
-import { createGhostFalls, ghostMaterial, isOwnedBatch, TEXELS } from '../src/disaster/ghost-fall.js';
+import { createGhostFalls, ghostMaterial, isOwnedBatch } from '../src/disaster/ghost-fall.js';
 import { installCraterShader } from '../src/disaster/crater-shader.js';
 import { installDamageShader } from '../src/disaster/damage-gpu.js';
 
@@ -198,7 +198,7 @@ test('standing and falling use the same ragged cut, and shadow uses the same rel
   const pose = /vFallY = f\.y;\s+mvPosition = viewMatrix \* f;\s+gl_Position = projectionMatrix \* mvPosition;/;
   assert.equal(fall.vertexShader.match(pose)?.[0], depth.vertexShader.match(pose)?.[0]);
   assert.ok(depth.vertexShader.match(pose));
-  const d = fall.uniforms.uFallBodies.value.image.data, off = b.row * TEXELS * 4;
+  const d = fall.uniforms.uFallBodies.value.image.data, off = b.row * 24;
   assert.equal(d[off + 16], Math.round(b.cut * 64) / 64);
   assert.equal(d[off + 20], Math.round(b.top * 64) / 64);
   assert.equal(d[off + 23], (3 * 64 + (124 & 63)) + (2 * 64 + (73 & 63)) * 512);
@@ -301,7 +301,7 @@ test('overlapping drops of the same owner keep independent floor spans and trans
     g.mesh.customDepthMaterial.onBeforeCompile(sh);
     assert.equal(sh.uniforms.uFallCount.value, 1);
     assert.equal(sh.uniforms.uFallRows.value[0], body.row);
-    const d = sh.uniforms.uFallBodies.value.image.data, o = body.row * TEXELS * 4;
+    const d = sh.uniforms.uFallBodies.value.image.data, o = body.row * 24;
     assert.equal(d[o + 16], body.cut);
     assert.equal(d[o + 20], body.top);
     assert.deepEqual([...d.subarray(o, o + 16)], body.pose.elements);
