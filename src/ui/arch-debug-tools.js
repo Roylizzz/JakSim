@@ -108,13 +108,13 @@ function _mountConflictInspectorPanel(ctx, report) {
   const header = document.createElement('div');
   header.style.fontWeight = '700';
   header.style.marginBottom = '8px';
-  header.textContent = `Geometry Conflict Inspector (${report.defectCount} conflicts | ${report.partCount} parts | ${report.surfaceClaims} claims)`;
+  header.textContent = `Inspector de conflictos geométricos (${report.defectCount} conflictos | ${report.partCount} partes | ${report.surfaceClaims} reclamos de superficie)`;
   el.appendChild(header);
 
   const summary = document.createElement('div');
   summary.style.marginBottom = '8px';
   summary.style.color = '#9fb0c2';
-  summary.textContent = Object.entries(report.byCode).map(([k, v]) => `${k}: ${v}`).join(' · ') || '0 conflicts detected';
+  summary.textContent = Object.entries(report.byCode).map(([k, v]) => `${k}: ${v}`).join(' · ') || '0 conflictos detectados';
   el.appendChild(summary);
 
   const PRIORITY = {
@@ -136,8 +136,8 @@ function _mountConflictInspectorPanel(ctx, report) {
       : '';
     row.innerHTML = `<div style="font-weight:700;color:#ff80d5">[#${d.index}] ${d.code}</div>`
       + `<div>pos=(${posStr}) · fid=${d.fid} · feat=${d.featureId}</div>`
-      + `<div style="color:#a9bacb">owner=${d.owner || 'world'}${d.otherOwner ? ' vs ' + d.otherOwner : ''}</div>`
-      + `<div style="color:#a9bacb">mat=${d.matKey || '-'}${d.otherMatKey ? ' vs ' + d.otherMatKey : ''}${d.sourceFile ? ' · src=' + d.sourceFile : ''}</div>`
+      + `<div style="color:#a9bacb">propietario=${d.owner || 'mundo'}${d.otherOwner ? ' contra ' + d.otherOwner : ''}</div>`
+      + `<div style="color:#a9bacb">material=${d.matKey || '-'}${d.otherMatKey ? ' contra ' + d.otherMatKey : ''}${d.sourceFile ? ' · src=' + d.sourceFile : ''}</div>`
       + (mStr ? `<div style="color:#ffd479">${mStr}</div>` : '');
     row.addEventListener('click', () => jumpToGeoConflict(ctx, d.index));
     el.appendChild(row);

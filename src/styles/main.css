@@ -358,9 +358,6 @@ html,body,.ui,#tip,#dock,#mini,header{-webkit-user-select:none;user-select:none;
 }
 #disaster-panel [hidden]{display:none!important}
 #disaster-panel:not([hidden]){display:grid;grid-template-columns:1fr;grid-template-rows:24px 28px 1fr 14px;gap:5px}
-#disaster-panel[data-view="categories"]:not([hidden]){grid-template-rows:24px 1fr;gap:6px}
-#disaster-panel[data-view="categories"][data-failed="true"]:not([hidden]){grid-template-rows:24px 1fr 14px;gap:5px}
-#disaster-panel[data-view="categories"]:not([data-failed="true"]) #disaster-status{display:none}
 #disaster-panel svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #disaster-panel button{
   cursor:pointer;background:none;color:var(--dim);border:none;border-radius:var(--r-in);
@@ -372,33 +369,16 @@ html,body,.ui,#tip,#dock,#mini,header{-webkit-user-select:none;user-select:none;
 .disaster-heading button{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:var(--control);height:var(--control);padding:0 6px;border-radius:6px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);color:var(--ink)}
 .disaster-heading .disaster-back-btn{font-weight:500;font-size:11px;line-height:1;font-family:var(--menu);font-optical-sizing:auto;padding:0 7px 0 4px}
 .disaster-heading .disaster-back-btn svg{width:13px;height:13px}
-/* Step 1 category gate (03 Tactile Detent): two borderless full-width rows with 38px bespoke emblems inside the exact 138px body height. */
-#disaster-categories{display:grid;grid-template-rows:repeat(2,minmax(0,1fr));gap:5px;min-height:104px;height:100%}
-#disaster-panel #disaster-categories button{
-  display:grid;grid-template-columns:4px 40px 1fr 16px;align-items:center;gap:9px;text-align:left;
-  min-width:0;min-height:0;height:100%;padding:0 9px 0 6px;border-radius:8px;
-  background:rgba(255,255,255,.036);border:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.06);color:var(--ink)
-}
-#disaster-categories .disaster-cat-detent{width:3px;height:22px;border-radius:3px;background:rgba(246,247,242,.20)}
-#disaster-panel #disaster-categories .disaster-cat-ico{width:38px;height:38px;stroke-width:1.55;color:rgba(246,247,242,.86)}
-#disaster-categories .disaster-cat-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
-#disaster-categories .disaster-cat-name{font-weight:700;font-size:13.5px;line-height:1.12;font-family:var(--menu);font-optical-sizing:auto;color:var(--ink)}
-#disaster-categories .disaster-cat-sub{font-weight:400;font-size:10.5px;line-height:1.2;font-family:var(--menu);font-optical-sizing:auto;color:rgba(246,247,242,.66);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#disaster-panel #disaster-categories .disaster-cat-cue{width:14px;height:14px;stroke-width:2;color:rgba(246,247,242,.34)}
-#disaster-panel #disaster-categories button:hover{background:rgba(201,242,59,.10);box-shadow:inset 0 1px 0 rgba(201,242,59,.28);color:var(--ink)}
-#disaster-panel #disaster-categories button:hover .disaster-cat-detent{height:32px;background:var(--lime);box-shadow:0 0 8px rgba(201,242,59,.55)}
-#disaster-panel #disaster-categories button:hover .disaster-cat-ico{color:var(--lime)}
-#disaster-panel #disaster-categories button:hover .disaster-cat-cue{color:var(--lime)}
-/* Proportional flex sub-tab rail: flex-shrink:0 guarantees tab labels can never collide or clip. */
+/* Persistent horizontal scrollable category rail (scales cleanly as more disasters are added). */
 #disaster-families{
-  display:flex;align-items:center;gap:2px;
+  display:grid;grid-auto-flow:column;grid-auto-columns:minmax(78px,1fr);gap:2px;
   padding:2px;border-radius:7px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07);
   overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity
 }
 #disaster-families::-webkit-scrollbar{display:none}
 #disaster-families button{
-  flex:1 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:24px;height:24px;
-  padding:0 7px;border-radius:5px;color:var(--dim);
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:24px;height:24px;
+  padding:0 6px;border-radius:5px;color:var(--dim);
   font-weight:600;font-size:11px;line-height:1;font-family:var(--menu);font-optical-sizing:auto;scroll-snap-align:start;white-space:nowrap
 }
 #disaster-families button svg{width:14px;height:14px}
@@ -424,21 +404,12 @@ body.disaster-aim #gl:not(.drag){cursor:crosshair}
 body.disaster-aim #labels{visibility:hidden}
 body.disaster-aim #coords{visibility:hidden}
 @media(prefers-reduced-motion:no-preference){
-  #disaster-panel button:not([data-size]){transition:background-color .16s,color .16s,border-color .16s,box-shadow .16s}
+  #disaster-panel button:not([data-size]){transition:background-color .16s,color .16s,border-color .16s}
   #disaster-panel button:not([data-size]):active{filter:brightness(.82)}
-  #disaster-categories .disaster-cat-detent{transition:background-color .18s ease,height .22s cubic-bezier(.22,1,.36,1),box-shadow .18s ease}
-  #disaster-categories .disaster-cat-ico{transition:color .18s ease,transform .28s cubic-bezier(.22,1,.36,1)}
-  #disaster-categories .disaster-cat-cue{transition:color .18s ease,transform .2s ease}
-  #disaster-panel #disaster-categories button:hover .disaster-cat-ico{transform:rotate(-5deg)}
-  #disaster-panel #disaster-categories button:hover .disaster-cat-cue{transform:translateX(2px)}
 }
 @media(pointer:coarse){
   #disaster-panel{--control:38px;height:auto;min-height:0}
   #disaster-panel:not([hidden]){grid-template-rows:auto auto 1fr 14px}
-  #disaster-panel[data-view="categories"]:not([hidden]){grid-template-rows:auto 1fr}
-  #disaster-panel[data-view="categories"][data-failed="true"]:not([hidden]){grid-template-rows:auto 1fr 14px}
-  #disaster-categories{min-height:112px}
-  #disaster-panel #disaster-categories button{min-height:54px}
   #disaster-families button{min-height:36px;height:36px;font-size:11px}
   #disaster-sizes{min-height:68px}
 }

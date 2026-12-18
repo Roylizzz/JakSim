@@ -43,8 +43,10 @@ export function intersectPickMesh(ray, m, hits) {
   }
 }
 
-const RES_REASON_LABEL = ['', 'heuristik distrik', 'RDTR', 'RDTR + ukuran', 'ukuran mengoreksi RDTR', 'gang mengoreksi RDTR'];
-const TENANT_PROV_LABEL = ['', 'terverifikasi', 'data nama tempat', 'simulasi'];
+const RES_REASON_LABEL = ['', 'heurística del distrito', 'RDTR', 'RDTR + tamaño', 'el tamaño corrige el RDTR', 'el callejón corrige el RDTR'];
+const TENANT_PROV_LABEL = ['', 'verificado', 'datos del nombre del lugar', 'simulación'];
+/* CIVIC_KIND_NAME values are internal keys; translate only their tooltip presentation. */
+const CIVIC_KIND_ES = { polisi: 'policial', damkar: 'de bomberos', puskesmas: 'de salud comunitario', klinik_apotek: 'de clínica y farmacia', rumah_sakit: 'hospitalario', kelurahan: 'administrativo local', kementerian: 'ministerial', sekolah: 'escolar', kampus: 'universitario', masjid: 'de mezquita', gereja: 'de iglesia', vihara_pura: 'de templo', pasar: 'de mercado', spbu: 'de gasolinera', bank: 'bancario', minimarket: 'de minimercado' };
 const _tipTenant = {};
 
 export function initCameraPickingHud(ctx) {
@@ -102,7 +104,7 @@ function _syncQaHud(flashNormal = false) {
   }
   if (_qaToastTmr) { clearTimeout(_qaToastTmr); _qaToastTmr = 0; }
   if (GRAY.on || WIRE.on) {
-    const label = GRAY.on && WIRE.on ? 'QA · CLAY + WIREFRAME (G / W)' : GRAY.on ? 'QA · CLAY (G)' : 'QA · WIREFRAME (W)';
+    const label = GRAY.on && WIRE.on ? 'QA · ARCILLA + MALLA (G / W)' : GRAY.on ? 'QA · ARCILLA (G)' : 'QA · MALLA (W)';
     _qaToastEl.textContent = label;
     _qaToastEl.style.borderColor = 'rgba(201,242,59,.45)';
     _qaToastEl.style.color = '#c9f23b';
@@ -480,7 +482,7 @@ const ICON = {
   hi: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="9" r="6.5"/><circle cx="9" cy="9" r="3"/></svg>',
   t: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 2v14M3 6l6 4 6-4"/></svg>',
 };
-const BTYPE = { government_office: 'Kantor pemerintahan', school: 'Sekolah', commercial: 'Komersial', house: 'Rumah', roof: 'Atap / kanopi', mosque: 'Masjid', office: 'Perkantoran', bank: 'Bank', apartments: 'Apartemen', power_substation: 'Gardu listrik', hospital: 'Rumah sakit', embassy: 'Kedutaan', residential: 'Hunian', transportation: 'Transportasi', hotel: 'Hotel', church: 'Gereja', kindergarten: 'TK', retail: 'Ritel', parking: 'Gedung parkir', government: 'Pemerintahan', clinic: 'Klinik', train_station: 'Stasiun', cathedral: 'Katedral' };
+const BTYPE = { government_office: 'Oficina gubernamental', school: 'Escuela', commercial: 'Comercial', house: 'Casa', roof: 'Techo / marquesina', mosque: 'Mezquita', office: 'Oficinas', bank: 'Banco', apartments: 'Apartamentos', power_substation: 'Subestación eléctrica', hospital: 'Hospital', embassy: 'Embajada', residential: 'Residencial', transportation: 'Transporte', hotel: 'Hotel', church: 'Iglesia', kindergarten: 'Jardín de infancia', retail: 'Comercio minorista', parking: 'Edificio de aparcamiento', government: 'Gobierno', clinic: 'Clínica', train_station: 'Estación de tren', cathedral: 'Catedral', university: 'Universidad', college: 'Centro educativo', restaurant: 'Restaurante', sports_centre: 'Centro deportivo', sports_hall: 'Pabellón deportivo', stadium: 'Estadio', museum: 'Museo', industrial: 'Industrial', warehouse: 'Almacén', factory: 'Fábrica', police: 'Comisaría', fire_station: 'Estación de bomberos', library: 'Biblioteca', theatre: 'Teatro', cinema: 'Cine', mall: 'Centro comercial', supermarket: 'Supermercado', shop: 'Tienda', kiosk: 'Quiosco', toilets: 'Aseos', temple: 'Templo', chapel: 'Capilla', shrine: 'Santuario', monastery: 'Monasterio', dormitory: 'Residencia', terrace: 'Casas adosadas', detached: 'Casa independiente', semidetached_house: 'Casa pareada', bungalow: 'Bungaló', cabin: 'Cabaña', hut: 'Refugio', shed: 'Cobertizo', garage: 'Garaje', garages: 'Garajes', carport: 'Marquesina para autos', hangar: 'Hangar', bridge: 'Puente', tower: 'Torre', lighthouse: 'Faro', palace: 'Palacio', castle: 'Castillo', fort: 'Fuerte', monument: 'Monumento', public: 'Edificio público', civic: 'Edificio cívico', educational: 'Edificio educativo', healthcare: 'Edificio sanitario', service: 'Edificio de servicios', technical: 'Edificio técnico', construction: 'En construcción', ruins: 'Ruinas', abandoned: 'Abandonado', greenhouse: 'Invernadero', barn: 'Granero', farm: 'Granja', farm_auxiliary: 'Edificio agrícola auxiliar', stable: 'Establo', grandstand: 'Grada', pavilion: 'Pabellón', arena: 'Arena', hall: 'Sala', community_centre: 'Centro comunitario', social_facility: 'Centro social', nursing_home: 'Residencia de mayores', prison: 'Prisión', military: 'Edificio militar', barracks: 'Cuartel', bunker: 'Búnker', water_tower: 'Depósito de agua elevado', storage_tank: 'Tanque de almacenamiento', silo: 'Silo', digester: 'Digestor', transformer_tower: 'Torre transformadora', gatehouse: 'Caseta de entrada', guardhouse: 'Caseta de guardia', toll_booth: 'Caseta de peaje', bus_station: 'Estación de autobuses', railway_station: 'Estación ferroviaria', subway_entrance: 'Entrada del metro', entrance: 'Entrada', yes: 'Edificio', building: 'Edificio' };
 const titleCase = s => String(s).replace(/(^|[\s/(·-])(\p{Ll})/gu, (_, a, b) => a + b.toUpperCase());
 const _svgParser = new DOMParser();
 function makeSvgNode(svgStr, size) {
@@ -496,88 +498,88 @@ function renderTipDOM(container, fi) {
   if (F.kind === 'b') {
     const pr = ctx.PARCEL_STORE && r.id ? ctx.PARCEL_STORE.readInto(r.id, _tmpTipParcel) : null;
     const distKey = r.district || (pr && DISTRICT_ID_LIST[pr.districtId]) || resolveJakartaDistrict(F.c[0], F.c[1], r.zone || 'mixed');
-    const distLabel = DISTRICT_DISPLAY_NAME[distKey] || 'Jakarta Perkotaan';
+    const distLabel = DISTRICT_DISPLAY_NAME[distKey] || 'Jakarta urbana';
     cls = titleCase(BTYPE[r.t]
       || (r.t && r.t !== 'yes' ? r.t.replace(/_/g, ' ') : (pr && pr.inferredTyp > 0 ? INFERRED_TYP_LABEL[pr.inferredTyp] : null))
-      || ({ kampung: 'Rumah kampung', rumah: 'Rumah hunian', ruko: 'Ruko', kantor: 'Perkantoran', apartemen: 'Apartemen', hotel: 'Hotel', komersial: 'Komersial', institusi: 'Institusi', stasiun: 'Stasiun' }[r.typ] || 'Bangunan'));
+      || ({ kampung: 'Casa de kampung', rumah: 'Casa residencial', ruko: 'Ruko (casa-tienda)', kantor: 'Oficinas', apartemen: 'Apartamentos', hotel: 'Hotel', komersial: 'Comercial', institusi: 'Institución', stasiun: 'Estación' }[r.typ] || 'Edificio'));
     ico = typIcon(r);
     if (!name && r.retail?.name) name = r.retail.name;
     else if (!name && pr?.placeName && !r.retail?.interior) name = pr.placeName;
     else if (!name && pr?.roadName) name = `${cls} · ${pr.roadName}`;
-    rows.push(['Kawasan', distLabel]);
+    rows.push(['Zona', distLabel]);
     if (r.retail) {
       const {directory, chains, source, street, format, interior} = r.retail;
       const other = chains.filter(chain => !directory?.some(item => item.chain === chain));
-      if (other.length) rows.push([interior ? 'Kandidat tenant' : 'Identitas gerai', other.join(', ')]);
+      if (other.length) rows.push([interior ? 'Posible ocupante' : 'Identidad del local', other.join(', ')]);
       if (source) {
-        const label = { footprint: 'Nama bangunan OSM', curated: 'Kurasi', overture: 'Overture', osm: 'Titik OSM' };
-        rows.push(['Sumber gerai', `${r.retail.verified ? 'Locator resmi' : label[source] || source} (${format})`]);
-      } else if (directory) rows.push(['Sumber tenant', directory[0].branch ? 'Locator resmi' : 'Direktori resmi mal']);
+        const label = { footprint: 'Nombre del edificio en OSM', curated: 'Selección editorial', overture: 'Overture', osm: 'Punto OSM' };
+        rows.push(['Fuente del local', `${r.retail.verified ? 'Localizador oficial' : label[source] || source} (${format})`]);
+      } else if (directory) rows.push(['Fuente del ocupante', directory[0].branch ? 'Localizador oficial' : 'Directorio oficial del centro comercial']);
       for (const item of directory || []) {
-        const where = [item.branch, item.wing, item.floor && `Lt. ${item.floor}`, item.zone].filter(Boolean);
+        const where = [item.branch, item.wing, item.floor && `Planta ${item.floor}`, item.zone].filter(Boolean);
         rows.push([item.name, where.join(' / ')]);
-        if (item.driveThru) rows.push(['Drive-thru', 'Tercantum, posisi akses belum diketahui']);
+        if (item.driveThru) rows.push(['Autoservicio desde el auto', 'Figura en el listado; posición de acceso aún desconocida']);
       }
-      if (street?.roadId) rows.push(['Muka gerai', `${street.name || street.roadId} (${street.access === 'vehicle-capable' ? 'jalan kendaraan' : 'pejalan kaki'})`]);
+      if (street?.roadId) rows.push(['Frente del local', `${street.name || street.roadId} (${street.access === 'vehicle-capable' ? 'vía para vehículos' : 'peatonal'})`]);
     }
     if (pr?.placeName && r.n && pr.placeName !== F.placeNameAlias && pr.placeName.toLowerCase() !== String(r.n).toLowerCase()) {
-      rows.push(['Tenant / Tempat', pr.placeName]);
+      rows.push(['Ocupante / Lugar', pr.placeName]);
     }
     if (pr && pr.inferredLu > 0) {
-      const luSrcTag = pr.luSource === 0 ? 'OSM' : (pr.hasOvertureLu ? 'Overture' : 'terinferensi');
-      rows.push(['Zona lahan', `${INFERRED_LU_LABEL[pr.inferredLu]} (${luSrcTag})`]);
+      const luSrcTag = pr.luSource === 0 ? 'OSM' : (pr.hasOvertureLu ? 'Overture' : 'inferido');
+      rows.push(['Zona del suelo', `${INFERRED_LU_LABEL[pr.inferredLu]} (${luSrcTag})`]);
     }
     if (pr?.roadName) {
-      const accSuffix = pr.frontAccess === FRONT_ACCESS.PED_ONLY ? ' · gang' : pr.isJunctionCorner ? ' · hook/simpang' : '';
-      rows.push(['Jalan', pr.roadName + accSuffix]);
+      const accSuffix = pr.frontAccess === FRONT_ACCESS.PED_ONLY ? ' · callejón' : pr.isJunctionCorner ? ' · esquina/cruce' : '';
+      rows.push(['Calle', pr.roadName + accSuffix]);
     }
     if (pr && pr.rdtrIdx > 0) {
-      rows.push(['Zonasi RDTR', `${rdtrLabel(pr.rdtrIdx)} (rencana)`]);
+      rows.push(['Zonificación RDTR', `${rdtrLabel(pr.rdtrIdx)} (planificado)`]);
     }
     if (pr && pr.resTierCode > 0 && RES_TIER_LABEL[pr.resTierCode]) {
       const why = RES_REASON_LABEL[pr.resReason] || '';
-      rows.push(['Strata hunian', why ? `${RES_TIER_LABEL[pr.resTierCode]} (${why})` : RES_TIER_LABEL[pr.resTierCode]]);
+      rows.push(['Estrato residencial', why ? `${RES_TIER_LABEL[pr.resTierCode]} (${why})` : RES_TIER_LABEL[pr.resTierCode]]);
     }
     const tenant = r.id ? getTenantRecord(r.id, _tipTenant) : null;
     if (tenant) {
       const logo = lookupRealWorldLogoForSlot(tenant.brandId);
-      rows.push(['Tenant', `${logo?.displayName || 'Toko tipologi'} · ${TENANT_PROV_LABEL[tenant.provenance]}`]);
+      rows.push(['Ocupante', `${logo?.displayName || 'Tienda de tipología'} · ${TENANT_PROV_LABEL[tenant.provenance]}`]);
     }
-    if (pr && pr.fidelityTier >= 0) rows.push(['Tier fidelitas', FIDELITY_TIER_NAME[pr.fidelityTier]]);
+    if (pr && pr.fidelityTier >= 0) rows.push(['Nivel de fidelidad', FIDELITY_TIER_NAME[pr.fidelityTier]]);
     if (F.compoundLabel) {
-      rows.push(['Blok', F.compoundLabel]);
+      rows.push(['Manzana', F.compoundLabel]);
     } else if (pr && pr.groupKind === GROUP_KIND.TOWNHOUSE_CLUSTER) {
-      rows.push(['Blok', `Cluster Townhouse (${pr.groupSize} unit)`]);
+      rows.push(['Manzana', `Conjunto de casas adosadas (${pr.groupSize} unidades)`]);
     } else if (pr && pr.groupKind === GROUP_KIND.ESTATE_KOMPLEK) {
-      rows.push(['Blok', `Komplek Perumahan (${pr.groupSize} unit)`]);
+      rows.push(['Manzana', `Complejo residencial (${pr.groupSize} unidades)`]);
     } else if (pr && pr.groupKind === GROUP_KIND.RUKO_STRIP) {
-      rows.push(['Blok', `Deret ruko (${pr.groupSize} unit)`]);
+      rows.push(['Manzana', `Hilera de ruko (${pr.groupSize} unidades)`]);
     } else if (pr && pr.groupKind === GROUP_KIND.CIVIC_COMPOUND) {
-      rows.push(['Blok', `Kompleks ${CIVIC_KIND_NAME[pr.civicKind] || 'institusi'} (${pr.groupSize} gedung)`]);
+      rows.push(['Manzana', `Complejo ${CIVIC_KIND_ES[CIVIC_KIND_NAME[pr.civicKind]] || 'institucional'} (${pr.groupSize} edificios)`]);
     }
     const hVal = F.hTxt || ((r.hs === 0 || r._parcelHeightApplied) ? (Math.round(r.h * 10) / 10) + ' m' : '±' + Math.round(r.h) + ' m');
-    const hShort = hVal + (r.lv ? ` · ${r.lv} lt` : '');
-    rows.push(['Tinggi', hShort]);
-    if (r.mh) rows.push(['Mulai dari', r.mh + ' m']); if (r.c) rows.push(['Warna', r.c]); if (r.m) rows.push(['Material', r.m]); }
-  else if (F.kind === 'r') { cls = (ROADCLS[r.c] || [0, 0, r.c])[2]; rows.push(['Kelas OSM', titleCase(r.c.replace(/_/g, ' '))], ['Lebar', r.w + ' m'], ['Lajur', r.ln], ['Satu arah', r.o ? 'ya' : 'tidak']); if (r.y) rows.push(['Layang', '±' + r.y + ' m (bridge=yes)']); }
-  else if (F.kind === 'a') { cls = AREA_LBL[r.t] || 'Area'; let A = 0; r.r.forEach((q, i) => A += (i ? -1 : 1) * Math.abs(areaR(pts2(q)))); rows.push(['Luas', (A / 1e4).toFixed(2) + ' ha']); }
-  else if (F.kind === 'l') { cls = 'Rel kereta'; rows.push(['Elevasi', r.y ? 'viaduk ±9 m (bridge=yes, layer 2)' : 'di permukaan']); }
-  else if (F.kind === 'w') { cls = { river: 'Sungai', canal: 'Kanal', drain: 'Saluran', fountain: 'Air mancur' }[r.t] || 'Air'; if (r.w) rows.push(['Lebar', r.w + ' m']); }
-  else if (F.kind === 'hi') { cls = 'Plaza · kolam'; ico = ICON.hi; }
-  else if (F.kind === 'm') { cls = { monument: 'Monumen', memorial: 'Memorial' }[r.t] || 'Monumen'; ico = ICON.t; }
+    const hShort = hVal + (r.lv ? ` · ${r.lv} plantas` : '');
+    rows.push(['Altura', hShort]);
+    if (r.mh) rows.push(['Desde', r.mh + ' m']); if (r.c) rows.push(['Color', r.c]); if (r.m) rows.push(['Material', r.m]); }
+  else if (F.kind === 'r') { cls = (ROADCLS[r.c] || [0, 0, r.c])[2]; rows.push(['Clase OSM', titleCase(r.c.replace(/_/g, ' '))], ['Ancho', r.w + ' m'], ['Carriles', r.ln], ['Sentido único', r.o ? 'sí' : 'no']); if (r.y) rows.push(['Elevado', '±' + r.y + ' m (bridge=yes)']); }
+  else if (F.kind === 'a') { cls = AREA_LBL[r.t] || 'Área'; let A = 0; r.r.forEach((q, i) => A += (i ? -1 : 1) * Math.abs(areaR(pts2(q)))); rows.push(['Superficie', (A / 1e4).toFixed(2) + ' ha']); }
+  else if (F.kind === 'l') { cls = 'Vía férrea'; rows.push(['Elevación', r.y ? 'viaducto ±9 m (bridge=yes, layer 2)' : 'en superficie']); }
+  else if (F.kind === 'w') { cls = { river: 'Río', canal: 'Canal', drain: 'Canal de drenaje', fountain: 'Fuente' }[r.t] || 'Agua'; if (r.w) rows.push(['Ancho', r.w + ' m']); }
+  else if (F.kind === 'hi') { cls = 'Plaza · estanque'; ico = ICON.hi; }
+  else if (F.kind === 'm') { cls = { monument: 'Monumento', memorial: 'Memorial' }[r.t] || 'Monumento'; ico = ICON.t; }
 
   cls = titleCase(cls);
   container.textContent = '';
   const hd = document.createElement('div'); hd.className = 'hd';
   const icoEl = document.createElement('div'); icoEl.className = 'ico'; icoEl.appendChild(makeSvgNode(ico, 22));
   const titleWrap = document.createElement('div');
-  const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = name || (cls + ' tanpa nama');
+  const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = name || 'Sin nombre';
   const cl = document.createElement('div'); cl.className = 'cl'; cl.textContent = cls;
   titleWrap.append(nm, cl);
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'tip-close';
-  closeBtn.setAttribute('aria-label', 'Close details');
+  closeBtn.setAttribute('aria-label', 'Cerrar detalles');
   closeBtn.textContent = '×';
   closeBtn.addEventListener('click', ev => { ev.stopPropagation(); unpin(); });
   hd.append(icoEl, titleWrap, closeBtn);
@@ -956,7 +958,7 @@ function updateHUD() {
   needle.setAttribute('transform', `rotate(${(Math.atan2(bx - ax, -(by - ay)) * 180 / Math.PI).toFixed(1)} 22 22)`);
   const pOp = 1 - c.proj;
   if (pOp > 0.15) { const ppm = vpH / viewH(c.zoom), nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find(v => v * ppm > 70) || 2000; sbar.style.width = (nice * ppm).toFixed(1) + 'px'; sval.textContent = nice >= 1000 ? nice / 1000 + ' km' : nice + ' m'; sbar.style.opacity = Math.max(0.2, pOp).toFixed(2); }
-  else { sval.textContent = 'Not to scale'; sbar.style.opacity = 0.2; }
+  else { sval.textContent = 'Sin escala'; sbar.style.opacity = 0.2; }
   if (MOUSE.in) { const g = groundAt(MOUSE.x, MOUSE.y, _hudG); if (g) { if (U.uPush.value.z < 0.02) { MOUSE.gx = g.x; MOUSE.gz = g.z; } const [lo, la] = toLL(g.x, g.z); llEl.textContent = `${la.toFixed(5)}°, ${lo.toFixed(5)}°`; } }
 }
 $('#compass').addEventListener('click', () => { ctx.audio?.playUiTick?.('rot'); CAM.goal.yaw = Math.round((CAM.goal.yaw - Math.PI / 4) / (Math.PI * 2)) * Math.PI * 2 + Math.PI / 4; });
@@ -976,7 +978,7 @@ function setEventMode(v) {
   CITY_SCHED.eventMode = String(v || 'none');
   if (CITY_SCHED.eventMode === 'ramadan') { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 17.0; timeEl.value = ENV.hour; }
   else if (CITY_SCHED.eventMode === 'lebaran' && (ENV.hour < 6.0 || ENV.hour > 9.0)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 7.25; timeEl.value = ENV.hour; }
-  else if (CITY_SCHED.eventMode === 'gbk_match' || CITY_SCHED.eventMode === 'gbk_concert') { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 8.5; timeEl.value = ENV.hour; }
+  else if ((CITY_SCHED.eventMode === 'gbk_match' || CITY_SCHED.eventMode === 'gbk_concert') && (ENV.hour < 16.5 || ENV.hour > 22.5)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 18.25; timeEl.value = ENV.hour; }
   else if (CITY_SCHED.eventMode === 'sat_nightlife' && (ENV.hour > 3.0 && ENV.hour < 19.0)) { ENV.realtime = false; $('#live')?.setAttribute('aria-pressed', 'false'); ENV.hour = 20.5; timeEl.value = ENV.hour; }
   CITY_SCHED.update(ENV.hour);
   ctx.bldgOccGpu?.markDirty?.();
@@ -987,7 +989,7 @@ CITY_SCHED.dayMode = 1; CITY_SCHED.eventMode = 'none'; CITY_SCHED.update(ENV.hou
 {
   const schedBtn = $('#schedBtn'), schedCurveEl = $('#schedCurve');
   const schedLbl = $('#schedLbl'), schedSub = $('#schedSub'), schedIcon = $('#schedIcon');
-  const DAY_SHORT = ['Weekday', 'Friday', 'CFD'];
+  const DAY_SHORT = ['Laborable', 'Viernes', 'CFD'];
   function syncSchedButton(item) {
     if (!item) return;
     if (schedLbl) schedLbl.textContent = item.label;
@@ -1033,33 +1035,33 @@ CITY_SCHED.dayMode = 1; CITY_SCHED.eventMode = 'none'; CITY_SCHED.update(ENV.hou
 function setProj(v) {
   v = v ? 1 : 0; CAM.goal.proj = v;
   const b = $('#pjb'); if (b) b.setAttribute('aria-pressed', String(!!v));
-  const l = $('#pjLbl'); if (l) l.textContent = v ? 'Perspective' : 'Ortho';
+  const l = $('#pjLbl'); if (l) l.textContent = v ? 'Perspectiva' : 'Ortográfica';
 }
 $('#pjb').addEventListener('click', () => { const nv = CAM.goal.proj ? 0 : 1; ctx.audio?.playUiTick?.('proj', nv); setProj(nv); });
 const timeEl = $('#time'), clockEl = $('#clock'), phaseEl = $('#phase'), phaseIconEl = $('#phaseIcon'), phaseTxtEl = $('#phaseTxt'); ctx.state.PLAY = false;
 const fmt = h => { h = ((h % 24) + 24) % 24; const H = Math.floor(h), M = Math.floor((h - H) * 60); return String(H).padStart(2, '0') + ':' + String(M).padStart(2, '0'); };
 const phaseOf = h => {
-  if (h < 4.5) return 'Late night';
-  if (h < 6.5) return 'Dawn';
-  if (h < 10.5) return 'Morning';
-  if (h < 14.5) return 'Midday';
-  if (h < 17.6) return 'Afternoon';
-  if (h < 19.0) return 'Dusk';
-  return 'Night';
+  if (h < 4.5) return 'Madrugada';
+  if (h < 6.5) return 'Amanecer';
+  if (h < 10.5) return 'Mañana';
+  if (h < 14.5) return 'Mediodía';
+  if (h < 17.6) return 'Tarde';
+  if (h < 19.0) return 'Atardecer';
+  return 'Noche';
 };
 const phaseCondOf = h => {
   const wd = CITY_SCHED.dayMode !== 2;
   const ev = CITY_SCHED.eventMode || 'none';
-  if (ev === 'ramadan' && h >= 2.5 && h < 4.8) return { key: 'jumat', title: 'Ramadan Sahur' };
-  if (ev === 'ramadan' && h >= 16.2 && h < 19.5) return { key: 'jumat', title: 'Ngabuburit & Buka Puasa' };
+  if (ev === 'ramadan' && h >= 2.5 && h < 4.8) return { key: 'jumat', title: 'Sahur de Ramadán' };
+  if (ev === 'ramadan' && h >= 16.2 && h < 19.5) return { key: 'jumat', title: 'Ngabuburit y ruptura del ayuno' };
   if (ev === 'ramadan' && h >= 19.5 && h < 21.2) return { key: 'jumat', title: 'Tarawih' };
-  if (ev === 'lebaran' && h >= 6.0 && h < 8.8) return { key: 'jumat', title: 'Shalat Idul Fitri' };
-  if (ev === 'gbk_match' && ((h >= 6.0 && h < 12.0) || (h >= 16.5 && h < 23.0))) return { key: 'rush', title: 'GBK Event Surge' };
-  if (ev === 'sat_nightlife' && (h >= 19.5 || h < 2.5)) return { key: 'rush', title: 'Jakarta Nightlife' };
-  if (CITY_SCHED.dayMode === 2 && h >= 6.0 && h < 10.0) return { key: 'cfd', title: 'Car Free Day (CFD)' };
-  if (wd && h >= 7.0 && h < 9.25) return { key: 'rush', title: 'Morning rush hour' };
-  if (CITY_SCHED.dayMode === 1 && h >= 11.2 && h < 13.4) return { key: 'jumat', title: 'Friday prayers' };
-  if (wd && h >= 17.0 && h < 19.5) return { key: 'rush', title: 'Evening rush hour' };
+  if (ev === 'lebaran' && h >= 6.0 && h < 8.8) return { key: 'jumat', title: 'Oración del Eid al-Fitr' };
+  if (ev === 'gbk_match' && h >= 16.5 && h < 23.0) return { key: 'rush', title: 'Avalancha de público en el GBK' };
+  if (ev === 'sat_nightlife' && (h >= 19.5 || h < 2.5)) return { key: 'rush', title: 'Vida nocturna de Jakarta' };
+  if (CITY_SCHED.dayMode === 2 && h >= 6.0 && h < 10.0) return { key: 'cfd', title: 'Día sin coches (CFD)' };
+  if (wd && h >= 7.0 && h < 9.25) return { key: 'rush', title: 'Hora punta de la mañana' };
+  if (CITY_SCHED.dayMode === 1 && h >= 11.2 && h < 13.4) return { key: 'jumat', title: 'Oración del viernes' };
+  if (wd && h >= 17.0 && h < 19.5) return { key: 'rush', title: 'Hora punta de la tarde' };
   return null;
 };
 const PHASE_COND_SVG = {
@@ -1104,7 +1106,7 @@ const CEL = { on: false, cur: 0, wipe: 0, dir: 1, t15: 0, loading: false };
 let _celSeq = 0;
 function syncCelUI(on) {
   const b = $('#celb'); if (b) b.setAttribute('aria-pressed', String(on));
-  const l = $('#celLbl'); if (l) l.textContent = CEL.loading ? 'Loading…' : (on ? 'Illustration' : 'Realism');
+  const l = $('#celLbl'); if (l) l.textContent = CEL.loading ? 'Cargando…' : (on ? 'Ilustración' : 'Realismo');
 }
 async function setCel(on, inst = false) {
   on = !!on;

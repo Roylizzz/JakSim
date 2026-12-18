@@ -68,7 +68,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
   const {
     Buckets, CFG, DX, PL, Qd, R, RAILPL, ROADS, SX0, SX1, SZ0, SZ1, U, chunkKey, colorize, fillAttr, groundMat, hj, loaderSet, ortho, patch, pick, renderer, rep, ribbon, rr, scene, tick0, toXZ
   } = ctx;
-  loaderSet('Menyusun graf lalu lintas…', 0.72); await tick0();
+  loaderSet('Montando el grafo de tráfico…', 0.72); await tick0();
   const DRIVE = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link', 'tertiary', 'tertiary_link', 'residential', 'unclassified', 'busway', 'living_street', 'service']);
   const CLSW = {
     motorway: 21, motorway_link: 8.0,
@@ -3039,7 +3039,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       for (let wi = 0; wi < wreckVehs.length; wi++) {
         const v = wreckVehs[wi];
         const w = v._wreck;
-        if (!w || w.absorbed) continue;
+        if (!w) continue;
         const dim = VEH_OBB_DIM[v.type] || VEH_OBB_DIM.car;
         const yaw = (w.heading || 0) + (w.yaw || 0);
         const tx = Math.cos(yaw), tz = -Math.sin(yaw);
@@ -3598,10 +3598,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
     if (!im || idx >= im.instanceMatrix.count) return;
     const x = w ? w.x + w.ox : p.x, z = w ? w.z + w.oz : p.z;
     _trQ.setFromAxisAngle(_trY, w ? w.heading + w.yaw : p.yaw || 0);
-    if (w) {
-      if (w.pitch) _trQ.multiply(_qb.setFromAxisAngle(_zA, w.pitch));
-      _trQ.multiply(_qc.setFromAxisAngle(_xA, w.roll));
-    }
+    if (w) _trQ.multiply(_qc.setFromAxisAngle(_xA, w.roll));
     _trS.setScalar(1);
     _trM.compose(_trP.set(x, w?.y ?? p.y ?? 0.12, z), _trQ, _trS);
     const soot = w ? Math.min(.62, .1 + w.power * .45) : 0;
@@ -5452,7 +5449,6 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
         if (statLatV > _kinTelemetry.maxStationaryLatSpeed) _kinTelemetry.maxStationaryLatSpeed = statLatV;
       }
       const wreck = v._wreck;
-      if (wreck?.absorbed) { v._renF = -1; v.hasRp = false; v.ry = null; v.ox = v.oz = 0; v.jump = 0; v._hasSnap = false; continue; }
       let x, z, tx, tz, fySpbu = 0;
       if (wreck) {
         x = wreck.x + wreck.ox; z = wreck.z + wreck.oz;
@@ -5583,11 +5579,10 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
       _trPool.cWheel[slot] = v.wheelPh || 0;
       if (wreck) {
         _trPool.cYaw[slot] = wreck.heading + wreck.yaw;
-        _trPool.cPit[slot] = wreck.pitch || 0;
         _trPool.cRol[slot] = wreck.roll;
       }
 
-      v._sX = px; v._sY = fy; v._sZ = pz; v._sYaw = _trPool.cYaw[slot]; v._sPit = _trPool.cPit[slot]; v._sRol = _trPool.cRol[slot]; v._sBrk = v.brake; v._sWheel = v.wheelPh || 0;
+      v._sX = px; v._sY = fy; v._sZ = pz; v._sYaw = _trPool.cYaw[slot]; v._sPit = pitTot; v._sRol = _trPool.cRol[slot]; v._sBrk = v.brake; v._sWheel = v.wheelPh || 0;
 
       let rearKind = 0, rx = px, ry2 = fy, rz = pz, rYaw = v.ry;
       if (v.type === 'bus' || v.type === 'container') {
@@ -5883,7 +5878,7 @@ export async function initTraffic(ctx, {graphOnly=false}={}) {
         for (let wi = 0; wi < nParkWrecks; wi++) {
           const p = parkedWrecks[wi];
           const w = p._wreck;
-          if (w && !w.absorbed && inView(w.x + w.ox, w.z + w.oz, 8)) {
+          if (w && inView(w.x + w.ox, w.z + w.oz, 8)) {
             const vKey = p.kind?.startsWith('moto') ? 'motoParked' : VMESH[p.kind] ? p.kind : 'car';
             _drawParkedInto(VMESH[vKey], counts, vKey, p, w, showFleetDecals);
           }

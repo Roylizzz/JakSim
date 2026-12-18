@@ -48,7 +48,7 @@ export function mountAssetDiagnostics(ctx = null) {
     pointerEvents: 'auto',
   });
   root.id = 'jaksim-asset-diagnostics';
-  root.setAttribute('aria-label', 'Asset Cache Diagnostics');
+  root.setAttribute('aria-label', 'Diagnóstico de la caché de recursos');
 
   const header = makeEl('div', {
     display: 'flex',
@@ -56,7 +56,7 @@ export function mountAssetDiagnostics(ctx = null) {
     justifyContent: 'space-between',
     marginBottom: '10px',
   });
-  const title = makeEl('strong', { fontSize: '13px', fontWeight: '700', letterSpacing: '0.02em' }, 'Asset Cache Diagnostics');
+  const title = makeEl('strong', { fontSize: '13px', fontWeight: '700', letterSpacing: '0.02em' }, 'Diagnóstico de la caché de recursos');
   const btnRow = makeEl('div', { display: 'flex', gap: '6px' });
 
   const mkBtn = (label, bg, onClick) => {
@@ -85,17 +85,17 @@ export function mountAssetDiagnostics(ctx = null) {
 
   const rows = {};
   const fields = [
-    ['manifest', 'Manifest'],
-    ['manifestSource', 'Manifest Source'],
-    ['netBytes', 'Network Transferred'],
-    ['localBytes', 'Served Locally'],
-    ['hitRatio', 'Cache Hit Ratio'],
-    ['persistentSize', 'Persistent Cache (L3+L4)'],
-    ['quota', 'Storage Quota'],
-    ['persisted', 'Persistent Storage'],
-    ['inFlight', 'Downloads In Progress'],
-    ['deduped', 'Duplicate Requests Blocked'],
-    ['corrupt', 'Corrupt Recoveries'],
+    ['manifest', 'Manifiesto'],
+    ['manifestSource', 'Origen del manifiesto'],
+    ['netBytes', 'Transferido por red'],
+    ['localBytes', 'Servido localmente'],
+    ['hitRatio', 'Aciertos de caché'],
+    ['persistentSize', 'Caché persistente (L3+L4)'],
+    ['quota', 'Cuota de almacenamiento'],
+    ['persisted', 'Almacenamiento persistente'],
+    ['inFlight', 'Descargas en curso'],
+    ['deduped', 'Solicitudes duplicadas bloqueadas'],
+    ['corrupt', 'Recuperaciones por corrupción'],
   ];
   for (const [key, label] of fields) {
     grid.appendChild(makeEl('span', { color: '#9aa7b2' }, label));
@@ -104,11 +104,11 @@ export function mountAssetDiagnostics(ctx = null) {
     rows[key] = val;
   }
 
-  const regionsTitle = makeEl('div', { fontWeight: '700', color: '#8bc7aa', marginTop: '6px', marginBottom: '4px' }, 'Region Cache Status');
-  const regionsBody = makeEl('div', { color: '#cfd7de', marginBottom: '8px', wordBreak: 'break-word' }, 'central: active');
+  const regionsTitle = makeEl('div', { fontWeight: '700', color: '#8bc7aa', marginTop: '6px', marginBottom: '4px' }, 'Estado de la caché por región');
+  const regionsBody = makeEl('div', { color: '#cfd7de', marginBottom: '8px', wordBreak: 'break-word' }, 'central: activa');
 
-  const invTitle = makeEl('div', { fontWeight: '700', color: '#8bc7aa', marginTop: '6px', marginBottom: '4px' }, 'Cache Invalidation Reasons');
-  const invBody = makeEl('div', { color: '#cfd7de', wordBreak: 'break-word' }, 'None');
+  const invTitle = makeEl('div', { fontWeight: '700', color: '#8bc7aa', marginTop: '6px', marginBottom: '4px' }, 'Motivos de invalidación de la caché');
+  const invBody = makeEl('div', { color: '#cfd7de', wordBreak: 'break-word' }, 'Ninguno');
 
   let disposed = false;
   let timer = null;
@@ -118,12 +118,12 @@ export function mountAssetDiagnostics(ctx = null) {
     try {
       const diag = await assetManager.getDiagnostics();
       if (disposed) return;
-      rows.manifest.textContent = `${String(diag.manifestHash || 'dev').slice(0, 12)} (${diag.manifestAssetCount} assets)`;
-      rows.manifestSource.textContent = String(diag.manifestSource || 'unknown');
+      rows.manifest.textContent = `${String(diag.manifestHash || 'dev').slice(0, 12)} (${diag.manifestAssetCount} recursos)`;
+      rows.manifestSource.textContent = String(diag.manifestSource || 'desconocido');
       const netReqs = diag.misses ?? diag.networkRequests ?? 0;
       const rtBytes = diag.resourceTiming?.transferredBytes;
-      rows.netBytes.textContent = `${fmtBytes(diag.networkBytes)} (${netReqs} req${Number.isFinite(rtBytes) ? `, RT ${fmtBytes(rtBytes)}` : ''})`;
-      rows.localBytes.textContent = `${fmtBytes(diag.localBytes)} (${diag.hits?.total || 0} hits)`;
+      rows.netBytes.textContent = `${fmtBytes(diag.networkBytes)} (${netReqs} solicitudes${Number.isFinite(rtBytes) ? `, RT ${fmtBytes(rtBytes)}` : ''})`;
+      rows.localBytes.textContent = `${fmtBytes(diag.localBytes)} (${diag.hits?.total || 0} aciertos)`;
       const ratio = Number.isFinite(diag.hitRatio) ? diag.hitRatio : 0;
       rows.hitRatio.textContent = `${(ratio * 100).toFixed(1)}%`;
       const pc = diag.persistentCache || {};
@@ -134,10 +134,10 @@ export function mountAssetDiagnostics(ctx = null) {
       if (diag.quota && diag.quota.quota > 0) {
         rows.quota.textContent = `${fmtBytes(diag.quota.usage)} / ${fmtBytes(diag.quota.quota)} (${diag.quota.pct}%)`;
       } else {
-        rows.quota.textContent = 'Unavailable';
+        rows.quota.textContent = 'No disponible';
       }
       const persisted = diag.quota?.persisted;
-      rows.persisted.textContent = persisted === true ? 'Granted' : (persisted === false ? 'Best-effort' : 'Unknown');
+      rows.persisted.textContent = persisted === true ? 'Concedido' : (persisted === false ? 'Según disponibilidad' : 'Desconocido');
       rows.inFlight.textContent = String(diag.inFlight || 0);
       rows.deduped.textContent = String(diag.dedupedRequests || 0);
       rows.corrupt.textContent = String(diag.corruptRecoveries || 0);
@@ -145,26 +145,26 @@ export function mountAssetDiagnostics(ctx = null) {
       const regKeys = Object.keys(diag.regions || {});
       regionsBody.textContent = regKeys.length
         ? regKeys.map(k => `${k}: ${diag.regions[k].status}`).join(', ')
-        : 'central: active (deferred regions unloaded)';
+        : 'central: activa (regiones diferidas sin cargar)';
 
       const reasons = diag.invalidationReasons || [];
-      invBody.textContent = reasons.length ? reasons.join('; ') : 'None (all cached assets valid)';
+      invBody.textContent = reasons.length ? reasons.join('; ') : 'Ninguno (todos los recursos en caché son válidos)';
     } catch (err) {
-      statusMsg.textContent = `Refresh error: ${err?.message || err}`;
+      statusMsg.textContent = `Error al actualizar: ${err?.message || err}`;
     }
   }
 
-  const refreshBtn = mkBtn('Refresh', '#273138', () => {
-    statusMsg.textContent = 'Refreshed';
+  const refreshBtn = mkBtn('Actualizar', '#273138', () => {
+    statusMsg.textContent = 'Actualizado';
     refresh();
   });
-  const resetBtn = mkBtn('Reset Cache', '#7a2b2b', async () => {
-    statusMsg.textContent = 'Clearing L1/L3/L4 caches...';
+  const resetBtn = mkBtn('Restablecer caché', '#7a2b2b', async () => {
+    statusMsg.textContent = 'Limpiando las cachés L1/L3/L4…';
     await assetManager.resetAllCaches();
-    statusMsg.textContent = 'All persistent caches cleared. Reload to test cold load.';
+    statusMsg.textContent = 'Cachés persistentes limpiadas. Recarga para probar la carga en frío.';
     refresh();
   });
-  const closeBtn = mkBtn('Close', '#273138', () => dispose());
+  const closeBtn = mkBtn('Cerrar', '#273138', () => dispose());
 
   btnRow.appendChild(refreshBtn);
   btnRow.appendChild(resetBtn);
