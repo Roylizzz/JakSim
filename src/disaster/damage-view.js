@@ -128,9 +128,6 @@ export function createDamageView(ctx, sim) {
     if (Number.isInteger(fid) && fid >= 0 && fid < FID_PAGES * 256) {
       write(fid >> 8, fid & 255, cut, state, seed);
     }
-    // Intact ground decks (plaza/podium) own their own fid cell; skip spatial-cell flood
-    // so a low deck's cutY does not decapitate unowned (fid = -1) lamps/urns standing on it.
-    if (record.arch?.ground && state <= 2 && cutY >= (entity?.y1 ?? cutY) - 0.01) return;
     if (!entity?.rings?.length) return;
     const hits = [];
     const end = Math.min(nz * 16 - 1, Math.floor((entity.z1 - z0) / CELL));
@@ -234,7 +231,7 @@ export function createDamageView(ctx, sim) {
       if (u >= 1) { paint(r, k.to); sinks.splice(i, 1); continue; }
       const y = k.from - (k.from - k.to) * u * u;
       if (now - k.last >= SINK_WRITE) { k.last = now; paint(r, y); }
-      if (dust > 0 && now >= k.dust && r.arch?.mode !== 'implode') {
+      if (dust > 0 && now >= k.dust) {
         dust--;
         k.dust = now + SINK_DUST;
         const e = r.entity, w = Math.max(3, Math.sqrt(Math.max(4, (e.x1 - e.x0) * (e.z1 - e.z0))));
@@ -245,38 +242,24 @@ export function createDamageView(ctx, sim) {
 
   // The latest blasts, for the envelope's face-by-face response.
   const THERMAL_REACH = 1.7;
-  const _seenRifts = new Set();
   function blasts() {
     const list = sim?.ledger?.impacts ?? [];
-    _seenRifts.clear();
     let n = 0;
     for (let i = list.length - 1; i >= 0 && n < 4; i--) {
-      let e = list[i];
+      const e = list[i];
       if (e.water || e.quake || !(e.reach > 0) || !Number.isFinite(e.x + e.z)) continue;
-      if (e.riftId != null) {
-        if (_seenRifts.has(e.riftId)) continue;
-        _seenRifts.add(e.riftId);
-        // Prefer the widest emitted stage for this rift so 4 stages never evict earlier disasters.
-        for (let j = i - 1; j >= 0; j--) {
-          const prev = list[j];
-          if (prev.riftId === e.riftId && prev.reach > e.reach) e = prev;
-        }
-      }
       // Nuclear uses Fr.z >= 1.0 (thermal scorch + stump core + blanket flatten).
       // Primary meteors use 0.44..0.85 (directional kinetic blast push, topple & crater scorch).
       const strength = e.nuclear ? (e.regional ? 1.35 : 1)
-        : e.implode ? .78
         : e.secondary ? .22 : e.size === 'raksasa' ? .85 : e.size === 'besar' ? .64 : .44;
-      const flat = e.nuclear ? flatRadius(e) : e.implode ? e.reach * .48 : meteorFellRadius(e);
+      const flat = e.nuclear ? flatRadius(e) : meteorFellRadius(e);
       const hv = Math.hypot(e.vx || 0, e.vz || 0), v3 = Math.hypot(e.vx || 0, e.vy || 0, e.vz || 0);
-      const skew = !e.nuclear && !e.implode && v3 > 0 ? Math.min(1, hv / v3) : 0;
-      // Negative Bd.w encodes inward gravitational implosion horizon radius for TREE_BLAST_VERT (0 extra uniforms).
-      u.uBlastDir.value[n].set(hv > 1e-3 ? e.vx / hv : 1, hv > 1e-3 ? e.vz / hv : 0, skew, e.implode ? -Math.max(14, e.domeRx || e.crater || 58) : (e.crater || 0));
-      u.uDamageFront.value[n].set(Math.max(0, sim?.wave?.(e) ?? 0), flat, strength, (sim?.time ?? 0) - (e.time ?? 0));
+      const skew = !e.nuclear && v3 > 0 ? Math.min(1, hv / v3) : 0;
+      u.uBlastDir.value[n].set(hv > 1e-3 ? e.vx / hv : 1, hv > 1e-3 ? e.vz / hv : 0, skew, e.crater || 0);
+      u.uDamageFront.value[n].set(e.nuclear ? Math.max(0, sim?.wave?.(e) ?? 0) : Math.max(0, sim?.wave?.(e) ?? 0), flat, strength, (sim?.time ?? 0) - (e.time ?? 0));
       // Thermal fluence outruns the blast: third-degree-burn range is ~1.6-1.7x
       // the 5 psi range for small to mid yields (Glasstone & Dolan 1977, ch. 7).
-      // Alien singularities produce zero thermal burn halo.
-      u.uDamageBlast.value[n++].set(e.x, e.z, e.reach, e.nuclear ? e.reach * THERMAL_REACH : e.implode ? 0 : meteorThermalRadius(e));
+      u.uDamageBlast.value[n++].set(e.x, e.z, e.reach, e.nuclear ? e.reach * THERMAL_REACH : meteorThermalRadius(e));
     }
     u.uDamageBlastN.value = n;
   }
@@ -323,7 +306,7 @@ export function createDamageView(ctx, sim) {
   function coverage(root = ctx.scene) {
     const rows = new Map();
     root?.traverse(o => {
-      if (!(o.isMesh || o.isInstancedMesh) || !o.visible || /^disaster[-:]/.test(o.name || '')) return;
+      if (!(o.isMesh || o.isInstancedMesh) || !o.visible || /^disaster-/.test(o.name || '')) return;
       const g = o.geometry, tris = ((g?.index?.count ?? g?.attributes?.position?.count) || 0) / 3 * (o.count || 1);
       const owned = !!(g?.attributes?.aDamageId || g?.attributes?.aMeta);
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {

@@ -39,20 +39,20 @@ export const CHECKPOINT_STORAGE_KEY = 'jaksim_load_checkpoint_v1';
  * Progress is strictly computed from completed work units, never animation frames.
  */
 export const BOOT_WORK_STAGES = Object.freeze([
-  Object.freeze({ id: 'osm_fetch_decode',    weight: 110, label: 'Memuat data OSM…',                           gpu: false }),
-  Object.freeze({ id: 'prebaked_assets',     weight: 65,  label: 'Mendekode aset peta…',                       gpu: false }),
-  Object.freeze({ id: 'parcel_assets',       weight: 35,  label: 'Memuat graf persil…',                        gpu: false }),
-  Object.freeze({ id: 'ground_terrain',      weight: 55,  label: 'Menyusun medan & slab…',                     gpu: false }),
-  Object.freeze({ id: 'roads_rail',          weight: 115, label: 'Jalan, trotoar & rel KAI/KRL…',              gpu: false }),
-  Object.freeze({ id: 'osm_buildings',       weight: 145, label: 'Mengekstrusi bangunan OSM…',                 gpu: false }),
-  Object.freeze({ id: 'landmarks_core',      weight: 105, label: 'Membangun landmark inti Jakarta…',           gpu: false }),
-  Object.freeze({ id: 'vegetation_bakes',    weight: 110, label: 'Menumbuhkan vegetasi & medan angin…',        gpu: false }),
-  Object.freeze({ id: 'traffic_graph',       weight: 50,  label: 'Menyusun graf lalu lintas…',                 gpu: false }),
-  Object.freeze({ id: 'surface_maps',        weight: 35,  label: 'Menyiapkan peta permukaan…',                 gpu: false }),
-  Object.freeze({ id: 'atmosphere_sky_post', weight: 45,  label: 'Menyiapkan langit, cuaca & pasca-proses…',   gpu: false }),
-  Object.freeze({ id: 'scene_setup_cold',    weight: 45,  label: 'Mengindeks sel & memori geometri…',          gpu: false }),
-  Object.freeze({ id: 'gpu_shader_compile',  weight: 60,  label: 'Menyiapkan shader GPU…',                     gpu: true  }),
-  Object.freeze({ id: 'gpu_first_frame',     weight: 25,  label: 'Menyiapkan tampilan…',                       gpu: true  }),
+  Object.freeze({ id: 'osm_fetch_decode',    weight: 110, label: 'Cargando datos OSM…',                           gpu: false }),
+  Object.freeze({ id: 'prebaked_assets',     weight: 65,  label: 'Decodificando recursos del mapa…',                       gpu: false }),
+  Object.freeze({ id: 'parcel_assets',       weight: 35,  label: 'Cargando el grafo de parcelas…',                        gpu: false }),
+  Object.freeze({ id: 'ground_terrain',      weight: 55,  label: 'Montando el terreno y la losa…',                     gpu: false }),
+  Object.freeze({ id: 'roads_rail',          weight: 115, label: 'Calles, aceras y vías KAI/KRL…',              gpu: false }),
+  Object.freeze({ id: 'osm_buildings',       weight: 145, label: 'Extruyendo edificios OSM…',                 gpu: false }),
+  Object.freeze({ id: 'landmarks_core',      weight: 105, label: 'Construyendo los hitos principales de Yakarta…',           gpu: false }),
+  Object.freeze({ id: 'vegetation_bakes',    weight: 110, label: 'Haciendo crecer la vegetación y el campo de viento…',        gpu: false }),
+  Object.freeze({ id: 'traffic_graph',       weight: 50,  label: 'Montando el grafo de tráfico…',                 gpu: false }),
+  Object.freeze({ id: 'surface_maps',        weight: 35,  label: 'Preparando mapas de superficie…',                 gpu: false }),
+  Object.freeze({ id: 'atmosphere_sky_post', weight: 45,  label: 'Preparando cielo, clima y posprocesado…',   gpu: false }),
+  Object.freeze({ id: 'scene_setup_cold',    weight: 45,  label: 'Indexando celdas y memoria de geometría…',          gpu: false }),
+  Object.freeze({ id: 'gpu_shader_compile',  weight: 60,  label: 'Preparando shaders GPU…',                     gpu: true  }),
+  Object.freeze({ id: 'gpu_first_frame',     weight: 25,  label: 'Preparando la vista…',                       gpu: true  }),
 ]);
 
 export const TOTAL_BOOT_WORK_UNITS = BOOT_WORK_STAGES.reduce((acc, s) => acc + s.weight, 0);
@@ -137,7 +137,7 @@ export function createBackgroundLoadingPipeline(opts = {}) {
   let abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
 
   let activeStageId = null;
-  let activeLabel = stages[0]?.label || 'Memuat…';
+  let activeLabel = stages[0]?.label || 'Cargando…';
   let maxProgress = 0;
   let completedWorkUnits = 0;
 

@@ -41,23 +41,7 @@ export function sweepPrism(a, b, radius, body, top, inRing) {
 
 export function createContacts(ctx, sim) {
   const picker = ctx.analyticalPicker, ray = new Raycaster(), ndc = new Vector2(), ground = new Vector3();
-  const hasSlab = Number.isFinite(ctx.SX0) && Number.isFinite(ctx.SX1) && Number.isFinite(ctx.SZ0) && Number.isFinite(ctx.SZ1);
-  const inside = (x, z, margin = 0) => {
-    if (!Number.isFinite(x + z)) return false;
-    if (!hasSlab) return true;
-    const mx = Math.min(Math.max(0, margin), Math.max(0, (ctx.SX1 - ctx.SX0) * 0.48));
-    const mz = Math.min(Math.max(0, margin), Math.max(0, (ctx.SZ1 - ctx.SZ0) * 0.48));
-    return x >= ctx.SX0 + mx && x <= ctx.SX1 - mx && z >= ctx.SZ0 + mz && z <= ctx.SZ1 - mz;
-  };
-  const clampInside = (x, z, margin = 0, out = { x: 0, z: 0 }) => {
-    if (!hasSlab) { out.x = x; out.z = z; return out; }
-    const mx = Math.min(Math.max(0, margin), Math.max(0, (ctx.SX1 - ctx.SX0) * 0.48));
-    const mz = Math.min(Math.max(0, margin), Math.max(0, (ctx.SZ1 - ctx.SZ0) * 0.48));
-    out.x = Math.min(ctx.SX1 - mx, Math.max(ctx.SX0 + mx, x));
-    out.z = Math.min(ctx.SZ1 - mz, Math.max(ctx.SZ0 + mz, z));
-    return out;
-  };
-  const slab = hasSlab ? Object.freeze([ctx.SX0, ctx.SZ0, ctx.SX1, ctx.SZ1]) : null;
+  const inside = (x, z) => x >= ctx.SX0 && x <= ctx.SX1 && z >= ctx.SZ0 && z <= ctx.SZ1;
   function query(x, z, r) {
     const found = [];
     picker.buildingsInBox(x - r, z - r, x + r, z + r, -Infinity, body => {
@@ -142,5 +126,5 @@ export function createContacts(ctx, sim) {
     return { x, z, y: fid < 0 ? height(x, z) : Math.min(top, a.y + hit * dy), fid,
       water: fid < 0 && sim.terrain.waterAt(x, z) };
   }
-  return { query, pick, sweep, inside, clampInside, slab };
+  return { query, pick, sweep, inside };
 }

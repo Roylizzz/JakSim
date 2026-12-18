@@ -3,7 +3,6 @@ import { applyEqualPowerLoopCrossfade, clamp, safeSetTarget } from '../audio/eve
 import { SOUND_SPEED } from '../audio/source-rules.js';
 import { hash, rng } from './random.js';
 import { createNuclearAudio } from './nuclear-audio.js';
-import { createAlienAudio } from './alien-audio.js';
 
 // Each family has reserved slots so a curtain-wall failure can't starve the impact.
 // Mono peak budget before filtering and panning, all slots coincident: 0.89.
@@ -182,7 +181,6 @@ export function createAcoustics(ctx, sim) {
   let wreckIndex = 0, debrisIndex = 0, aftermath = null;
   // A surface burst has its own score; the meteor impact sample is not reused.
   const nuclear = createNuclearAudio(ctx, sim);
-  const alien = createAlienAudio(ctx, sim);
 
   // Spread synthesis across flight ticks. If enabled mid-impact, finish only the
   // requested sound synchronously; never queue background work past a reset.
@@ -226,7 +224,6 @@ export function createAcoustics(ctx, sim) {
   function impact(e) {
     if (!e.secondary) aftermath = e;
     if (e.nuclear) { nuclear.impact(e); return; }
-    if (e.implode) return;
     const size = scale(e.size), onset = e.time;
     const impactKind = e.secondary ? 'collision' : e.size === 'kecil' ? 'impact_kecil'
       : e.size === 'besar' ? 'impact_besar' : 'impact';
@@ -502,7 +499,6 @@ export function createAcoustics(ctx, sim) {
       if (age < 0.15) start(v, mix);
       else dropped++;
     }
-    alien.step(refresh);
     if (refresh) {
       let duck = 0;
       for (const v of voices) {
@@ -528,14 +524,13 @@ export function createAcoustics(ctx, sim) {
         duck = Math.max(duck, age < 0 ? 0 : hold * unit((span - age) / (span / 3)) * unit(near * 8));
         if (age > span) aftermath = null;
       }
-      mix.duckCity?.(Math.max(duck, nuclear.duck(), alien.duck()));
+      mix.duckCity?.(Math.max(duck, nuclear.duck()));
     }
   }
 
   function reset() {
     silence();
     nuclear.reset();
-    alien.reset();
     buffers.clear();
     builders.clear();
     wreckIndex = debrisIndex = played = dropped = 0;
@@ -551,23 +546,6 @@ export function createAcoustics(ctx, sim) {
   scope?.trackCleanup(cleanup);
   return {
     step, impact, damage, collision, reset, quake,
-    alienArrival: alien.arrival,
-    alienLightning: alien.lightning,
-    alienEmergeStage: alien.emergeStage,
-    alienGait: alien.gait,
-    alienFootContact: alien.footContact,
-    alienLegLift: alien.legLift,
-    alienHorn: alien.horn,
-    alienCharge: alien.charge,
-    alienProjectile: alien.projectile,
-    alienRiftOpen: alien.riftOpen,
-    alienRiftUpdate: alien.riftUpdate,
-    alienRiftCollapse: alien.riftCollapse,
-    alienDeath: alien.death,
-    alienRemoveUnit: alien.removeUnit,
-    alienEmerge: alien.emerge,
-    alienStep: alien.stepImpact,
-    alienStats: alien.stats,
     launch(p) {
       enqueue('boom', sim.time, p.x, p.y, p.z, .87*scale(p.size), p.seed ^ 0x7c51, 1.34);
     },

@@ -6,7 +6,7 @@ export async function initSkyWeather(ctx) {
   const {
     BOLT_SEGS, CFG, CLOUDS, CLOUD_P, GPU, R, SX0, SX1, SZ0, SZ1, U, WF, boltA0, boltA1, boltAW, boltB0, boltB1, boltBW, boltMat, boltMesh, cloudU, flashBeam, loaderSet, monasFlameM, rain, renderer, scene, splash, tick0
   } = ctx;
-loaderSet('Menyalakan langit…', 0.9); await tick0();
+loaderSet('Encendiendo el cielo…', 0.9); await tick0();
 const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true; sun.shadow.mapSize.set(CFG.shadow, CFG.shadow);
 sun.shadow.camera.near = 50; sun.shadow.camera.far = 5200; scene.add(sun, sun.target);
 /* Rig 2-titik sinematik tropis (tanpa sun2 +13.7M tris & tanpa dead rimL -> NUM_DIR_LIGHTS 3 -> 2, hemat 33% ALU PBR di seluruh kota!):

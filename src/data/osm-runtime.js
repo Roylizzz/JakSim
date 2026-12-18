@@ -71,7 +71,7 @@ async function fetchOsmOffThread(url, skipWorkerClone = false, onMetric = null, 
 
 export async function initOsmData(ctx) {
   const { $, CFG, LMAP, loaderSet, tick0 } = ctx;
-  loaderSet('Memuat data OSM…', 0.05);
+  loaderSet('Cargando datos OSM…', 0.05);
   await tick0();
 
   await assetManager.init(import.meta.env?.BASE_URL || '/');
@@ -277,7 +277,7 @@ function loop(){if(!on||paused)return;const t=performance.now()/1000;
 
   window.__overtureGapfill = META.gapfill;
   if ($('#osmts')) {
-    $('#osmts').textContent = 'data ' + new Date(META.ts).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }) + ' WIB';
+    $('#osmts').textContent = 'datos ' + new Date(META.ts).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }) + ' WIB';
   }
   Object.assign(ctx, { DX, META, Qd, REC, SD, SW, SX0, SX1, SZ0, SZ1, pts2, toLL, toXZ, worldHash });
 }

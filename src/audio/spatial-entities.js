@@ -176,10 +176,9 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
     g.gain.value = v;
     return g;
   };
-  const mkDirectionalPanner = (forceHrtf = false) => {
+  const mkDirectionalPanner = () => {
     const p = ac.createPanner();
-    p._forceHrtf = !!forceHrtf;
-    p.panningModel = (forceHrtf || useHrtf) ? 'HRTF' : 'equalpower';
+    p.panningModel = useHrtf ? 'HRTF' : 'equalpower';
     p.distanceModel = 'linear';
     p.refDistance = 1;
     p.maxDistance = 10000;
@@ -263,18 +262,16 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
 
   // Lazily leased by simulation layers. Keep their HRTF toggle and reflections
   // on the same graph as the resident entity pools, even across world resets.
-  function createSpatialVoice(hero = false, forceHrtf = false) {
+  function createSpatialVoice(hero = false) {
     const input = mkGain();
     const air = mkFilter('lowpass', 16000);
-    const panner = mkDirectionalPanner(forceHrtf);
+    const panner = mkDirectionalPanner();
     const send = mkGain();
     input.connect(air).connect(panner);
     panner.connect((hero && buses.heroBus) || buses.disasterBus || buses.dryBus);
     panner.connect(send).connect(reverbSend);
-    if (earlySend) panner.connect(earlySend);
     return {
       input,
-      panner,
       update(pr, level, cutoff, wet, first) {
         const now = ac.currentTime;
         setPannerCoords(panner, pr.hrtfX, pr.hrtfY, pr.hrtfZ, now, first ? 0 : 0.035);
@@ -2382,7 +2379,7 @@ export function createSpatialEntities(ac, ambience, buses, frustum, director, ct
   function setHrtf(enabled) {
     useHrtf = !!enabled;
     const mode = useHrtf ? 'HRTF' : 'equalpower';
-    for (let i = 0; i < allPanners.length; i++) allPanners[i].panningModel = allPanners[i]._forceHrtf ? 'HRTF' : mode;
+    for (let i = 0; i < allPanners.length; i++) allPanners[i].panningModel = mode;
   }
 
   function dispose() {

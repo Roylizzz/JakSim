@@ -268,7 +268,7 @@ export async function fetchCachedArrayBuffer(url, opts = {}) {
     // 2) Fetch from network (let browser L2 / SW L3 serve immutable content-addressed URLs with 0 bytes!)
     const fetchOpts = signal ? { signal } : undefined;
     const res = await fetch(url, fetchOpts);
-    if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status} en ${url}`);
 
     let storedInCacheApi = false;
     let cloneForCache = null;
@@ -280,7 +280,7 @@ export async function fetchCachedArrayBuffer(url, opts = {}) {
 
     const buf = await res.arrayBuffer();
     if (!isBufferValid(buf, url, opts)) {
-      throw new Error(`Corrupt or truncated payload (${buf?.byteLength || 0} bytes) for ${url}`);
+      throw new Error(`Datos corruptos o truncados (${buf?.byteLength || 0} bytes) en ${url}`);
     }
 
     // Persist compressed wire bytes (with automatic quota eviction retry + IDB fallback)

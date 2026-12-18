@@ -2,7 +2,6 @@ import { DataTexture, HalfFloatType, LinearFilter, RGBAFormat } from 'three';
 // Keep boot shaders and the lazy simulation on the same uniform objects.
 // Do not consume another sampler in the mobile ground pass.
 export const MAX_CRATERS = 32;
-export const MAX_SCORCH = 8;
 // Shared by city colour/depth, ghost caps, replacement water and road support.
 export const CRATER_CUT_EDGE = 1.04;
 // Absolute height of the excavated column, above Jakarta's highest DEM ground
@@ -10,45 +9,6 @@ export const CRATER_CUT_EDGE = 1.04;
 export const CRATER_COLUMN_TOP = 180;
 // Fallen deck spans: normally one sloped box per complete span, at its own level.
 export const DECK_MAX = 32;
-
-// Shared exact JS/GLSL crater cut-edge evaluator across meteor/nuclear circles (kind=0),
-// oriented tri-lobe mechanical footprints (kind=1), and 3-lobe emergence breaches (kind=2).
-export function craterEdgeJS(dx, dz, phase, kind = 0, yaw = 0) {
-  const r = Math.hypot(dx, dz);
-  if (r < 1e-6) return 0;
-  if (kind === 1) {
-    const a = Math.atan2(dz, dx) - yaw;
-    const lobe = 0.64 + 0.36 * Math.pow(Math.abs(Math.cos(a * 1.5)), 1.5);
-    return (r / lobe) * (1 + 0.03 * Math.sin(11 * dx + 7 * dz + phase));
-  }
-  if (kind === 2) {
-    const a = Math.atan2(dz, dx);
-    const lobe = 0.84 + 0.16 * Math.sin(a * 3 + phase) * Math.cos(a * 2 - phase * 0.7);
-    return (r / lobe) * (1 + 0.05 * Math.sin(8 * dx - 6 * dz + phase));
-  }
-  return r * (1 + 0.047 * Math.sin(9 * dx + 5 * dz + phase)
-    + 0.033 * Math.sin(19 * dz - 13 * dx + phase));
-}
-
-export const CRATER_EDGE_GLSL = `
-  float craterEdgeAt(vec2 d, float phase, vec4 shp) {
-    float r = length(d);
-    if (r < 1e-5) return 0.0;
-    if (shp.x > 0.5 && shp.x < 1.5) {
-      float a = atan(d.y, d.x) - shp.y;
-      float lobe = 0.64 + 0.36 * pow(abs(cos(a * 1.5)), 1.5);
-      return (r / lobe) * (1.0 + 0.03 * sin(11.0 * d.x + 7.0 * d.y + phase));
-    }
-    if (shp.x >= 1.5 && shp.x < 2.5) {
-      float a = atan(d.y, d.x);
-      float lobe = 0.84 + 0.16 * sin(a * 3.0 + phase) * cos(a * 2.0 - phase * 0.7);
-      return (r / lobe) * (1.0 + 0.05 * sin(8.0 * d.x - 6.0 * d.y + phase));
-    }
-    return r * (1.0 + 0.047 * sin(9.0 * d.x + 5.0 * d.y + phase)
-                    + 0.033 * sin(19.0 * d.y - 13.0 * d.x + phase));
-  }
-`;
-
 export function craterUniforms(ctx) {
   return ctx.craterUniforms ??= {
     uDeckCount: { value: 0 },
@@ -58,16 +18,9 @@ export function craterUniforms(ctx) {
     uCraterCeiling: { value: 2.2 },
     uCraterBox: { value: new Float32Array(4) },
     uCraterCuts: { value: new Float32Array(MAX_CRATERS * 4) },
-    // Per-cut shape descriptor matching terrain.js radiusAt: (kind, yaw, 0, 0).
-    uCraterShape: { value: new Float32Array(MAX_CRATERS * 4) },
     // Nuclear ground scars: xz, 1/reach, age (s). See nuclear-blast.js.
     uScarCount: { value: 0 },
     uScars: { value: new Float32Array(16) },
-    // Surface-conforming lightning scorch marks: [x, z, 1/R, age] & [baseY, seed, primary, 0].
-    uScorchCount: { value: 0 },
-    uScorchBox: { value: new Float32Array([1e9, 1e9, -1e9, -1e9]) },
-    uScorch: { value: new Float32Array(MAX_SCORCH * 4) },
-    uScorchMeta: { value: new Float32Array(MAX_SCORCH * 4) },
     // Ground shaking: impact xz, age (s), active; amp (m at 40 m height),
     // dominant Hz, tremor (s), ground-wave speed; felt range, ground y.
     uSeis: { value: new Float32Array(4) },
@@ -100,222 +53,13 @@ export function craterUniforms(ctx) {
     // epicentre); .z scarp gain on the permanent fault offset.
     uQkR: { value: new Float32Array([0, 1, 1, 0]) },
     uQkRift: { value: new Float32Array(RIFT_MAX * 8) },
-    uQkRiftBox: { value: new Float32Array([1e9, 1e9, -1e9, -1e9]) },
     // Rift count, seconds since the main shock (aftershocks never reset it),
     // quake kind code (0 crustal, 1 megathrust, 2 intraslab), liquefaction wetness.
     uQkRiftM: { value: new Float32Array(4) },
     // Per-kind structural modal gains: shudder (low), whip (mid), pendulum (tall), heave (vertical).
     uQkMode: { value: new Float32Array([1.4, 1.5, 0.85, 0.95]) },
-    // Authoritative Alien ground-anchored dynamic singularity domes (max 2):
-    // uVoidDome[i]  = (cx, baseY, cz, Rx)
-    // uVoidParam[i] = (Ry, strength, signedSwirl, pullRadius)
-    // uVoidWave[i]  = (Rz, tiltX, tiltZ, waveAmp)
-    // uVoidPhase[i] = (wavePhase, dimple, gulpEnv, terminalK)
-    uVoidCount: { value: 0 },
-    uVoidDome: { value: new Float32Array(2 * 4) },
-    uVoidParam: { value: new Float32Array(2 * 4) },
-    uVoidWave: { value: new Float32Array(2 * 4) },
-    uVoidPhase: { value: new Float32Array(2 * 4) },
-    // Live debug & strain controls: (meshDeformOn, clipOn, maxBendMul, tidalStrength).
-    uVoidCfg: { value: new Float32Array([1, 1, 1, 1.25]) },
-    // Animated subterranean emergence terrain heave domes (max 2): [cx, cz, R, amp] & base ground Y.
-    uHeave: { value: new Float32Array(2 * 4) },
-    uHeaveY: { value: new Float32Array(2) },
-    // Authoritative world diorama slab bounds [SX0, SZ0, SX1, SZ1] for off-slab fragment clipping.
-    uSlabBounds: {
-      value: new Float32Array(
-        Number.isFinite(ctx?.SX0) && Number.isFinite(ctx?.SZ0) && Number.isFinite(ctx?.SX1) && Number.isFinite(ctx?.SZ1)
-          ? [ctx.SX0, ctx.SZ0, ctx.SX1, ctx.SZ1]
-          : [-1e6, -1e6, 1e6, 1e6]
-      ),
-    },
   };
 }
-
-// Shared GLSL helpers for localized gravitational vertex spaghettification, subterranean heave & void clipping.
-export const VOID_SINK_VERT_GLSL = `
-  uniform int uVoidCount;
-  uniform vec4 uVoidDome[2];
-  uniform vec4 uVoidParam[2];
-  uniform vec4 uVoidPhase[2];
-  uniform vec4 uVoidCfg;
-  uniform vec4 uHeave[2];
-  uniform float uHeaveY[2];
-  float heaveHeightAt(vec2 xz) {
-    float outY = 0.0;
-    for (int hi = 0; hi < 2; hi++) {
-      vec4 hv = uHeave[hi];
-      if (hv.w <= 0.005 || hv.z <= 1.0) continue;
-      vec2 rel = xz - hv.xy;
-      float r = length(rel);
-      if (r >= hv.z) continue;
-      float q = r / hv.z;
-      float bell = (1.0 - q * q);
-      bell *= bell;
-      float ang = atan(rel.y, rel.x);
-      float lobes = 0.80 + 0.20 * sin(ang * 3.0 + hv.x * 0.07) * cos(ang * 2.0 - hv.y * 0.07);
-      outY += hv.w * bell * lobes;
-    }
-    return outY;
-  }
-  vec3 heaveOffset(vec3 p, float groundY) {
-    vec3 outH = vec3(0.0);
-    for (int hi = 0; hi < 2; hi++) {
-      vec4 hv = uHeave[hi];
-      if (hv.w <= 0.005 || hv.z <= 1.0) continue;
-      vec2 rel = p.xz - hv.xy;
-      float r = length(rel);
-      if (r >= hv.z) continue;
-      float q = r / hv.z;
-      float bell = (1.0 - q * q);
-      bell *= bell;
-      float ang = atan(rel.y, rel.x);
-      float lobes = 0.80 + 0.20 * sin(ang * 3.0 + hv.x * 0.07) * cos(ang * 2.0 - hv.y * 0.07);
-      float h = hv.w * bell * lobes;
-      float slope = (4.0 * q * (1.0 - q * q) * hv.w / max(1.0, hv.z)) * lobes;
-      vec2 rd = r > 0.5 ? rel / r : vec2(0.0);
-      float standH = clamp(p.y - groundY, 0.0, 75.0);
-      outH.y += h;
-      outH.xz += rd * slope * standH * 0.24;
-    }
-    return outH;
-  }
-  // Strictly strain-limited cantilever bending for intact standing structures near a singularity.
-  // ZERO displacement on ground/road vertices and hard-capped displacement (<= 7.5 m) so building/road
-  // topology can NEVER tear into jagged shards or cover the pitch-black event horizon.
-  vec3 voidSuctionOffset(vec3 p, float allowLift) {
-    if (uVoidCount <= 0 || uVoidCfg.x < 0.5 || uVoidCfg.z <= 0.001) return vec3(0.0);
-    vec3 off = vec3(0.0);
-    for (int vi = 0; vi < 2; vi++) {
-      if (vi >= uVoidCount) break;
-      vec4 vd = uVoidDome[vi], vp = uVoidParam[vi];
-      float Rx = vd.w, Ry = vp.x, str = vp.y;
-      if (Rx <= 0.15 || Ry <= 0.15 || str <= 0.005) continue;
-      vec2 relXZ = p.xz - vd.xz;
-      float rH = length(relXZ);
-      float outerR = max(Rx * 3.8, vp.w * 0.48);
-      if (rH > outerR || rH < 0.5) continue;
-      float standH = clamp(p.y - vd.y, 0.0, 95.0);
-      float hGate = smoothstep(0.28, 12.0, standH);
-      if (hGate <= 0.001) continue;
-      float qE = rH / max(Rx, 1.0);
-      float pull = pow(clamp(1.0 - (qE - 0.92) / 2.85, 0.0, 1.0), 1.65) * str;
-      if (pull <= 1e-4) continue;
-      vec2 invDir = -relXZ / rH;
-      vec2 tangDir = vec2(-invDir.y, invDir.x);
-      float swirl = vp.z;
-      float flex = clamp(standH / 42.0, 0.0, 1.0);
-      float termBoost = 1.0 + 0.35 * clamp(uVoidPhase[vi].w, 0.0, 1.0);
-      float bendCap = min(standH * 0.20, 11.5) * clamp(uVoidCfg.z, 0.0, 2.0) * termBoost;
-      float bendMag = bendCap * (0.35 + 0.65 * flex * flex) * pull * hGate;
-      bendMag = min(bendMag, max(0.0, rH - Rx * 0.92) * 0.48);
-      float arcDrop = -allowLift * min(2.8, (bendMag * bendMag) / max(8.0, standH * 2.0));
-      off += vec3(invDir.x * bendMag + tangDir.x * bendMag * 0.28 * swirl, arcDrop, invDir.y * bendMag + tangDir.y * bendMag * 0.28 * swirl);
-    }
-    return off;
-  }
-  // Strictly monotone, volume-preserving tidal spaghettification anchored to each object's world centroid.
-  // Integrates g(u) = 1 + k*(0.45 + 2.25*sigmoid(1.8*u)) > 1 so ds'/ds > 1 and det(J) = (ds'/ds)*lamPerp^2 > 0
-  // everywhere: triangles can NEVER invert or explode into jagged shards, while the near tip visibly elongates,
-  // pinches narrow (lamPerp = lamLocal^-0.52), and curves smoothly into the black-hole core (UVs stay untouched).
-  vec3 voidTidalDeform(vec3 pWorld, vec3 centerWorld, float objRadius, float allowLift) {
-    if (uVoidCount <= 0 || uVoidCfg.x < 0.5 || uVoidCfg.w <= 0.001 || allowLift <= 0.001) return pWorld;
-    float rO = clamp(objRadius, 0.5, 48.0);
-    float tidalGain = clamp(uVoidCfg.w, 0.0, 2.5);
-    vec3 rel = pWorld - centerWorld;
-    vec3 totalOff = vec3(0.0);
-    for (int vi = 0; vi < 2; vi++) {
-      if (vi >= uVoidCount) break;
-      vec4 vd = uVoidDome[vi], vp = uVoidParam[vi];
-      float Rx = vd.w, Ry = vp.x, str = vp.y;
-      if (Rx <= 0.15 || Ry <= 0.15 || str <= 0.005) continue;
-      float rEff = max(Rx, Ry);
-      vec3 core = vec3(vd.x, vd.y + Ry * 0.34, vd.z);
-      vec3 toS = core - centerWorld;
-      float dC = length(toS);
-      float rho = dC / rEff;
-      if (rho >= 4.6) continue;
-      float prox = clamp(1.0 - (rho - 0.85) / 3.75, 0.0, 1.0);
-      float termK = clamp(uVoidPhase[vi].w, 0.0, 1.0);
-      float k = pow(prox, 1.45) * str * (1.0 + 0.55 * termK) * tidalGain * clamp(allowLift, 0.0, 1.0);
-      if (k <= 1e-4) continue;
-      vec3 rHat = toS / max(dC, 1.0);
-      float s = dot(rel, rHat);
-      vec3 relPerp = rel - rHat * s;
-      float u = clamp(s / rO, -2.5, 2.5);
-      float z = 1.8 * u;
-      float ez = exp(-abs(z));
-      float sp = max(z, 0.0) + log(1.0 + ez);
-      float sig = z >= 0.0 ? 1.0 / (1.0 + ez) : ez / (1.0 + ez);
-      // Overflow-free closed-form integral of (g(u) - 1) with s-independent monotone exponential caps
-      float dS = rO * k * (0.45 * u + 1.25 * (sp - 0.6931472));
-      float dPosCap = min(max(dC - rO * 0.5 + rEff * 0.18, rO * 0.8), min(rO * 3.4, 48.0));
-      float dNegCap = min(rO * 1.4, 24.0);
-      float dSClamped = dS >= 0.0
-        ? (dPosCap > 1e-4 ? dPosCap * (1.0 - exp(-dS / dPosCap)) : 0.0)
-        : (dNegCap > 1e-4 ? -dNegCap * (1.0 - exp(dS / dNegCap)) : 0.0);
-      float lamLocal = 1.0 + k * (0.45 + 2.25 * sig);
-      float lamPerp = clamp(pow(lamLocal, -0.52), 0.24, 1.0);
-      // Pure perpendicular shears preserve det(J): straight vertical infall arc + optional vortex swirl (vp.z = 0 default)
-      vec3 tang = normalize(vec3(-rHat.z, 0.0, rHat.x) + vec3(1e-5, 0.0, 0.0));
-      float bendSwirl = vp.z * k * min(rO, 22.0) * 0.55 * sig * (1.0 - 0.35 * termK);
-      float archY = k * min(rO, 18.0) * 0.14 * (1.0 - sig) * prox;
-      totalOff += rHat * dSClamped + relPerp * (lamPerp - 1.0) + tang * bendSwirl + vec3(0.0, archY, 0.0);
-    }
-    return pWorld + totalOff;
-  }
-`;
-
-export const VOID_SINK_FRAG_GLSL = `
-  uniform int uVoidCount;
-  uniform vec4 uVoidDome[2];
-  uniform vec4 uVoidParam[2];
-  uniform vec4 uVoidWave[2];
-  uniform vec4 uVoidPhase[2];
-  uniform vec4 uVoidCfg;
-  uniform vec4 uSlabBounds;
-  bool outOfSlab(vec3 p) {
-    return p.x < uSlabBounds.x || p.x > uSlabBounds.z || p.z < uSlabBounds.y || p.z > uSlabBounds.w;
-  }
-  float evalDynamicVoidSDF(vec3 p, vec4 vd, vec4 vp, vec4 vw, vec4 vph) {
-    float Rx = max(0.15, vd.w);
-    float Ry = max(0.15, vp.x);
-    float Rz = vw.x > 0.15 ? vw.x : Rx;
-    vec3 rel = p - vd.xyz;
-    // Small gravitational axis precession tilt
-    rel.x -= rel.y * vw.y;
-    rel.z -= rel.y * vw.z;
-    float rr2 = (rel.x * rel.x) / (Rx * Rx) + (rel.z * rel.z) / (Rz * Rz);
-    float dimple = clamp(vph.y, 0.0, 0.34);
-    float hScale = max(0.45, 1.0 - dimple * exp(-rr2 / 0.19));
-    float yn = max(0.0, rel.y) / max(0.08, Ry * hScale);
-    float base = sqrt(rr2 + yn * yn) - 1.0;
-    float wAmp = vw.w;
-    if (wAmp > 0.0005) {
-      float phi = atan(rel.z, rel.x);
-      float elev = atan(max(0.0, rel.y), max(0.05, length(rel.xz)));
-      float polarEnv = smoothstep(0.03, 0.26, rr2) * smoothstep(0.0, 0.16, yn);
-      float wave = (0.62 * sin(2.0 * phi - vph.x * 2.3 + elev * 1.4) + 0.38 * cos(3.0 * phi + vph.x * 3.4 - elev * 1.1)) * wAmp * polarEnv;
-      base += wave - vph.z * 0.065 * polarEnv;
-    }
-    return base;
-  }
-  bool inVoidDome(vec3 p) {
-    if (uVoidCount <= 0 || uVoidCfg.y < 0.5) return false;
-    for (int vi = 0; vi < 2; vi++) {
-      if (vi >= uVoidCount) break;
-      vec4 vd = uVoidDome[vi], vp = uVoidParam[vi];
-      if (vd.w <= 0.15 || vp.x <= 0.15 || vp.y <= 0.005) continue;
-      if (p.y < vd.y - 0.15) continue;
-      float _rM = max(vd.w, uVoidWave[vi].x) * 1.28 + max(0.0, vp.x) * 0.22;
-      if (p.y > vd.y + vp.x * 1.32) continue;
-      vec2 _vdXZ = p.xz - vd.xz;
-      if (dot(_vdXZ, _vdXZ) > _rM * _rM) continue;
-      if (evalDynamicVoidSDF(p, vd, vp, uVoidWave[vi], uVoidPhase[vi]) < -0.085) return true;
-    }
-    return false;
-  }
-`;
 
 export const QUAKE_SLIP_BINS = 24;
 // Rift segments (quake-rift.js): per segment two vec4, (a.xz, b.xz) and
@@ -385,9 +129,6 @@ export const QUAKE_GLSL = `
     return max(qkSlip(s), uQkR.w * smoothstep(0.0, 0.06, s) * (1.0 - smoothstep(0.94, 1.0, s)));
   }
   vec3 quakeOffset(vec3 p) {
-    #ifdef DISASTER_GHOST
-    return vec3(0.0);
-    #else
     vec3 off = vec3(0.0);
     if (uQkL.w > 0.0) {
       vec2 d = p.xz - uQk.xy;
@@ -490,7 +231,6 @@ export const QUAKE_GLSL = `
     }
     #endif
     return off;
-    #endif
   }
 `;
 
@@ -603,77 +343,6 @@ const SEISMIC_VERT = `
     qw = modelMatrix * qw;
     mvPosition.xyz += (viewMatrix * vec4(quakeOffset(qw.xyz), 0.0)).xyz;
     gl_Position = projectionMatrix * mvPosition;
-  }
-  if (uVoidCount > 0) {
-    vec4 vw = vec4(transformed, 1.0);
-    #ifdef USE_BATCHING
-      vw = batchingMatrix * vw;
-    #endif
-    #ifdef USE_INSTANCING
-      vw = instanceMatrix * vw;
-    #endif
-    vw = modelMatrix * vw;
-    #ifdef USE_INSTANCING
-      float _upLen = max(1e-4, length(instanceMatrix[1].xyz));
-      float _upY = abs(instanceMatrix[1].y) / _upLen;
-      float _tiltLift = 1.0 - smoothstep(0.88, 0.992, _upY);
-      #ifdef TREE_VOID_PULL
-        float vAllow = aTreePulse.w <= -500.0 ? 0.0 : smoothstep(0.08, 0.42, transformed.y);
-      #else
-        float vAllow = max(smoothstep(0.08, 0.42, transformed.y), _tiltLift);
-      #endif
-      if (vAllow > 0.001) {
-        vec3 _cI = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz + vec3(0.0, _upLen * 0.65 * _upY, 0.0);
-        float _rI = clamp((length(instanceMatrix[0].xyz) + _upLen + length(instanceMatrix[2].xyz)) * 0.95, 1.6, 22.0);
-        float _liftBoost = 1.0 + 0.55 * _tiltLift;
-        vec3 vOff = uVoidCfg.w > 0.001
-          ? (voidTidalDeform(vw.xyz, _cI, _rI, vAllow) - vw.xyz) * _liftBoost
-          : (voidSuctionOffset(vw.xyz, vAllow) * vAllow * _liftBoost);
-        mvPosition.xyz += (viewMatrix * vec4(vOff, 0.0)).xyz;
-        gl_Position = projectionMatrix * mvPosition;
-      }
-    #else
-      float _baseY = uVoidCount > 1 ? min(uVoidDome[0].y, uVoidDome[1].y) : uVoidDome[0].y;
-      float vAllow = smoothstep(0.18, 1.2, max(0.0, vw.y - _baseY));
-      if (vAllow > 0.001) {
-        vec3 vOff = voidSuctionOffset(vw.xyz, vAllow) * vAllow;
-        mvPosition.xyz += (viewMatrix * vec4(vOff, 0.0)).xyz;
-        gl_Position = projectionMatrix * mvPosition;
-      }
-    #endif
-  }
-  if (uHeave[0].w > 0.005 || uHeave[1].w > 0.005) {
-    vec4 hw = vec4(transformed, 1.0);
-    #ifdef USE_BATCHING
-      hw = batchingMatrix * hw;
-    #endif
-    #ifdef USE_INSTANCING
-      hw = instanceMatrix * hw;
-    #endif
-    hw = modelMatrix * hw;
-    // Never shift stacked flat ground/plaza layers (Monas, lawns, paving, roads) vertically:
-    // mismatched tessellation (13 m vs 148 m) slices them through each other. Terrain heave
-    // is rendered by a single high-res dome mesh in terrain.js; only standing structure tilts.
-    vec2 hTilt = vec2(0.0);
-    for (int hi = 0; hi < 2; hi++) {
-      vec4 hv = uHeave[hi];
-      if (hv.w <= 0.005 || hv.z <= 1.0) continue;
-      float standH = clamp(hw.y - uHeaveY[hi], 0.0, 75.0);
-      float tiltGate = smoothstep(2.0, 6.0, standH);
-      if (tiltGate <= 0.001) continue;
-      vec2 rel = hw.xz - hv.xy;
-      float r = length(rel);
-      if (r >= hv.z || r <= 0.5) continue;
-      float q = r / hv.z;
-      float ang = atan(rel.y, rel.x);
-      float lobes = 0.80 + 0.20 * sin(ang * 3.0 + hv.x * 0.07) * cos(ang * 2.0 - hv.y * 0.07);
-      float slope = (4.0 * q * (1.0 - q * q) * hv.w / max(1.0, hv.z)) * lobes;
-      hTilt += (rel / r) * slope * standH * 0.20 * tiltGate;
-    }
-    if (dot(hTilt, hTilt) > 1e-8) {
-      mvPosition.xyz += (viewMatrix * vec4(hTilt.x, 0.0, hTilt.y, 0.0)).xyz;
-      gl_Position = projectionMatrix * mvPosition;
-    }
   }`;
 
 // Height above the quake site's ground, for the crack and fissure shading.
@@ -695,7 +364,7 @@ const QUAKE_ABOVE_VERT = `
       qa = instanceMatrix * qa;
     #endif
     qa = modelMatrix * qa;
-    vQkAbove = uQk.w > 0.5 ? (qa.y - texture(uQkTex, clamp((qa.xz - uQkBox.xy) * uQkBox.zw, 0.0, 1.0)).a) : (qa.y - uQkGap.w);
+    vQkAbove = qa.y - texture(uQkTex, clamp((qa.xz - uQkBox.xy) * uQkBox.zw, 0.0, 1.0)).a;
   }`;
 
 // Felled poles and cut feeders black out the district well inside the swept
@@ -720,8 +389,8 @@ export function installCraterShader(ctx, sh, { power = true, debris = false, wat
   const world = sh.fragmentShader.includes('varying vec3 vWPos;');
   const above = sh.vertexShader.includes('#include <project_vertex>');
   if (above && !airborne) {
-    sh.vertexShader = 'uniform vec4 uSeis, uSeisP; uniform vec3 uSeisQ;\n' + QUAKE_GLSL + VOID_SINK_VERT_GLSL + QUAKE_ABOVE_DECL + '\n' +
-      sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n#ifndef DISASTER_GHOST\n' + SEISMIC_VERT + '\n' + QUAKE_ABOVE_VERT + '\n#else\n  vQkAbove = 1e4;\n#endif');
+    sh.vertexShader = 'uniform vec4 uSeis, uSeisP; uniform vec3 uSeisQ;\n' + QUAKE_GLSL + QUAKE_ABOVE_DECL + '\n' +
+      sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n#ifndef DISASTER_GHOST\n' + SEISMIC_VERT + '\n#endif\n' + QUAKE_ABOVE_VERT);
   }
   if (!world) {
     // MeshDepthMaterial has no world varying. Match the colour pass even for
@@ -747,19 +416,12 @@ export function installCraterShader(ctx, sh, { power = true, debris = false, wat
     uniform float uCraterCeiling;
     uniform vec4 uCraterBox;
     uniform vec4 uCraterCuts[${MAX_CRATERS}];
-    uniform vec4 uCraterShape[${MAX_CRATERS}];
-    ${CRATER_EDGE_GLSL}
     uniform int uDeckCount;
     uniform vec4 uDeckCut[${DECK_MAX * 2}];
     uniform vec4 uDeckBounds;
     #define JAKSIM_CRATER_CUT
     uniform int uScarCount;
     uniform vec4 uScars[4];
-    uniform int uScorchCount;
-    uniform vec4 uScorchBox;
-    uniform vec4 uScorch[${MAX_SCORCH}];
-    uniform vec4 uScorchMeta[${MAX_SCORCH}];
-    vec3 gScorchGlow = vec3(0.0);
     float scarNoise(vec2 p) {
       vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.55);
@@ -819,45 +481,12 @@ export function installCraterShader(ctx, sh, { power = true, debris = false, wat
       }
       return c;
     }
-    // Surface-conforming lightning scorch marks: chars existing plaza/road/lawn meshes
-    // without cutting a crater column through buildings or spawning coplanar skirt tiles.
-    vec3 scorchAlbedo(vec3 c, vec3 p) {
-      #if defined(CRATER_WATER) || defined(CRATER_AIRBORNE)
-      return c;
-      #endif
-      if (uScorchCount <= 0 || any(lessThan(p.xz, uScorchBox.xy)) || any(greaterThan(p.xz, uScorchBox.zw))) return c;
-      for (int si = 0; si < ${MAX_SCORCH}; si++) {
-        if (si >= uScorchCount) break;
-        vec4 s = uScorch[si], mt = uScorchMeta[si];
-        float age = s.w;
-        if (age < 0.0 || p.y > mt.x + 3.8 || p.y < mt.x - 2.5) continue;
-        float yFade = smoothstep(mt.x - 2.5, mt.x - 0.5, p.y) * smoothstep(mt.x + 3.8, mt.x + 0.8, p.y);
-        if (yFade <= 0.001) continue;
-        vec2 dp = p.xz - s.xy;
-        float r = length(dp) * s.z;
-        if (r > 1.25) continue;
-        float ang = atan(dp.y, dp.x);
-        float rays = 0.5 + 0.5 * sin(ang * 9.0 + mt.y * 1.7 + r * 5.0) * cos(ang * 15.0 - mt.y * 2.3);
-        float n = scarNoise(p.xz * 0.24 + mt.y * 0.13);
-        float rn = r / max(0.55, 0.78 + 0.26 * rays + 0.16 * n);
-        float charK = (1.0 - smoothstep(0.18, 0.96, rn)) * (0.72 + 0.28 * mt.z) * (0.82 + 0.18 * n) * yFade;
-        c = mix(c, mix(vec3(0.014, 0.012, 0.016), vec3(0.048, 0.042, 0.046), n), clamp(charK, 0.0, 0.88));
-        gScarCover = max(gScarCover, charK * 0.75);
-        float core = (1.0 - smoothstep(0.05, 0.52, rn)) * (0.55 + 0.45 * rays) * yFade;
-        float cool = exp(-age * (mt.z > 0.5 ? 0.52 : 0.95));
-        gScorchGlow += vec3(3.4, 0.28, 1.25) * core * cool * (0.75 + 0.55 * mt.z);
-      }
-      return c;
-    }
     // Earthquake ground damage. Rifts (quake-rift.js) remove the ground they
     // open under; the trench mesh fills the recess. The torn band around a
     // rift and the strongly shaken districts crack and heave.
     uniform vec4 uQkGap, uQkH, uQkR, uQkF0, uQkF2;
     uniform vec4 uQkRift[${RIFT_MAX * 2}];
-    uniform vec4 uQkRiftBox;
     uniform vec4 uQkRiftM;
-    float gQkGap = 1e9;
-    bool gQkGapDone = false;
     #ifdef QUAKE_ABOVE
     varying float vQkAbove;
     #else
@@ -880,7 +509,6 @@ export function installCraterShader(ctx, sh, { power = true, debris = false, wat
     // Distance (m) outside the nearest open rift edge; negative inside.
     // Mirrors riftAt() in quake-rift.js.
     float qkRiftGap(vec2 p) {
-      if (uQkRiftM.x < 0.5 || any(lessThan(p, uQkRiftBox.xy)) || any(greaterThan(p, uQkRiftBox.zw))) return 1e9;
       float best = 1e9;
       for (int i = 0; i < ${RIFT_MAX}; i++) {
         if (float(i) >= uQkRiftM.x) break;
@@ -981,9 +609,7 @@ export function installCraterShader(ctx, sh, { power = true, debris = false, wat
       return false;
       #endif
       if (uQkRiftM.x < 0.5 || vQkAbove > 40.0) return false;
-      gQkGap = qkRiftGap(p.xz);
-      gQkGapDone = true;
-      return gQkGap < 0.0;
+      return qkRiftGap(p.xz) < 0.0;
     }
     vec3 quakeCracks(vec3 c, vec3 p) {
       #if defined(QUAKE_RIFT_WALL) || defined(CRATER_WATER) || defined(CRATER_AIRBORNE)
@@ -994,7 +620,7 @@ export function installCraterShader(ctx, sh, { power = true, debris = false, wat
       float re = length(p.xz - uQkH.xy);
       float grow = clamp((uQkRiftM.y - length(vec2(re, uQkH.z)) / uQkH.w) / 2.8, 0.0, 1.0);
       float baseI = (1.0 - smoothstep(uQkR.x, uQkR.y, re)) * grow * uQkGap.z;
-      float gap = gQkGapDone ? gQkGap : (uQkRiftM.x > 0.5 ? qkRiftGap(p.xz) : 1e9);
+      float gap = uQkRiftM.x > 0.5 ? qkRiftGap(p.xz) : 1e9;
       float torn = 1.0 - smoothstep(0.0, 34.0, gap);
       float lipZone = 1.0 - smoothstep(0.0, 12.5, gap);
       float I = max(baseI, torn);
@@ -1036,16 +662,13 @@ export function installCraterShader(ctx, sh, { power = true, debris = false, wat
       return mix(c, voidCol, clamp(crack * (0.78 + 0.22 * min(1.0, zoneK + lipZone)), 0.0, 0.96));
     }
     ${CRATER_POWER_GLSL}
-    ${VOID_SINK_FRAG_GLSL}
   ` + sh.fragmentShader.replace(/(vec3 outgoingLight = [^;]*?)totalEmissiveRadiance;/,
       power ? `$1totalEmissiveRadiance * craterPower(${world ? 'vWPos' : 'vCutWorld'});` : '$&')
-    .replace('#include <lights_physical_fragment>', `diffuseColor.rgb = quakeCracks(scorchAlbedo(scarAlbedo(diffuseColor.rgb, ${world ? 'vWPos' : 'vCutWorld'}), ${world ? 'vWPos' : 'vCutWorld'}), ${world ? 'vWPos' : 'vCutWorld'});
-    totalEmissiveRadiance += gScorchGlow;
+    .replace('#include <lights_physical_fragment>', `diffuseColor.rgb = quakeCracks(scarAlbedo(diffuseColor.rgb, ${world ? 'vWPos' : 'vCutWorld'}), ${world ? 'vWPos' : 'vCutWorld'});
     roughnessFactor = mix(roughnessFactor, 1.0, gScarCover);
     metalnessFactor *= 1.0 - gScarCover;
     #include <lights_physical_fragment>`)
-    .replace('#include <lights_lambert_fragment>', `diffuseColor.rgb = quakeCracks(scorchAlbedo(scarAlbedo(diffuseColor.rgb, ${world ? 'vWPos' : 'vCutWorld'}), ${world ? 'vWPos' : 'vCutWorld'}), ${world ? 'vWPos' : 'vCutWorld'});
-    totalEmissiveRadiance += gScorchGlow;
+    .replace('#include <lights_lambert_fragment>', `diffuseColor.rgb = quakeCracks(scarAlbedo(diffuseColor.rgb, ${world ? 'vWPos' : 'vCutWorld'}), ${world ? 'vWPos' : 'vCutWorld'});
     #include <lights_lambert_fragment>`)
     .replace(/void\s+main\s*\(\s*\)\s*\{/, `$&
     float craterEdge = 2.0;
@@ -1070,9 +693,6 @@ export function installCraterShader(ctx, sh, { power = true, debris = false, wat
     #if !defined(DISASTER_GHOST) && !defined(QUAKE_RIFT_WALL)
     if (inQuakeRift(cutPos)) discard;
     #endif
-    #if !defined(CRATER_AIRBORNE) && !defined(DISASTER_GHOST)
-    if (inVoidDome(cutPos)) discard;
-    #endif
     #ifdef DISASTER_GHOST
     if (false &&
     #else
@@ -1085,9 +705,8 @@ export function installCraterShader(ctx, sh, { power = true, debris = false, wat
         vec2 d = (cutPos.xz - cut.xy) * cut.z;
         float d2 = dot(d,d);
         if (d2 > 2.89) continue;
-        vec4 shp = uCraterShape[ci];
-        if (shp.z > 0.5 && cutPos.y > shp.z) continue;
-        float edge = craterEdgeAt(d, cut.w, shp);
+        float edge = sqrt(d2) * (1.0 + 0.047 * sin(9.0*d.x + 5.0*d.y + cut.w)
+                                     + 0.033 * sin(19.0*d.y - 13.0*d.x + cut.w));
         if (edge < ${CRATER_CUT_EDGE.toFixed(2)}) discard;
         if (edge < craterEdge) { craterEdge = edge; craterDelta = d; }
       }
@@ -1102,8 +721,6 @@ export const CRATER_HOLE_GLSL = `
   uniform float uCraterCeiling;
   uniform vec4 uCraterBox;
   uniform vec4 uCraterCuts[${MAX_CRATERS}];
-  uniform vec4 uCraterShape[${MAX_CRATERS}];
-  ${CRATER_EDGE_GLSL}
   bool inCraterHole(vec3 p) {
     if (uCraterCount <= 0 || p.y >= uCraterCeiling || p.y <= -42.0 ||
         any(lessThan(p.xz, uCraterBox.xy)) || any(greaterThan(p.xz, uCraterBox.zw))) return false;
@@ -1112,9 +729,8 @@ export const CRATER_HOLE_GLSL = `
       vec2 d = (p.xz - cut.xy) * cut.z;
       float d2 = dot(d,d);
       if (d2 > 2.89) continue;
-      vec4 shp = uCraterShape[ci];
-      if (shp.z > 0.5 && p.y > shp.z) continue;
-      float edge = craterEdgeAt(d, cut.w, shp);
+      float edge = sqrt(d2) * (1.0 + 0.047 * sin(9.0*d.x + 5.0*d.y + cut.w)
+                                    + 0.033 * sin(19.0*d.y - 13.0*d.x + cut.w));
       if (edge < ${CRATER_CUT_EDGE.toFixed(2)}) return true;
     }
     return false;

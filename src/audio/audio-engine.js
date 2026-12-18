@@ -63,7 +63,7 @@ export function initAudio(ctx) {
   const occlusion = createOcclusionSolver(ctx, gis);
   const frustum = createSpatialFrustum(ctx, occlusion);
   const director = createEventDirector();
-  const spatialMix = { frustum, frame: null, createVoice: (hero, forceHrtf) => entities.createSpatialVoice(hero, forceHrtf) };
+  const spatialMix = { frustum, frame: null, createVoice: hero => entities.createSpatialVoice(hero) };
 
   const stored = safeGet('dio.audio');
   let muted = stored === '0';
@@ -151,7 +151,7 @@ export function initAudio(ctx) {
     if (!b) return;
     const active = !muted;
     b.setAttribute('aria-pressed', String(active));
-    b.title = active ? 'Matikan suara kota (S)' : 'Aktifkan suara kota (S)';
+    b.title = active ? 'Silenciar el audio de la ciudad (S)' : 'Activar el audio de la ciudad (S)';
   };
   syncBtn();
 
@@ -1083,43 +1083,43 @@ export function initAudio(ctx) {
   const ll = (lon, lat) => (ctx.toXZ ? ctx.toXZ(lon, lat) : [0, 0]);
 
   const SCENARIOS = [
-    { id: 1, key: 'full_city_overview', name: '1. Full City Overview', run: () => { const [x, z] = ll(106.8271, -6.1754); jumpCam(x, z, 0.24, { hour: 11.0, wxMode: 0 }); } },
-    { id: 2, key: 'urban_skyline', name: '2. Urban Skyline (Sudirman/HI)', run: () => { const [x, z] = ll(106.8230, -6.1950); jumpCam(x, z, 1.45, { hour: 15.5, wxMode: 0 }); } },
-    { id: 3, key: 'dense_traffic_corridor', name: '3. Dense Traffic Corridor', run: () => { const [x, z] = ll(106.8130, -6.2206); jumpCam(x, z, 4.4, { hour: 17.6, wxMode: 0 }); } },
-    { id: 4, key: 'traditional_market', name: '4. Traditional Market (Tanah Abang)', run: () => { const [x, z] = ll(106.8134, -6.1859); jumpCam(x, z, 5.6, { hour: 10.5, wxMode: 0 }); } },
-    { id: 5, key: 'urban_park', name: '5. Urban Park (Monas / Suropati)', run: () => { const [x, z] = ll(106.8326, -6.1994); jumpCam(x, z, 5.4, { hour: 7.2, wxMode: 0 }); } },
-    { id: 6, key: 'railway_corridor', name: '6. Railway Corridor (Dukuh Atas)', run: () => { const [x, z] = ll(106.8229, -6.2016); jumpCam(x, z, 4.8, { hour: 8.5, wxMode: 0 }); } },
-    { id: 7, key: 'train_passing_camera', name: '7. Train Passing Camera', run: () => {
+    { id: 1, key: 'full_city_overview', name: '1. Vista general completa de la ciudad', run: () => { const [x, z] = ll(106.8271, -6.1754); jumpCam(x, z, 0.24, { hour: 11.0, wxMode: 0 }); } },
+    { id: 2, key: 'urban_skyline', name: '2. Perfil urbano (Sudirman/HI)', run: () => { const [x, z] = ll(106.8230, -6.1950); jumpCam(x, z, 1.45, { hour: 15.5, wxMode: 0 }); } },
+    { id: 3, key: 'dense_traffic_corridor', name: '3. Corredor de tráfico denso', run: () => { const [x, z] = ll(106.8130, -6.2206); jumpCam(x, z, 4.4, { hour: 17.6, wxMode: 0 }); } },
+    { id: 4, key: 'traditional_market', name: '4. Mercado tradicional (Tanah Abang)', run: () => { const [x, z] = ll(106.8134, -6.1859); jumpCam(x, z, 5.6, { hour: 10.5, wxMode: 0 }); } },
+    { id: 5, key: 'urban_park', name: '5. Parque urbano (Monas / Suropati)', run: () => { const [x, z] = ll(106.8326, -6.1994); jumpCam(x, z, 5.4, { hour: 7.2, wxMode: 0 }); } },
+    { id: 6, key: 'railway_corridor', name: '6. Corredor ferroviario (Dukuh Atas)', run: () => { const [x, z] = ll(106.8229, -6.2016); jumpCam(x, z, 4.8, { hour: 8.5, wxMode: 0 }); } },
+    { id: 7, key: 'train_passing_camera', name: '7. Tren pasando frente a la cámara', run: () => {
       const tr = (ctx.TRAINS || []).find(t => t && t.idle <= 0 && (t.v || 0) > 4 && t.c?.pl);
       if (tr) { const p = [0, 0, 0, 0]; tr.c.pl.atInto(clamp(tr.h, 0, tr.c.pl.L), p); jumpCam(p[0], p[1], 7.8, { hour: 9.0, wxMode: 0 }); }
       else { const [x, z] = ll(106.8306, -6.1766); jumpCam(x, z, 7.5, { hour: 9.0, wxMode: 0 }); }
     } },
-    { id: 8, key: 'train_arrival_departure', name: '8. Train Arrival & Departure', run: () => {
+    { id: 8, key: 'train_arrival_departure', name: '8. Llegada y salida de un tren', run: () => {
       const dw = (ctx.TRAINS || []).find(t => t && t.idle <= 0 && t.dwell > 0 && t.c?.pl);
       if (dw) { const p = [0, 0, 0, 0]; dw.c.pl.atInto(clamp(dw.h, 0, dw.c.pl.L), p); jumpCam(p[0], p[1], 7.2, { hour: 8.2, wxMode: 0 }); }
       else { const [x, z] = ll(106.8306, -6.1766); jumpCam(x, z, 6.8, { hour: 8.2, wxMode: 0 }); }
     } },
-    { id: 9, key: 'railway_crossing', name: '9. Railway Crossing (JPL)', run: () => {
+    { id: 9, key: 'railway_crossing', name: '9. Paso a nivel ferroviario (JPL)', run: () => {
       const jpls = ctx.railCrossings?.jpls || ctx.WORLD_ANCHORS?.railCrossings || [];
       const j = jpls.find(x => x.warn || x.closed) || jpls[0];
       if (j) jumpCam(j.x, j.z, 6.4, { hour: 8.5, wxMode: 0 });
       else { const [x, z] = ll(106.8001, -6.2104); jumpCam(x, z, 6.4, { hour: 8.5, wxMode: 0 }); }
     } },
-    { id: 10, key: 'rainy_commercial_street', name: '10. Rainy Commercial Street', run: () => { const [x, z] = ll(106.8230, -6.1950); jumpCam(x, z, 5.4, { hour: 16.5, wxMode: 2 }); } },
-    { id: 11, key: 'nightlife_area', name: '11. Nightlife Area (Blok M / Senopati)', run: () => { const [x, z] = ll(106.7988, -6.2435); jumpCam(x, z, 5.8, { hour: 21.5, wxMode: 0 }); } },
-    { id: 12, key: 'rapid_zoom_pan', name: '12. Rapid Zoom & Pan Sweep', run: () => {
+    { id: 10, key: 'rainy_commercial_street', name: '10. Calle comercial con lluvia', run: () => { const [x, z] = ll(106.8230, -6.1950); jumpCam(x, z, 5.4, { hour: 16.5, wxMode: 2 }); } },
+    { id: 11, key: 'nightlife_area', name: '11. Zona de vida nocturna (Blok M / Senopati)', run: () => { const [x, z] = ll(106.7988, -6.2435); jumpCam(x, z, 5.8, { hour: 21.5, wxMode: 0 }); } },
+    { id: 12, key: 'rapid_zoom_pan', name: '12. Zoom y desplazamiento rápidos', run: () => {
       const [x1, z1] = ll(106.8271, -6.1754);
       const [x2, z2] = ll(106.8230, -6.1950);
       jumpCam(x1, z1, 0.55, { hour: 14.0, wxMode: 0 });
       setTimeout(() => jumpCam(x2, z2, 9.5, { smooth: true }), 120);
     } },
-    { id: 13, key: 'camera_teleport', name: '13. Camera Teleport (Monas -> SCBD)', run: () => {
+    { id: 13, key: 'camera_teleport', name: '13. Teletransporte de cámara (Monas -> SCBD)', run: () => {
       const [x1, z1] = ll(106.8271, -6.1754);
       const [x2, z2] = ll(106.8082, -6.2262);
       jumpCam(x1, z1, 5.0, { hour: 13.0, wxMode: 0 });
       setTimeout(() => jumpCam(x2, z2, 5.5), 180);
     } },
-    { id: 14, key: 'tab_background_resume', name: '14. Tab Suspend & Resume Check', run: () => {
+    { id: 14, key: 'tab_background_resume', name: '14. Comprobación de suspensión y reanudación de la pestaña', run: () => {
       if (!ac) return;
       ac.suspend().then(() => setTimeout(() => { reconcileAudioState(); }, 250)).catch(() => {});
     } },
@@ -1232,7 +1232,7 @@ export function initAudio(ctx) {
       bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:3px;margin-bottom:6px;';
       const runAllBtn = document.createElement('button');
       runAllBtn.id = 'audio-run-all';
-      runAllBtn.textContent = 'Run S1-S14';
+      runAllBtn.textContent = 'Ejecutar S1-S14';
       runAllBtn.style.cssText = 'padding:2px 7px;background:#1b6e4c;color:#fff;border:1px solid #45b887;border-radius:3px;cursor:pointer;font:700 10px monospace;';
       runAllBtn.onclick = () => { runAllScenarios(750); };
       bar.appendChild(runAllBtn);
