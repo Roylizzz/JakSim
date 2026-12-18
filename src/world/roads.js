@@ -1,4 +1,3 @@
-import { fitPemudaBusway, islandEnd as pemudaIslandEnd } from './pemuda-island-plan.js';
 import { fitPlazaSalehRoad } from './streetscape/plaza-saleh-road.js';
 import { theresiaBendWalk } from './streetscape/theresia-edge.js';
 import { GAMBIR_PJ_ID, gambirPejambonLanding, isGambirPejambonXw } from './streetscape/gambir-public-plan.js';
@@ -103,12 +102,12 @@ export async function initRoads(ctx) {
     Buckets, DX, GB, PICK, PL, Qd, REC, SX0, SX1, SZ0, SZ1, WATER_MESHES, addFeat, buildingMat, chunkKey, colorize, groundAttrs, groundMat, loaderSet, patch, pts2, rep, ribbon, scene, tick0, waterMat
   } = ctx;
 const CH_ROAD = 840, roadChunkKey = (x, z) => Math.floor((x - SX0) / CH_ROAD) + ',' + Math.floor((z - SZ0) / CH_ROAD);
-loaderSet('Jalan dan trotoar…', 0.26); await tick0();
+loaderSet('Calles y aceras…', 0.26); await tick0();
 /* tangga elevasi ketat anti z-fighting (jarak vertikal lebar ≥3-5 cm antar kelas + stagger prima 41 tingkat):
    lahan ≤0,15 < bantaran 0,155 < air 0,175 < trotoar disk 0,205 < trotoar 0,222..0,246 < pejalan kaki 0,265 < gang 0,305..0,32 < lokal 0,355..0,425 < sekunder 0,46..0,48 < arteri 0,515..0,54 < busway 0,585 < zebra cross 0,62+ */
-const ROADCLS = { motorway: [0.572, 6, 'Jalan Tol'], motorway_link: [0.552, 5, 'Ramp Jalan Tol'], trunk: [0.532, 6, 'Jalan arteri utama'], trunk_link: [0.510, 5, 'Penghubung arteri'], primary: [0.488, 6, 'Jalan arteri'], primary_link: [0.466, 5, 'Penghubung arteri'], secondary: [0.444, 5, 'Jalan kolektor'], secondary_link: [0.422, 5, 'Penghubung kolektor'], tertiary: [0.400, 4, 'Jalan lokal'], tertiary_link: [0.380, 4, 'Penghubung lokal'],
-  residential: [0.360, 3, 'Jalan permukiman'], unclassified: [0.340, 3, 'Jalan lingkungan'], living_street: [0.320, 2, 'Gang / jalan lingkungan'], service: [0.302, 2, 'Jalan akses'], busway: [0.592, 5, 'Jalur TransJakarta'],
-  pedestrian: [0.286, 0, 'Area pejalan kaki'], cycleway: [0.278, 0, 'Jalur sepeda'], steps: [0.270, 0, 'Tangga'], footway: [0.262, 0, 'Jalur pejalan kaki'], path: [0.252, 0, 'Jalan setapak'] };
+const ROADCLS = { motorway: [0.572, 6, 'Autopista de peaje'], motorway_link: [0.552, 5, 'Enlace de autopista'], trunk: [0.532, 6, 'Arteria principal'], trunk_link: [0.510, 5, 'Enlace arterial'], primary: [0.488, 6, 'Vía arterial'], primary_link: [0.466, 5, 'Enlace arterial'], secondary: [0.444, 5, 'Vía colectora'], secondary_link: [0.422, 5, 'Enlace colector'], tertiary: [0.400, 4, 'Calle local'], tertiary_link: [0.380, 4, 'Enlace local'],
+  residential: [0.360, 3, 'Calle residencial'], unclassified: [0.340, 3, 'Calle de barrio'], living_street: [0.320, 2, 'Callejón / calle de barrio'], service: [0.302, 2, 'Vía de acceso'], busway: [0.592, 5, 'Carril TransJakarta'],
+  pedestrian: [0.286, 0, 'Zona peatonal'], cycleway: [0.278, 0, 'Carril bici'], steps: [0.270, 0, 'Escaleras'], footway: [0.262, 0, 'Senda peatonal'], path: [0.252, 0, 'Sendero'] };
 const SIDEWALK = new Set(['primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'primary_link', 'secondary_link']);
 const mLiteRoad = !!ctx.CFG?.mobileLite;
 const PODOMORO_WIDE_SERVICE_IDS = new Set(['w453251089', 'w453465626', 'w1510396954', 'w1510396953', 'w1502558094', 'w1502558095', 'w800662227', 'w1042877697']);
@@ -310,7 +309,7 @@ for (const r of REC.r) {
   /* Simpang Semanggi Koridor 1 Busway (w449670342 NB & w1214084111 SB): OSM tagged bogus w=7.4m/ln=2 on 1-way bus lanes,
      burying ~3.3 m of flanking Jl. Jenderal Sudirman arterial asphalt under terracotta red paint! Lock to authentic 1-lane 3.6 m! */
   if (r.id === 'w449670342' || r.id === 'w1214084111') { r.w = 3.6; r.ln = 1; }
-  if (r.c === 'busway') { normalizeSarinahBusway(r); fitPemudaBusway(r); }
+  if (r.c === 'busway') normalizeSarinahBusway(r);
   if (r.c==='busway'||r.c==='primary') fitThamrinWidth(r);
   fitPlazaSalehRoad(r);
   /* Jl. M.H. Thamrin southbound below Sarinah: 2.5 m lanes in the tag, 3.3 m on the ground */
@@ -1831,7 +1830,7 @@ const DRIVE_ANY = c => /^(primary|secondary|tertiary|residential|unclassified|bu
       || (inTomangX && pl.L < 36)
     );
     const noMark = (isIntConn || unlinedSlipi.has(r.id) || (!yb && (hasEnclekCustomPaint(r.id) || cidengNoPaint(r) || r._garageUnmarked))) ? 64 : 0;
-    const loopMute = (loop.mute.get(r.id) || 0) | (thamrin?.mute.get(r.id) || 0) | slipiSplitMask(r.id) | (!yb && !foot ? (pemudaIslandEnd(pStart) ? 16 : 0) | (pemudaIslandEnd(pEnd) ? 32 : 0) : 0);
+    const loopMute = (loop.mute.get(r.id) || 0) | (thamrin?.mute.get(r.id) || 0) | slipiSplitMask(r.id);
     const skipZebS = (!noZeb && !noMark && cls > 3.5 && pl.L > 40 && ((loopMute & 16) || colStart || nearOsmXw(pStart[0], pStart[1], 32))) ? 16 : 0;
     const skipZebE = (!noZeb && !noMark && cls > 3.5 && pl.L > 40 && ((loopMute & 32) || colEnd || nearOsmXw(pEnd[0], pEnd[1], 32))) ? 32 : 0;
     const muteFlags = (r._muteCurbs ? (512 + 1024) : 0) | ((dedupe?.muteNeg || r._biOuterWalk) ? 512 : 0) | (dedupe?.mutePos ? 1024 : 0);
@@ -3279,7 +3278,7 @@ const DRIVE_ANY = c => /^(primary|secondary|tertiary|residential|unclassified|bu
 }
 
 /* ---------- rel KRL & KAI: viaduk layang Gambir (y=9 m) + koridor permukaan Duri–Tanah Abang–Manggarai & Tanah Abang–Merak ---------- */
-loaderSet('Rel & Viaduk KAI/KRL…', 0.32); await tick0();
+loaderSet('Vías y viaductos KAI/KRL…', 0.32); await tick0();
 const RAILPL = [];
 {
   /* 1) Jahit 7 celah putus OSM di koridor Tanah Abang (termasuk celah 42.5 m sepur 2 Merak, 2 wesel emplasemen utara Duri–Tanah Abang, & celah 0.5 m slab x=-1185) */

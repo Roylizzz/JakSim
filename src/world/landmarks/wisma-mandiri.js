@@ -123,7 +123,7 @@ export function buildWismaTower(ctx,{fid},m,tall){
     for(let i=-3;i<=3;i++)piece(m.metal,f,-12.81,6.4+1.9*i,.31,.27,4.71,.163,'door');
   }
   if(ctx.FT?.[fid])Object.assign(ctx.FT[fid],{
-    top:H,hTxt:tall?'113 m · 27–28 lantai':'56,5 m · 11 lantai',
+    top:H,hTxt:tall?'113 m · 27–28 plantas':'56,5 m · 11 plantas',
     hSrc:'Setiap Gedung Punya Cerita: Wisma Mandiri. Jumlah lantai Menara II berbeda antara narasi dan tabel.'});
 }
 
@@ -161,7 +161,7 @@ export function buildWismaPodium(ctx,{fid},m) {
     ctx.LMK.put(m.roof,g,fid,{owner:'wisma_mandiri',role:'vault'});
     if(i%3===1)piece(m.metal,strip,0,0,y-.048,w+.04,.105,.135,'seam');
   }
-  if(ctx.FT?.[fid])Object.assign(ctx.FT[fid],{top:14.89,hTxt:'±15 m · termasuk atap lengkung'});
+  if(ctx.FT?.[fid])Object.assign(ctx.FT[fid],{top:14.89,hTxt:'±15 m · incluida la cubierta curva'});
 }
 
 // Surface court w458638482 and the separately accessible apron on Thamrin.

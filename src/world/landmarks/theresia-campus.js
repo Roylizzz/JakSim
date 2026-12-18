@@ -361,8 +361,8 @@ export function buildTheresia(ctx,m) {
     if(FT?.[b.fid]){
       const feat=FT[b.fid];
       feat.hSrc=spec.note;feat.top=spec.h;
-      if(id!=='w485813982'&&spec.t!=='building') feat.compoundLabel='Kampus Santa Theresia';
-      if(spec.t==='building') feat.compoundLabel='Sekitar Gereja Santa Theresia';
+      if(id!=='w485813982'&&spec.t!=='building') feat.compoundLabel='Campus Santa Theresia';
+      if(spec.t==='building') feat.compoundLabel='Alrededor de la iglesia Santa Theresia';
     }
   });
   return audit;

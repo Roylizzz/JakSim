@@ -302,7 +302,7 @@ export function initThamrinPrecinctDetail(ctx) {
     LMK.put(matDarkSlate, cyl(hx, hz, H + 0.9, 0.35, 8.2, 8.2, 22), fid);
     LMK.put(matHeliYel,   new THREE.TorusGeometry(6.8, 0.28, 6, 24).rotateX(Math.PI * 0.5).translate(hx, H + 1.28, hz), fid);
     LMK.put(lbGlow,       box(fr, 0, 0, H + 0.85, twL + 0.75, 0.26, twW + 0.75), fid);
-    if (fid >= 0 && FT[fid]) Object.assign(FT[fid], { top: H + 8, hTxt: '±126 m (JB Tower Kebon Sirih, estimasi 36 lantai)', hSrc: 'JB Tower: profil developer 36-story; Kompas menyebut rencana 131 m/32 lantai struktural. Tinggi final exact belum terbukti.' });
+    if (fid >= 0 && FT[fid]) Object.assign(FT[fid], { top: H + 8, hTxt: '±126 m (JB Tower Kebon Sirih, estimación 36 plantas)', hSrc: 'JB Tower: profil developer 36-story; Kompas menyebut rencana 131 m/32 lantai struktural. Tinggi final exact belum terbukti.' });
   });
 
   /* Indosurya Center (w120691279, 32m) & Kebon Sirih Corner Commercial Block (w657131795, 14m) */

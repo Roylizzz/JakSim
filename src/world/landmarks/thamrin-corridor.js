@@ -313,7 +313,7 @@ export function initThamrinCorridor(ctx) {
     putHollowParapet(matCakraConc, scaleR(ring, 1.026), H, H + 1.15, fid, 0.58);
     /* Menara Cakrawala / Skyline Building authentic modernist MEP roofscape (`step_94_shot_1`!) */
     addTowerRooftopMEP(ring, cx, cz, H, fid, { archetype: 'modernist_mep', pentH: 4.6, pentMat: matDarkRib, pu: -5.5, cu: 7.5, antenna: true });
-    if (fid >= 0) Object.assign(FT[fid], { top: H + 12, hTxt: '63 m (18 lantai, 1974)', hSrc: 'Menara Cakrawala (Skyline Building): 18 sabuk beton horizontal kantilever, penthouse mekanikal atap, Starbucks Skyline, Burger King, Subway, & Djakarta Theater XXI.' });
+    if (fid >= 0) Object.assign(FT[fid], { top: H + 12, hTxt: '63 m (18 plantas, 1974)', hSrc: 'Menara Cakrawala (Skyline Building): 18 sabuk beton horizontal kantilever, penthouse mekanikal atap, Starbucks Skyline, Burger King, Subway, & Djakarta Theater XXI.' });
   });
 
   const junctionMaterials={white:matSarPureW,stone:matAndesite,metal:matMarvesAlu,dark:matDarkRib,

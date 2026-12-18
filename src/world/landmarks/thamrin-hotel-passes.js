@@ -197,7 +197,7 @@ export function buildTopas(ctx,{fid},m) {
   for(const [y,txt,size] of [[4.59,'FOUR',.36],[4.08,'POINTS',.36],[3.71,'BY SHERATON',.181]])
     k.label(m.letters,f,33,-9.85,y,txt,-f.v[0],-f.v[1],size);
 
-  if(FT?.[fid])Object.assign(FT[fid],{top:h+1.67,hTxt:'56 m · hotel dan kantor',hSrc:'Menara Topas · Four Points by Sheraton Jakarta, Thamrin. Tinggi perkiraan; satu tapak dengan dua sayap dan lobi di jalur servis Thamrin.'});
+  if(FT?.[fid])Object.assign(FT[fid],{top:h+1.67,hTxt:'56 m · hotel y oficinas',hSrc:'Menara Topas · Four Points by Sheraton Jakarta, Thamrin. Tinggi perkiraan; satu tapak dengan dua sayap dan lobi di jalur servis Thamrin.'});
 }
 
 export function buildMorrissey(ctx,b,m) {
@@ -242,7 +242,7 @@ export function buildMorrissey(ctx,b,m) {
   // second road or parking feed. Chairs/trees never cross the carriageway.
   k.box(m.paving,fr,entry,s*3.96,-.03,8.8,.15,8.00);
   for(const nu of [-13,16])planter(ctx,k,m.dark,m.leaf,fr,entry+nu,s*2.45,.12,4.4,.85);
-  if(FT[fid])Object.assign(FT[fid],{hTxt:'±28 m · kolam lantai 6',hSrc:'Morrissey Hotel Jakarta · taman dan infinity pool lantai 6, kanopi dan drop-off terhubung ke Jl. K.H. Wahid Hasyim.'});
+  if(FT[fid])Object.assign(FT[fid],{hTxt:'±28 m · piscina en la planta 6',hSrc:'Morrissey Hotel Jakarta · taman dan infinity pool lantai 6, kanopi dan drop-off terhubung ke Jl. K.H. Wahid Hasyim.'});
 }
 
 export function buildJambuluwuk(ctx,b,m) {
@@ -289,7 +289,7 @@ export function buildJambuluwuk(ctx,b,m) {
   for(const q of [-1,1])planter(ctx,k,m.stone,m.leaf,fr,q*width*.35,-s*1.9,H+.15,width*.24,.68,.48);
   for(let j=-1;j<=1;j++)table(k,m.dark,m.roof,fr,j*3.2,-s*4.1,H+.15);
   for(let j=-1;j<=1;j++)table(k,m.dark,m.roof,fr,j*3.2,-s*6.30,H+.15);
-  if(FT[fid])Object.assign(FT[fid],{hTxt:'±29 m · teras rooftop',hSrc:'Jl. Riau 5 · fasad putih berpilaster, balkon berpagar hitam, kanopi kaca, serta teras dengan paviliun atap abu-abu.'});
+  if(FT[fid])Object.assign(FT[fid],{hTxt:'±29 m · terraza en la azotea',hSrc:'Jl. Riau 5 · fasad putih berpilaster, balkon berpagar hitam, kanopi kaca, serta teras dengan paviliun atap abu-abu.'});
 }
 
 // Folded triangular masonry inspired by architect Studio Tonton’s photos.
@@ -418,7 +418,7 @@ export function buildMercureSabang(ctx,b,m) {
     k.box(m.glass,f,u,5.72,.17,2.72,3.31,.16);
     k.box(m.metal,f,u,5.59,3.48,2.94,.18,1.11);
   }
-  if(FT[fid])Object.assign(FT[fid],{top:H+2,hTxt:'±20 m · 5–6 lantai',hSrc:'Mercure Jakarta Sabang. Teras Clovia dan kolam melengkung di halaman dalam; tinggi disesuaikan dengan rekaman OSM (17.5–19 m) dan massa foto.'});
+  if(FT[fid])Object.assign(FT[fid],{top:H+2,hTxt:'±20 m · 5–6 plantas',hSrc:'Mercure Jakarta Sabang. Teras Clovia dan kolam melengkung di halaman dalam; tinggi disesuaikan dengan rekaman OSM (17.5–19 m) dan massa foto.'});
 }
 
 export const TAMARIN_TERRACE = Object.freeze({x:-90.4,z:460.4,y:6.50,w:9.4,d:22.0});
@@ -470,7 +470,7 @@ export function buildTamarin(ctx,b,m) {
   LMK.put(m.tile,shed.roof,fid);
   LMK.put(m.stone,shed.ends,fid);
   for(const v of [-8.8,-5.9,-2.4,1.2,4.3,8.5])planter(ctx,k,m.dark,m.leaf,f,v,4.08,Y+.15,1.10,.78,.45);
-  if(FT[fid])Object.assign(FT[fid],{top:H+1.48,hTxt:'28 m · 8 lantai',hSrc:'Tamarin Hotel Jakarta · bingkai merah/arang dan teras Harum Manis. Posisi kolam pada podium samping bersifat perkiraan dari foto dan citra udara.'});
+  if(FT[fid])Object.assign(FT[fid],{top:H+1.48,hTxt:'28 m · 8 plantas',hSrc:'Tamarin Hotel Jakarta · bingkai merah/arang dan teras Harum Manis. Posisi kolam pada podium samping bersifat perkiraan dari foto dan citra udara.'});
 }
 
 export function buildHorison(ctx,b,m) {
@@ -567,7 +567,7 @@ export function buildAloft(ctx,b,m) {
     for(const v of [-.1,3.63])planter(ctx,k,m.dark,m.leaf,a,side*6.18,v,.14,1.6,.92,.51);
     k.box(m.dark,a,side*5.34,4.8,.11,.25,1.51,.26);
   }
-  if(FT[fid])Object.assign(FT[fid],{top:H+5.2,hTxt:'±56 m · 16 lantai',hSrc:'Aloft Jakarta Wahid Hasyim · atap lengkung, lobi kaca, jalur masuk eksisting dan dek Nook/Splash di podium. Ukuran dek perkiraan.'});
+  if(FT[fid])Object.assign(FT[fid],{top:H+5.2,hTxt:'±56 m · 16 plantas',hSrc:'Aloft Jakarta Wahid Hasyim · atap lengkung, lobi kaca, jalur masuk eksisting dan dek Nook/Splash di podium. Ukuran dek perkiraan.'});
 }
 
 export function buildAshleyWahid(ctx,b,m) {

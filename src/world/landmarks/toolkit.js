@@ -1577,7 +1577,7 @@ const ORN = (() => {
 {
   const { frame, obbOf, box, cyl, tris, quad } = LK;
   let _li = 0;
-  for (const r of REC.b) { if (!r.lm) continue; if ((++_li & 3) === 0) { loaderSet('Membangun landmark Jakarta…', 0.46 + Math.min(0.03, _li * 0.001)); await tick0(); } const fid = BID.get(r.id), rings = orient(r.r.map(pts2)), ring = rings[0], L = r.lm;
+  for (const r of REC.b) { if (!r.lm) continue; if ((++_li & 3) === 0) { loaderSet('Construyendo los hitos de Yakarta…', 0.46 + Math.min(0.03, _li * 0.001)); await tick0(); } const fid = BID.get(r.id), rings = orient(r.r.map(pts2)), ring = rings[0], L = r.lm;
     if (L.kind === 'rotunda') {
       /* GPIB Immanuel (Willemskerk, 1839): rotunda Palladian di atas podium bundar ±3 m + tangga besar + serambi 6 kolom Doria & pediment + tambur berpilaster + kubah berusuk 16 + lentera 8 kolom + salib emas */
       const [cx, cz] = centroid(ring), R = Math.sqrt(Math.abs(areaR(ring)) / Math.PI) * 0.68, V2 = (a, b) => new THREE.Vector2(a, b);

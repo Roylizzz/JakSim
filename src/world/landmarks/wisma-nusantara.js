@@ -100,7 +100,7 @@ export function buildWismaNusantara(ctx, { fid, ring }, m) {
 
   arrival(ctx, k, fid, m);
   if (ctx.FT?.[fid]) Object.assign(ctx.FT[fid], {
-    top: TOP, hTxt: '±117,5 m · 30 lantai',
+    top: TOP, hTxt: '±117,5 m · 30 plantas',
     hSrc: 'Wisma Nusantara, Thamrin 59. Tinggi mengikuti atlas; lantai 23–30 hanya di bagian tengah. Dimensi kanopi, penghubung ke hotel dan detail atap diperkirakan dari foto.',
   });
 }

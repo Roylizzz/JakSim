@@ -176,7 +176,7 @@ export function initThamrinNineHI(ctx) {
       teal: matMoParasol, pool: w1Pool, blue: matCobaltUob, metal:matAluSilver, leaf:matLeafD, paving:matPlazaPave,
       railGlass: matSkyDeckG, warmLed: matWarmLed, skyGlass: matSkyDeckG,
     }, fid);
-    if (fid >= 0) Object.assign(FT[fid], { top, hTxt: '52 m (Ramayana 14 lt · Ganesha 8 lt)', hSrc: 'Hotel Indonesia: Ramayana timur-barat, Ganesha utara-selatan. Foto operator, Setiap Gedung dan citra Esri; posisi balkon dan ukuran dek perkiraan.' });
+    if (fid >= 0) Object.assign(FT[fid], { top, hTxt: '52 m (Ramayana 14 plantas · Ganesha 8 plantas)', hSrc: 'Hotel Indonesia: Ramayana timur-barat, Ganesha utara-selatan. Foto operator, Setiap Gedung dan citra Esri; posisi balkon dan ukuran dek perkiraan.' });
   });
 
   addDet('w1340527906', ({ r, fid, ring, o, cx, cz, scaleR }) => {
@@ -586,7 +586,7 @@ export function initThamrinNineHI(ctx) {
       fillGreenZone(-466, -245, 1235, 1465, 11.2, 0.28); // Mandarin Oriental, Deutsche Bank, Ex-British Embassy & Jl. Imam Bonjol
       fillGreenZone(-466, -245, 1468, 1710, 11.0, 0.22); // German Embassy, Jl. Kusuma Atmaja & Jl. Sumenep thick Menteng green belt!
     }
-    if (fid >= 0) Object.assign(FT[fid], { top: H + 8, hTxt: '114 m (27 lantai)', hSrc: 'Mandarin Oriental Jakarta: menara segitiga chamfer 11-bay tergrounded penuh + kipas emas 3D & MANDARIN ORIENTAL horizontal + podium V-prow kisi diamond 3D + layar sudut flush + kolam & pergola Level 5.' });
+    if (fid >= 0) Object.assign(FT[fid], { top: H + 8, hTxt: '114 m (27 plantas)', hSrc: 'Mandarin Oriental Jakarta: menara segitiga chamfer 11-bay tergrounded penuh + kipas emas 3D & MANDARIN ORIENTAL horizontal + podium V-prow kisi diamond 3D + layar sudut flush + kolam & pergola Level 5.' });
   });
 
   // 3) Wisma Nusantara and the upper-level lobby connection to Pullman.
@@ -680,7 +680,7 @@ export function initThamrinNineHI(ctx) {
     LMK.put(matAluSilver, cyl(...fA.P(-18.8, 9.5), H3 + 19.0, 12.0, 0.45, 0.14, 8), fid);
     LMK.put(matCoolLed,   box(fA, -18.8, 13.0, H3, 0.42, 18.5, 0.42), fid);
 
-    if (fid >= 0) Object.assign(FT[fid], { top: H3 + 31, hTxt: '383 m (75 lantai, Tertinggi di Indonesia)', hSrc: 'Autograph Tower Thamrin Nine (KPF): pencakar langit tertinggi di Indonesia & Belahan Bumi Selatan dengan kotak kaca kantilever UP at Thamrin Nine & puncak asimetris.' });
+    if (fid >= 0) Object.assign(FT[fid], { top: H3 + 31, hTxt: '383 m (75 plantas, el más alto de Indonesia)', hSrc: 'Autograph Tower Thamrin Nine (KPF): pencakar langit tertinggi di Indonesia & Belahan Bumi Selatan dengan kotak kaca kantilever UP at Thamrin Nine & puncak asimetris.' });
   });
 
   /* ============================================================================
@@ -868,7 +868,7 @@ export function initThamrinNineHI(ctx) {
       }
       LMK.put(mat3dRed, box(o, uM + leftSign * 12.2, vFace + sv * 0.22, yTxt + 2.55, 6.4, 0.78, 0.88), fid);
     }
-    if (fid >= 0) Object.assign(FT[fid], { top: H + 6, hTxt: '194 m (42 lantai)', hSrc: 'UOB Plaza Thamrin Nine: tumpukan kubus kaca biru-toska bergeser + mahkota biru kobalt & huruf timbul 3D UOB + 5 bilah merah.' });
+    if (fid >= 0) Object.assign(FT[fid], { top: H + 6, hTxt: '194 m (42 plantas)', hSrc: 'UOB Plaza Thamrin Nine: tumpukan kubus kaca biru-toska bergeser + mahkota biru kobalt & huruf timbul 3D UOB + 5 bilah merah.' });
   });
 
   /* Chubb Square Thamrin Nine (w120827474, 60 m) — TRUE 3D `CHUBB` CHANNEL LETTERS! */
@@ -973,7 +973,7 @@ export function initThamrinNineHI(ctx) {
         LMK.put(mat3dRed, gCore, fid);
       }
     }
-    if (fid >= 0) Object.assign(FT[fid], { top: H_CROWN_HI + 4, hTxt: '150 m (32 lantai)', hSrc: 'The City Tower / ICBC Tower: menara kaca biru-baja melengkung bermahkota rangka baja space-frame miring diagonal & huruf timbul 3D ICBC.' });
+    if (fid >= 0) Object.assign(FT[fid], { top: H_CROWN_HI + 4, hTxt: '150 m (32 plantas)', hSrc: 'The City Tower / ICBC Tower: menara kaca biru-baja melengkung bermahkota rangka baja space-frame miring diagonal & huruf timbul 3D ICBC.' });
   });
 
   /* ============================================================================
@@ -1008,7 +1008,7 @@ export function initThamrinNineHI(ctx) {
     LMK.put(mat3dGold, box(fGM, 0, -tW * 0.5 - 0.42, H - 3.2, tL * 0.62, 0.95, 0.44), fid);
     put3DTextInFrame(mat3dNavy, 'MANDIRI', fGM, -tL * 0.5 - 0.30, 0, H - 7.4, -1, 0, 3.4, 0.52, fid, 0.14, 0.32);
     LMK.put(mat3dGold, box(fGM, -tL * 0.5 - 0.42, 0, H - 3.2, 0.44, 0.95, tW * 0.62), fid);
-    if (fid >= 0) Object.assign(FT[fid], { top: H + 16, hTxt: '143 m (32 lantai)', hSrc: 'Graha Mandiri (Jl. Imam Bonjol): menara putih-biru bergaris horizontal + mahkota huruf timbul 3D MANDIRI.' });
+    if (fid >= 0) Object.assign(FT[fid], { top: H + 16, hTxt: '143 m (32 plantas)', hSrc: 'Graha Mandiri (Jl. Imam Bonjol): menara putih-biru bergaris horizontal + mahkota huruf timbul 3D MANDIRI.' });
   });
 
   /* Deutsche Bank Building (w120691223 podium + w860284928 118m tower — 1:1 ALEX PHOTO #4 RIGHT & PHOTO #5 LEFT!)
@@ -1068,7 +1068,7 @@ export function initThamrinNineHI(ctx) {
     /* Flush 3D `DEUTSCHE BANK` lettering on lower-mid stepped fascia facing Bundaran HI (NW & W) */
     put3DTextOnRing(LMK, edges, mat3dNavy, 'DEUTSCHE BANK', scaleR(rDB, 1.008), dx, dz, -0.78, -0.62, H_MID - 2.6, 1.75, 0.38, fid, { minL: 10, maxFrac: 0.72, embed: 0.32 });
     put3DTextOnRing(LMK, edges, mat3dNavy, 'DEUTSCHE BANK', scaleR(rDB, 1.008), dx, dz,  0.62, -0.78, H_MID - 2.6, 1.75, 0.38, fid, { minL: 10, maxFrac: 0.72, embed: 0.32 });
-    if (fid >= 0) Object.assign(FT[fid], { top: H + 22, hTxt: '118 m (28 lantai + Crown Drum & Star Spire)', hSrc: 'Deutsche Bank Building (Jl. Imam Bonjol): menara bertingkat kaca biru-perak, drum mahkota silinder, puncak bintang cincin perak, & huruf timbul 3D DEUTSCHE BANK.', note: 'Aset arsitektural penuh Deutsche Bank Building + drum mahkota silinder & huruf timbul 3D DEUTSCHE BANK.' });
+    if (fid >= 0) Object.assign(FT[fid], { top: H + 22, hTxt: '118 m (28 plantas + Crown Drum & Star Spire)', hSrc: 'Deutsche Bank Building (Jl. Imam Bonjol): menara bertingkat kaca biru-perak, drum mahkota silinder, puncak bintang cincin perak, & huruf timbul 3D DEUTSCHE BANK.', note: 'Aset arsitektural penuh Deutsche Bank Building + drum mahkota silinder & huruf timbul 3D DEUTSCHE BANK.' });
   });
 
   /* Kedutaan Besar Republik Federal Jerman (w120827487, 18 m — directly south of Mandarin Oriental on Jl. Thamrin!) */
