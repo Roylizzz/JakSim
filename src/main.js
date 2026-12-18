@@ -125,8 +125,8 @@ function _bootGuardGate() {
       el.style.top = 'calc(16px + env(safe-area-inset-top,0px))';
       el.style.overflow = 'auto';
       const now = Date.now();
-      const rows = readBootLog(store).map(e => `${Math.round((now - e.t) / 60000)} min lalu  ${e.q || '/'}  ${e.action}\n  profil ${e.prof}  step terakhir: ${e.step} @${Math.round((e.ms || 0) / 1000)}s\n  ${e.maxHeapMiB ? 'JS heap terakhir ' + e.heapMiB + ' MiB, sampel tertinggi ' + e.maxHeapMiB + ' MiB (' + e.maxHeapStep + ')\n  ' : ''}${(e.ev || []).join(' ') || '(tanpa event: tab mati tanpa pagehide)'}`);
-      el.textContent = 'JakSim diag (screenshot ini)\n' + navigator.userAgent + '\nguard: ' + (store.getItem('jaksim_boot_guard') || '-') + '\n\n' + (rows.join('\n\n') || 'belum ada log boot');
+      const rows = readBootLog(store).map(e => `${Math.round((now - e.t) / 60000)} min atrás  ${e.q || '/'}  ${e.action}\n  perfil ${e.prof}  último paso: ${e.step} @${Math.round((e.ms || 0) / 1000)}s\n  ${e.maxHeapMiB ? 'heap JS último ' + e.heapMiB + ' MiB, muestra máxima ' + e.maxHeapMiB + ' MiB (' + e.maxHeapStep + ')\n  ' : ''}${(e.ev || []).join(' ') || '(sin eventos: la pestaña murió sin pagehide)'}`);
+      el.textContent = 'Diagnóstico de JakSim (captura esta pantalla)\n' + navigator.userAgent + '\nprotección: ' + (store.getItem('jaksim_boot_guard') || '-') + '\n\n' + (rows.join('\n\n') || 'aún no hay registro de arranque');
     }
     if (qs.get('diag') === 'clear') { try { store.removeItem(BOOT_LOG_KEY); resetBootGuard(store); } catch (_) {} }
     return false;
@@ -149,10 +149,10 @@ function _bootGuardGate() {
     const el = document.getElementById('err');
     if (el) {
       el.style.display = 'block';
-      el.textContent = 'JakSim berhenti otomatis: tab ini kehabisan memori dan ditutup browser ' + g.crashes + 'x berturut-turut, jadi kami tidak memuat ulang terus. ';
+      el.textContent = 'JakSim se detuvo automáticamente: esta pestaña se quedó sin memoria y el navegador la cerró ' + g.crashes + ' veces seguidas, así que no la recargaremos en bucle. ';
       const a = document.createElement('a');
       const u = new URL(location.href); u.searchParams.set('bootguard', 'reset'); u.searchParams.set('mobile', 'lite');
-      a.href = u.toString(); a.textContent = 'Coba lagi (mode ringan)'; a.style.color = 'inherit';
+      a.href = u.toString(); a.textContent = 'Intentarlo de nuevo (modo ligero)'; a.style.color = 'inherit';
       el.appendChild(a);
     }
     return false;
@@ -760,7 +760,7 @@ async function boot() {
       ctx.worldStreamer?.update(_cam0x, _cam0z, ctx.CAM?.cur?.zoom ?? 1.5);
     }
     const spEl = ctx.$?.('#sp');
-    if (spEl) spEl.textContent = (ctx.populationField?.getAudit().logicalCitizens || ctx.citizenLedger?.count || ctx.PEDS?.length || 0).toLocaleString('id-ID');
+    if (spEl) spEl.textContent = (ctx.populationField?.getAudit().logicalCitizens || ctx.citizenLedger?.count || ctx.PEDS?.length || 0).toLocaleString('es-ES');
     ctx.state.stage1Active = false;
     ctx.state.hydrationDone = true;
     ctx.freezeStaticMatrices?.();
@@ -783,6 +783,6 @@ boot().catch(err => {
   const el = document.getElementById('err');
   if (el) {
     el.style.display = 'block';
-    el.textContent = 'Boot error: ' + (err?.message || String(err));
+    el.textContent = 'Error de arranque: ' + (err?.message || String(err));
   }
 });

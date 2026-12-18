@@ -11,9 +11,6 @@ import { cloudViewMask } from './cloud-view-mask.js';
 import { bakeCloudNoise3D } from '../engine/noise3d.js';
 import { SOLAR_HEAT_GLSL } from '../atmosphere/solar-heat.js';
 
-export const idleRiftProjectorSlots = () => Array.from({ length: 4 }, () => new THREE.Vector4(0,0,0,0));
-export const idleRiftProjectorMorph = () => Array.from({ length: 2 }, () => new THREE.Vector4(1,1,0,0));
-
 export function configureAoTargets(gtao) {
   for (const rt of [gtao.gtaoRenderTarget, gtao.pdRenderTarget]) {
     // Both fullscreen materials sample sceneDepthTex and disable depth tests/writes.
@@ -675,12 +672,12 @@ class VolumetricPass extends Pass {
              while shadow-boundary & cloud-gap shafts bloom with luminous cores and soft volumetric penumbra. */
           float shFrac = clamp(shSum / max(wTot, 1e-4), 0.0, 1.0);
           float clGapFrac = clamp(clGapSum / max(wTot, 1e-4), 0.0, 1.0);
-          float shaftMod = 0.012 + 1.66 * smoothstep(0.08, 0.48, shFrac) + 0.68 * smoothstep(0.04, 0.28, clGapFrac);
+          float shaftMod = 0.03 + 1.66 * smoothstep(0.08, 0.48, shFrac) + 0.68 * smoothstep(0.04, 0.28, clGapFrac);
           vec3 rawCol = uVolCol * scatter * phase * shaftMod * (0.58 + 0.76 * lowSunK);
           float lRaw = dot(rawCol, vec3(0.2126, 0.7152, 0.0722));
           /* Controlled atmospheric scattering shoulder: silky volumetric shafts without milky dreamy haze wash! */
           vec3 shaftCol = min(rawCol / (1.0 + lRaw * 2.45), vec3(0.115));
-          shaftCol += vec3(0.36, 0.43, 0.54) * ambS * 0.0045 * (1.0 - uNight);
+          shaftCol += vec3(0.36, 0.43, 0.54) * ambS * 0.010 * (1.0 - uNight);
           if (rainS > 0.001) {
             vec3 rDayCol = mix(vec3(0.18, 0.23, 0.31), vec3(0.10, 0.15, 0.22), uStormK);
             vec3 rNgtCol = vec3(0.028, 0.044, 0.078);
@@ -2370,8 +2367,7 @@ class CloudOverlayPass extends Pass {
                     veilCol = mix(veilCol, moonSilk, uNight * 0.92);
                   }
                   veilCol *= mix(1.06, clamp(uClLightP.z, 0.30, 0.50) * 1.60, uNight);
-                  float midClearV = clamp((1.0 - uTodPhase.x) * (1.0 - uTodPhase.y) * (1.0 - uTodPhase.z) * (1.0 - uNight), 0.0, 1.0);
-                  float veilA = clamp(wTot * slabFrame * uVeilK * mix(mix(0.46, 0.28, midClearV), 0.26, uNight), 0.0, 0.48);
+                  float veilA = clamp(wTot * slabFrame * uVeilK * mix(0.54, 0.26, uNight), 0.0, 0.56);
                   outC = vec4(clamp(veilCol * veilA, 0.0, 12.0), veilA);
                 }
               }
@@ -3666,7 +3662,6 @@ const GRADE = new ShaderPass({
     uMeteorVolBox: { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector4()) },
     // A surface burst's street-level surge (src/disaster/surge-layer.js).
     tSurgeVol: { value: null }, uSurgeBox: { value: new THREE.Vector4() }, uSurgeK: { value: new THREE.Vector4() },
-    tWakeSpine: { value: null }, uWakeCount: { value: 0 },
     // Per-field dust material (src/disaster/dust-material.js).
     ...Object.fromEntries(['A','B','C','D','E','F','G'].map(k => ['uMeteorMat' + k, { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector4()) }])),
     uMeteorVolInfo: { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector4()) },
@@ -3676,7 +3671,6 @@ const GRADE = new ShaderPass({
     uMeteorFieldDir: { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector4(1, 0, 0, 0)) },
     uMeteorFieldAir: { value: Array.from({length:METEOR_FIELDS}, () => new THREE.Vector2()) },
     uMeteorContactY: { value: new THREE.Vector4() },
-    uMeteorCurtain: { value: new THREE.Vector4(.7, .7, .7, .7) },
     uMeteorEntryPos: { value: new THREE.Vector4() },
     uMeteorEntryDir: { value: new THREE.Vector4(0, -1, 0, 0) },
     uMeteorEntryK: { value: new THREE.Vector4() },
@@ -3694,32 +3688,6 @@ const GRADE = new ShaderPass({
     uMushCount: { value: 0 }, uMush: { value: Array.from({length:44}, () => new THREE.Vector4()) }, uMushSun: U.uSunDir, uWilson: { value: new THREE.Vector4() }, uWilsonK: { value: new THREE.Vector4() }, uNukeShell: { value: new THREE.Vector4() }, uNukeShellK: { value: new THREE.Vector4() },
     uNuclear: { value: 0 },
     uNukeDome: { value: new THREE.Vector4(0, 1, 0, 0) },
-    uSlabBounds: { value: new THREE.Vector4(Number.isFinite(SX0) ? SX0 : -1e6, Number.isFinite(SZ0) ? SZ0 : -1e6, Number.isFinite(SX1) ? SX1 : 1e6, Number.isFinite(SZ1) ? SZ1 : 1e6) },
-    uRiftCount: { value: 0 },
-    uRift: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
-    uRiftWave: { value: Array.from({ length: 2 }, () => new THREE.Vector4()) },
-    uRiftMeta: { value: Array.from({ length: 2 }, () => new THREE.Vector4()) },
-    // Radius and wake length are inactive at boot, before the optional visual module loads.
-    // The default Vector4 W is 1 and previously lit two absent slots at world origin.
-    uRiftProj: { value: idleRiftProjectorSlots() },
-    // Per-slot velocity-driven teardrop morph: [stretch, transScale, taperOrBaseR, wakeEnv].
-    uRiftProjMorph: { value: idleRiftProjectorMorph() },
-    // Brief post-pinch-off outward refractive distortion pulse (max 2): [x, y, z, radius], [ageNorm, strength, ringWidth, 0]
-    uRiftRebound: { value: Array.from({ length: 2 }, () => new THREE.Vector4()) },
-    uRiftReboundK: { value: Array.from({ length: 2 }, () => new THREE.Vector4()) },
-    // Live Alien optical & isolated debug-layer uniforms (zero new samplers):
-    // uAlienDbgA: (dbgLensing, dbgSuctionBlur, dbgEmissive, dbgClip)
-    // uAlienOpt:  (lensStrength, lensRadiusMul, blurStrength, blurMaxPx)
-    // uAlienOpt2: (blurRadiusMul, blurDispPx, ringGlowMul, fluidExtMul)
-    // uAlienOpt3: (lensMaxRatio, blurSwirlMix, nightLightMul, dbgFluid)
-    uAlienDbgA: { value: new THREE.Vector4(1, 1, 1, 1) },
-    uAlienOpt: { value: new THREE.Vector4(1.26, 4.30, 0.33, 72.0) },
-    uAlienOpt2: { value: new THREE.Vector4(4.8, 1.15, 1.05, 0.66) },
-    uAlienOpt3: { value: new THREE.Vector4(0.70, 0.15, 0.68, 1.0) },
-    // uAlienSmoke: (reboundOpacity, strideOpacity, deathOpacity, deathAshBlend)
-    // uAlienSmoke2: (reboundFadeErosion, 0, 0, 0)
-    uAlienSmoke: { value: new THREE.Vector4(0.4, 0.44, 0.54, 0.72) },
-    uAlienSmoke2: { value: new THREE.Vector4(0.56, 0.0, 0.0, 0.0) },
     uOutages: { value: Array.from({length: 4}, () => new THREE.Vector4(0,0,0,0)) },
     uImpactFront: { value: new THREE.Vector4(0,0,0,0) },
     uImpactDir: { value: new THREE.Vector4(1,0,0,0) },
@@ -3747,15 +3715,6 @@ const GRADE = new ShaderPass({
     uniform vec4 uSunScr, uMoonScr, uSunHeat; uniform float uSunHeatG;
     uniform float uNuclear;
     uniform vec4 uNukeDome;
-    uniform vec4 uSlabBounds;
-    uniform int uRiftCount;
-    uniform vec4 uRift[8];
-    uniform vec4 uRiftWave[2];
-    uniform vec4 uRiftMeta[2];
-    uniform vec4 uRiftProj[4];
-    uniform vec4 uRiftProjMorph[2];
-    uniform vec4 uRiftRebound[2], uRiftReboundK[2];
-    uniform vec4 uAlienDbgA, uAlienOpt, uAlienOpt2, uAlienOpt3, uAlienSmoke, uAlienSmoke2;
     uniform vec4 uOutages[4];
     uniform vec4 uEntryLight, uEntryFlow, uImpactFront, uImpactParams, uImpactDir;
     uniform vec4 uMeteorShell;
@@ -3777,401 +3736,6 @@ const GRADE = new ShaderPass({
     ${dustWakeGLSL}
     #define METEOR_STEPS ${CFG.mobileShader ? 8 : 18}
     ${meteorFieldGLSL}
-    float gPxPerM(float tAlong, vec3 rd) {
-      float zv = max(0.05, tAlong * dot(rd, -uCamWorldG[2].xyz));
-      float wv = abs(uInvProj[2][3]) > 1e-9 ? zv : 1.0;
-      return 0.5 * uRes.y / max(1e-6, abs(uInvProj[1][1]) * wv);
-    }
-
-    // Terrain-conforming dynamic SDF outer accretion apron locked to the exact dome equator ellipse (Rx, Rz) at y = C.y.
-    // Conforms to flat roads/plazas/lawns within +/- 2.2 m of C.y and bridges smoothly across carved craters & discarded voids
-    // without diving down crater walls, shredding on tree canopies, or bleeding onto foreground buildings.
-    vec3 renderRiftGroundRing(vec3 hdrIn, vec3 surface, vec4 surfN, vec3 rayOrig, vec3 rayDir, float camD) {
-      if (uAlienDbgA.z < 0.5 || uAlienOpt2.z <= 0.001) return hdrIn;
-      vec3 outCol = hdrIn;
-      for (int ri = 0; ri < 2; ri++) {
-        if (ri >= uRiftCount) break;
-        int k = ri * 4;
-        vec4 r0 = uRift[k], r1 = uRift[k + 1], r2 = uRift[k + 2];
-        vec4 rw = uRiftWave[ri], rm = uRiftMeta[ri];
-        float Rx = r0.w, Ry = r1.x, str = r2.w;
-        float Rz = rw.x > 0.15 ? rw.x : Rx;
-        if (Rx <= 0.15 || Ry <= 0.10 || str <= 0.005) continue;
-        vec3 C = r0.xyz;
-        float rMean = 0.5 * (Rx + Rz);
-        float rEff = max(0.5, mix(rMean, Ry, 0.35));
-        float occPad = max(0.45, min(2.2, rEff * 0.022));
-        float tPlane = rayDir.y < -1e-4 ? (C.y - rayOrig.y) / rayDir.y : -1.0;
-        bool hasPlane = tPlane > 0.0 && rayOrig.y > C.y;
-        float surfDy = surface.y - C.y;
-        float flatSurf = smoothstep(0.45, 0.78, abs(surfN.y)) * surfN.w;
-        float nearSurf = camD < 5e4 ? (1.0 - smoothstep(0.85, 2.2, abs(surfDy))) * flatSurf : 0.0;
-        float planeVis = hasPlane ? smoothstep(camD + occPad * 1.1, camD - occPad * 0.2, tPlane) : 0.0;
-        float visK = max(planeVis, nearSurf);
-        if (visK <= 0.002) continue;
-        vec3 planeP = hasPlane ? (rayOrig + rayDir * tPlane) : surface;
-        vec3 ringP = mix(planeP, surface, nearSurf);
-        if (ringP.x < uSlabBounds.x || ringP.x > uSlabBounds.z || ringP.z < uSlabBounds.y || ringP.z > uSlabBounds.w) continue;
-        float dy = clamp(ringP.y - C.y, -2.2, 2.2);
-        vec2 relXZ = ringP.xz - C.xz - vec2(dy * rw.y, dy * rw.z);
-        vec2 anisoQ = vec2(relXZ.x / Rx, relXZ.y / Rz);
-        float rhoNorm = length(anisoQ);
-        float phase = r1.z;
-        float spin = r2.z;
-        float phi = atan(anisoQ.y, anisoQ.x);
-        float gulp = rm.y;
-        // Wobble modulates only the outer feathery apron so the inner rhoNorm == 1.0 seam stays glued 1:1 to riftDomeEval.
-        float wobble = 1.0 + 0.012 * sin(phi * 3.0 - phase * 0.65) + 0.006 * cos(phi * 5.0 + phase * 1.15);
-        float rOutNorm = max(1.26, min(r1.y / max(0.5, rMean), 1.48)) * wobble;
-        if (rhoNorm < 0.96 || rhoNorm > rOutNorm * 1.18) continue;
-
-        float termR = clamp(rm.z, 0.0, 1.0);
-        float pinchR = clamp(r2.y, 0.0, 1.0);
-        float smallSoft = clamp(smoothstep(8.0, 28.0, rMean) * (1.0 - max(pinchR * 1.15, termR * 0.55)), 0.0, 1.0);
-        float rNorm = clamp((rhoNorm - 1.0) / max(0.15, rOutNorm - 1.0), 0.0, 1.0);
-        float spiral = phi * 3.0 + spin * (3.8 * log(max(0.20, rhoNorm)) - phase * 1.65);
-        float cur1 = mix(0.55, 0.5 + 0.5 * sin(spiral + sin(phi * 2.0 + phase * 0.55) * 0.55), smallSoft);
-        float cur2 = mix(0.50, 0.5 + 0.5 * cos(phi * 5.0 - spin * rhoNorm * 4.2 + phase * 1.8), smallSoft);
-        float radialWave = mix(0.50, 0.5 + 0.5 * sin(rNorm * 8.0 + phase * 2.8), smallSoft);
-
-        float softR = clamp(rm.w, 0.20, 2.5);
-        float pxPerM = gPxPerM(max(hasPlane ? tPlane : camD, rEff), rayDir);
-        float aaRho = clamp(1.8 / max(1.5, rMean * pxPerM), 0.006, 0.06);
-        float innerIn = smoothstep(1.0 - aaRho * 1.2, 1.0 + aaRho * 0.5, rhoNorm);
-        float seamW = max(aaRho * 1.6, 0.095 * (0.65 + 0.40 * softR));
-        float seam = innerIn * exp(-pow((rhoNorm - 1.03) / seamW, 2.0));
-        float apron = smoothstep(0.98, 1.05, rhoNorm) * pow(1.0 - smoothstep(1.00, rOutNorm, rhoNorm), 1.95);
-        float feather = smoothstep(1.00, 1.10, rhoNorm) * (1.0 - smoothstep(rOutNorm * 0.62, rOutNorm * 1.18, rhoNorm)) * 0.16;
-        float flow = 0.78 + 0.16 * cur1 + 0.06 * cur2 * radialWave;
-        float pinchFade = pow(max(0.0, 1.0 - pinchR), 1.65);
-        float pinchBoost = (1.0 + 0.24 * termR + 0.22 * gulp) * pinchFade;
-
-        float energy = (seam * (0.62 + 0.12 * cur2) + apron * flow * 0.46 + feather * (0.24 + 0.10 * cur1))
-                     * visK * str * pinchBoost * (0.66 + 0.24 * smallSoft) * uAlienOpt2.z;
-        vec3 outerCrim = vec3(0.72, 0.0, 0.14);
-        vec3 midMag = vec3(1.55, 0.0, 0.34);
-        vec3 ringCol = mix(outerCrim, midMag, clamp(seam * 0.76 + cur1 * 0.24 * apron, 0.0, 1.0));
-        float scorch = clamp((seam * 0.72 + apron * 0.54 + feather * 0.24) * visK * str * pinchFade, 0.0, 0.85);
-        outCol = outCol * (1.0 - scorch) + ringCol * energy;
-      }
-      return outCol;
-    }
-
-    // Dynamic anisotropic tilted traveling-wave implicit SDF (identical to crater-shader.js evalDynamicVoidSDF).
-    float riftDomeEval(vec3 p, float Rx, float Ry, float Rz, float dimple, vec4 rw, vec4 rm) {
-      vec3 rel = p;
-      rel.x -= rel.y * rw.y;
-      rel.z -= rel.y * rw.z;
-      float rr2 = (rel.x * rel.x) / max(0.01, Rx * Rx) + (rel.z * rel.z) / max(0.01, Rz * Rz);
-      float hScale = max(0.45, 1.0 - dimple * exp(-rr2 / 0.19));
-      float yn = max(0.0, rel.y) / max(0.05, Ry * hScale);
-      float base = sqrt(rr2 + yn * yn) - 1.0;
-      float wAmp = rw.w;
-      if (wAmp > 0.0005 && abs(base) < wAmp + 0.16) {
-        float phi = atan(rel.z, rel.x);
-        float elev = atan(max(0.0, rel.y), max(0.05, length(rel.xz)));
-        // C-inf smooth polar & equator taper kills the |r| apex cone cusp and locks the ground base ellipse cleanly.
-        float polarEnv = smoothstep(0.03, 0.26, rr2) * smoothstep(0.0, 0.16, yn);
-        float wave = (0.62 * sin(2.0 * phi - rm.x * 2.3 + elev * 1.4) + 0.38 * cos(3.0 * phi + rm.x * 3.4 - elev * 1.1)) * wAmp * polarEnv;
-        base += wave - rm.y * 0.065 * polarEnv;
-      }
-      return base;
-    }
-    vec3 riftDomeGrad(vec3 p, float Rx, float Ry, float Rz, float dimple, vec4 rw, vec4 rm) {
-      float eps = max(0.05, min(min(Rx, Rz), Ry) * 0.012);
-      vec3 g = vec3(
-        riftDomeEval(p + vec3(eps, 0.0, 0.0), Rx, Ry, Rz, dimple, rw, rm) - riftDomeEval(p - vec3(eps, 0.0, 0.0), Rx, Ry, Rz, dimple, rw, rm),
-        riftDomeEval(p + vec3(0.0, eps, 0.0), Rx, Ry, Rz, dimple, rw, rm) - riftDomeEval(p - vec3(0.0, eps, 0.0), Rx, Ry, Rz, dimple, rw, rm),
-        riftDomeEval(p + vec3(0.0, 0.0, eps), Rx, Ry, Rz, dimple, rw, rm) - riftDomeEval(p - vec3(0.0, 0.0, eps), Rx, Ry, Rz, dimple, rw, rm)
-      );
-      float gl = dot(g, g);
-      return gl > 1e-10 ? g * inversesqrt(gl) : vec3(0.0, 1.0, 0.0);
-    }
-
-    // Dynamic ground-anchored pitch-black singularity rupture clamped strictly to y >= C.y (zero underground cylinder skirt)
-    // soft optical dark penumbra transition, soft depth/ground embed, and silky Gaussian crimson photon rim.
-    // (ZERO jagged binary cutout, ZERO razor-sharp sticker rim, ZERO red stripes when small or pinching off!)
-    vec3 renderSingularityDome(vec3 hdrIn, vec3 rayOrig, vec3 rayDir, float camD, inout float domeOcc) {
-      vec3 outCol = hdrIn;
-      for (int ri = 0; ri < 2; ri++) {
-        if (ri >= uRiftCount) break;
-        int k = ri * 4;
-        vec4 r0 = uRift[k], r1 = uRift[k + 1], r2 = uRift[k + 2];
-        vec4 rw = uRiftWave[ri], rm = uRiftMeta[ri];
-        float Rx = r0.w, Ry = r1.x, str = r2.w;
-        float Rz = rw.x > 0.15 ? rw.x : Rx;
-        if (Rx <= 0.15 || Ry <= 0.10 || str <= 0.005) continue;
-        vec3 C = r0.xyz;
-        float rMean = 0.5 * (Rx + Rz);
-        float rEff = max(0.5, mix(rMean, Ry, 0.35));
-        float dimple = clamp(r2.x, 0.0, 0.34);
-        float pinch = clamp(r2.y, 0.0, 1.0);
-        float termK = clamp(rm.z, 0.0, 1.0);
-        float softK = clamp(rm.w > 0.01 ? rm.w : 1.05, 0.15, 2.5);
-        float phase = r1.z;
-        // Wide enough bound to hold the soft optical feathered penumbra & photon aura without clipping
-        float boundPad = 1.52 + rw.w * 1.45 + rm.y * 0.14 + 0.30 * softK;
-        vec3 invB = vec3(1.0 / (max(Rx, Rz) * boundPad), 1.0 / (Ry * boundPad), 1.0 / (max(Rx, Rz) * boundPad));
-        vec3 ro = (rayOrig - C) * invB;
-        vec3 rd = rayDir * invB;
-        float a = dot(rd, rd);
-        float b = dot(ro, rd);
-        float c = dot(ro, ro) - 1.0;
-        float disc = b * b - a * c;
-
-        if (disc <= 0.0) continue;
-        float sq = sqrt(disc);
-        float tNear = (-b - sq) / a;
-        float tFar = (-b + sq) / a;
-        if (tFar <= 0.0) continue;
-        float tStart = max(0.0, tNear);
-        float occPad = max(0.45, min(2.2, rEff * 0.022));
-        float tPlane = rayDir.y < -1e-4 ? (C.y - rayOrig.y) / rayDir.y : -1.0;
-        bool hasPlane = tPlane > 0.0 && rayOrig.y > C.y;
-        float tBaseLim = hasPlane ? tPlane : tFar;
-        float tOccLim = camD + occPad * 0.6;
-        float tLim = min(min(tFar, tBaseLim), tOccLim);
-        if (tLim <= tStart) continue;
-
-        float tHit = tStart;
-        bool hitDome = false;
-        float minF = 1e4;
-        float tMinF = tStart;
-        float fPrev = riftDomeEval((rayOrig + rayDir * tStart) - C, Rx, Ry, Rz, dimple, rw, rm);
-        minF = fPrev;
-        float dtB = (tLim - tStart) / 16.0;
-        if (fPrev <= 0.0) {
-          hitDome = true;
-          tHit = tStart;
-        } else {
-          float tA = tStart;
-          for (int s = 1; s <= 16; s++) {
-            float tB = tStart + dtB * float(s);
-            float fB = riftDomeEval((rayOrig + rayDir * tB) - C, Rx, Ry, Rz, dimple, rw, rm);
-            if (fB < minF) { minF = fB; tMinF = tB; }
-            if (fB <= 0.0) {
-              float lo = tA, hi = tB;
-              for (int it = 0; it < 5; it++) {
-                float mid = 0.5 * (lo + hi);
-                if (riftDomeEval((rayOrig + rayDir * mid) - C, Rx, Ry, Rz, dimple, rw, rm) <= 0.0) hi = mid; else lo = mid;
-              }
-              tHit = hi;
-              hitDome = true;
-              break;
-            }
-            tA = tB;
-          }
-          // 2-point local minimum refinement catches grazing silhouette hits that slipped between coarse steps
-          if (!hitDome && minF < 0.45) {
-            float tL = max(tStart, tMinF - dtB * 0.42);
-            float tR = min(tLim, tMinF + dtB * 0.42);
-            float fL = riftDomeEval((rayOrig + rayDir * tL) - C, Rx, Ry, Rz, dimple, rw, rm);
-            float fR = riftDomeEval((rayOrig + rayDir * tR) - C, Rx, Ry, Rz, dimple, rw, rm);
-            if (fL <= 0.0 || fR <= 0.0) {
-              float lo = fL <= 0.0 ? max(tStart, tMinF - dtB) : tMinF;
-              float hi = fL <= 0.0 ? tL : tR;
-              for (int it = 0; it < 4; it++) {
-                float mid = 0.5 * (lo + hi);
-                if (riftDomeEval((rayOrig + rayDir * mid) - C, Rx, Ry, Rz, dimple, rw, rm) <= 0.0) hi = mid; else lo = mid;
-              }
-              tHit = hi;
-              hitDome = true;
-            } else {
-              float denom = fL - 2.0 * minF + fR;
-              if (denom > 1e-6) {
-                float shift = clamp(0.5 * (fL - fR) / denom, -0.5, 0.5);
-                float tQ = clamp(tMinF + shift * dtB * 0.42, tStart, tLim);
-                float fQ = riftDomeEval((rayOrig + rayDir * tQ) - C, Rx, Ry, Rz, dimple, rw, rm);
-                if (fQ < minF) { minF = fQ; tMinF = tQ; }
-              }
-              if (fL < minF) { minF = fL; tMinF = tL; }
-              if (fR < minF) { minF = fR; tMinF = tR; }
-            }
-          }
-        }
-
-        float tEval = hitDome ? tHit : tMinF;
-        vec3 evalP = rayOrig + rayDir * tEval;
-        vec3 relP = evalP - C;
-        float pxPerM = gPxPerM(max(tEval, rEff), rayDir);
-        float rPx = max(1.5, rEff * pxPerM);
-        // Sub-pixel anti-aliased SDF edge width + artist-tunable soft optical horizon feather
-        float aaF = clamp(2.0 / rPx, 0.010, 0.08);
-        float softWide = max(aaF, (0.16 + 0.05 * (1.0 - pinch)) * softK);
-
-        // Single C0/C1-continuous signed silhouette coordinate across both the upper arch AND the y = C.y equator:
-        // < 0 inside black core, 0 on horizon & front ground ellipse, > 0 outside.
-        float sEdge = minF;
-        float ndv = 0.0;
-        float baseMargin = hasPlane ? max(0.0, tPlane - tEval) / max(1.0, rEff) : 1.0;
-        if (hitDome) {
-          vec3 N = riftDomeGrad(relP, Rx, Ry, Rz, dimple, rw, rm);
-          ndv = clamp(abs(dot(N, -rayDir)), 0.0, 1.0);
-          sEdge = -min(ndv * 0.42, baseMargin);
-        }
-        if (sEdge > softWide * 2.8 + 0.14) continue;
-
-        // Tight pixel-accurate depth occlusion: foreground buildings/tripods cleanly occlude the dome without a 6-14 m
-        // floating ground gap, and foreground-stopped rays never emit a fake crimson outline on occluder faces.
-        bool hitOcc = !hitDome && (tOccLim < tBaseLim) && (tMinF >= tOccLim - max(0.08, dtB * 0.25));
-        float silVis = hitOcc ? 0.0 : 1.0;
-        float depthOcc = smoothstep(camD + occPad * 1.1, camD - occPad * 0.2, tEval);
-        float groundEmbed = smoothstep(C.y - 0.65, C.y + 0.12, evalP.y);
-        float strCov = smoothstep(0.004, 0.08, str);
-        float spatialMask = clamp(depthOcc * groundEmbed * strCov, 0.0, 1.0);
-        if (spatialMask <= 0.001) continue;
-
-        // Pitch-black absorbing core centered cleanly on sEdge == 0 + soft velvety outer penumbra
-        float coreCov = 1.0 - smoothstep(-0.08 * softK - aaF * 0.5, softWide, sEdge);
-        float penumbra = exp(-pow(max(0.0, sEdge + 0.02 * softK) / max(0.03, softWide * 1.35), 2.0)) * (1.0 - coreCov) * 0.58 * clamp(softK, 0.35, 1.6);
-        float voidAlpha = clamp((coreCov + penumbra * silVis) * spatialMask, 0.0, 1.0);
-
-        // Unified silky crimson-magenta Fresnel rim (top arch) + exact plane-locked equatorial collar (front seam),
-        // combined via max() so 3 & 9 o'clock join seamlessly with zero hotspot, gap, or mismatched double ring.
-        float phi = atan(relP.z / Rz, relP.x / Rx);
-        float smallClean = smoothstep(6.0, 22.0, rMean) * (1.0 - pinch);
-        float pulseMod = mix(1.0, 0.88 + 0.12 * sin(phi * 3.0 - phase * 1.9 + rm.y * 2.0), smallClean);
-        float pinchFade = pow(max(0.0, 1.0 - pinch), 1.55);
-        float emGain = uAlienDbgA.z * uAlienOpt2.z * pinchFade * (1.0 + 0.30 * termK + 0.22 * rm.y);
-        float ringW = (0.072 * softK + aaF * 0.95) * (1.0 - 0.30 * pinch);
-        float photonHalo = exp(-pow((sEdge - 0.018 * softK) / max(0.020, ringW), 2.0)) * silVis;
-        float hotEdge = exp(-pow((sEdge - 0.006 * softK) / max(0.012, ringW * 0.44), 2.0)) * silVis;
-        float outerAura = exp(-pow((sEdge - 0.055 * softK) / max(0.04, ringW * 2.1), 2.0)) * 0.38 * silVis;
-        float innerRuby = smoothstep(-0.18, -0.02, sEdge) * (1.0 - smoothstep(0.68, 0.96, ndv)) * coreCov * 0.11;
-        float collarHalo = 0.0;
-        float collarHot = 0.0;
-        if (hasPlane && (!hitDome || baseMargin < 0.08)) {
-          vec3 pPl = rayOrig + rayDir * tPlane;
-          float rhoPl = length(vec2((pPl.x - C.x) / Rx, (pPl.z - C.z) / Rz));
-          float plOcc = smoothstep(camD + occPad * 1.1, camD - occPad * 0.2, tPlane);
-          float cW = max(aaF, 0.038 * (0.70 + 0.35 * softK));
-          collarHalo = exp(-pow((rhoPl - 1.012) / (cW * 1.45), 2.0)) * plOcc;
-          collarHot = exp(-pow((rhoPl - 1.004) / (cW * 0.62), 2.0)) * plOcc;
-        }
-        float combHalo = max(photonHalo, collarHalo);
-        float combHot = max(hotEdge, collarHot);
-        vec3 rimCol = (vec3(1.65, 0.0, 0.34) * combHalo
-                     + vec3(3.10, 0.06, 0.66) * combHot
-                     + vec3(0.62, 0.0, 0.13) * outerAura
-                     + vec3(0.22, 0.0, 0.045) * innerRuby) * pulseMod * emGain;
-
-        domeOcc = max(domeOcc, coreCov * spatialMask * (1.0 - 0.45 * combHalo * clamp(emGain, 0.0, 1.0)));
-        outCol = outCol * (1.0 - voidAlpha) + rimCol * spatialMask * str;
-      }
-      return outCol;
-    }
-    // Asymmetric velocity-aligned teardrop SDF matching alien-projectile.js PROXY_VERT bit-for-bit.
-    // +dir is the bulbous leading event horizon; -dir tapers into a pinched gravitational drop tail.
-    float projTeardropEval(vec3 q, vec3 dir, float R, float stretch, float trans, float taper) {
-      float zL = dot(q, dir);
-      float uRaw = zL / max(0.02, R * stretch);
-      float u = uRaw < 0.0 ? uRaw / (1.0 + 0.28 * taper) : uRaw;
-      float uc = clamp(u, -1.0, 1.0);
-      float asym = mix(1.0, (0.58 + 0.42 * uc) * (1.0 - 0.22 * (1.0 - uc)), taper);
-      float rPerp = length(q - dir * zL);
-      float qR = rPerp / max(0.02, R * trans * max(0.08, asym));
-      return sqrt(qR * qR + u * u) - 1.0;
-    }
-    // Velocity-driven morphing singularity core (COMPRESSION bead -> RELEASE snap -> TRANSIT teardrop).
-    // Renders the single authoritative pitch-black absorbing core + silky crimson-magenta Fresnel rim.
-    vec3 renderSingularityProjectile(vec3 hdrIn, vec3 rayOrig, vec3 rayDir, float camD) {
-      vec3 outCol = hdrIn;
-      for (int pi = 0; pi < 2; pi++) {
-        vec4 pA = uRiftProj[pi * 2];
-        float R = pA.w;
-        if (R <= 0.01) continue;
-        vec4 pB = uRiftProj[pi * 2 + 1];
-        vec4 pM = uRiftProjMorph[pi];
-        vec3 dir = pB.xyz * inversesqrt(max(1e-8, dot(pB.xyz, pB.xyz)));
-        float stretch = max(0.35, pM.x);
-        float trans = max(0.18, pM.y);
-        float taper = clamp(pM.z, 0.0, 0.92);
-        // Shift bounding-ellipsoid center slightly aft to tightly wrap the elongated tapered tail.
-        float zTailMul = 1.0 + 0.28 * taper;
-        float zFwd = R * stretch * 1.45;
-        float zAft = R * stretch * zTailMul * 1.45;
-        float zHalf = 0.5 * (zFwd + zAft);
-        vec3 bCenter = pA.xyz + dir * (0.5 * (zFwd - zAft));
-        float rBound = R * trans * 1.95;
-        vec3 oc = rayOrig - bCenter;
-        float ocZ = dot(oc, dir), rdZ = dot(rayDir, dir);
-        vec3 ocP = oc - dir * ocZ, rdP = rayDir - dir * rdZ;
-        float invR = 1.0 / max(0.05, rBound), invZ = 1.0 / max(0.05, zHalf);
-        vec3 ro = ocP * invR + dir * (ocZ * invZ);
-        vec3 rd = rdP * invR + dir * (rdZ * invZ);
-        float a = dot(rd, rd), b = dot(ro, rd), c = dot(ro, ro) - 1.0;
-        float disc = b * b - a * c;
-        if (disc <= 0.0) continue;
-        float sq = sqrt(disc);
-        float tNear = max(0.0, (-b - sq) / a);
-        float tFar = (-b + sq) / a;
-        if (tFar <= tNear || tNear > camD + R * 2.0) continue;
-
-        float tHit = tNear, tMinF = tNear;
-        bool hit = false;
-        float fPrev = projTeardropEval((rayOrig + rayDir * tNear) - pA.xyz, dir, R, stretch, trans, taper);
-        float minF = fPrev;
-        float dtS = (tFar - tNear) / 8.0;
-        if (fPrev <= 0.0) {
-          hit = true;
-        } else {
-          float tA = tNear;
-          for (int s = 1; s <= 8; s++) {
-            float tB = tNear + dtS * float(s);
-            float fB = projTeardropEval((rayOrig + rayDir * tB) - pA.xyz, dir, R, stretch, trans, taper);
-            if (fB < minF) { minF = fB; tMinF = tB; }
-            if (fB <= 0.0) {
-              float lo = tA, hi = tB;
-              for (int it = 0; it < 4; it++) {
-                float mid = 0.5 * (lo + hi);
-                if (projTeardropEval((rayOrig + rayDir * mid) - pA.xyz, dir, R, stretch, trans, taper) <= 0.0) hi = mid; else lo = mid;
-              }
-              tHit = hi; hit = true; break;
-            }
-            tA = tB;
-          }
-          if (!hit && minF < 0.45) {
-            float fL = projTeardropEval((rayOrig + rayDir * max(tNear, tMinF - dtS * 0.42)) - pA.xyz, dir, R, stretch, trans, taper);
-            float fR = projTeardropEval((rayOrig + rayDir * min(tFar, tMinF + dtS * 0.42)) - pA.xyz, dir, R, stretch, trans, taper);
-            if (fL < minF) { minF = fL; tMinF = max(tNear, tMinF - dtS * 0.42); }
-            if (fR < minF) { minF = fR; tMinF = min(tFar, tMinF + dtS * 0.42); }
-          }
-        }
-        float tEval = hit ? tHit : tMinF;
-        vec3 qEval = (rayOrig + rayDir * tEval) - pA.xyz;
-        float rMinor = max(0.3, R * trans);
-        float pxPerM = gPxPerM(max(tEval, rMinor), rayDir);
-        float aaF = clamp(1.8 / max(1.0, rMinor * pxPerM), 0.015, 0.14);
-        float vis = 1.0 - smoothstep(camD - max(1.2, rMinor * 0.35), camD + max(1.2, rMinor * 0.35), tEval);
-        if (vis <= 0.001) continue;
-
-        float sEdge = minF;
-        float ndv = 0.0;
-        if (hit) {
-          float eps = max(0.03, rMinor * 0.02);
-          float f0 = projTeardropEval(qEval, dir, R, stretch, trans, taper);
-          vec3 N = normalize(vec3(
-            projTeardropEval(qEval + vec3(eps, 0.0, 0.0), dir, R, stretch, trans, taper) - f0,
-            projTeardropEval(qEval + vec3(0.0, eps, 0.0), dir, R, stretch, trans, taper) - f0,
-            projTeardropEval(qEval + vec3(0.0, 0.0, eps), dir, R, stretch, trans, taper) - f0
-          ) + vec3(1e-5));
-          ndv = clamp(abs(dot(N, -rayDir)), 0.0, 1.0);
-          sEdge = -ndv * 0.38;
-        }
-        if (sEdge > aaF * 3.8 + 0.36) continue;
-        float uAx = clamp(dot(qEval, dir) / max(0.05, R * stretch), -1.2, 1.0);
-        // Leading nose blazes hotter crimson-rose; pinched tail fades smoothly into the warped wake.
-        float noseBias = mix(1.0, 0.42 + 0.88 * smoothstep(-0.85, 0.65, uAx), taper);
-        float coreCov = 1.0 - smoothstep(-aaF * 1.4, aaF * 2.2 + 0.04, sEdge);
-        float fres = exp(-pow((sEdge - 0.012) / max(0.04, aaF * 1.6 + 0.055), 2.0));
-        float hot = exp(-pow(sEdge / max(0.022, aaF * 0.75 + 0.022), 2.0)) * noseBias;
-        float aura = exp(-pow(max(0.0, sEdge - 0.04) / max(0.09, aaF * 2.6 + 0.14), 2.0)) * 0.36 * (1.0 - coreCov);
-        float emK = uAlienDbgA.z * (0.75 + 0.45 * uAlienOpt2.z) * (0.90 + 0.10 * sin(uTime * 19.0 + uAx * 4.5 + float(pi) * 2.1));
-        vec3 rimCol = (vec3(5.2, 0.07, 0.28) * fres * noseBias + vec3(8.8, 1.85, 2.75) * hot + vec3(2.4, 0.04, 0.16) * aura) * emK;
-        outCol = outCol * (1.0 - coreCov * vis) + rimCol * vis;
-      }
-      return outCol;
-    }
     float scrimAt(vec2 uv){ return smoothstep(1.0 - uTopH * 1.35, 1.0, uv.y); }
     float linD(float z){ return 1.0 / max(1.0 - z * 0.996, 0.002); }
     ${SOLAR_HEAT_GLSL}
@@ -4211,12 +3775,9 @@ const GRADE = new ShaderPass({
          without stacking harsh secondary contrast or oversaturation. Mode Cel retains its stylized curve. */
       vec3 cOld = pow(max(color, vec3(0.0)), vec3(1.20));
       cOld = mix(vec3(dot(cOld, vec3(0.2126, 0.7152, 0.0722))), cOld, 1.20);
-      float agxGamma = mix(1.11, 1.15, smoothstep(0.45, 1.65, uZoomG));
-      vec3 cNew = pow(max(color, vec3(0.0)), vec3(agxGamma));
-      cNew = mix(cNew, cNew * cNew * (3.0 - 2.0 * cNew), 0.14);
+      vec3 cNew = 0.50 + (color - 0.50) * mix(1.03, 1.06, smoothstep(0.50, 1.65, uZoomG));
       float lN = dot(cNew, vec3(0.2126, 0.7152, 0.0722));
-      float chromaK = mix(1.06, 1.18, smoothstep(0.12, 0.72, lN));
-      cNew = max(mix(vec3(lN), cNew, chromaK), vec3(0.0));
+      cNew = max(mix(vec3(lN), cNew, mix(0.92, 1.10, smoothstep(0.24, 0.70, lN))), vec3(0.0));
       color = mix(cNew, cOld, uCel);
       color = AgXOutsetMatrix * color;
       color = pow(max(vec3(0.0), color), vec3(2.2));
@@ -4249,10 +3810,6 @@ const GRADE = new ShaderPass({
       vec2 sunW = sunHeatOffset(vUv, uSunHeat, uAsp, uTime);
       float outage = 0.;
       vec2 shockTap = vec2(0.0), domeTap = vec2(0.), nukeDomeTap = vec2(0.);
-      vec2 riftSuctionTap = vec2(0.0), riftDispDir = vec2(1.0, 0.0), riftStretchTap = vec2(0.0);
-      vec2 riftCoreUv = vec2(-10.0);
-      float riftCorePx = 0.0;
-      float riftDispK = 0.0, riftRefT = 1e9, riftRefR = 1.0;
       float nukeDispersion = 0.0;
       float incandescence = 0.0;
       vec3 disasterLight = vec3(0.0);
@@ -4262,15 +3819,9 @@ const GRADE = new ShaderPass({
       bool airActive = uEntryPulse.w > 0. || max(uAirPower.x,uAirPower.y) > .4;
       bool litByDisaster = isSkyC < .5 && (uFireLights[0].w > 0.0 || uFlashK > 0.0);
       bool outageActive = uOutages[0].w > 0. && isSkyC < .5 && uNight > .05;
-      bool hasSolidRift = uRiftCount > 0 && (uRift[0].w > 0.15 || (uRiftCount > 1 && uRift[4].w > 0.15));
-      bool riftProjActive = uRiftProj[0].w > 0.01 || uRiftProj[2].w > 0.01;
-      bool riftWakeActive = uRiftProjMorph[0].w > 0.005 || uRiftProjMorph[1].w > 0.005;
-      bool riftReboundActive = uRiftReboundK[0].y > 0.002 || uRiftReboundK[1].y > 0.002;
       float nukeOuter = uNukeDome.x > 1. ? uNukeDome.x : uImpactParams.x * 1.5;
       bool thermalShell = uNuclear > .5 && uImpactParams.w > .02 && uImpactFront.w > 1. && uImpactFront.w < nukeOuter;
-      bool gRayReady = false;
-      vec3 gRayWp = vec3(0.0), gRayDir = vec3(0.0, 0.0, -1.0), gRayOrig = vec3(0.0);
-      if (outageActive || thermalShell || uMeteorShell.y > 0. || uWakeCount > 0 || uRiftCount > 0 || riftProjActive || riftWakeActive || riftReboundActive || (uImpactParams.x > 0.0 && isSkyC < .5) || uEntryLight.w > 0.0 || airActive || litByDisaster) {
+      if (outageActive || thermalShell || uMeteorShell.y > 0. || (uImpactParams.x > 0.0 && isSkyC < .5) || uEntryLight.w > 0.0 || airActive || litByDisaster) {
         vec4 v = uInvProj * vec4(vUv*2.0-1.0, mix(zC*2.0-1.0,zC,uRevZ),1.0);
         vec3 wp = (uCamWorldG * (v / max(abs(v.w), 1e-5) * sign(v.w >= 0. ? 1. : -1.))).xyz;
         vec3 airRay;
@@ -4281,12 +3832,9 @@ const GRADE = new ShaderPass({
           } else {
             airRay = normalize(wp - uCamWorldG[3].xyz);
           }
-          gRayOrig = uCamWorldG[3].xyz;
         } else {
           airRay = -uCamWorldG[2].xyz;
-          gRayOrig = wp - airRay * dot(wp - uCamWorldG[3].xyz, airRay);
         }
-        gRayWp = wp; gRayDir = airRay; gRayReady = true;
         if (outageActive) {
           for(int i=0; i<4; i++) {
             vec4 zone = uOutages[i];
@@ -4553,290 +4101,6 @@ const GRADE = new ShaderPass({
           sUv0.y += px.y * sin(dot(wp.xz,vec2(.73,.37)) + age*11.0) * hot * 2.8 * uImpactParams.w;
           incandescence += k*.26 + hot * (3.7*exp(-age*4.2) + .39);
         }
-        if (uRiftCount > 0 || riftProjActive || riftWakeActive || riftReboundActive) {
-          vec3 _rDir = gRayDir;
-          vec3 _rOrig = gRayOrig;
-          float _camDR = isSkyC > .5 ? 1e5 : max(0.0, dot(wp - _rOrig, _rDir));
-          vec2 riftWarp = vec2(0.0);
-          vec3 riftRefC = vec3(0.0);
-          for (int ri = 0; ri < 2; ri++) {
-            if (ri >= uRiftCount) break;
-            int rk = ri * 4;
-            vec4 r0 = uRift[rk], r1 = uRift[rk + 1], r2 = uRift[rk + 2], r3 = uRift[rk + 3];
-            float Rx = r0.w, Ry = r1.x, distEnv = r1.w, str = r2.w;
-            // 1) Muzzle charge / lightning air pre-distortion (Rx == 0)
-            if (Rx <= 0.05 && distEnv > 0.01 && uAlienDbgA.x > 0.5) {
-              float tM = dot(r3.xyz - _rOrig, _rDir);
-              vec3 perpM = (_rOrig + _rDir * max(0.0, tM)) - r3.xyz;
-              float bM = length(perpM);
-              if (bM < 26.0 && (isSkyC > .5 || tM < _camDR + 4.0)) {
-                vec2 mAx = (perpM * mat3(uCamWorldG)).xy;
-                mAx *= inversesqrt(0.02 + dot(mAx, mAx));
-                float wM = pow(1.0 - smoothstep(2.0, 26.0, bM), 1.4) * distEnv * clamp(uAlienOpt.x, 0.0, 2.5);
-                float rip = sin(bM * 0.95 - r1.z * 3.6);
-                riftWarp += px * (mAx * (5.5 * rip - 2.4) + vec2(-mAx.y, mAx.x) * 3.0) * wM;
-                if (tM < riftRefT) { riftRefT = tM; riftRefR = 6.0; }
-              }
-            }
-            // 2) Separated Optical Layers:
-            //    Layer A: Fold-free diffeomorphic screen-space gravitational lensing (curves avenues & silhouettes smoothly toward the void)
-            //    Layer B: Velocity-driven directional suction blur (upstream infall sampling + black-core protection)
-            if (Rx > 0.15 && Ry > 0.10 && distEnv > 0.005) {
-              vec4 rwL = uRiftWave[ri], rmL = uRiftMeta[ri];
-              float RzL = rwL.x > 0.15 ? rwL.x : Rx;
-              vec3 cLens = r0.xyz + vec3(0.0, Ry * 0.42, 0.0);
-              float rEff = max(0.5, mix(0.5 * (Rx + RzL), Ry, 0.35));
-              float tC = dot(cLens - _rOrig, _rDir);
-              vec3 perp = (_rOrig + _rDir * max(0.0, tC)) - cLens;
-              float b = length(perp);
-              float bNorm = b / rEff;
-              float lensR = max(1.8, uAlienOpt.y);
-              float blurR = max(1.5, uAlienOpt2.x);
-              float maxR = max(lensR, blurR);
-              if (tC > -rEff * 3.8 && bNorm < maxR) {
-                float pxPerM = gPxPerM(max(tC, rEff), _rDir);
-                float rScreenPx = max(6.0, rEff * pxPerM);
-                float bPx = b * pxPerM;
-                float worldR = isSkyC > .5 ? 1e5 : length(wp - cLens);
-                // Wide 3D ground-plane envelope keeps tilted diorama front AND back halves smoothly lensed & blurred 360 deg for the ENTIRE rift lifetime!
-                float fieldSpan = max(rEff * (maxR * 1.85), rEff * 8.5);
-                float inField3D = 1.0 - smoothstep(fieldSpan * 0.78, fieldSpan * 1.08, worldR);
-                float behind = isSkyC > .5 ? 1.0 : max(inField3D, smoothstep(tC - rEff * 1.25, tC + rEff * 0.25, _camDR));
-                // Protect tall vertical foreground occluders (tripod legs / skyscrapers standing directly between camera & dome)
-                float isTallFg = isSkyC > .5 ? 0.0 : smoothstep(r0.y + rEff * 0.35, r0.y + rEff * 0.95, wp.y);
-                float fgBlock = isSkyC > .5 ? 0.0 : isTallFg * smoothstep(tC - rEff * 0.95, tC - rEff * 2.05, _camDR) * (1.0 - smoothstep(1.05, 2.05, bNorm));
-                behind *= (1.0 - fgBlock);
-                if (behind > 0.002) {
-                  vec2 sAx = (perp * mat3(uCamWorldG)).xy;
-                  sAx *= inversesqrt(0.02 + dot(sAx, sAx));
-                  vec2 sTg = vec2(-sAx.y, sAx.x) * r2.z;
-                  float termL = clamp(rmL.z, 0.0, 1.0);
-                  float pinchL = clamp(r2.y, 0.0, 1.0);
-                  float rushL = max(termL, pinchL);
-                  // Animated straight-inward gravitational infall: wave crests visibly rush INWARD toward bNorm = 1.0 as objects are pulled in!
-                  float swMix = clamp(uAlienOpt3.y, 0.0, 0.75) * (1.0 - clamp(max(termL * 0.90, pinchL), 0.0, 1.0));
-                  bool needPhi = rwL.w > 0.0005 || swMix > 0.05;
-                  float sPhi = needPhi ? atan(sAx.y, sAx.x) : 0.0;
-                  float infallWave = 0.5 + 0.5 * sin(log(max(0.55, bNorm)) * 7.6 + uTime * (4.8 + 7.8 * rushL) - sPhi * 2.0 * r2.z * step(0.05, swMix));
-                  float infallMod = 0.72 + 0.56 * infallWave;
-                  float waveMod = rwL.w > 0.0005 ? (0.38 * sin(2.0 * sPhi - rmL.x * 2.3) + 0.24 * cos(3.0 * sPhi + rmL.x * 3.4)) * (rwL.w * 1.4) : 0.0;
-                  float dynMod = (1.0 + waveMod + rmL.y * 0.22) * infallMod;
-
-                  // Layer A: Fold-free animated gravitational lensing warp (bends avenues, buildings & pulled objects smoothly TOWARD the black core!
-                  // Bounded derivative guarantees Jacobian > 0.30 everywhere -> ZERO UV folding, ZERO duplicated imagery, ZERO core bleed!)
-                  if (uAlienDbgA.x > 0.5 && uAlienOpt.x > 0.001 && bNorm < lensR) {
-                    float uL = clamp((bNorm - 1.0) / max(0.5, lensR - 1.0), 0.0, 1.0);
-                    float outerL = (1.0 - uL) * (1.0 - uL) * (1.0 + 2.0 * uL);
-                    float innerL = smoothstep(0.78, 1.04, bNorm);
-                    float curveL = (outerL / (1.0 + 0.65 * max(0.0, bNorm - 1.0))) * innerL * distEnv * behind * dynMod * (1.0 + 0.42 * termL);
-                    float safeCap = min(rScreenPx * clamp(uAlienOpt3.x, 0.15, 0.76), 108.0);
-                    float rawWarp = rScreenPx * 0.78 * clamp(uAlienOpt.x, 0.0, 2.5) * curveL;
-                    float warpPx = safeCap * (1.0 - exp(-rawWarp / max(1.0, safeCap)));
-                    float swirlK = swMix * 0.45;
-                    riftWarp += px * (sAx * warpPx - sTg * (warpPx * swirlK));
-                  }
-
-                  // Layer B: Velocity-driven localized directional suction blur (straight radial infall by default; strong surge in TERMINAL_INFALL!)
-                  if (uAlienDbgA.y > 0.5 && uAlienOpt.z > 0.001 && bNorm < blurR) {
-                    float uB = clamp((bNorm - 1.0) / max(0.4, blurR - 1.0), 0.0, 1.0);
-                    float outerB = pow(1.0 - uB * uB * (3.0 - 2.0 * uB), mix(1.20, 0.94, termL));
-                    float innerB = smoothstep(0.80, 1.05, bNorm);
-                    float sucEnv = outerB * innerB * distEnv * behind * (0.86 + 0.28 * infallWave);
-                    if (sucEnv > 0.002) {
-                      vec2 blurDir = normalize(sAx * (1.0 - 0.28 * swMix) - sTg * swMix);
-                      float tBlurMul = uRiftReboundK[0].w > 0.9 ? uRiftReboundK[0].w : 2.05;
-                      float phaseBoost = mix(1.0, tBlurMul, termL) * (0.82 + 0.34 * pinchL + 0.18 * rmL.y);
-                      float maxSucPx = uAlienOpt.w * mix(1.0, tBlurMul, termL);
-                      float sucMag = clamp(uAlienOpt.w * clamp(uAlienOpt.z, 0.0, 2.0) * sucEnv * phaseBoost, 0.0, maxSucPx);
-                      riftSuctionTap += px * blurDir * sucMag;
-                    }
-                    float dK = (1.0 - smoothstep(1.00, 2.35, bNorm)) * smoothstep(0.84, 1.04, bNorm) * distEnv * behind * (1.0 + 0.45 * termL);
-                    if (dK > riftDispK) { riftDispK = dK; riftDispDir = sAx; }
-                  }
-
-                  if (tC < riftRefT) {
-                    riftRefT = tC; riftRefR = rEff; riftRefC = cLens;
-                    riftCoreUv = vUv - px * (sAx * bPx);
-                    riftCorePx = rScreenPx;
-                  }
-                }
-              }
-            }
-            // 3) Localized crimson HDR illumination on Tripod hull, asphalt & surrounding architecture (finite C2 cutoff)
-            if (uAlienDbgA.z > 0.5 && uAlienOpt3.z > 0.001 && r3.w > 1.0 && isSkyC < .5) {
-              vec3 dl = wp - r3.xyz;
-              float d2 = dot(dl, dl);
-              float lr2 = r3.w * r3.w;
-              float maxR2 = lr2 * 2.56;
-              if (d2 < maxR2) {
-                float win = 1.0 - d2 / maxR2;
-                float lPinch = pow(max(0.0, 1.0 - clamp(r2.y, 0.0, 1.0)), 1.55);
-                float lPow = (Rx > 0.15 ? (0.95 * str * lPinch * (1.0 + 0.24 * clamp(uRiftMeta[ri].z, 0.0, 1.0))) : (1.15 * str)) * uAlienOpt3.z;
-                disasterLight += vec3(0.82, 0.0, 0.18) * lPow * (lr2 / (lr2 + d2)) * (win * win);
-              }
-            }
-          }
-          // 3b) Post-pinch-off brief outward refractive distortion pulse (250..600 ms — NO fireball, NO flash, NO fullscreen blur!)
-          if (riftReboundActive && uAlienDbgA.x > 0.5) {
-            for (int rbi = 0; rbi < 2; rbi++) {
-              vec4 rbP = uRiftRebound[rbi], rbK = uRiftReboundK[rbi];
-              if (rbK.y <= 0.002 || rbP.w <= 1.0) continue;
-              float tRb = dot(rbP.xyz - _rOrig, _rDir);
-              vec3 perpRb = (_rOrig + _rDir * max(0.0, tRb)) - rbP.xyz;
-              float bRb = length(perpRb);
-              float ringR = rbP.w;
-              float ringW = max(10.0, rbK.z);
-              float dr = bRb - ringR;
-              if (abs(dr) < ringW * 2.6 && (isSkyC > .5 || tRb < _camDR + ringW * 2.5)) {
-                vec2 rAx = (perpRb * mat3(uCamWorldG)).xy;
-                rAx *= inversesqrt(0.02 + dot(rAx, rAx));
-                float waveEnv = exp(-(dr * dr) / (ringW * ringW)) * (1.0 - rbK.x * rbK.x) * rbK.y;
-                float ripplePx = clamp(waveEnv * 18.0 * (-dr / ringW), -18.0, 18.0);
-                // Negative sign bends scene subtly outward along the expanding pressure-release ripple
-                riftWarp += px * (-rAx * ripplePx);
-                float dKR = waveEnv * 0.48;
-                if (dKR > riftDispK) { riftDispK = dKR; riftDispDir = rAx; }
-                if (tRb < riftRefT) { riftRefT = tRb; riftRefR = max(ringR, 12.0); riftRefC = rbP.xyz; }
-              }
-            }
-          }
-          // Velocity-driven morphing singularity lensing + swept spatial distortion wake.
-          // Anisotropic bow-pinch around the teardrop core (or tight muzzle pinch during COMPRESSION)
-          // plus a capsule-bounded swept warp & directional suction blur along the trajectory that snaps shut post-impact.
-          if (riftProjActive || riftWakeActive) {
-            for (int pi = 0; pi < 2; pi++) {
-              vec4 pA = uRiftProj[pi * 2], pB = uRiftProj[pi * 2 + 1], pM = uRiftProjMorph[pi];
-              float pR = pA.w;
-              float wakeEnv = clamp(pM.w, 0.0, 1.0);
-              float pL = max(0.0, pB.w);
-              if (pR <= 0.01 && (wakeEnv <= 0.005 || pL <= 0.5)) continue;
-              vec3 pDw = pB.xyz * inversesqrt(max(1e-8, dot(pB.xyz, pB.xyz)));
-              float stretch = max(0.35, pM.x);
-              float trans = max(0.18, pM.y);
-              float baseR = pR > 0.01 ? pR : max(2.0, pM.z);
-              float lensScale = clamp(uAlienOpt.x, 0.25, 2.5) * 0.58;
-              if (pR > 0.01 && uAlienDbgA.x > 0.5) {
-                float rAniso = max(pR, pR * stretch * 0.72);
-                float tP = dot(pA.xyz - _rOrig, _rDir);
-                if (tP > -rAniso) {
-                  vec3 perpP = (_rOrig + _rDir * max(0.0, tP)) - pA.xyz;
-                  float zP = dot(perpP, pDw);
-                  vec3 radP = perpP - pDw * zP;
-                  float bEll = length(vec2(length(radP) / max(0.1, pR * trans), zP / max(0.1, pR * stretch)));
-                  float maxB = pL <= 0.5 ? 6.8 : 4.8;
-                  if (bEll < maxB) {
-                    float pxMP = gPxPerM(max(tP, pR), _rDir);
-                    float rPx = max(1.0, pR * pxMP);
-                    float behindP = isSkyC > .5 ? 1.0 : smoothstep(tP - rAniso * 1.4, tP + pR * 0.4, _camDR);
-                    float xo = clamp((bEll - 1.0) / (maxB - 1.0), 0.0, 1.0);
-                    float outerP = 1.0 - xo * xo;
-                    outerP = outerP * outerP * outerP;
-                    float envP = outerP * smoothstep(0.82, 1.08, bEll) * behindP;
-                    if (envP > 0.002) {
-                      vec2 pAx = (perpP * mat3(uCamWorldG)).xy;
-                      pAx *= inversesqrt(1e-4 + dot(pAx, pAx));
-                      float compBoost = pL <= 0.5 ? (1.0 + 0.95 * wakeEnv) : (1.0 + 0.25 * clamp(zP / max(0.5, pR * stretch), -1.0, 1.0));
-                      float lensPx = min(rPx * 0.92 * lensScale * compBoost * envP, 58.0);
-                      riftWarp += px * (pAx * lensPx);
-                      float dKP = (1.0 - smoothstep(1.0, 2.2, bEll)) * smoothstep(0.84, 1.04, bEll) * behindP;
-                      if (dKP > riftDispK) { riftDispK = dKP; riftDispDir = pAx; }
-                      if (tP < riftRefT) { riftRefT = tP; riftRefR = max(rAniso, 2.0); riftRefC = pA.xyz; }
-                    }
-                  }
-                }
-              }
-              if (pL > 0.5 && wakeEnv > 0.005) {
-                vec3 wV = -pDw * pL;
-                vec3 w0 = _rOrig - pA.xyz;
-                float wb = dot(_rDir, wV), wc = dot(wV, wV), wd = dot(_rDir, w0), we = dot(wV, w0);
-                float wDen = wc - wb * wb;
-                float sW = wDen > wc * 1e-4 ? clamp((we - wb * wd) / wDen, 0.0, 1.0) : 0.0;
-                float tW = wb * sW - wd;
-                if (tW > 0.0) {
-                  vec3 axP = pA.xyz + wV * sW;
-                  vec3 dvW = (_rOrig + _rDir * tW) - axP;
-                  float dW = length(dvW);
-                  float rw = max(baseR * trans * 3.2, 10.0) * (1.0 + 2.15 * sW) * (1.0 - 0.52 * sW * sW);
-                  if (dW < rw) {
-                    float xw = dW / rw;
-                    float capW = 1.0 - xw * xw;
-                    capW = capW * capW * capW;
-                    float alongW = smoothstep(0.0, 0.06, sW) * pow(1.0 - sW, 1.15);
-                    float behindW = isSkyC > .5 ? 1.0 : smoothstep(tW - rw * 1.1, tW + rw * 0.25, _camDR);
-                    float wEnv = capW * alongW * behindW * wakeEnv;
-                    if (wEnv > 0.002) {
-                      float pxW = gPxPerM(tW, _rDir);
-                      vec3 dV = pDw * mat3(uCamWorldG);
-                      vec3 aV = (axP - uCamWorldG[3].xyz) * mat3(uCamWorldG);
-                      vec2 dS = abs(uInvProj[2][3]) > 1e-9 ? dV.xy - aV.xy * (dV.z / min(aV.z, -0.05)) : dV.xy;
-                      float dSl = length(dS);
-                      vec2 dirS = dSl > 1e-4 ? dS / dSl : vec2(0.0);
-                      float projK = clamp(dSl, 0.0, 1.0);
-                      vec2 acr = (dvW * mat3(uCamWorldG)).xy;
-                      acr *= inversesqrt(1e-4 + dot(acr, acr));
-                      float rwPx = rw * pxW;
-                      float waveW = sin(dot(axP, pDw) * (6.2831853 / max(4.0, baseR * 5.0)) - uTime * 22.0);
-                      float pinchPx = min(rwPx * 0.34 * lensScale, 32.0) * wEnv * (0.65 + 0.35 * waveW);
-                      float shearPx = min(rwPx * 0.42 * lensScale, 36.0) * wEnv * projK * (0.45 + 0.55 * capW);
-                      if (uAlienDbgA.x > 0.5) riftWarp += px * (acr * pinchPx - dirS * shearPx);
-                      if (uAlienDbgA.y > 0.5 && uAlienOpt.z > 0.001) {
-                        float blurGain = clamp(uAlienOpt.z, 0.0, 2.0);
-                        riftStretchTap -= px * dirS * (min(rwPx * 0.85, 26.0) * wEnv * projK * blurGain);
-                        riftSuctionTap += px * (acr * 0.45 - dirS * 0.85 * projK) * (min(rwPx * 0.42, 16.0) * wEnv * blurGain);
-                      }
-                      float dKW = capW * (1.0 - sW) * wakeEnv * behindW * 0.72;
-                      if (dKW > riftDispK) { riftDispK = dKW; riftDispDir = acr; }
-                      if (tW < riftRefT) { riftRefT = tW; riftRefR = max(rw, 2.0); riftRefC = axP; }
-                    }
-                  }
-                }
-              }
-            }
-          }
-          // 4) Two-sided foreground occlusion rejection on warped UV sample (Tripod legs & foreground buildings stay crisp!)
-          if (dot(riftWarp, riftWarp) > 1e-10 || dot(riftStretchTap, riftStretchTap) > 1e-12) {
-            vec2 _rB = smoothstep(vec2(0.0), vec2(0.055), vUv) * smoothstep(vec2(0.0), vec2(0.055), vec2(1.0) - vUv);
-            riftWarp *= _rB.x * _rB.y;
-            vec2 candUv = clamp(vUv + riftWarp, px, vec2(1.0) - px);
-            float zW = textureLod(tDepth, candUv, 0.0).r;
-            float isSkyW = uRevZ > 0.5 ? step(zW, 0.00005) : step(0.9985, zW);
-            float fgReject = 1.0;
-            if (isSkyW < 0.5) {
-              vec4 vW = uInvProj * vec4(candUv * 2.0 - 1.0, mix(zW * 2.0 - 1.0, zW, uRevZ), 1.0);
-              vec3 wpW = (uCamWorldG * (vW / max(abs(vW.w), 1e-5))).xyz;
-              float camDW = max(0.0, dot(wpW - _rOrig, _rDir));
-              float fgSpan = max(max(uAlienOpt.y, uAlienOpt2.x) * 1.85, 8.5);
-              float inFieldW = 1.0 - smoothstep(riftRefR * (fgSpan * 0.78), riftRefR * (fgSpan * 1.08), length(wpW - riftRefC));
-              float isTallW = smoothstep(riftRefC.y + riftRefR * 0.25, riftRefC.y + riftRefR * 0.85, wpW.y);
-              fgReject = mix(1.0, max(inFieldW, smoothstep(riftRefT - riftRefR * 1.12, riftRefT - riftRefR * 0.25, camDW)), isTallW);
-            }
-            airOffset += riftWarp * fgReject;
-            riftSuctionTap *= fgReject;
-            riftStretchTap *= fgReject;
-            riftDispK *= fgReject;
-          }
-          // 5) Projectile HDR light: crimson rim + recent wake; the absorbing core leaves its near field dark
-          if (riftProjActive && isSkyC < .5) {
-            for (int pi = 0; pi < 2; pi++) {
-              vec4 pA = uRiftProj[pi * 2], pB = uRiftProj[pi * 2 + 1];
-              float pR = pA.w;
-              if (pR <= 0.01) continue;
-              vec3 dlP = wp - pA.xyz;
-              float d2P = dot(dlP, dlP);
-              float reachP = pR * 16.0 + 18.0;
-              float absorbP = smoothstep(pR * 0.9, pR * 2.6, sqrt(d2P));
-              disasterLight += vec3(1.55, 0.07, 0.19) * 1.6 * absorbP * (reachP * reachP) / (reachP * reachP + d2P);
-              if (pB.w > 0.5) {
-                vec3 baP = -pB.xyz * inversesqrt(max(1e-8, dot(pB.xyz, pB.xyz))) * pB.w;
-                float hP = clamp(dot(dlP, baP) / max(1.0, dot(baP, baP)), 0.0, 1.0);
-                vec3 dSegP = wp - (pA.xyz + baP * hP);
-                float reachW = pR * 7.0 + 10.0;
-                float fadeW = (1.0 - hP) * (1.0 - hP);
-                disasterLight += vec3(1.25, 0.08, 0.22) * 0.55 * fadeW * (reachW * reachW) / (reachW * reachW + dot(dSegP, dSegP));
-              }
-            }
-          }
-        }
         if (litByDisaster) {
           // Inverse-square-like falloff from each fire and the flash, flickering
           // per source. Range scales with the burning area and the strike size.
@@ -4891,7 +4155,7 @@ const GRADE = new ShaderPass({
       float cocTilt = abs(signedCoc);
       float bMix = 0.0;
       float cocPx = cocTilt * uMaxPx;
-      vec4 bokehSample = uBokehOn > 0.5 ? texture2D(tBokeh, sUv0) : vec4(0.0);
+      vec4 bokehSample = uBokehOn > 0.5 ? texture2D(tBokeh, vUv) : vec4(0.0);
       float fgFeather = uBokehOn > 0.5 ? clamp(bokehSample.a * (1.0 - sunKeep) * (1.0 - airKeep), 0.0, 1.0) : 0.0;
       /* Debug visualizations for runtime optical verification (0=off, 1=Signed CoC Heatmap, 2=Isolated Bokeh Buffer) */
       if (uBokehDebug > 1.5) {
@@ -4925,10 +4189,9 @@ const GRADE = new ShaderPass({
         float lMin = min(l0p, min(min(lNp, lSp), min(lEp, lWp)));
         float lMax = max(l0p, max(max(lNp, lSp), max(lEp, lWp)));
         float lRange = lMax - lMin;
-        /* Restrained selective spatial AA paired with hardware 2x MSAA:
-           higher luma threshold preserves crisp facade micro-texture & signage while smoothing
-           remaining high-contrast shader, specular, and alpha edges cleanly (zero fullscreen blur). */
-        float edgeMin = max(0.032, lMax * 0.110);
+        /* The early-out must meet the filtered branch at zero weight, including
+           isolated window pixels where subpixK can already be 0.62. */
+        float edgeMin = max(0.020, lMax * 0.080);
         if (lRange > edgeMin) {
           vec3 sNW = max(texture2D(tDiffuse, sUv0 + vec2(-px.x,  px.y)).rgb, vec3(0.0));
           vec3 sNE = max(texture2D(tDiffuse, sUv0 + vec2( px.x,  px.y)).rgb, vec3(0.0));
@@ -4957,18 +4220,18 @@ const GRADE = new ShaderPass({
           /* Fade the wide kernel inside the luma bounds; never use it outside. */
           float inRange = min(lB - lMin, lMax - lB);
           vec3 aaRgb = mix(rgbA, rgbB, smoothstep(0.0, 0.10 * lRange, inRange));
-          /* Restrained sub-pixel aliasing low-pass blend: clean silhouettes without blurring interior detail! */
+          /* FXAA 3.11 sub-pixel aliasing low-pass blend: soft clean silhouettes without blurring interior detail! */
           float lAvg = (2.0 * (lNp + lSp + lEp + lWp) + (lNW + lNE + lSW + lSE)) * (1.0 / 12.0);
           vec3 rgbAvg = (2.0 * (sN + sS + sE + sW) + (sNW + sNE + sSW + sSE)) * (1.0 / 12.0);
           float subpixRaw = clamp(abs(lAvg - l0p) / max(lRange, 1e-4), 0.0, 1.0);
           float subpixS = smoothstep(0.0, 1.0, subpixRaw);
-          float subpixCap = mix(0.32, 0.12, smoothstep(0.42, 1.65, uZoomG));
+          float subpixCap = mix(0.62, 0.20, smoothstep(0.42, 1.65, uZoomG));
           float subpixK = subpixS * subpixS * subpixCap;
-          vec3 filtRgb = mix(aaRgb, rgbAvg, subpixK * 0.45);
-          float aaStrength = mix(0.64, 0.40, smoothstep(0.55, 1.95, uZoomG));
-          float edgeK = smoothstep(0.032, 0.140, lRange);
-          float edgeFade = smoothstep(edgeMin, edgeMin + 0.018, lRange);
-          hdr0 = mix(hdr0, filtRgb, edgeFade * clamp(max(aaStrength * edgeK, subpixK), 0.0, 0.70));
+          vec3 filtRgb = mix(aaRgb, rgbAvg, subpixK * 0.60);
+          float aaStrength = mix(0.90, 0.58, smoothstep(0.55, 1.95, uZoomG));
+          float edgeK = smoothstep(0.020, 0.105, lRange);
+          float edgeFade = smoothstep(edgeMin, edgeMin + 0.016, lRange);
+          hdr0 = mix(hdr0, filtRgb, edgeFade * clamp(max(aaStrength * edgeK, subpixK), 0.0, 0.92));
         }
       }
       /* [DEPTH-AWARE LINEAR HDR OPTICAL BOKEH COMPOSITE]
@@ -5052,106 +4315,19 @@ const GRADE = new ShaderPass({
       if (thermalShell && dot(shockTap,shockTap) > 1.e-8) {
         hdr0.b = mix(hdr0.b,texture2D(tDiffuse,clamp(sUv0 + .22*shockTap,px,vec2(1.)-px)).b,.38);
       }
-      // Adaptive depth-aware 10-tap (6 mobile) creamy Gaussian directional infall suction blur with IGN jitter
-      // and alternating orthogonal softening (eliminates radial stipple while keeping foreground crisp & fast!).
-      if (uAlienDbgA.y > 0.5 && dot(riftSuctionTap / px, riftSuctionTap / px) > 0.55) {
-        float sucCap = max(8.0, uAlienOpt.w * max(1.0, uRiftReboundK[0].w > 0.9 ? uRiftReboundK[0].w : 2.05));
-        float sucPx = min(length(riftSuctionTap / px), min(sucCap, 72.0));
-        vec2 sucDir = riftSuctionTap / max(1e-6, length(riftSuctionTap));
-        vec2 sucPerp = vec2(-sucDir.y, sucDir.x);
-        vec2 sucStep = sucDir * sucPx * px;
-        float maxTaps = ${CFG.mobileShader ? '6.0' : '10.0'};
-        float nTaps = clamp(ceil(sucPx / 2.6), 4.0, maxTaps);
-        float jitS = (ign(gl_FragCoord.xy + vec2(fract(uTime * 11.0) * 31.0, 13.0)) - 0.5) * 0.52 + 0.5;
-        vec3 sucAcc = hdr0 * 0.30;
-        float sucW = 0.30;
-        for (int j = 0; j < ${CFG.mobileShader ? 6 : 10}; j++) {
-          if (float(j) >= nTaps) break;
-          float fracJ = (float(j) + jitS) / nTaps;
-          float fj = mix(-0.18, 1.0, fracJ);
-          float w = exp(-fj * fj * 2.85) * (1.0 - 0.18 * abs(fj));
-          float crossSign = mod(float(j), 2.0) < 0.5 ? 1.0 : -1.0;
-          vec2 crossOff = sucPerp * (crossSign * 0.72 * (0.25 + 0.75 * abs(fj))) * px;
-          vec2 uA = clamp(sUv0 + sucStep * fj + crossOff, px, vec2(1.0) - px);
-          // Core protection mask: never pull black pixels from inside the projected event horizon!
-          float coreOk = 1.0;
-          if (riftCorePx > 2.0) {
-            float tapCoreDist = length((uA - riftCoreUv) / px);
-            coreOk = smoothstep(riftCorePx * 0.86, riftCorePx * 1.06, tapCoreDist);
-          }
-          if (coreOk < 0.05) continue;
-          float zA = textureLod(tDepth, uA, 0.0).r;
-          // Reject steep foreground occlusion jumps while letting continuous sloped city terrain blur cleanly 360 deg
-          float fgJump = uRevZ > 0.5 ? (zA - zC) : (zC - zA);
-          float okA = (1.0 - smoothstep(0.008, 0.022, fgJump)) * coreOk;
-          if (okA > 0.05) { sucAcc += max(textureLod(tDiffuse, uA, 0.0).rgb, vec3(0.0)) * (w * okA); sucW += w * okA; }
-        }
-        vec3 sucCol = clamp(sucAcc / max(sucW, 0.01), 0.0, 48.0);
-        if (riftDispK > 0.02 && uAlienOpt2.y > 0.01) {
-          vec2 disp = riftDispDir * min(3.5, uAlienOpt2.y * riftDispK) * px;
-          float cR = max(texture2D(tDiffuse, clamp(sUv0 + disp, px, vec2(1.0) - px)).r, 0.0);
-          float cB = max(texture2D(tDiffuse, clamp(sUv0 - disp, px, vec2(1.0) - px)).b, 0.0);
-          float dm = clamp(riftDispK * 0.38, 0.0, 0.38);
-          sucCol.r = mix(sucCol.r, min(cR, 48.0), dm);
-          sucCol.b = mix(sucCol.b, min(cB, 48.0), dm);
-        }
-        if (!_badF(sucCol.r) && !_badF(sucCol.g) && !_badF(sucCol.b))
-          hdr0 = mix(hdr0, sucCol, 0.94 * smoothstep(0.35, 3.8, sucPx));
-      }
-      // Temporal stretch: one-sided depth-checked taps along the event-horizon tangent / projectile wake.
-      // Tap count adapts to the projected stretch length (<= 4 taps, each 1 depth + 1 colour fetch).
-      if (dot(riftStretchTap / px, riftStretchTap / px) > 0.35) {
-        float stPx = min(length(riftStretchTap / px), 28.0);
-        vec2 stStep = (riftStretchTap / max(1e-6, length(riftStretchTap))) * stPx * px;
-        float nT = clamp(ceil(stPx / 5.5), 1.0, 5.0);
-        vec3 stAcc = hdr0 * 0.32;
-        float stW = 0.32;
-        for (int j = 0; j < 5; j++) {
-          if (float(j) >= nT) break;
-          float fj = (float(j) + 0.75) / nT;
-          float w = 0.30 * (1.0 - 0.55 * fj);
-          vec2 uT = clamp(sUv0 + stStep * fj, px, vec2(1.0) - px);
-          float zT = textureLod(tDepth, uT, 0.0).r;
-          float okT = uRevZ > 0.5 ? step(zT, zC + 0.004) : step(zC - 0.004, zT);
-          if (okT > 0.5) { stAcc += max(textureLod(tDiffuse, uT, 0.0).rgb, vec3(0.0)) * w; stW += w; }
-        }
-        vec3 stCol = clamp(stAcc / max(stW, 0.01), 0.0, 48.0);
-        if (!_badF(stCol.r) && !_badF(stCol.g) && !_badF(stCol.b))
-          hdr0 = mix(hdr0, stCol, 0.75 * smoothstep(0.5, 3.0, stPx));
-      }
       if (condensate.x + condensate.y > .0) {
         // Pull the shoulder out of clipped white bloom, not a neon outline.
         hdr0 /= 1. + min(.9, condensate.y) * (1. + max(hdr0, vec3(0.)));
         hdr0 = mix(hdr0, vec3(.72,.87,.98), min(.66, condensate.x));
       }
       hdr0 *= 1. - .72 * outage * uNight;
-      float riftDomeOcc = 0.0;
-      if (uMeteorFieldCount > 0 || uMeteorTrailCount > 0 || uMeteorPlumeCount > 0 || uWakeCount > 0 || uDustCount > 0 || uMushCount > 0 || uWilsonK.x > 0. || uNukeShellK.x > 0. || hasSolidRift || riftProjActive) {
-        vec3 surface = gRayReady ? gRayWp : (uCamWorldG * vec4(gViewPos(vUv),1.)).xyz;
-        vec3 line = surface - uCamWorldG[3].xyz;
-        vec3 ray = gRayReady ? gRayDir : (uPersp > .001 ? normalize(line) : -uCamWorldG[2].xyz);
-        vec3 rOrigV = gRayReady ? gRayOrig : (uPersp > .001 ? uCamWorldG[3].xyz : (surface - ray * dot(line, ray)));
-        float reachT = max(0., dot(line, ray));
-        // Terrain-conforming accretion ring runs BEFORE 3D fluid raymarch so inward dust spirals over it!
-        float _camDV = isSkyC > .5 ? 1e5 : max(0.0, dot(surface - rOrigV, ray));
-        if (hasSolidRift) {
-          vec3 _dSx = dFdx(surface), _dSy = dFdy(surface);
-          vec4 _surfN4 = vec4(0.0, 1.0, 0.0, 0.0);
-          if (isSkyC < .5) {
-            vec3 _cSN = cross(_dSx, _dSy);
-            float _mPx = 1.0 / max(1e-4, gPxPerM(max(_camDV, 20.0), ray));
-            float _relJump = max(length(_dSx), length(_dSy)) / max(0.4, _mPx * 1.45);
-            float _ringOk = 1.0 - smoothstep(2.2, 5.5, _relJump);
-            vec3 surfN = (dot(_cSN, _cSN) > 1e-8 && _relJump < 6.0) ? normalize(_cSN) : vec3(0.0, 1.0, 0.0);
-            _surfN4 = vec4(surfN, _ringOk);
-          }
-          hdr0 = renderRiftGroundRing(hdr0, surface, _surfN4, rOrigV, ray, _camDV);
-        }
+      if (uMeteorFieldCount > 0 || uMeteorTrailCount > 0 || uMeteorPlumeCount > 0 || uDustCount > 0 || uMushCount > 0 || uWilsonK.x > 0. || uNukeShellK.x > 0.) {
+        vec3 surface = (uCamWorldG * vec4(gViewPos(vUv),1.)).xyz;
+        vec3 line = surface-uCamWorldG[3].xyz;
+        vec3 ray = uPersp > .001 ? normalize(line) : -uCamWorldG[2].xyz;
+        float reachT = max(0.,dot(line,ray));
         if ((uMeteorFieldCount > 0 || uMeteorTrailCount > 0 || uMeteorPlumeCount > 0) && isSkyC < .5) hdr0 = meteorShadow(hdr0,surface);
-        vec3 _hdrPreDust = hdr0;
-        gDustT = 1.0; gDustDepth = 1e9;
         if (uMeteorFieldCount > 0) hdr0 = meteorField(hdr0,surface,ray,reachT);
-        if (uWakeCount > 0) hdr0 = meteorWake(hdr0, _hdrPreDust, rOrigV, ray, isSkyC > .5 ? 1e5 : reachT);
         if (uMushCount > 0 && isSkyC < .5) hdr0 = mushShadow(hdr0,surface);
         if (uDustCount > 0) hdr0 = dustWake(hdr0,surface,ray,reachT);
         if (uMushCount > 0) hdr0 = mushAirGlow(hdr0,surface,ray,reachT);
@@ -5162,10 +4338,6 @@ const GRADE = new ShaderPass({
           hdr0 = mushroom(hdr0,surface,ray,reachT,i*11);
         }
         if (uMushCount > 0) hdr0 = mushFrontGlow(hdr0,surface,ray,reachT);
-        if (hasSolidRift || riftProjActive) {
-          if (hasSolidRift) hdr0 = renderSingularityDome(hdr0, rOrigV, ray, _camDV, riftDomeOcc);
-          if (riftProjActive) hdr0 = renderSingularityProjectile(hdr0, rOrigV, ray, _camDV);
-        }
       }
       float _fuseClA = 0.0;
       if (uFuseCloud > 0.5) {
@@ -5178,10 +4350,6 @@ const GRADE = new ShaderPass({
           if (uFlashK > 0.01 && _fCl.a > 0.01) {
             float clGain = (.14 + .86 * smoothstep(.12, .85, uNight)) * min(1.8, uFlashK * .18);
             _fCl.rgb += mix(vec3(1.0,.90,.74), vec3(1.0,.48,.16), smoothstep(.08, .9, uImpactParams.y)) * clGain * _fCl.a;
-          }
-          if (uRiftCount > 0 && uAlienDbgA.z > 0.5 && _fCl.a > 0.01) {
-            float rGain = (.12 + .78 * smoothstep(.10, .85, uNight)) * max(uRift[2].w, uRiftCount > 1 ? uRift[6].w : 0.0) * uAlienOpt3.z;
-            _fCl.rgb += vec3(1.15, 0.08, 0.18) * rGain * 0.22 * _fCl.a;
           }
           hdr0 = hdr0 * (1.0 - _fCl.a) + _fCl.rgb;
           _fuseClA = _fCl.a;
@@ -5202,22 +4370,21 @@ const GRADE = new ShaderPass({
       // Lit surfaces take the light by their own brightness; a small floor
       // keeps black asphalt from staying black. Smoke over the ground has no
       // depth of its own, so a big floor would lift it against the sky.
-      float voidKeep = 1.0 - riftDomeOcc;
-      hdr += vec3(1.0,.42,.11) * incandescence * (1.-gVolCover) * darkGain * (.23 + min(hdr,vec3(1.0))) * (1.0-_fuseClA) * voidKeep;
-      hdr += disasterLight * darkGain * (.05 + .8 * min(hdr,vec3(1.0))) * (1.0-_fuseClA) * (1.0-gVolCover) * voidKeep;
-      hdr += sunHeatGlow(vUv, uSunHeat, uAsp, uSunHeatG * rW, uWarm) * (1.0 - _fuseClA * 0.85) * voidKeep;
+      hdr += vec3(1.0,.42,.11) * incandescence * (1.-gVolCover) * darkGain * (.23 + min(hdr,vec3(1.0))) * (1.0-_fuseClA);
+      hdr += disasterLight * darkGain * (.05 + .8 * min(hdr,vec3(1.0))) * (1.0-_fuseClA) * (1.0-gVolCover);
+      hdr += sunHeatGlow(vUv, uSunHeat, uAsp, uSunHeatG * rW, uWarm) * (1.0 - _fuseClA * 0.85);
       /* [FUSED JIMENEZ KAWASE BLOOM + NATURAL OPTICAL HALATION (Sunlit Highlights, Blue-Hour Dusk & Night Optics)] */
       if (uBloomStr > 0.005) {
         vec3 bFull = texture2D(tBloom, vUv).rgb;
         float dayHalK = rW * (1.0 - smoothstep(0.18, 0.55, uNight)) * (1.0 - uWet * 0.45);
         float nightHalK = rW * smoothstep(0.25, 0.80, uNight) * (0.42 + 0.58 * uWet);
         vec3 sunBloomTint = mix(vec3(1.0), mix(vec3(1.06, 0.99, 0.89), vec3(1.14, 0.94, 0.76), uWarm), dayHalK * 0.62);
-        hdr += bFull * sunBloomTint * uBloomStr * (1.-.85*gVolCover) * voidKeep;
+        hdr += bFull * sunBloomTint * uBloomStr * (1.-.85*gVolCover);
         if (dayHalK > 0.02 || nightHalK > 0.02) {
           vec3 bMid = texture2D(tBloomMid, vUv).rgb;
           vec3 dayHalT = mix(vec3(0.36, 0.32, 0.24), vec3(0.50, 0.30, 0.14), uWarm);
           vec3 nightHalT = mix(vec3(0.46, 0.34, 0.22), vec3(0.54, 0.38, 0.24), uWet);
-          hdr += bMid * (dayHalT * (0.016 + 0.125 * uWarm) * dayHalK + nightHalT * (0.14 + 0.14 * uWet) * nightHalK) * (1.-.85*gVolCover) * voidKeep;
+          hdr += bMid * (dayHalT * (0.075 + 0.115 * uWarm) * dayHalK + nightHalT * (0.14 + 0.14 * uWet) * nightHalK) * (1.-.85*gVolCover);
         }
       }
       /* 1) PERSPECTIVE SCREEN-SPACE SUN RAYS & ANAMORPHIC FLARE (clipped off outer diorama void so Pagi/Sore matches Ortho!) */
@@ -5293,10 +4460,10 @@ const GRADE = new ShaderPass({
          gentle canyon shadow lift & restrained vibrance for creamy architectural semi-realism. */
       if (rW > 0.01) {
         float lD = lum(disp);
-        float shLift = (1.0 - lD) * (1.0 - lD) * 0.0012 * (1.0 - uNight * 0.75) * rW * uAmt;
+        float shLift = (1.0 - lD) * (1.0 - lD) * 0.006 * (1.0 - uNight * 0.75) * rW * uAmt;
         disp = clamp(disp + vec3(shLift * 0.92, shLift * 0.98, shLift * 1.06), 0.0, 1.0);
         float mxC = max(disp.r, max(disp.g, disp.b)), mnC = min(disp.r, min(disp.g, disp.b)), satD = (mxC - mnC) / max(mxC, 1e-4);
-        float vib = 0.15 * rW * uAmt * (1.0 - satD * 0.85) * (1.0 - uNight * 0.38) * (1.0 - uWet * 0.18);
+        float vib = 0.08 * rW * uAmt * (1.0 - satD) * (1.0 - uNight * 0.42) * (1.0 - uWet * 0.22);
         disp = clamp(mix(vec3(lum(disp)), disp, 1.0 + vib), 0.0, 1.0);
       }
       /* [SR] Subtle architectural neutral finish */
@@ -5329,7 +4496,7 @@ GRADE.uniforms.uMeteorEntryK = cloudU.uMeteorEntryK;
 GRADE.uniforms.tBokeh.value = bokehPass.outputTexture;
 GRADE.uniforms.uBokehOn = bokehPass.uBokehOn;
 if ('_onTexChange' in bokehPass) bokehPass._onTexChange = tex => { GRADE.uniforms.tBokeh.value = tex; };
-Object.assign(GRADE.uniforms, { uInvProj: { value: new THREE.Matrix4() }, uSunView: sscsPass.uniforms.uSunView, uSunCol: U.uSunCol, uAmbCol: U.uAmbCol, uTime: U.uTime, uZoomG: U.uZoom, uCel: U.uCel, uStyl: U.uStyl, uRevZ: U.uRevZ, uHeat: U.uHeat, uFlash: U.uFlash, uSmogTexG: U.uSmogTex, uSmogXfG: U.uSmogXf, uWindG: U.uWind });
+Object.assign(GRADE.uniforms, { uInvProj: { value: new THREE.Matrix4() }, uSunView: sscsPass.uniforms.uSunView, uSunCol: U.uSunCol, uAmbCol: U.uAmbCol, uTime: U.uTime, uCel: U.uCel, uStyl: U.uStyl, uRevZ: U.uRevZ, uHeat: U.uHeat, uFlash: U.uFlash, uSmogTexG: U.uSmogTex, uSmogXfG: U.uSmogXf, uWindG: U.uWind });
 Object.assign(sscsPass.uniforms, { uAmt: GRADE.uniforms.uAmt, uFocus: GRADE.uniforms.uFocus, uBand: GRADE.uniforms.uBand, uZoomG: U.uZoom, uMoonK: U.uMoonK });
 /* Share exact live tilt-shift uniform objects between bokehPass (TILTS[0]) and GRADE so frame-loop & shadows-wind-aq sync both in 1 write! */
 const _tiltDpr = Math.max(1.0, Math.min(1.5, CFG.dpr));
