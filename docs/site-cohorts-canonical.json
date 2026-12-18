@@ -1,7 +1,7 @@
 {
   "version": 1,
   "source": "world-canonical.json.gz",
-  "key": "fbb0393052cf59635f1cee9803fa9968a1e2aac9cb9b061da65a08dd6e9133f9",
+  "key": "5af88985e373814494dd31122460a6a27213250183bf15ac12b20eee1cfa0af4",
   "world": "3b310bab103450dd2504ab5747634d508dd73f6e94962e44297c0cd4c89be4df",
   "total": 112873,
   "parts": 232,
@@ -31,8 +31,8 @@
     "addressOnUnnamedWay": 15962
   },
   "routes": {
-    "civic": 8496,
-    "protected": 21572,
+    "civic": 8495,
+    "protected": 21573,
     "identity": 5713,
     "complex": 9319,
     "access": 43990,
@@ -151,8 +151,8 @@
       "other": 24
     },
     "tanah_abang_kampung": {
-      "civic": 1827,
-      "protected": 4113,
+      "civic": 1826,
+      "protected": 4114,
       "identity": 987,
       "row": 1484,
       "access": 10158,
