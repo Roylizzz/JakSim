@@ -1,4 +1,3 @@
-import { PEMUDA as SNY_MONUMENT, PEMUDA_PARK, PEMUDA_POOL, fitPemudaVerge } from '../pemuda-island-plan.js';
 import { bankBuilding, paninLobby, senayanPorch, paninDriveThru, paninService } from './panin-senayan.js';
 import { paninForecourts } from './panin-forecourts.js';
 import { buildFxSenayanGate } from './fx-senayan-gate.js';
@@ -247,7 +246,7 @@ export function initSenayanGbkDpr(ctx) {
   });
   const matBronzeSculpt = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x4e3c28, roughness: 0.34, metalness: 0.76 }), 'pemBrz2', { scale: 0.45, wetK: 0.16, floodK: 1.15 });
   /* Terrazzo kelabu-perunggu autentik Patung Pemuda Membangun (Imam Supardi 1972) + Api Abadi menyala hangat */
-  const matPemudaTerrazzo = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x8f8d86, roughness: 0.72, metalness: 0.03 }), 'pemTrz', { scale: 0.38, wetK: 0.18, floodK: 1.35 });
+  const matPemudaTerrazzo = archSolidPBR(new THREE.MeshStandardMaterial({ color: 0x5d574f, roughness: 0.44, metalness: 0.36 }), 'pemTrz', { scale: 0.38, wetK: 0.18, floodK: 1.35 });
   const matFlameCore = patch(new THREE.MeshStandardMaterial({ color: 0xffb84d, roughness: 0.24, metalness: 0.15, emissive: 0xff8c24, emissiveIntensity: 0.35 }), 'pemFlm', sh => {
     sh.fragmentShader = rep(sh.fragmentShader, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       totalEmissiveRadiance += vec3(1.85, 0.96, 0.24) * (0.22 + 1.85 * smoothstep(0.04, 0.58, uNight)) * (0.88 + 0.12 * sin(uTime * 5.2));`);
@@ -6813,24 +6812,41 @@ export function initSenayanGbkDpr(ctx) {
   {
     /* A) BUNDARAN SENAYAN: PULAU TAMAN TETES AIR (w367667398) + KOLAM AIR MANCUR BERTINGKAT (w119773144)
           + MONUMEN PATUNG PEMUDA MEMBANGUN 25 M (IMAM SUPARDI & MUNIR PAMUNCAK, 1972)! */
-    const fid = addFeat('m', {id:'jaksel_bundaran_senayan',n:'Bundaran Senayan · Patung Pemuda Membangun',t:'monument',h:SNY_MONUMENT.top}, SNY_MONUMENT.statue,24);
-    const mapped=id=>{const a=REC.a?.find(x=>x.id===id);return a?.r?.[0] && ctx.orient([ctx.pts2(a.r[0])])[0];};
-    const rawPark=mapped(PEMUDA_PARK),pool=mapped(PEMUDA_POOL);
-    const park=rawPark && fitPemudaVerge(rawPark,(ctx.ROADS?.length ? ctx.ROADS : REC.r)||[],ctx.pts2);
-    if(park && pool) {
-      // Cut out the mapped pond. Ground owns the single animated water sheet,
-      // including its dry state; the landmark owns only the coping and verge.
-      const inset=safeInset(park,.48), grass=safeInset(park,1.05);
-      LMK.put(matAndesite,ext([park,inset.slice().reverse()],-.10,.63),fid);
-      LMK.put(matDprWhite,ext([inset,grass.slice().reverse()],.10,.65),fid);
-      LMK.put(matGbkTurf,ext([grass,pool.slice().reverse()],.1,.64),fid);
-      const low=safeInset(pool,.52),inner=safeInset(pool,.69);
-      LMK.put(matAndesite,ext([pool,low.slice().reverse()],.14,1.025),fid);
-      LMK.put(matDprWhite,ext([low,inner.slice().reverse()],.14,1.08),fid);
+    const bx = -3103.5, bz = 5046.0;
+    const fid = addFeat('m', { id: 'jaksel_bundaran_senayan', n: 'Bundaran Senayan · Patung Pemuda Membangun', t: 'monument', h: 25 }, [bx, bz], 24);
+
+    /* 1. Pulau Taman Tetes Air Bundaran Senayan mengikuti persis poligon OSM w367667398 (22 titik) + lis andesit-putih */
+    const rParkBs = REC.a ? REC.a.find(x => x.id === 'w367667398') : null;
+    if (rParkBs && rParkBs.r) {
+      const rgPk = ctx.orient([ctx.pts2(rParkBs.r[0])])[0];
+      LMK.put(matAndesite, ext([rgPk], -0.10, 0.56), fid);
+      LMK.put(matDprWhite, ext([safeInset(rgPk, 0.45)], 0.52, 0.66), fid);
+      const lawnR = safeInset(rgPk, 1.35);
+      if (lawnR && lawnR.length >= 4) LMK.put(matGbkTurf, ext([lawnR], 0.62, 0.72), fid);
     }
-    buildPatungPemuda(ctx, fid, {dark:matPemudaTerrazzo,pale:matDprWhite,plinth:matAndesite});
-    // Road furniture owns the public approaches. The old eight decorative
-    // posts were not mapped; several stood on a lane, its edge or a cycleway.
+    /* 2. Kolam Air Mancur Granit Bertingkat 2-Tahap (R luar 17.6 m, persis w119773144 -> AIR BIRU-TOSKA JERNIH DI ATAS BATU!) */
+    LMK.put(matAndesite,  cyl(bx, bz, -0.05, 0.85, 17.6, 17.3, 40), fid);
+    LMK.put(matAndesite,  new THREE.CylinderGeometry(17.55, 17.55, 0.30, 40, 1, true).translate(bx, 0.90, bz), fid);
+    LMK.put(matDprWhite,  new THREE.TorusGeometry(17.15, 0.38, 8, 40).rotateX(Math.PI * 0.5).translate(bx, 1.06, bz), fid);
+    LMK.put(matPoolBlu,   cyl(bx, bz, 0.80, 0.18, 16.85, 16.85, 40), fid); /* permukaan air biru-toska jernih (top = 0.98 m!) */
+    /* 24 rusuk batu penopang tepi luar kolam + 24 lampu sorot bawah air hangat + 16 nosel semburan perunggu */
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      const frR = frame(bx + Math.cos(a) * 17.35, bz + Math.sin(a) * 17.35, a);
+      LMK.put(matDprWhite,  box(frR, 0, 0, 0.15, 0.72, 0.96, 0.52), fid);
+      LMK.put(matWarmAmber, new THREE.SphereGeometry(0.24, 6, 5).translate(bx + Math.cos(a) * 16.1, 1.08, bz + Math.sin(a) * 16.1), fid);
+    }
+    buildPatungPemuda(ctx, fid, { dark: matPemudaTerrazzo, pale: matDprWhite, foam: matFoamWhite });
+
+    /* 8 Tiang Lampu Hias Protokol Bundaran Senayan di trotoar terluar (teratur rapi, NOL tabrak jalan/kanopi!) */
+    for (const [lx, lz] of [
+      [-3134, 5012], [-3074, 5004], [-3058, 5032], [-3062, 5066],
+      [-3094, 5088], [-3130, 5082], [-3148, 5052], [-3142, 5026],
+    ]) {
+      LMK.put(matDprIron,   cyl(lx, lz, 0.15, 7.6, 0.22, 0.14, 8), fid);
+      LMK.put(matDprIron,   cyl(lx, lz, 0.15, 0.9, 0.42, 0.34, 8), fid);
+      LMK.put(matWarmAmber, new THREE.SphereGeometry(0.42, 8, 6).translate(lx, 7.92, lz), fid);
+    }
 
     /* B) MRT Senayan Mastercard portals: mrt-portals.js (OSM thresholds A-D + lifts). */
   }

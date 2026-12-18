@@ -117,7 +117,7 @@ export function buildSundaTower(ctx, b, m) {
   p.pave(corner,0,0,24.25,10.56);
   p.bed(corner,-4.3,1.6,9.52,2.76,.19,'ketapang_tier',.71);
   p.bed(corner,6.8,-1.27,10.3,2.01,.19,'palem',.87);
-  p.finish(35.85,'±35 m · 10 lt','OSM • tinggi perkiraan, fasad berdasarkan foto Jl. Sunda.');
+  p.finish(35.85,'±35 m · 10 plantas','OSM • tinggi perkiraan, fasad berdasarkan foto Jl. Sunda.');
 }
 
 // The gallery address belongs to the smaller, chamfered Timor neighbour.
@@ -148,7 +148,7 @@ export function buildGeha(ctx,b,m) {
   const edge=ctx.LK.frame(-387.32,577,0);
   p.bed(edge,0,0,7.84,1.69,.19,'glodokan');
   p.bed(edge,0,-8.82,7.84,1.61,.19,'palem',.68);
-  p.finish(18.4,'±17,5 m · 5 lt','OSM, detikTravel (2024) • Wisma Geha, Jl. Timor.');
+  p.finish(18.4,'±17,5 m · 5 plantas','OSM, detikTravel (2024) • Wisma Geha, Jl. Timor.');
 }
 
 // Segond-Guyon: a dark volcanic-stone datum below two distinct light
@@ -216,7 +216,7 @@ export function buildFrenchScreen(ctx,b,m) {
   for(const [u,w,v,tree,s] of [[-12.72,9.45,-2.66,'ketapang_tier',.73],[-3,9.24,-2.66,'glodokan',.72],
     [9.9,13.14,-2.66,'palem',.91],[-9.21,16.52,2.97,'tabebuya',.76],[8.68,16.74,2.97,'ketapang_tier',.73]])
     p.bed(west,u,v,w,1.95,.19,tree,s);
-  p.finish(21.3,'±21 m · 5 lt','Segond-Guyon • tinggi visual termasuk layar aluminium.');
+  p.finish(21.3,'±21 m · 5 plantas','Segond-Guyon • tinggi visual termasuk layar aluminium.');
 }
 
 export function buildInstitute(ctx,b,m) {

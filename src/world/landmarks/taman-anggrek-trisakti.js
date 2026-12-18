@@ -1804,5 +1804,5 @@ addDet('w156924651', ({ r, fid, ring, scaleR }) => {
         for (let u = 0; u < e.l; u += 3) LMK.put(postM, box(e.fr, u, 0.05, 0, 0.07, 3.05, 0.07), id); }
       nP++; } }
   /* LMK.flush() tunggal dilakukan setelah Monas/HI & monumen/kolam selesai di trees-wind-bakes.js agar bin material tergabung penuh dalam 1 pass */
-  loaderSet('Menyelesaikan detail landmark…', 0.50); await tick0();
+  loaderSet('Terminando el detalle de los hitos…', 0.50); await tick0();
 }

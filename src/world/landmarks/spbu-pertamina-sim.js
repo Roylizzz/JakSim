@@ -227,7 +227,6 @@ export function initSpbuPertaminaSim(ctx) {
   _pc.fillStyle = _pg; _pc.fillRect(0, 0, 256, 256);
   const _poolTex = new THREE.CanvasTexture(_poolCv);
   _poolTex.colorSpace = THREE.SRGBColorSpace;
-  _poolTex.onUpdate = () => { if (_poolCv.width) _poolCv.width = _poolCv.height = 0; _poolTex.onUpdate = null; };
   const matCanopyPool = new THREE.MeshBasicMaterial({
     map: _poolTex, color: new THREE.Color(1.42, 1.34, 1.18), transparent: true, opacity: 0.0, depthWrite: false,
     blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4,
