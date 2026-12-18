@@ -4,7 +4,6 @@ import { dustArrival, sizeOf } from './energy.js';
 import { meteorDustPlan, meteorDustWind, createDustSheet, advanceDustSheet, createLastWave, advanceLastWave } from './meteor-dust.js';
 import { createDustWake } from './dust-wake.js';
 import { createMeteorField } from './meteor-field.js';
-import { createWakeVolume, fragmentWakeEmit, fragmentWakeLife } from './wake-volume.js';
 import { PROFILES } from './meteor.js';
 import { seedThermal, circulate, advanceColumn } from './nuclear-cloud.js';
 import { writeScars } from './nuclear-blast.js';
@@ -144,7 +143,6 @@ export function createEffects(ctx, sim) {
   const wind = [0, 0], eddy = [0, 0], blast = {}, sweepWind = {};
   let tick = 0, serial = 0, lastLaunch = -Infinity;
   const meteorField = createMeteorField(ctx, sim, scope, weather);
-  const wakeVolume = createWakeVolume(ctx, sim, scope, { weather, windShear, curlNoise, WAKE_LIFE, WAKE_SECONDARY_LIFE, PROFILES });
   const wake = createDustWake(ctx,sim,scope,weather,curlNoise,windShear,releaseWake);
   const burning = new Set(), exposed = new Map();
   // Mass fires of a nuclear burst: the flash sets whole blocks alight out to
@@ -200,7 +198,6 @@ export function createEffects(ctx, sim) {
   }
 
   function emit(kind, x, y, z, vx, vy, vz, radius, life, intensity) {
-    if (kind !== WAKE && sim.inside && !sim.inside(x, z)) return;
     const p = (kind === SPARK || kind === SPRAY ? motes : kind === WAKE ? trails : clouds).add();
     if (!p) return;
     p.kind = kind;
@@ -227,7 +224,6 @@ export function createEffects(ctx, sim) {
   }
 
   function ignite(x, y, z, radius, life, seed, entityId = null, fuelKind = 'building') {
-    if (sim.inside && !sim.inside(x, z)) return null;
     const p = fires.add();
     if (!p) return null;
     p.kind = FLAME; p.x = x; p.y = y; p.z = z;
@@ -275,7 +271,6 @@ export function createEffects(ctx, sim) {
   }
 
   function airburst(p) {
-    wakeVolume.airburst(p);
     const rand = rng(p.seed ^ (p.bursts * 0x45d9f3b));
     const r = p.radius;
     for (let i = 0; i < (lite ? 6 : 11); i++) {
@@ -476,7 +471,6 @@ export function createEffects(ctx, sim) {
   }
 
   function impact(e) {
-    if (e?.implode || e?.alien) return;
     scheduleMassFires(e);
     const rand = rng(e.seed);
     const r = e.crater, force = Math.sqrt(r), wet = e.water;
@@ -569,7 +563,6 @@ export function createEffects(ctx, sim) {
   function damage(record, e) {
     const { entity: b, state, pressure, cutY, seed, id } = record;
     if (!b || state < 2) return;
-    if (e?.implode || e?.alien) return;
     const dx = b.x - e.x, dz = b.z - e.z;
     const k = 18 * pressure / Math.max(1, Math.hypot(dx, dz));
     const r = Math.min(12, Math.max(2, (b.x1 - b.x0 + b.z1 - b.z0) * 0.12));
@@ -618,16 +611,6 @@ export function createEffects(ctx, sim) {
   // heavier on the downwind side the body is falling toward.
   function billow(x, y, z, width, dx, dz, intensity) {
     if (clouds.count > clouds.capacity * 0.86) return;
-    // Skip stray brown 2D dust sprites inside active alien gravity wells (the 3D GPU fluid owns rift smoke).
-    const wells = sim.gravityWells;
-    if (wells?.length) {
-      for (let wi = 0; wi < wells.length; wi++) {
-        const gw = wells[wi];
-        if (!gw?.active) continue;
-        const rr = (gw.pullRadius || 400) * 1.15;
-        if ((x - gw.x) * (x - gw.x) + (z - gw.z) * (z - gw.z) <= rr * rr) return;
-      }
-    }
     const n = lite ? 2 : 4, r = Math.min(14, 2.5 + width * 0.32);
     for (let i = 0; i < n; i++) {
       const a = (serial + i) * 2.39996, ox = Math.cos(a), oz = Math.sin(a);
@@ -640,7 +623,6 @@ export function createEffects(ctx, sim) {
 
   function launch(p) {
     lastLaunch = sim.time;
-    wakeVolume.launch(p);
     // The shot starts mid-flight. Extend the incoming tangent backwards,
     // including gravity, pre-age the deposit and feather the thin-air end.
     const speed = Math.hypot(p.vx, p.vy, p.vz);
@@ -665,47 +647,28 @@ export function createEffects(ctx, sim) {
     }
   }
 
-  function burnout(p) {
-    wakeVolume.burnout(p);
-    if (!p) return;
-    const rand = rng((p.seed ?? 0) ^ 0x61b3);
-    const r0 = Math.max(1.2, p.bornR ?? p.radius ?? 1.5);
-    emit(SMOKE, p.x, p.y, p.z, p.vx * .08, .35, p.vz * .08, r0 * 1.15, 9 + rand() * 5, .32);
-    const nSp = lite ? 4 : 8;
-    for (let i = 0; i < nSp; i++) {
-      const a = i * 2.39996 + rand() * .4, v = (10 + rand() * 22);
-      emit(SPARK, p.x, p.y, p.z, p.vx * .32 + Math.cos(a) * v, p.vy * .28 + (rand() - .4) * v,
-        p.vz * .32 + Math.sin(a) * v, .18 + rand() * .16, .28 + rand() * .38, .85);
-    }
-  }
-
   function trail(p, final = false) {
-    wakeVolume.trail(p, final);
     // Continuous distance sampling on the swept segment, not on display frames.
     const dx = p.x - p.px, dy = p.y - p.py, dz = p.z - p.pz;
     const length = Math.hypot(dx, dy, dz), r = p.radius;
     const phase = (p.seed & 255) + tick * 2.39996;
     const spacing = (lite ? 1.16 : 1.02) * r;
-    const emitK = p.secondary ? fragmentWakeEmit(p) : 1;
     if (p.secondary) {
-      if (p.dark || p.wakeSealed || emitK <= 0.005) return;
-      const fragLife = fragmentWakeLife(p, WAKE_SECONDARY_LIFE);
-      const puffR = Math.max(r * (.92 + .30 * emitK), 1.4);
-      const gap = Math.max(puffR * .78, lite ? 5 : 3.2);
-      const alpha = (.12 + .68 * p.heat) * emitK;
+      // Fragments also lay their smoke by distance, each puff wider than the
+      // gap, so a small strike leaves an unbroken ribbon rather than beads.
+      // Puffs overlap by construction (radius >= 1.35 x gap), on every LOD.
+      const gap = Math.max(r, lite ? 6 : 4);
       p.wake = (p.wake ?? 0);
       while (p.wake < length) {
         const f = p.wake / length, a = phase + 2.1*f, c = Math.cos(a), s = Math.sin(a);
         reserveTrails(1);
-        emit(WAKE, p.px + dx*f, p.py + dy*f, p.pz + dz*f, 0, .8 + s*.12, 0,
-          puffR * (1 + .14 * c), fragLife + 3*s, alpha);
+        emit(WAKE, p.px + dx*f, p.py + dy*f, p.pz + dz*f, 0, 1 + s*.12, 0,
+          Math.max(r*(1.25 + .17*c), gap*1.35), WAKE_SECONDARY_LIFE + 3*s, .44 + .4*p.heat);
         p.wake += gap;
       }
       p.wake -= length;
-      if (final && !p.dark) {
-        reserveTrails(1);
-        emit(WAKE, p.x, p.y + r, p.z, 0, .8, 0, puffR, fragLife, alpha);
-      }
+      if (final) reserveTrails(1);
+      if (final) emit(WAKE, p.x, p.y + r, p.z, 0, 1, 0, Math.max(r * 1.25, gap * .95), WAKE_SECONDARY_LIFE, .44 + .4 * p.heat);
     } else {
       // Carry remaining metres across ticks even as ablation changes radius.
       while (p.wake < length) {
@@ -719,7 +682,7 @@ export function createEffects(ctx, sim) {
       }
       p.wake -= length;
     }
-    if (p.secondary && (emitK < .12 || (tick + p.seed) % (lite ? 12 : 6))) return;
+    if (p.secondary && (tick + p.seed) % (lite ? 12 : 6)) return;
     // Option 2: Pre-impact Mach-cone ground-track slap — when the descending primary
     // meteor drops below 300 m over Jakarta, its supersonic bow shock kicks street
     // dust laterally off avenues & rooftops directly along the flight track!
@@ -905,7 +868,6 @@ export function createEffects(ctx, sim) {
         const u = saturate(p.age / p.next), spread = u * (1.85 - .85 * u);
         p.x = p.event.x + p.vx * spread;
         p.z = p.event.z + p.vz * spread;
-        if (sim.inside && !sim.inside(p.x, p.z)) { clouds.remove(i); continue; }
         const terrain = sim.terrain?.waterY?.(p.x,p.z) ?? ctx.getGroundY(p.x,p.z);
         const fall = saturate(spread * 2.2);
         const offset = (1-fall)**2 * (p.event.y - terrain);
@@ -1014,7 +976,6 @@ export function createEffects(ctx, sim) {
         p.cx *= 1 - mix; p.cz *= 1 - mix;
       }
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      if (p.kind !== WAKE && sim.inside && !sim.inside(p.x, p.z)) { clouds.remove(i); continue; }
       if (p.kind === DUST || p.kind === SURGE) {
         const ground = (sheet ? sim.terrain?.waterY?.(p.x,p.z) : null) ?? ctx.getGroundY(p.x, p.z);
         if (p.y <= ground) {
@@ -1032,7 +993,6 @@ export function createEffects(ctx, sim) {
       if (p.age >= p.life) { motes.remove(i); continue; }
       p.vy -= 9.81 * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      if (sim.inside && !sim.inside(p.x, p.z)) { motes.remove(i); continue; }
     }
     for (let i = fires.live.length - 1; i >= 0; i--) {
       const p = fires.live[i];
@@ -1056,21 +1016,18 @@ export function createEffects(ctx, sim) {
       emit(SPARK, p.x, p.y + r, p.z, p.wx * 0.35, 9 + r, p.wz * 0.35, r * 0.065, 1.17, p.intensity);
     }
     for (const p of sim.projectiles) trail(p);
-    wakeVolume.step(dt);
     meteorField.step();
   }
 
   function render(alpha = 1) {
     wake.render();
-    const hideWake = wakeVolume.render(alpha);
     meteorField.render();
-    view.render(sim, alpha, clouds.live, motes.live, fires.live, fronts.live, hideWake);
+    view.render(sim, alpha, clouds.live, motes.live, fires.live, fronts.live);
   }
   function reset() {
     tick = serial = 0;
     columns.length = 0;
     wake.reset();
-    wakeVolume.reset();
     meteorField.reset();
     burning.clear();
     exposed.clear();
@@ -1125,83 +1082,7 @@ export function createEffects(ctx, sim) {
     }
     return n;
   }
-  // 3-tier colossal water splash when a Tripod foot slams into or lifts out of canals, rivers, or fountains.
-  // Reuses existing MIST & SPRAY sprite pools (zero new shaders or draw calls).
-  function footWaterSplash(contact, scale = 1.0) {
-    if (!contact || !Number.isFinite(contact.x + contact.z)) return 0;
-    const rand = rng(((contact.seed ?? 1) ^ Math.imul((contact.leg | 0) + 1, 0x9e3779b1) ^ Math.round((contact.time ?? sim.time) * 60)) >>> 0);
-    const padR = Math.max(4, contact.padR || 12) * scale;
-    const wy = Number.isFinite(contact.waterY) ? contact.waterY : (sim.terrain?.waterY?.(contact.x, contact.z) ?? contact.y ?? 0);
-    const loadK = Math.max(0.35, Math.min(1.2, (contact.loadK ?? 0.7) * scale));
-    const nCrown = Math.ceil((lite ? 14 : 28) * Math.min(1.25, scale));
-    let emitted = 0;
-    // 1) Central surging geyser plume
-    for (let i = 0; i < Math.ceil(nCrown * 0.38); i++) {
-      const a = i * 2.39996 + rand() * 0.4;
-      const r = padR * rand() * 0.42;
-      const vy = (14 + rand() * 20) * Math.sqrt(padR / 10) * loadK;
-      const vr = (2 + rand() * 5) * Math.sqrt(padR / 10);
-      emit(MIST, contact.x + Math.cos(a) * r, wy + 0.5, contact.z + Math.sin(a) * r,
-        Math.cos(a) * vr, vy, Math.sin(a) * vr, padR * (0.28 + rand() * 0.28), 2.4 + rand() * 1.8, 0.94);
-      emitted++;
-    }
-    // 2) 360-deg radial splash crown droplets + expanding white foam mist collar
-    for (let i = 0; i < nCrown; i++) {
-      const a = (i / nCrown) * TAU + (rand() - 0.5) * 0.22;
-      const dx = Math.cos(a), dz = Math.sin(a);
-      const r = padR * (0.55 + rand() * 0.48);
-      const vOut = (11 + rand() * 16) * Math.sqrt(padR / 10) * loadK;
-      const vUp = (9 + rand() * 14) * Math.sqrt(padR / 10) * loadK;
-      emit(MIST, contact.x + dx * r, wy + 0.35, contact.z + dz * r,
-        dx * vOut * 0.72, vUp * 0.38, dz * vOut * 0.72, padR * (0.32 + rand() * 0.34), 2.8 + rand() * 2.1, 0.86);
-      for (let j = 0; j < (lite ? 2 : 3); j++) {
-        const da = a + (rand() - 0.5) * 0.25;
-        const sv = vOut * (0.75 + rand() * 0.75);
-        const svy = vUp * (0.85 + rand() * 1.15);
-        emit(SPRAY, contact.x + dx * r, wy + 0.8, contact.z + dz * r,
-          Math.cos(da) * sv, svy, Math.sin(da) * sv, padR * (0.045 + rand() * 0.055),
-          Math.min(3.2, (svy / 5.5) + 0.6 + rand() * 0.8), 1.0);
-        emitted++;
-      }
-      emitted++;
-    }
-    return emitted;
-  }
-
-  // Lightweight wind-advected lingering dust/smoke vent (20-36 s) for closed rift craters & fallen tripod carcasses.
-  // Uses tier=2 so it never emits molten meteor fireballs or heavy dark crater-column shadows.
-  function spawnResidualVent(x, z, radius = 12, life = 26, seed = 1) {
-    if (!Number.isFinite(x + z) || (sim.inside && !sim.inside(x, z))) return null;
-    if (sim.terrain?.waterAt?.(x, z)) return null;
-    const v = vents.add();
-    if (!v) return null;
-    const sFrac = ((seed >>> 0) % 1000) / 1000;
-    v.haze = 0;
-    v.tier = 2;
-    v.x = v.cx = x;
-    v.z = v.cz = z;
-    v.spread = Math.max(4, radius * 0.42);
-    v.radius = Math.max(4.5, radius * 0.40);
-    v.life = Math.max(12, Math.min(48, life));
-    v.next = 0.9 + sFrac * 1.6;
-    v.seed = sFrac;
-    v.sizeK = 0.28;
-    v.plumeLife = 15 + sFrac * 7;
-    v.buoy = 0.48;
-    v.windScale = 1.75;
-    v.cadence = 2.35;
-    v.capH = 52;
-    weather(v);
-    return v;
-  }
-
-  return { launch, airburst, burnout, impact, damage, billow, landed, lastWave, writePlumeShadows, igniteFuel, emitSparks, footWaterSplash, spawnResidualVent, step, render, reset, dispose: scope.dispose, stats, dustAt: wake.densityAt,
-    startAlienFluid: rift => meteorField.startAlien?.(rift),
-    syncAlienFluid: rift => meteorField.syncAlien?.(rift),
-    reboundAlienFluid: ev => meteorField.reboundAlien?.(ev),
-    stopAlienFluid: id => meteorField.stopAlien?.(id),
-    footContactFluid: contact => meteorField.footContact?.(contact),
-    injectFluidBurst: burst => meteorField.injectBurst?.(burst),
+  return { launch, airburst, impact, damage, billow, landed, lastWave, writePlumeShadows, igniteFuel, emitSparks, step, render, reset, dispose: scope.dispose, stats, dustAt: wake.densityAt,
     // Probes: the GPU dust solver's targets and slots (read-only).
     fluid: meteorField.debug };
 }

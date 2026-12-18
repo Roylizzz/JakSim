@@ -77,13 +77,7 @@ export function createVehicleWrecks(ctx, sim, records) {
     detach.length = 0;
     for (const b of changed) {
       b.queued = false;
-      const w = b.w;
-      if (w.absorbed) {
-        unlink(b);
-        b.x0 = b.x1 = b.z0 = b.z1 = NaN;
-        continue;
-      }
-      const x = w.x + w.ox, z = w.z + w.oz, yaw = w.heading + w.yaw, roll = w.roll;
+      const w = b.w, x = w.x + w.ox, z = w.z + w.oz, yaw = w.heading + w.yaw, roll = w.roll;
       if (near(x, b.x) && near(z, b.z) && near(w.y, b.y) && near(yaw, b.yaw) && near(roll, b.roll)) continue;
       b.x = x; b.y = w.y; b.z = z; b.yaw = yaw; b.roll = roll;
       b.c = Math.cos(yaw); b.s = Math.sin(yaw);
@@ -163,7 +157,7 @@ export function createVehicleWrecks(ctx, sim, records) {
       }
       return floor;
     }
-    return (w._wasVoidPulled || sim.terrain?.blocked?.(x, z, 0) || sim.quake?.blocked?.(x, z, 0)) ? floor : w.base;
+    return (sim.terrain?.blocked?.(x, z, 0) || sim.quake?.blocked?.(x, z, 0)) ? floor : w.base;
   }
 
   let lastRecheck = -Infinity, lastCutScan = -Infinity;
@@ -171,7 +165,7 @@ export function createVehicleWrecks(ctx, sim, records) {
     if (sim.time - lastRecheck < .1) return;
     lastRecheck = sim.time;
     for (const w of wrecks) {
-      if (w._activeWreck || w.absorbed) continue;
+      if (w._activeWreck) continue;
       const floor = groundAt(w, w.x + w.ox, w.z + w.oz);
       if (Math.abs(floor - w.base) <= .025) continue;
       w.lift = Math.max(0, w.base + w.lift - floor);

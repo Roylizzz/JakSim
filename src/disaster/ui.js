@@ -76,61 +76,44 @@ export function createDisasterUI(ctx, sim) {
   const listen = scope.trackListener;
   const dock = $('#dock'), dockCity = $('#dockCity'), dockMore = $('#dockMore');
   const trigger = $('#disaster-btn'), panel = $('#disaster-panel');
-  const title = $('#disaster-title'), cancelBtn = $('#disaster-cancel'), backLabel = $('#disaster-back-label');
-  const categoriesEl = $('#disaster-categories'), familiesEl = $('#disaster-families');
+  const title = $('#disaster-title'), familiesEl = $('#disaster-families');
   const sizes = $('#disaster-sizes'), choices = [...sizes.querySelectorAll('[data-size]')];
   const status = $('#disaster-status'), resetCity = $('#disaster-reset');
   const preview = createPreview(ctx, scope);
   const view = new THREE.Matrix4(), projection = new THREE.Matrix4(), ndc = new THREE.Vector3();
   let generation = 0, ready = false, failed = false, preparedFn = null;
-  const catRealistic = $('#disaster-cat-realistic'), catScifi = $('#disaster-cat-scifi');
-  const catButtons = [catRealistic, catScifi].filter(Boolean);
-  const meteor = $('#disaster-meteor'), nuclear = $('#disaster-nuclear'), quake = $('#disaster-quake'), alien = $('#disaster-alien');
-  const familyTabs = [meteor, nuclear, quake, alien].filter(Boolean);
-  const familyOrder = familyTabs.map(b => b.dataset?.family || (b === alien ? 'alien' : b === nuclear ? 'nuclear' : b === quake ? 'quake' : 'meteor'));
-  const CATEGORIES = {
-    realistic: { title: 'Realistic', families: ['meteor', 'nuclear', 'quake'] },
-    scifi: { title: 'Sci-Fi', families: ['alien'] },
-  };
-  // Active category gate (null = top-level Realistic vs Sci-Fi picker) and family inside it.
-  let category = null;
+  const meteor = $('#disaster-meteor'), nuclear = $('#disaster-nuclear'), quake = $('#disaster-quake');
+  const familyTabs = [meteor, nuclear, quake].filter(Boolean);
+  const familyOrder = familyTabs.map(b => b.dataset?.family || (b === nuclear ? 'nuclear' : b === quake ? 'quake' : 'meteor'));
+  // Active disaster category shown in the persistent tray.
   let family = 'meteor';
-  const familyOf = p => p.alien ? 'alien' : p.quake ? 'quake' : p.nuclear ? 'nuclear' : 'meteor';
-  const categoryOfFamily = fam => fam === 'alien' ? 'scifi' : 'realistic';
+  const familyOf = p => p.quake ? 'quake' : p.nuclear ? 'nuclear' : 'meteor';
   const PAGES = {
-    meteor: { label: 'Meteor size', prompt: 'Choose meteor size' },
-    nuclear: { label: 'Nuclear class', prompt: 'Choose nuclear class' },
-    quake: { label: 'Earthquake source', prompt: 'Choose earthquake source' },
-    alien: { label: 'Void Tripod incursion', prompt: 'Choose Void Tripod class' },
+    meteor: { title: 'Desastres', label: 'Tamaño del meteorito', prompt: 'Elige el tamaño del meteorito' },
+    nuclear: { title: 'Desastres', label: 'Clase nuclear', prompt: 'Elige la clase nuclear' },
+    quake: { title: 'Desastres', label: 'Fuente del terremoto', prompt: 'Elige la fuente del terremoto' },
   };
   let queued = false, shot = null, suspendedSize = null;
   let size = null, target = null, pinned = false, dirty = false, sx = 0, sy = 0;
 
-  function cacheKeyNow() {
-    return category ? `dis:${category}:${family}:${size || 'none'}` : 'dis:categories';
-  }
   function tick() { ctx.audio?.playUiTick?.('btn'); }
-  function focus(button) { button?.focus?.({ preventScroll: true }); }
+  function focus(button) { button.focus({ preventScroll: true }); }
   function sync(message) {
     status.title = '';
-    panel.setAttribute('data-failed', failed ? 'true' : 'false');
-    if (failed) message = 'Could not load disasters. Cancel and reopen to retry.';
-    else if (!category) {
-      if (!message) message = 'Choose a disaster category';
-    }
-    else if (!ready && !sizes.hidden) message = 'Preparing simulation…';
+    if (failed) message = 'No se pudieron cargar los desastres. Cancela y vuelve a abrir para reintentar.';
+    else if (!ready && !sizes.hidden) message = 'Preparando la simulación…';
     else if (!message && !sizes.hidden && !size) message = PAGES[family].prompt;
     else if (!message && size) {
-      if (!target) message = 'Pick a point inside the city';
+      if (!target) message = 'Elige un punto dentro de la ciudad';
       else if (pinned) {
         const [lon, lat] = ctx.toLL(target.x, target.z);
         status.title = lat.toFixed(5) + '°, ' + lon.toFixed(5) + '°';
-        message = 'Enter to launch';
+        message = 'Pulsa Enter para lanzar';
       }
-      else message = 'Click or tap the map to launch';
+      else message = 'Haz clic o toca el mapa para lanzar';
     }
     if (size && ready && !failed && (ctx.audio?.muted || ctx.audio?.volume === 0)) {
-      message += ' · City audio off';
+      message += ' · Audio de la ciudad apagado';
     }
     status.textContent = message || '';
   }
@@ -169,9 +152,9 @@ export function createDisasterUI(ctx, sim) {
     if (size) {
       pinned = false;
       pick(sx || innerWidth / 2, sy || innerHeight / 2, false);
-      sync('City restored · Click or tap map to launch');
+      sync('Ciudad restaurada · Haz clic o toca el mapa para lanzar');
     } else {
-      sync('City restored');
+      sync('Ciudad restaurada');
     }
   }
   function dockBodyClipTop() {
@@ -202,9 +185,8 @@ export function createDisasterUI(ctx, sim) {
     if (panel.hidden) return;
     const clipTop = dockBodyClipTop();
     // Capture outgoing BEFORE stopping active reveal so mid-flight clicks reuse the live GPU canvas!
-    const outgoing = ctx.captureHudSheet?.(dock, cacheKeyNow());
+    const outgoing = ctx.captureHudSheet?.(dock, `dis:${family}:${size || 'none'}`);
     disarm();
-    category = null;
     panel.hidden = true;
     if (dockCity) dockCity.hidden = false;
     dock.classList.remove('disaster-open');
@@ -218,92 +200,46 @@ export function createDisasterUI(ctx, sim) {
     ctx.revealHudSheet?.(dock, null, null, outgoing, { clipTop, dir: -1, cacheKey: 'city' });
     ctx.warmHudSheet?.(dock, 'city', 420);
   }
-  function setBackControl(isCategoryGate) {
-    if (backLabel) backLabel.textContent = isCategoryGate ? 'City' : 'Back';
-    if (cancelBtn) {
-      cancelBtn.setAttribute('aria-label', isCategoryGate ? 'Back to city controls' : 'Back to disaster categories');
-      cancelBtn.setAttribute('title', isCategoryGate ? 'Back to city controls (Esc)' : 'Back to disaster categories');
-    }
-  }
-  // Step 1 category gate: Realistic vs Sci-Fi. Zero crosshair armed until user picks a category & variant.
-  function showCategories({ outgoing = null, animate = true, dir = -1, focusCat = null } = {}) {
-    const snapOut = outgoing ?? (animate && !panel.hidden ? ctx.captureHudSheet?.(dock, cacheKeyNow()) : null);
-    disarm();
-    category = null;
-    panel.setAttribute('data-view', 'categories');
-    setBackControl(true);
-    title.textContent = 'Disasters';
-    if (categoriesEl) categoriesEl.hidden = false;
-    if (familiesEl) familiesEl.hidden = true;
-    sizes.hidden = true;
-    sync();
-    if (dockMore) dockMore.scrollTop = 0;
-    focus(focusCat === 'scifi' ? catScifi : catRealistic);
-    if (animate) {
-      ctx.revealHudSheet?.(dock, null, null, snapOut || null, {
-        clipTop: dockBodyClipTop(),
-        dir,
-        cacheKey: 'dis:categories',
-      });
-    }
-  }
   // Unified dock body switch: keep outer concave shell, #timecard (clock/slider/live)
   // and #dockTog permanently stationary while ONLY the body below clipTop sweeps via WebGL!
-  function switchFamily(nextFamily, { message, outgoing = null, animate = true, fullBody = false } = {}) {
-    const nextCategory = categoryOfFamily(nextFamily);
-    const catCfg = CATEGORIES[nextCategory] || CATEGORIES.realistic;
-    const prevCategory = category;
+  function switchFamily(nextFamily, { message, outgoing = null, animate = true, fromDock = false } = {}) {
     const prevFamily = family;
-    const prevCache = cacheKeyNow();
-    const changed = nextFamily !== prevFamily || nextCategory !== prevCategory;
-    if (!fullBody && !changed && prevCategory === nextCategory) {
+    const prevSize = size;
+    const changed = nextFamily !== prevFamily;
+    if (!fromDock && !changed && size) {
       sync(message);
       return;
     }
-    const snapOut = outgoing ?? (animate && !panel.hidden ? ctx.captureHudSheet?.(dock, prevCache) : null);
-    const catFams = catCfg.families;
-    const oldIdx = Math.max(0, catFams.indexOf(prevFamily));
-    const newIdx = Math.max(0, catFams.indexOf(nextFamily));
-    const dir = fullBody ? 1 : (newIdx < oldIdx ? -1 : 1);
-    category = nextCategory;
+    const snapOut = outgoing ?? (animate && !panel.hidden ? ctx.captureHudSheet?.(dock, `dis:${prevFamily}:${prevSize || 'none'}`) : null);
+    const oldIdx = Math.max(0, familyOrder.indexOf(prevFamily));
+    const newIdx = Math.max(0, familyOrder.indexOf(nextFamily));
+    const dir = fromDock ? 1 : (newIdx < oldIdx ? -1 : 1);
     family = nextFamily;
     disarm();
-    panel.setAttribute('data-view', 'family');
-    setBackControl(false);
-    title.textContent = catCfg.title;
-    if (categoriesEl) categoriesEl.hidden = true;
-    if (familiesEl) familiesEl.hidden = false;
+    title.textContent = PAGES[family]?.title || 'Desastres';
     for (let i = 0; i < familyTabs.length; i++) {
       const tab = familyTabs[i], fam = familyOrder[i];
-      const inCat = catFams.includes(fam);
-      const active = inCat && fam === family;
-      tab.hidden = !inCat;
+      const active = fam === family;
       tab.setAttribute('aria-selected', String(active));
       tab.setAttribute('aria-expanded', String(active));
     }
     sizes.hidden = false;
     sizes.setAttribute('data-family', family);
-    sizes.setAttribute('aria-label', PAGES[family]?.label || 'Disaster options');
+    sizes.setAttribute('aria-label', PAGES[family]?.label || 'Opciones de desastre');
     for (const b of choices) b.hidden = familyOf(sim.profiles[b.dataset.size]) !== family;
+    const first = choices.find(b => !b.hidden);
+    if (first) select(first, true);
     sync(message);
     if (dockMore) dockMore.scrollTop = 0;
-    const first = choices.find(b => !b.hidden);
-    if (fullBody) focus(first || familyTabs.find(t => !t.hidden));
+    if (fromDock) focus(first || familyTabs[0]);
     if (animate) {
-      const clipTop = fullBody ? dockBodyClipTop() : bodyClipTop();
+      const clipTop = fromDock ? dockBodyClipTop() : bodyClipTop();
       ctx.revealHudSheet?.(dock, null, null, snapOut || null, {
         clipTop,
         dir,
-        cacheKey: cacheKeyNow(),
+        cacheKey: `dis:${family}:${size || 'none'}`,
       });
     }
-  }
-  function openCategory(nextCategory) {
-    const catCfg = CATEGORIES[nextCategory];
-    if (!catCfg) return;
-    tick();
-    const defaultFam = catCfg.families[0];
-    switchFamily(defaultFam, { animate: true, fullBody: true });
   }
   async function open() {
     if (!panel.hidden || dock.inert || dockMore?.inert) return;
@@ -319,7 +255,7 @@ export function createDisasterUI(ctx, sim) {
     panel.hidden = false;
     dock.classList.add('disaster-open');
     trigger.setAttribute('aria-expanded', 'true');
-    showCategories({ outgoing, animate: true, dir: 1 });
+    switchFamily(family, { outgoing, animate: true, fromDock: true });
     if (alreadyReady) return;
     try {
       const result = await sim.prepare();
@@ -334,7 +270,7 @@ export function createDisasterUI(ctx, sim) {
     if (ready && queued) submit();
     else {
       sync();
-      if (!panel.hidden) ctx.warmHudSheet?.(dock, cacheKeyNow(), 420);
+      if (!panel.hidden) ctx.warmHudSheet?.(dock, `dis:${family}:${size || 'none'}`, 420);
     }
   }
   function select(button, initial = false, point = null) {
@@ -353,7 +289,7 @@ export function createDisasterUI(ctx, sim) {
     sync();
     if (!initial) {
       ctx.revealHudSheet?.(dock, button, point, null, { clipTop: dockBodyClipTop() });
-      ctx.warmHudSheet?.(dock, cacheKeyNow(), 440);
+      ctx.warmHudSheet?.(dock, `dis:${family}:${size || 'none'}`, 440);
     }
   }
   function submit() {
@@ -364,35 +300,27 @@ export function createDisasterUI(ctx, sim) {
     sim.debris?.ensurePhysics?.();
     if (launchSpec?.nuclear) sim.acoustics?.prime?.(launchSpec.regional ? 'regional' : 'localized');
     if (sim.launch(size, target)) {
-      if (sim.profiles[size].quake || sim.profiles[size].alien) shot = null;
+      if (sim.profiles[size].quake) shot = null;
       // Frame the airborne breakup using the existing camera spring. Any user move takes over.
       if (ctx.CAM?.goal && !ctx.REDUCED && !sim.profiles[size].quake) {
         const g = ctx.CAM.goal, spec = sim.profiles[size], aspect = Math.min(1, innerWidth / innerHeight);
-        if (spec.alien) {
-          const wide = Math.max(260, (spec.frame || 640) / Math.max(0.72, aspect));
-          g.x = target.x;
-          g.z = target.z;
-          const targetZoom = Math.max(ctx.CFG.zoom.min, ctx.CFG.frustumH / wide);
-          g.zoom = Math.min(g.zoom ?? targetZoom, targetZoom);
-        } else {
-          const body = spec.nuclear || spec.quake ? null : sim.projectiles.at(-1);
-          const altitude = body?.y ?? (spec.altitude ?? 0) + Math.max(0, target.y);
-          const drift = body ? Math.hypot(body.x-target.x, body.z-target.z) : 0;
-          const frame = launchFrame(altitude, spec.reach, innerWidth / innerHeight);
-          const wide = spec.nuclear ? Math.max(4.1 * spec.altitude, 2.95 * spec.reach / aspect) : Math.max(frame.wide, 1.68 * drift / aspect);
-          g.x = target.x;
-          g.z = target.z;
-          const targetZoom = Math.max(ctx.CFG.zoom.min, ctx.CFG.frustumH / wide);
-          // For nuclear bursts, pull back wide enough to frame the full shock dome + mushroom
-          // (and never zoom IN closer if the player is already overlooking from further out).
-          g.zoom = spec.nuclear ? Math.min(g.zoom ?? targetZoom, targetZoom) : targetZoom;
-          shot = spec.nuclear || spec.quake ? null : { ...g, start: sim.time, wide, spec, tx: target.x, tz: target.z, body,
-            cotPitch: ctx.CFG.pitch ? 1 / Math.tan(ctx.CFG.pitch) : 0 };
-        }
+        const body = spec.nuclear || spec.quake ? null : sim.projectiles.at(-1);
+        const altitude = body?.y ?? (spec.altitude ?? 0) + Math.max(0, target.y);
+        const drift = body ? Math.hypot(body.x-target.x, body.z-target.z) : 0;
+        const frame = launchFrame(altitude, spec.reach, innerWidth / innerHeight);
+        const wide = spec.nuclear ? Math.max(4.1 * spec.altitude, 2.95 * spec.reach / aspect) : Math.max(frame.wide, 1.68 * drift / aspect);
+        g.x = target.x;
+        g.z = target.z;
+        const targetZoom = Math.max(ctx.CFG.zoom.min, ctx.CFG.frustumH / wide);
+        // For nuclear bursts, pull back wide enough to frame the full shock dome + mushroom
+        // (and never zoom IN closer if the player is already overlooking from further out).
+        g.zoom = spec.nuclear ? Math.min(g.zoom ?? targetZoom, targetZoom) : targetZoom;
+        shot = spec.nuclear || spec.quake ? null : { ...g, start: sim.time, wide, spec, tx: target.x, tz: target.z, body,
+          cotPitch: ctx.CFG.pitch ? 1 / Math.tan(ctx.CFG.pitch) : 0 };
       }
       reset();
     }
-    else sync('Launch unavailable. Pick another location.');
+    else sync('Lanzamiento no disponible. Elige otra ubicación.');
   }
   function render() {
     if (shot) {
@@ -438,29 +366,20 @@ export function createDisasterUI(ctx, sim) {
   };
   listen(trigger, 'pointerenter', prewarmSim);
   listen(trigger, 'click', open);
-  for (const btn of catButtons) {
-    const cat = btn.dataset?.category || (btn === catScifi ? 'scifi' : 'realistic');
-    listen(btn, 'click', () => openCategory(cat));
-  }
   for (let i = 0; i < familyTabs.length; i++) {
     const tab = familyTabs[i], fam = familyOrder[i];
     listen(tab, 'click', () => { tick(); switchFamily(fam); });
   }
-  listen(cancelBtn, 'click', () => {
-    tick();
-    if (category) showCategories({ animate: true, dir: -1, focusCat: category });
-    else reset();
-  });
+  listen($('#disaster-cancel'), 'click', () => { tick(); reset(); });
   listen(resetCity, 'click', () => { tick(); sim.reset({ keepOpen: true }); });
   for (const button of choices) {
     const profile = sim.profiles[button.dataset.size];
-    if (profile.alien) button.setAttribute('aria-label', button.getAttribute('aria-label') + ' Void Tripod incursion, ' + profile.subtitle);
-    else if (profile.quake) button.setAttribute('aria-label', button.getAttribute('aria-label') + ' earthquake');
-    else if (profile.nuclear) button.setAttribute('aria-label', button.getAttribute('aria-label') + (profile.regional ? ', Class II' : ', Class I'));
+    if (profile.quake) button.setAttribute('aria-label', button.getAttribute('aria-label') + ', terremoto');
+    else if (profile.nuclear) button.setAttribute('aria-label', button.getAttribute('aria-label') + (profile.regional ? ', Clase II' : ', Clase I'));
     else {
       const diameter = 2 * profile.radius;
       button.querySelector('.meteor-diameter').textContent = '⌀ ' + diameter + ' m';
-      button.setAttribute('aria-label', button.getAttribute('aria-label') + ' meteor, ' + diameter + ' meters in diameter');
+      button.setAttribute('aria-label', button.getAttribute('aria-label') + ', meteorito de ' + diameter + ' metros de diámetro');
     }
     button.setAttribute('aria-describedby', status.id);
     listen(button, 'click', e => select(button, false, e.detail > 0 ? { x: e.clientX, y: e.clientY } : null));

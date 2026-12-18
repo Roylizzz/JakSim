@@ -1,7 +1,6 @@
 import { BackSide, BufferGeometry, Color, DataTexture, DoubleSide, FloatType, InstancedMesh, Matrix4, Mesh, MeshDepthMaterial, RGBADepthPacking, RGBAFormat, MeshStandardMaterial, OrthographicCamera, Points, Scene, ShaderMaterial, Sphere, WebGLRenderTarget } from 'three';
-import { CRATER_HOLE_GLSL, craterUniforms, QUAKE_GLSL, VOID_SINK_VERT_GLSL, VOID_SINK_FRAG_GLSL } from './crater-shader.js';
+import { CRATER_HOLE_GLSL, craterUniforms, QUAKE_GLSL } from './crater-shader.js';
 import { FRACTURE_EDGE_GLSL } from './damage-gpu.js';
-import { buildSubdividedOwnerGeometry, FFD_EVAL_GLSL } from './ffd-mesh.js';
 
 // Bespoke architecture falls as itself. Every batch that draws the owner is
 // drawn again through a wrapper geometry that shares the batch's attribute
@@ -17,7 +16,7 @@ import { buildSubdividedOwnerGeometry, FFD_EVAL_GLSL } from './ffd-mesh.js';
 // table (ROWS rows of TEXELS texels), written once per frame.
 export const SLOTS = 128;
 export const ROWS = 512;
-export const TEXELS = 12;
+export const TEXELS = 6;
 const FRACTURE = new Color(0x5d5852);
 const packEdge = (edge, y) => edge?.state >= 2 && Math.abs(y - (edge.cutY ?? y)) < .01
   ? (edge.state << 6) + (edge.seed & 63) : 0;
@@ -36,9 +35,6 @@ varying float vFallCut;
 varying float vFallTop;
 varying float vFallFloor;
 varying float vFallCrumble;
-varying vec3 vFallWorld;
-varying float vFallFfd;
-${FFD_EVAL_GLSL}
 float fallHash(float b) { return fract(sin(b * 12.9898 + 4.1) * 43758.5453); }
 int fallFind(float owner) {
   int lo = 0, hi = uFallCount - 1;
@@ -67,41 +63,20 @@ const VERT_BODY = `#include <project_vertex>
     #endif
     w = modelMatrix * w;
     vec4 info = fallTexel(row, 4), span = fallTexel(row, 5);
-    vec4 _ffdO = fallTexel(row, 6), _ffdA = fallTexel(row, 7);
-    float _ffdB = _ffdO.w > 1e-5 ? clamp(_ffdA.w, 0.0, 1.0) : 0.0;
     vFallOrigY = w.y;
     vFallSourceXZ = w.xz;
     vFallEdges = span.w;
     vFallCut = info.x;
-    vFallFloor = _ffdB > 0.01 ? -1e5 : info.y;
+    vFallFloor = info.y;
     vFallCrumble = info.z;
     vFallTop = span.x;
-    vFallFfd = _ffdB;
-    // Courses separate as the mass breaks up for meteor/nuclear/quake falls; suppressed under FFD
-    // so rift-pulled buildings stay cohesive and flow smoothly like stretched cloth into the horizon.
+    // Courses separate as the mass breaks up: each band shoves downwind,
+    // twists on its own seed and drops, growing with crumble squared.
     float band = floor(max(0.0, w.y - info.x) / max(1.0, info.w));
-    float hb = fallHash(band + owner * 0.013), c2 = info.z * info.z * (1.0 - _ffdB);
+    float hb = fallHash(band + owner * 0.013), c2 = info.z * info.z;
     vec4 f = mat4(fallTexel(row, 0), fallTexel(row, 1), fallTexel(row, 2), fallTexel(row, 3)) * w;
     f.xz += (span.yz * (0.6 + hb * 2.2) + vec2(hb - 0.5, 0.5 - fract(hb * 7.0)) * 3.0) * c2 * (1.0 + band * 0.25);
     f.y -= c2 * band * 0.7 * hb;
-    if (_ffdB > 0.001) {
-      vec4 _ffdQ;
-      vec3 _ffdP = evalBezierFFD(w.xyz, _ffdO, _ffdA, fallTexel(row, 8), fallTexel(row, 9), fallTexel(row, 10), fallTexel(row, 11), _ffdQ);
-      f.xyz = mix(f.xyz, _ffdP, _ffdB);
-      #if defined(STANDARD) && !defined(FLAT_SHADED)
-        vec3 _nW = normalize(mat3(modelMatrix) * objectNormal);
-        vec3 _nF = normalize(mix(_nW, ffdApplyQ(_ffdQ, _nW), _ffdB));
-        vNormal = normalize((viewMatrix * vec4(_nF, 0.0)).xyz);
-      #endif
-    } else {
-      #ifdef HAS_VOID_SINK
-      if (uVoidCount > 0 && uVoidCfg.x > 0.5) {
-        float _hG = clamp((w.y - info.x) / max(4.0, span.x - info.x), 0.0, 1.0);
-        f.xyz += voidSuctionOffset(f.xyz, 1.0) * (0.25 + 0.75 * _hG * _hG);
-      }
-      #endif
-    }
-    vFallWorld = f.xyz;
     vFallY = f.y;
     mvPosition = viewMatrix * f;
     gl_Position = projectionMatrix * mvPosition;
@@ -122,8 +97,6 @@ varying float vFallCut;
 varying float vFallTop;
 varying float vFallFloor;
 varying float vFallCrumble;
-varying vec3 vFallWorld;
-varying float vFallFfd;
 uniform vec3 uFracture;
 `;
 
@@ -137,10 +110,7 @@ const FALL_FRAG = `
   float fLower = mod(vFallEdges, 512.0);
   float fLo = fallEdge(vFallCut, fLower);
   float fHi = fallEdge(vFallTop, floor(vFallEdges / 512.0));
-  if ((fLower > 0.5 ? vFallOrigY <= fLo : vFallOrigY < fLo) || vFallOrigY > fHi || vFallY < vFallFloor) discard;
-  #ifdef HAS_VOID_SINK
-  if (inVoidDome(vFallWorld) || outOfSlab(vFallWorld)) discard;
-  #endif`;
+  if ((fLower > 0.5 ? vFallOrigY <= fLo : vFallOrigY < fLo) || vFallOrigY > fHi || vFallY < vFallFloor) discard;`;
 const CAP_FRAG = `
   if (vFallOrigY > fallEdge(vFallCut, mod(vFallEdges, 512.0))) discard;`;
 const addEdgeFragment = fragment => (fragment.includes('float fractureLift(') ? '' : FRACTURE_EDGE_GLSL) + EDGE_FRAG;
@@ -148,9 +118,8 @@ const addEdgeFragment = fragment => (fragment.includes('float fractureLift(') ? 
 const FALL_SHADE = `
   // Inside faces read as broken section; the fresh face near the cut is dark.
   if (!gl_FrontFacing) outgoingLight = uFracture * (0.55 + 0.45 * fallFacingUp());
-  outgoingLight *= 1.0 - 0.55 * (1.0 - smoothstep(0.0, 1.4, vFallOrigY - vFallCut)) * (1.0 - vFallFfd * 0.85);
-  // Preserve authentic facade colors/textures during FFD singularity absorption (skip grey meteor-dust wash!)
-  outgoingLight = mix(outgoingLight, vec3(dot(outgoingLight, vec3(0.33))) * vec3(1.05, 0.98, 0.9), 0.55 * vFallCrumble * (1.0 - vFallFfd));
+  outgoingLight *= 1.0 - 0.55 * (1.0 - smoothstep(0.0, 1.4, vFallOrigY - vFallCut));
+  outgoingLight = mix(outgoingLight, vec3(dot(outgoingLight, vec3(0.33))) * vec3(1.05, 0.98, 0.9), 0.55 * vFallCrumble);
   #include <opaque_fragment>`;
 const CAP_SHADE = `
   outgoingLight = uFracture * (0.62 + 0.38 * fallFacingUp());
@@ -163,7 +132,7 @@ float fallFacingUp() {
 }`;
 const FACING_FLAT = 'float fallFacingUp() { return 1.0; }';
 
-// The shared table: TEXELS RGBA32F texels per row (pose columns 0..3, info 4, span 5, FFD origin/axis 6..7, FFD P0..P3 8..11).
+// The shared table: TEXELS RGBA32F texels per row (pose columns, info, span).
 export function fallTable() {
   const data = new Float32Array(ROWS * TEXELS * 4);
   const texture = new DataTexture(data, TEXELS, ROWS, RGBAFormat, FloatType);
@@ -184,12 +153,7 @@ export function ghostMaterial(source, mode = 'fall', crater = null, table = null
   // emission, weathering) so it falls as the same building; DISASTER_GHOST
   // switches off the crater and fracture discards that would erase it.
   const m = mode === 'cap' ? new MeshStandardMaterial({ roughness: 1, metalness: 0 }) : source.clone();
-  if (mode !== 'cap') {
-    m.defines = { ...(source.defines || {}), DISASTER_GHOST: '' };
-    // Reclaim texture units on cloned PBR city batches so adding uFallBodies stays within the 16-unit WebGL2 cap.
-    m.aoMap = null;
-    m.lightMap = null;
-  }
+  if (mode !== 'cap') m.defines = { ...(source.defines || {}), DISASTER_GHOST: '' };
   m.side = mode === 'cap' ? BackSide : DoubleSide;
   m.flatShading = true;
   m.transparent = false;
@@ -206,7 +170,6 @@ export function ghostMaterial(source, mode = 'fall', crater = null, table = null
     if (mode !== 'cap' && typeof source.onBeforeCompile === 'function') source.onBeforeCompile.call(source, sh);
     Object.assign(sh.uniforms, uniforms);
     if (mode === 'cap' && crater) Object.assign(sh.uniforms, crater);
-    if (crater && mode !== 'cap') Object.assign(sh.uniforms, crater);
     if (!sh.vertexShader.includes('#include <project_vertex>') || !sh.fragmentShader.includes('#include <opaque_fragment>')) {
       // Unknown shader: draw nothing rather than the whole batch unfiltered.
       sh.vertexShader = sh.vertexShader.replace(/void\s+main\s*\(\s*\)\s*\{/, '$& gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return;');
@@ -218,13 +181,11 @@ export function ghostMaterial(source, mode = 'fall', crater = null, table = null
     // streaming-rise field. Both passes project the exact same body pose.
     const needsMotion = mode === 'cap' && crater && !sh.vertexShader.includes('vec3 quakeOffset(');
     if (needsMotion) Object.assign(sh.uniforms,crater);
-    const addVoidV = crater && !sh.vertexShader.includes('vec3 voidSuctionOffset(');
-    const addVoidF = crater && !sh.fragmentShader.includes('bool inVoidDome(');
-    sh.vertexShader = (crater ? '#define HAS_VOID_SINK\n' : '') + attrs + VERT_HEAD + (needsMotion ? QUAKE_GLSL : '') + (addVoidV ? VOID_SINK_VERT_GLSL : '') +
+    sh.vertexShader = attrs + VERT_HEAD + (needsMotion ? QUAKE_GLSL : '') +
       sh.vertexShader.replace('#include <project_vertex>', needsMotion ? quakeBody : VERT_BODY);
     const lit = sh.fragmentShader.includes('vViewPosition');
     const edge = addEdgeFragment(sh.fragmentShader);
-    sh.fragmentShader = (crater ? '#define HAS_VOID_SINK\n' : '') + FRAG_HEAD + (addVoidF ? VOID_SINK_FRAG_GLSL : '') + sh.fragmentShader
+    sh.fragmentShader = FRAG_HEAD + sh.fragmentShader
       .replace(/void\s+main\s*\(\s*\)\s*\{/, `${edge}\n${lit ? FACING_LIT : FACING_FLAT}\n$&${mode === 'cap' ? CAP_FRAG : FALL_FRAG}`)
       .replace('#include <opaque_fragment>', mode === 'cap' ? CAP_SHADE : FALL_SHADE);
     if (mode === 'cap') {
@@ -330,9 +291,7 @@ export function createGhostFalls(ctx) {
   const ghosts = new Map();
   // source batch -> Set of fids it holds; absent means not probed yet.
   const holds = new Map();
-  let probeKit = null, probing = 0, subdivActive = 0, subdivVerts = 0;
-  const maxSubdiv = ctx.CFG?.mobileLite ? 20 : 64;
-  const maxSubdivVerts = ctx.CFG?.mobileLite ? 60000 : 280000;
+  let probeKit = null, probing = 0;
   const sphere = new Sphere();
 
   function overlaps(o, entity) {
@@ -359,7 +318,7 @@ export function createGhostFalls(ctx) {
     if (!table) { table = fallTable(); scope.trackTexture(table.texture); }
     const made = srcMats.map(m => ghostMaterial(m, key, craterUniforms(ctx), table));
     for (const { material } of made) scope.trackMaterial(material);
-    const geometry = wrap(source, key === 'cap' ? 2 : 680);
+    const geometry = wrap(source, key === 'cap' ? 2 : 240);
     const material = Array.isArray(source.material) ? made.map(x => x.material) : made[0].material;
     const mesh = source.isInstancedMesh
       ? new InstancedMesh(geometry, material, source.count)
@@ -374,12 +333,11 @@ export function createGhostFalls(ctx) {
       const depth = mesh.customDepthMaterial = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
       depth.customProgramCacheKey = () => 'disaster-ghost-depth';
       depth.onBeforeCompile = sh => {
-        Object.assign(sh.uniforms, made[0].uniforms, craterUniforms(ctx));
-        sh.vertexShader = '#define HAS_VOID_SINK\nattribute vec4 aMeta; attribute vec3 aDamageId;\n' + VERT_HEAD + VOID_SINK_VERT_GLSL +
+        Object.assign(sh.uniforms, made[0].uniforms);
+        sh.vertexShader = 'attribute vec4 aMeta; attribute vec3 aDamageId;\n' + VERT_HEAD +
           sh.vertexShader.replace('#include <project_vertex>', VERT_BODY);
         const edge = addEdgeFragment(sh.fragmentShader);
-        sh.fragmentShader = '#define HAS_VOID_SINK\n' + FRAG_HEAD + VOID_SINK_FRAG_GLSL +
-          sh.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, edge + '\n$&' + FALL_FRAG);
+        sh.fragmentShader = FRAG_HEAD + sh.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, edge + '\n$&' + FALL_FRAG);
       };
     }
     mesh.layers.mask = source.layers.mask;
@@ -407,11 +365,7 @@ export function createGhostFalls(ctx) {
     scan();
     for (let k = 0; k < entities.length; k += PROBE_ROWS) {
       const chunk = entities.slice(k, k + PROBE_ROWS).filter(e => Number.isInteger(e.fid) && e.fid >= 0);
-      const columns = candidates.filter(o => {
-        if (!o.parent || o.isInstancedMesh || !resident(o) || !chunk.some(e => overlaps(o, e))) return false;
-        const set = holds.get(o);
-        return !set || chunk.some(e => !set.has(e.fid) && !set.has(-1 - e.fid));
-      });
+      const columns = candidates.filter(o => o.parent && !o.isInstancedMesh && resident(o) && chunk.some(e => overlaps(o, e)));
       if (!chunk.length || !columns.length) continue;
       run(renderer, chunk, columns.slice(0, 4096));
     }
@@ -515,93 +469,11 @@ export function createGhostFalls(ctx) {
     if (!g.bodies.length) release(g); else write(g);
   }
 
-  function createSubdivMesh(source, body, subGeo) {
-    scope ??= ctx.resources.createScope('disaster-ghost-fall');
-    if (!table) { table = fallTable(); scope.trackTexture(table.texture); }
-    const srcMats = Array.isArray(source.material) ? source.material : [source.material];
-    const made = srcMats.map(m => ghostMaterial(m, 'fall', craterUniforms(ctx), table));
-    for (const { uniforms: u } of made) {
-      u.uFallCount.value = 1;
-      u.uFallKeys.value.fill(1e9);
-      u.uFallKeys.value[0] = body.fid + 1;
-      u.uFallRows.value[0] = body.row;
-    }
-    const material = Array.isArray(source.material) ? made.map(x => x.material) : made[0].material;
-    const mesh = new Mesh(subGeo, material);
-    mesh.name = 'disaster-ghost-ffd';
-    mesh.matrixAutoUpdate = false;
-    mesh.matrix.copy(source.matrixWorld);
-    mesh.matrixWorld.copy(source.matrixWorld);
-    mesh.layers.mask = source.layers.mask;
-    mesh.renderOrder = source.renderOrder;
-    mesh.castShadow = mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    const depth = mesh.customDepthMaterial = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
-    depth.customProgramCacheKey = () => 'disaster-ghost-depth';
-    depth.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, made[0].uniforms, craterUniforms(ctx));
-      sh.vertexShader = '#define HAS_VOID_SINK\nattribute vec4 aMeta; attribute vec3 aDamageId;\n' + VERT_HEAD + VOID_SINK_VERT_GLSL +
-        sh.vertexShader.replace('#include <project_vertex>', VERT_BODY);
-      const edge = addEdgeFragment(sh.fragmentShader);
-      sh.fragmentShader = '#define HAS_VOID_SINK\n' + FRAG_HEAD + VOID_SINK_FRAG_GLSL +
-        sh.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, edge + '\n$&' + FALL_FRAG);
-    };
-    mesh.userData.dyn = mesh.userData.noCold = mesh.userData.noSplit = mesh.userData.disasterGhost = true;
-    ctx.scene.add(mesh);
-    const entry = { source, sourceGeometry: source.geometry, mesh, geo: subGeo, made, verts: subGeo.attributes.position?.count || 0 };
-    ctx.shadowRegistry?.trackDynamic?.(mesh, { trackCleanup(fn) { entry.untrack = fn; } });
-    subdivActive++;
-    subdivVerts += entry.verts;
-    return entry;
-  }
-
-  function freeSubEntry(s) {
-    s.untrack?.();
-    s.mesh.customDepthMaterial?.dispose();
-    s.mesh.removeFromParent();
-    for (const { material } of s.made) material.dispose();
-    s.geo.dispose();
-    subdivActive = Math.max(0, subdivActive - 1);
-    subdivVerts = Math.max(0, subdivVerts - (s.verts || 0));
-  }
-
-  function freeSubdivMeshes(body) {
-    if (!body.subMeshes?.length) return;
-    for (const s of body.subMeshes) freeSubEntry(s);
-    body.subMeshes.length = 0;
-  }
-
-  function refreshSubEntry(s) {
-    const src = s.source;
-    const visible = resident(src) && inScene(src, ctx.scene, true);
-    const changed = s.mesh.visible !== visible;
-    s.mesh.visible = visible;
-    if (!visible) return changed;
-    s.mesh.layers.mask = src.layers.mask;
-    s.mesh.matrix.copy(src.matrixWorld);
-    s.mesh.matrixWorld.copy(src.matrixWorld);
-    return changed;
-  }
-
   function bind(body, entity, key) {
     const list = body[key === 'cap' ? 'caps' : 'ghosts'] ?? [];
     const have = new Set(list.map(g => g.source));
-    if (body.subMeshes) for (const s of body.subMeshes) have.add(s.source);
-    const maxEdge = Math.max(3.8, Math.min(9.0, Math.max(body.L || 12, body.w || 10) / 5));
     for (const o of candidates) {
       if (have.has(o) || !inScene(o, ctx.scene) || !overlaps(o, entity) || absent(o, entity.fid)) continue;
-      // One-shot localized edge subdivision for sparse FFD-advected buildings (0 per-frame copies; skips CPU-evicted buffers!)
-      if (key === 'fall' && body.ffd && !o.isInstancedMesh && subdivActive < maxSubdiv && subdivVerts < maxSubdivVerts) {
-        const posA = o.geometry?.attributes?.position;
-        const hasPosCpu = !!(posA && (posA.isInterleavedBufferAttribute ? posA.data?.array?.length > 0 : posA.array?.length > 0));
-        if (hasPosCpu) {
-          const subGeo = buildSubdividedOwnerGeometry(o.geometry, body.fid, maxEdge, 1600);
-          if (subGeo) {
-            (body.subMeshes ??= []).push(createSubdivMesh(o, body, subGeo));
-            continue;
-          }
-        }
-      }
       const g = ghostFor(o, key, body.fid);
       g.bodies.push(body);
       list.push(g);
@@ -632,20 +504,6 @@ export function createGhostFalls(ctx) {
         release(g);
       }
     }
-    for (const b of live) {
-      if (!b.subMeshes?.length) continue;
-      for (let i = b.subMeshes.length - 1; i >= 0; i--) {
-        const s = b.subMeshes[i];
-        if (inScene(s.source, ctx.scene) && s.sourceGeometry === s.source.geometry) {
-          changed = refreshSubEntry(s) || changed;
-          continue;
-        }
-        worldChanged = changed = true;
-        holds.delete(s.source);
-        freeSubEntry(s);
-        b.subMeshes.splice(i, 1);
-      }
-    }
     if (!worldChanged && !syncPending && !changed) return false;
     if (worldChanged || changed) {
       candidates = null;
@@ -674,7 +532,7 @@ export function createGhostFalls(ctx) {
       if (body.row < 0) { body.row = undefined; return false; }
     }
     const list = bind(body, entity, key);
-    if (!list.length && !(key === 'fall' && body.subMeshes?.length)) {
+    if (!list.length) {
       body[key === 'cap' ? 'caps' : 'ghosts'] = null;
       if (!live.has(body)) { freeRows.push(body.row); body.row = undefined; }
       return false;
@@ -712,28 +570,12 @@ export function createGhostFalls(ctx) {
     d[o + 20] = hi ? quantizeCut(b.top) : b.top ?? 1e6;
     d[o + 21] = (b.dx ?? 0) * (b.spread ?? 1); d[o + 22] = (b.dz ?? 0) * (b.spread ?? 1);
     d[o + 23] = lo + hi * 512;
-    const ffd = b.ffd;
-    if (ffd && ffd.blend > 0.001) {
-      d[o + 24] = ffd.origin[0]; d[o + 25] = ffd.origin[1]; d[o + 26] = ffd.origin[2]; d[o + 27] = ffd.invSpan;
-      d[o + 28] = ffd.axis[0]; d[o + 29] = ffd.axis[1]; d[o + 30] = ffd.axis[2]; d[o + 31] = ffd.blend;
-      for (let k = 0; k < 4; k++) {
-        const p = ffd.pts[k], pk = o + 32 + k * 4;
-        d[pk] = p.x; d[pk + 1] = p.y; d[pk + 2] = p.z; d[pk + 3] = p.scale;
-      }
-    } else {
-      d[o + 27] = 0; d[o + 31] = 0;
-    }
   }
 
   // Poses change every frame: one small table upload, not a uniform write
   // per pass. Pass membership changes only on attach/detach.
   function update() {
-    for (const b of live) {
-      pack(b);
-      if (b.subMeshes?.length) {
-        for (const s of b.subMeshes) refreshSubEntry(s);
-      }
-    }
+    for (const b of live) pack(b);
     if (table && live.size) table.texture.needsUpdate = true;
     // Membership and visibility are resolved together after the streamers.
     // Headless simulation and isolated views can still request an explicit rescan.
@@ -756,7 +598,6 @@ export function createGhostFalls(ctx) {
     const key = mode === 'cap' ? 'caps' : 'ghosts';
     for (const g of body[key] || []) unbind(g, body);
     body[key] = null;
-    if (mode !== 'cap') freeSubdivMeshes(body);
     const modes = bindings.get(body);
     modes?.delete(mode === 'cap' ? 'cap' : 'fall');
     if (!modes?.size) bindings.delete(body);
@@ -766,9 +607,7 @@ export function createGhostFalls(ctx) {
   function reset() {
     for (const byMode of [...ghosts.values()]) for (const g of [...byMode.fall, ...byMode.cap]) release(g);
     ghosts.clear();
-    for (const b of live) { freeSubdivMeshes(b); b.row = undefined; b.ghosts = b.caps = null; }
-    subdivActive = 0;
-    subdivVerts = 0;
+    for (const b of live) { b.row = undefined; b.ghosts = b.caps = null; }
     live.clear(); bindings.clear();
     if (ctx.syncDisasterGhostSources === syncBindings) ctx.syncDisasterGhostSources = undefined;
     ++generation; syncPending = false;
@@ -787,13 +626,9 @@ export function createGhostFalls(ctx) {
       for (const g of byMode.fall) { fall++; vertices += g.source.geometry.attributes.position?.count || 0; }
       for (const g of byMode.cap) { cap++; vertices += g.source.geometry.attributes.position?.count || 0; }
     }
-    let subVerts = 0;
-    for (const b of live) if (b.subMeshes) for (const s of b.subMeshes) subVerts += s.geo.attributes.position?.count || 0;
-    return { ghostBatches: fall, capBatches: cap, ghostVertices: vertices + subVerts };
+    return { ghostBatches: fall, capBatches: cap, ghostVertices: vertices };
   }
   // New strikes may land on batches streamed in since the last scan.
   const rescan = () => { candidates = null; holds.clear(); ++generation; syncPending = true; };
-  const hasCandidates = () => !!candidates;
-  const packOne = b => { pack(b); if (table && b?.row >= 0) table.texture.needsUpdate = true; };
-  return { attach, update, pack: packOne, detach, reset, rescan, hasCandidates, probe, stats, syncBindings, probing: () => probing };
+  return { attach, update, detach, reset, rescan, probe, stats, syncBindings, probing: () => probing };
 }

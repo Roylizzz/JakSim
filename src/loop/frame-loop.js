@@ -1537,7 +1537,7 @@ function tickBody(rafNow) {
       taa.out.uniforms.uK.value = 0.0; JIT.yaw = CAM.cur.yaw; JIT.vpPrev.copy(JIT.vp); JIT.had = true;
       const settleK = 1.0 - THREE.MathUtils.smoothstep(JIT.stillF, 3, 10);
       const k = (JIT.k++ % 8) + 1;
-      const jScale = (CFG.projectionJitter && CFG.msaa < 2) ? ((0.64 - 0.14 * zVelK) * settleK) : 0.0;
+      const jScale = CFG.msaa >= 2 ? 0.0 : ((0.64 - 0.14 * zVelK) * settleK);
       const jx = (halton(k, 2) - 0.5) * jScale, jy = (halton(k, 3) - 0.5) * jScale, e = ctx.state.cam.projectionMatrix.elements;
       renderer.getDrawingBufferSize(_drawBufSz);
       const jw = Number.isFinite(_drawBufSz.x) && _drawBufSz.x > 0 ? _drawBufSz.x : vpW;
@@ -1620,13 +1620,13 @@ function tickBody(rafNow) {
   const _frameMs = ctx.state.__warming ? 0 : cadence.record(_submittedAt);
   if (_frameMs > 0) {
     const _curFps = Math.round(1000 / _frameMs);
-    if ($('#fps')) $('#fps').textContent = _curFps; /* fps nyata dari performance.now; dt simulasi di-clamp */ if ($('#sv')) $('#sv').textContent = nv.toLocaleString('id-ID'); const _rtS = ctx.getRtSummary ? ctx.getRtSummary() : null; const _bS = ctx.mobileBldgStreamer?.getStats?.() || null; const _heapMB = performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null; document.documentElement.dataset.perf = JSON.stringify({ fps: _curFps, frameMs: +_frameMs.toFixed(1), cpuMs: +AQ.cpuMs.toFixed(1), gpuMs: +AQ.gpuMs.toFixed(1), shadowMs: +AQ.shadowGpuMs.toFixed(1), postMs: +AQ.postGpuMs.toFixed(1), aqLvl: AQ.lvl, cpuLvl: AQ.cpuLvl, dpr: CFG.dpr, mobileLite: !!CFG.mobileLite, mobileUltra: !!CFG.mobileUltra, mobileShader: !!CFG.mobileShader, revZ: !!REV_Z, rtCount: _rtS?.rtCount ?? null, rtMB: _rtS?.totalRtMB ?? null, bldgStream: _bS, heapMB: _heapMB, calls: ctx.renderPass?.lastCalls ?? renderer.info.render.calls, tris: ctx.renderPass?.lastTris ?? renderer.info.render.triangles, tex: renderer.info.memory.textures, geo: renderer.info.memory.geometries, progs: renderer.info.programs?.length || 0, veh: nv, stage1Trees: window.__stage1TreesFlushed || null, hydratedMs: window.__bootProfile?.hydratedMs || null, totalMs: window.__bootProfile?.totalMs || null });
+    if ($('#fps')) $('#fps').textContent = _curFps; /* fps nyata dari performance.now; dt simulasi di-clamp */ if ($('#sv')) $('#sv').textContent = nv.toLocaleString('es-ES'); const _rtS = ctx.getRtSummary ? ctx.getRtSummary() : null; const _bS = ctx.mobileBldgStreamer?.getStats?.() || null; const _heapMB = performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null; document.documentElement.dataset.perf = JSON.stringify({ fps: _curFps, frameMs: +_frameMs.toFixed(1), cpuMs: +AQ.cpuMs.toFixed(1), gpuMs: +AQ.gpuMs.toFixed(1), shadowMs: +AQ.shadowGpuMs.toFixed(1), postMs: +AQ.postGpuMs.toFixed(1), aqLvl: AQ.lvl, cpuLvl: AQ.cpuLvl, dpr: CFG.dpr, mobileLite: !!CFG.mobileLite, mobileUltra: !!CFG.mobileUltra, mobileShader: !!CFG.mobileShader, revZ: !!REV_Z, rtCount: _rtS?.rtCount ?? null, rtMB: _rtS?.totalRtMB ?? null, bldgStream: _bS, heapMB: _heapMB, calls: ctx.renderPass?.lastCalls ?? renderer.info.render.calls, tris: ctx.renderPass?.lastTris ?? renderer.info.render.triangles, tex: renderer.info.memory.textures, geo: renderer.info.memory.geometries, progs: renderer.info.programs?.length || 0, veh: nv, stage1Trees: window.__stage1TreesFlushed || null, hydratedMs: window.__bootProfile?.hydratedMs || null, totalMs: window.__bootProfile?.totalMs || null });
   }
 }
 
 const __fl0 = performance.now();
 ctx.state.__warming = false; let __liveF = 0;
-loaderSet('Menyiapkan pencahayaan, atmosfer & bayangan…', 0.94); await tick0();
+loaderSet('Preparando iluminación, atmósfera y sombras…', 0.94); await tick0();
 if (/gray/.test(location.search)) toggleGray(true);
 /* Lazy Architectural Inspection Modes (`?archDebug=clay|wire|mat|xray|normals|section|audit`
    or `window.__setArchDebugMode(mode, opts)`): zero code parsed on normal boot. */
@@ -1846,7 +1846,7 @@ try {
     updateTreeLOD(true);
     freezeStaticMatrices();
 
-    lp?.beginStage('gpu_shader_compile', 'Menyiapkan shader GPU…');
+    lp?.beginStage('gpu_shader_compile', 'Preparando shaders GPU…');
 
     if (renderer.compileAsync) {
       if (!_compileObjs) {
@@ -1898,8 +1898,8 @@ try {
         _compileCursor = end;
         __preCompiled = _compileCursor;
         const frac = objs.length > 0 ? (_compileCursor / objs.length) : 1;
-        if (lp) lp.updateStage('gpu_shader_compile', frac, `Menyiapkan shader… ${__preCompiled}/${objs.length}`);
-        else loaderSet(`Menyiapkan shader… ${__preCompiled}/${objs.length}`, 0.95 + 0.02 * frac, { direct: true });
+        if (lp) lp.updateStage('gpu_shader_compile', frac, `Preparando shaders… ${__preCompiled}/${objs.length}`);
+        else loaderSet(`Preparando shaders… ${__preCompiled}/${objs.length}`, 0.95 + 0.02 * frac, { direct: true });
       }
 
       if (_compilePsPack) { _compilePsPack.dispose(); _compilePsPack = null; ctx._placeStreamerPrecompileFactory = null; }
@@ -1910,8 +1910,8 @@ try {
       return 'paused_hidden';
     }
 
-    lp?.completeStage('gpu_shader_compile', 'Menyiapkan frame pertama…');
-    lp?.beginStage('gpu_first_frame', 'Menyiapkan frame pertama…');
+    lp?.completeStage('gpu_shader_compile', 'Preparando el primer fotograma…');
+    lp?.beginStage('gpu_first_frame', 'Preparando el primer fotograma…');
     await (lp ? lp.yieldTask() : tick0());
 
     window.__compileMs = Math.round(_compileAccumMs || (performance.now() - __wt0));
@@ -1948,14 +1948,14 @@ try {
       programsBeforeTick: __progsBeforeTick, programsAfterTick: renderer.info.programs ? renderer.info.programs.length : 0,
       lateTypes: /[?&]e2e/.test(location.search) && renderer.info.programs ? renderer.info.programs.slice(__progsBeforeTick).map(p => `${p.name || '?'}${p.cacheKey ? '#' + String(p.cacheKey).length : ''}`) : undefined };
 
-    if (lp) lp.updateStage('gpu_first_frame', 0.65, 'Menyiapkan tampilan…');
-    else loaderSet('Menyiapkan tampilan…', 0.99, { direct: true });
+    if (lp) lp.updateStage('gpu_first_frame', 0.65, 'Preparando la vista…');
+    else loaderSet('Preparando la vista…', 0.99, { direct: true });
     if (document.fonts && document.fonts.ready) { try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 120))]); } catch (e) {} }
     await (lp ? lp.yieldTask() : tick0());
 
     _gpuActivated = true;
-    if (lp) lp.completeStage('gpu_first_frame', 'Siap');
-    loaderSet('Siap', 1, { direct: true });
+    if (lp) lp.completeStage('gpu_first_frame', 'Listo');
+    loaderSet('Listo', 1, { direct: true });
 
     const resumedFromBg = !!(lp?.gpuDeferredWhileHidden || lp?.bgTransitions > 0);
     // Start live render loop and run brief foreground reveal calibration without ever blocking on hidden rAF!

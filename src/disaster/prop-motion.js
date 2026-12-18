@@ -37,12 +37,8 @@ export function installPropMotion(ctx, shader) {
     .replace('#include <project_vertex>', `
       #ifndef USE_INSTANCING
         if (aPropFall.w < -99999.) {
-          if (aPropFall.y <= -900.0) {
-            transformed = vec3(0.0);
-          } else {
-            vec3 origin = aStrAnchor.xyz * vec3(.25,.05,.25);
-            transformed = origin + spinProp(transformed-origin) + aPropFall.xyz;
-          }
+          vec3 origin = aStrAnchor.xyz * vec3(.25,.05,.25);
+          transformed = origin + spinProp(transformed-origin) + aPropFall.xyz;
         } else if (dot(aPropFall.xy,aPropFall.xy) > .0001) {
           vec3 pivot = aStrAnchor.xyz * vec3(.25,.05,.25);
           float progress = fallProgress();

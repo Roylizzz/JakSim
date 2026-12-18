@@ -49,7 +49,7 @@ const FISSURES = {
 };
 
 // Parameter range [t0, t1] of a->b inside the rectangle, or null.
-export function clipLine(ax, az, bx, bz, b) {
+function clipLine(ax, az, bx, bz, b) {
   let t0 = 0, t1 = 1;
   const dx = bx - ax, dz = bz - az;
   for (const [p, q] of [[-dx, ax - b.x0], [dx, b.x1 - ax], [-dz, az - b.z0], [dz, b.z1 - az]]) {
@@ -222,21 +222,9 @@ export function buildRifts(q, { bounds, cells, field }) {
   return segs;
 }
 
-export function packRifts(segs, out, boxOut = null) {
+export function packRifts(segs, out) {
   out.fill(0);
-  let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
-  for (let i = 0; i < segs.length; i++) {
-    const s = segs[i];
-    out.set([s.ax, s.az, s.bx, s.bz, s.taper ? -s.hw : s.hw, s.depth, s.tA, s.tB], i * 8);
-    if (boxOut) {
-      const pad = Math.min(Math.abs(s.hw) * 2.4, 14) + Math.abs(s.hw) * 1.7 + 38;
-      x0 = Math.min(x0, s.ax - pad, s.bx - pad);
-      z0 = Math.min(z0, s.az - pad, s.bz - pad);
-      x1 = Math.max(x1, s.ax + pad, s.bx + pad);
-      z1 = Math.max(z1, s.az + pad, s.bz + pad);
-    }
-  }
-  if (boxOut) { boxOut[0] = x0; boxOut[1] = z0; boxOut[2] = x1; boxOut[3] = z1; }
+  segs.forEach((s, i) => out.set([s.ax, s.az, s.bx, s.bz, s.taper ? -s.hw : s.hw, s.depth, s.tA, s.tB], i * 8));
 }
 
 // Mirrors qkRiftGap in crater-shader.js. t: seconds since the main shock
@@ -276,24 +264,16 @@ const COLS = LATS.length;
 
 export function createRiftMesh(ctx, scope, segs) {
   if (!segs.length) return null;
-  const rift = [], elevs = [], idx = [];
-  const baseYAt = ctx.terrain?.getBaseY ? (x, z) => ctx.terrain.getBaseY(x, z) : () => 0;
+  const rift = [], idx = [];
   let base = 0;
   segs.forEach((s, i) => {
-    const dx = s.bx - s.ax, dz = s.bz - s.az;
-    const L = Math.max(1, Math.hypot(dx, dz));
-    const ux = dx / L, uz = dz / L;
+    const L = Math.hypot(s.bx - s.ax, s.bz - s.az);
     // Minimal end cap miter (<= 1.5m) instead of full hw overlap prevents coplanar self-z-fighting at chained bends!
     const e = s.taper ? Math.min(0.06, s.hw / L) : Math.min(0.018, 1.6 / Math.max(1, L));
     const rows = Math.max(4, Math.ceil(L * (1 + 2 * e) / 2.2));
     for (let r = 0; r <= rows; r++) {
       const u = -e + (1 + 2 * e) * r / rows;
-      const along = u * L;
-      const rowElev = baseYAt(s.ax + ux * along, s.az + uz * along);
-      for (let c = 0; c < COLS; c++) {
-        rift.push(i, u, LATS[c], LEVELS[c]);
-        elevs.push(rowElev);
-      }
+      for (let c = 0; c < COLS; c++) rift.push(i, u, LATS[c], LEVELS[c]);
       if (r) for (let c = 0; c < COLS - 1; c++) {
         const a = base + (r - 1) * COLS + c, b = base + r * COLS + c;
         idx.push(a, b, a + 1, a + 1, b, b + 1);
@@ -304,12 +284,11 @@ export function createRiftMesh(ctx, scope, segs) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(rift.length / 4 * 3), 3));
   g.setAttribute('aRift', new THREE.Float32BufferAttribute(rift, 4));
-  g.setAttribute('aRiftElev', new THREE.Float32BufferAttribute(elevs, 1));
   g.setIndex(idx);
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .94, metalness: 0, side: THREE.DoubleSide, flatShading: true });
   mat.onBeforeCompile = sh => {
     installCraterShader(ctx, sh);
-    sh.vertexShader = '#define QUAKE_RIFT_WALL\nattribute vec4 aRift;\nattribute float aRiftElev;\nvarying vec3 vRift;\nvarying vec3 vWPos2;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.vertexShader = '#define QUAKE_RIFT_WALL\nattribute vec4 aRift;\nvarying vec3 vRift;\nvarying vec3 vWPos2;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       {
         int ri = int(aRift.x + .5);
         vec4 A = uQkRift[2 * ri], B = uQkRift[2 * ri + 1];
@@ -332,7 +311,7 @@ export function createRiftMesh(ctx, scope, segs) {
         float slabN = abs(fract(along * 0.165 - kSeg * 0.8 + side * 0.27) - 0.5) * 2.0;
         float latEff = aRift.w > 2.5 && aRift.w < 3.5 ? mix(lat, lat * (0.76 + 0.34 * rockN), 0.75) : lat;
         vec2 xz = A.xy + dir * along + nrm * (sway + side * hw * latEff);
-        float elev = uQk.w > 0.5 ? texture2D(uQkTex, clamp((xz - uQkBox.xy) * uQkBox.zw, 0.0, 1.0)).a : aRiftElev;
+        float elev = texture2D(uQkTex, clamp((xz - uQkBox.xy) * uQkBox.zw, 0.0, 1.0)).a;
         // Deterministic per-segment micro-offset (4mm) prevents coplanar z-fighting at segment joints.
         float segBias = float(ri) * 0.004;
         float lipH = (0.34 + 0.22 * slabN) * min(hw0 * 0.55, 3.6) * open * taper;

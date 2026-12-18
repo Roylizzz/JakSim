@@ -92,7 +92,7 @@ export function construction(entity, height) {
 const CORE = 16;
 function foundationLoss(box, hit, event) {
   const { rings } = hit.entity;
-  const radius = event.water ? 0 : (event.crater || 0) * (event.implode ? 1.28 : 0.84);
+  const radius = event.water ? 0 : (event.crater || 0) * 0.84;
   if (hit.distance > radius) return 0;
   function undermined(u, v) {
     // Never put bearing points inside an atrium or outside a re-entrant wing.
@@ -163,8 +163,7 @@ const resistance = { concrete: 1.08, steel: 0.9, masonry: 0.81, timber: 0.66 };
 export function solve(sim, e, hit, old, gain = 1) {
   const { entity, distance, direct, dx, dz, tx, tz } = hit;
   const pressure = sim.pressure(e, distance ? hit.x : e.x, distance ? hit.z : e.z) * gain;
-  const implodeRift = !!(e.implode && !e.emergenceOnly);
-  if (pressure < 0.07 && !direct && !(implodeRift && distance <= (e.reach || 0))) return null;
+  if (pressure < 0.07 && !direct) return null;
   const height = entity.y1 - entity.y0;
   const profile = construction(entity, height);
   const box = computeWallAlignedOBB(entity.rings[0]);
@@ -174,42 +173,6 @@ export function solve(sim, e, hit, old, gain = 1) {
     profile.floors = Math.max(1, Math.round(height / arch.pitch));
   }
   const seed = hash(`${entity.id}:${e.seed}`);
-  if (implodeRift) {
-    // Dedicated Alien singularity extraction: pull above-ground structures into FFD without
-    // meteor/nuclear shielding, arch.resist, or persist=true topples, while preserving embedded
-    // monument/statue footings (arch.root / statue plinth) and arch.section so shafts shear off
-    // their anchored foundations instead of ripping the base slab out as one block.
-    const rdx = -dx, rdz = -dz;
-    const reach = Math.max(1, e.reach || 1);
-    const effPressure = Math.max(pressure, 0.35 + 0.65 * clamp(1 - distance / reach));
-    if (arch.ground) {
-      const final = distance <= reach * 0.55 ? 2 : 1;
-      return {
-        id: entity.id, fid: entity.fid, entity, seed, state: final, cutY: entity.y1,
-        pressure: effPressure, exposure: 1, shield: 1,
-        arch: { ...arch, persist: false, mode: 'implode' },
-        demand: Math.max(old?.demand || 0, effPressure),
-        graph: { masks: [], failedAt: -1, undermined: 0, baseLoad: effPressure },
-        ...profile, dx: rdx, dz: rdz, distance, time: sim.time,
-      };
-    }
-    const plinthFrac = arch.root > 0 ? arch.root : (arch.kind === 'statue' && arch.snap ? arch.snap[0] : 0);
-    const minCutY = plinthFrac > 0 ? entity.y0 + height * plinthFrac : entity.y0;
-    const fullPull = distance <= reach && (distance <= reach * 0.78 || height < 25 || (e.strength || 0) >= 1.1);
-    const rawCutY = fullPull ? entity.y0 : distance <= reach ? entity.y0 + height * 0.25 : entity.y1;
-    const cutY = Math.min(entity.y1, Math.max(minCutY, rawCutY));
-    const rooted = plinthFrac > 0 && cutY > entity.y0 + 0.01;
-    const final = cutY >= entity.y1 - 0.01 ? 2 : fullPull && !rooted ? 4 : 3;
-    const failedAt = final === 4 ? 0 : final === 3 ? Math.max(0, Math.floor((cutY - entity.y0) / Math.max(1, profile.pitch))) : -1;
-    return {
-      id: entity.id, fid: entity.fid, entity, seed, state: final, cutY,
-      pressure: effPressure, exposure: 1, shield: 1,
-      arch: { ...arch, persist: false, snap: null, root: arch.root || 0, section: arch.section || 0, hold: 0, mode: 'implode' },
-      demand: Math.max(old?.demand || 0, final >= 4 ? 1.2 : 0.85),
-      graph: { masks: [], failedAt, undermined: final === 4 ? 1 : 0, baseLoad: 1 },
-      ...profile, dx: rdx, dz: rdz, distance, time: sim.time,
-    };
-  }
   const random = rng(seed);
   const incidence = distance ? Math.abs(dx * tz - dz * tx) : 1;
   const wind = (dx * e.vx + dz * e.vz) / (Math.hypot(e.vx, e.vz) || 1);
@@ -270,16 +233,13 @@ export function solve(sim, e, hit, old, gain = 1) {
   // Only a surface burst digs, and only a footprint the bowl can swallow:
   // a strike high on a shaft, or a plaza wider than the crater, does not.
   const halfDiag = Math.hypot(entity.x1 - entity.x0, entity.z1 - entity.z0) / 2;
-  const effHalfDiag = entity.structuralHalfDiag > 0 ? entity.structuralHalfDiag : halfDiag;
-  const excavated = radius > 0 && (!e.secondary || (e.y ?? 0) <= entity.y0 + 2) && effHalfDiag < radius * .6
+  const excavated = radius > 0 && (e.y ?? 0) <= entity.y0 + 2 && halfDiag < radius * .6
     && Math.hypot(entity.x - e.x, entity.z - e.z) < radius * .9 && Number.isFinite(entity.x + entity.z);
-  const dirSign = e.implode ? -1 : 1;
-  const rdx = dx * dirSign, rdz = dz * dirSign;
   // Swallowed straight down with the ground: a foundation does not tip.
   if (excavated) return {
     id: entity.id, fid: entity.fid, entity, seed, state: 4, cutY: entity.y0, pressure, exposure, shield,
     arch: { ...arch, persist: false, mode: 'pancake', snap: null, section: 0 },
-    demand: Math.max(demand, 1), graph, ...profile, dx: rdx, dz: rdz, distance, time: sim.time, excavated: true,
+    demand: Math.max(demand, 1), graph, ...profile, dx, dz, distance, time: sim.time, excavated: true,
   };
   // A shaft's footing is a mass of embedded masonry: it never rotates. When
   // the base fails, the bending moment peaks at the root of the shaft (the
@@ -297,6 +257,6 @@ export function solve(sim, e, hit, old, gain = 1) {
   }
   return {
     id: entity.id, fid: entity.fid, entity, seed, state: final, cutY, pressure, exposure, shield, arch,
-    demand, graph, ...profile, dx: rdx, dz: rdz, distance, time: sim.time,
+    demand, graph, ...profile, dx, dz, distance, time: sim.time,
   };
 }

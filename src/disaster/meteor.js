@@ -2,8 +2,7 @@ import { hash, rng } from './random.js';
 
 export const STEP = 1 / 60;
 // power scales the impact energy (pressure, blast wind, heat, ejecta, shake);
-// fires scales the ignition rain (1 by default); sparks scales impact spark
-// count (4.45 default for kecil/besar, 5 for raksasa).
+// fires and sparks scale the ignition rain and spark count. All 1 by default.
 // Every launch rolls its own fragment count in [fragments, fragmentsMax] and
 // flight time in [flight, flightMax] from its seed (Alex, 2026-12-16: 3..8
 // fragments, 8..10.05 s for every size).
@@ -13,9 +12,9 @@ const ROLL = { fragments: 3, fragmentsMax: 8, flight: 8, flightMax: 10.05 };
 // Alex, 2026-12-16: 2.6 for 18.4 s on every size.
 const SHOCK = { shockBlur: 2.6, shockLife: 18.4 };
 export const PROFILE_DEFAULTS = Object.freeze({
-  kecil: Object.freeze({ radius: 8, crater: 19, depth: 6, reach: 105, speed: 76, ...ROLL, altitude: 1150, drag: .019, power: 1, fires: 1, sparks: 4.45, ...SHOCK }),
-  besar: Object.freeze({ radius: 14, crater: 49, depth: 15, reach: 260, speed: 119, ...ROLL, altitude: 1580, drag: .014, power: 1, fires: 1, sparks: 4.45, ...SHOCK }),
-  raksasa: Object.freeze({ radius: 31, crater: 102, depth: 33, reach: 540, speed: 158, ...ROLL, altitude: 2060, drag: .010, power: 1, fires: 1, sparks: 5, ...SHOCK }),
+  kecil: Object.freeze({ radius: 8, crater: 19, depth: 6, reach: 105, speed: 76, ...ROLL, altitude: 1150, drag: .019, power: 1, fires: 1, sparks: 1, ...SHOCK }),
+  besar: Object.freeze({ radius: 14, crater: 49, depth: 15, reach: 260, speed: 119, ...ROLL, altitude: 1580, drag: .014, power: 1, fires: 1, sparks: 1, ...SHOCK }),
+  raksasa: Object.freeze({ radius: 31, crater: 102, depth: 33, reach: 540, speed: 158, ...ROLL, altitude: 2060, drag: .010, power: 1, fires: 1, sparks: 1, ...SHOCK }),
 });
 // Flight time the entry heating was tuned for. A slower, longer flight from the
 // same altitude still glows, ablates and breaks up as that entry did.
@@ -105,7 +104,6 @@ export function meteorCap(p, now) {
 
 function split(p, s, now) {
   const seed = hash(`${p.seed}/${p.splitIndex}`);
-  const parentR = p.radius;
   const mass = p.mass * s.fraction;
   p.mass -= mass;
   p.radius = Math.cbrt(p.mass);
@@ -113,11 +111,9 @@ function split(p, s, now) {
   const ux = Math.cos(s.direction), uz = Math.sin(s.direction);
   const x = p.x + ux * (p.radius - radius), z = p.z + uz * (p.radius - radius);
   return { id: `${p.id}.${p.splitIndex}`, size: p.size, seed, x, y: p.y, z, px: x, py: p.y, pz: z,
-    parentX: p.x, parentY: p.y, parentZ: p.z, parentR,
     vx: p.vx + ux * s.kick, vy: p.vy + s.lift, vz: p.vz + uz * s.kick,
-    angle: p.angle, spin: (seed & 1 ? 1 : -1) * (3 + seed % 7), radius, bornR: radius, mass,
-    born: now, secondary: true, heat: p.heat, drag: .18 + .36 / radius, heatGain: p.heatGain,
-    colMass: 0, dark: false };
+    angle: p.angle, spin: (seed & 1 ? 1 : -1) * (3 + seed % 7), radius, mass,
+    born: now, secondary: true, heat: p.heat, drag: .15 + .24 / radius, heatGain: p.heatGain };
 }
 
 export function advance(sim, publish) {
@@ -128,31 +124,13 @@ export function advance(sim, publish) {
     const density = integrate(p);
     p.angle += p.spin * STEP;
     const speed2 = p.vx*p.vx + p.vy*p.vy + p.vz*p.vz;
-    if (p.secondary) {
-      // Scale-invariant Passey-Melosh column-mass ablation: small splinters decelerate and cool
-      // out of the ablation regime high up (burning out below 0.42 m or entering cold dark flight).
-      const dCol = density * Math.sqrt(speed2) * STEP;
-      p.colMass = (p.colMass ?? 0) + dCol;
-      const capCol = 104 * Math.pow(Math.max(.6, p.radius), .72);
-      const u = Math.max(0, Math.min(1, (p.colMass / capCol - .42) / .58));
-      const ablK = 1 - u * u * (3 - 2 * u);
-      const targetH = Math.min(1, Math.sqrt(density) * ablK * 2.15);
-      const rate = targetH < p.heat ? Math.min(1, Math.max(STEP * 3.8, dCol * .048)) : Math.min(1, STEP * 5);
-      p.heat += (targetH - p.heat) * rate;
-      if (!p.dark && p.heat < .14 && ablK < .15) p.dark = true;
-      if (p.dark) p.heat = Math.max(0, p.heat - STEP * 1.4);
-      else p.radius = Math.max(0, p.radius - dCol * p.heat * (.012 + .010 / Math.max(.7, p.radius)));
-    } else {
-      const flux = Math.sqrt(density) * (speed2 / 62500) ** 1.5 * (p.heatGain ?? 1);
-      p.heat += (Math.min(1, flux * 1.45) - p.heat) * STEP * 5;
-      p.radius = Math.max(0, p.radius - STEP * p.heat * .11);
-    }
+    const flux = Math.sqrt(density) * (speed2 / 62500) ** 1.5 * (p.heatGain ?? 1);
+    p.heat += (Math.min(1, flux * 1.45) - p.heat) * STEP * 5;
+    // A fragment ablates down to a dense core that still reaches the ground;
+    // removing it mid-air would end its wake in empty sky.
+    p.radius = Math.max(p.secondary ? .55 : 0, p.radius - STEP * p.heat * (p.secondary ? .39 : .11));
     p.mass = p.radius ** 3;
-    if (p.radius < .42 || age > 40) {
-      if (p.secondary && p.radius < .42) { p.burnout = true; sim.burnout?.(p); }
-      all.splice(i, 1);
-      continue;
-    }
+    if (p.radius < .42 || age > 40) { all.splice(i, 1); continue; }
     const hit = sim.sweep({ x: p.px, y: p.py, z: p.pz }, p, p.radius);
     if (!hit) {
       if (p.secondary) continue;

@@ -67,102 +67,6 @@ export function shakeAt(age, dist, e) {
   return { a: a * near, b: b * near, roll: roll * near, pitch: pitch * near };
 }
 
-export const TREMOR_SLOTS = 6;
-export const EXT_FLASH_SLOTS = 2;
-const TREMOR_KIND = { generic: 0, lightning: 1, footfall: 2, heave: 3, breach: 4, horn: 5, tremble: 6, impact: 2, rift: 3 };
-// [spike, tremble, roll, spikeRate] per kind: tremble is a tight ground buzz with near-zero spike or camera roll.
-const TREMOR_SHAPE = [
-  [.55, .75, .55, 7], [.28, .55, .04, 16], [.95, .7, .6, 6.5], [.12, .9, .14, 2.2], [.9, .85, 1.0, 4.5], [.08, 1.0, .3, 3], [.06, .95, .04, 10],
-];
-const TREMOR_CAP = .048, TREMOR_ROLL_CAP = 1.6 * Math.PI / 180;
-
-function hashUnit(seed, k) {
-  const s = Math.sin((seed % 100003) * 12.9898 + k * 78.233) * 43758.5453;
-  return s - Math.floor(s);
-}
-
-// Camera tremor for a source at `t` seconds after onset (delay already
-// removed). Shares of the visible span (a right, b up) plus roll and pitch in
-// radians, before distance falloff. Incommensurate partials keep it from
-// looping; the tail eases to exactly zero at 1.25 dur.
-export function tremorAt(t, src, out = { a: 0, b: 0, roll: 0, pitch: 0 }) {
-  out.a = out.b = out.roll = out.pitch = 0;
-  const dur = Math.max(.05, src.dur ?? 1);
-  if (!(t >= 0) || t >= dur * 1.25) return out;
-  const amp = src.amp ?? 0;
-  if (!amp) return out;
-  const S = TREMOR_SHAPE[typeof src.kind === 'number' ? src.kind : (TREMOR_KIND[src.kind] ?? 0)] ?? TREMOR_SHAPE[0];
-  const seed = (src.seed ?? 0) >>> 0;
-  const hz = Math.max(.3, src.hz ?? 6), w = 2 * Math.PI * hz;
-  const p1 = 6.283 * hashUnit(seed, 1), p2 = 6.283 * hashUnit(seed, 2), p3 = 6.283 * hashUnit(seed, 3);
-  const p4 = 6.283 * hashUnit(seed, 4), p5 = 6.283 * hashUnit(seed, 5), p6 = 6.283 * hashUnit(seed, 6);
-  const q = Math.min(1, Math.max(0, (t - .8 * dur) / (.45 * dur)));
-  const tail = 1 - q * q * (3 - 2 * q);
-  const sr = S[3] + hz * .35;
-  const spike = S[0] * amp * Math.exp(-t * sr);
-  let b = -spike * Math.sin(w * 1.31 * t + .2);
-  let a = .35 * spike * Math.sin(w * 1.93 * t + p1);
-  const env = Math.min(1, t * 10) * Math.exp(-t * 2.6 / dur);
-  const tr = S[1] * amp * env;
-  a += .55 * tr * (Math.sin(w * t + p2) + .45 * Math.sin(w * 1.618 * t + p3) + .22 * Math.sin(w * 2.414 * t + p4));
-  b -= .38 * tr * (Math.sin(w * .79 * t + p5) + .35 * Math.sin(w * 1.272 * t + p6));
-  const sway = .55 + .45 * Math.min(1, hz / 8);
-  const build = 1 - Math.exp(-t * 4.2);
-  const rd = Math.exp(-t / (.28 * dur + .2));
-  const rk = S[2] * amp * .62 * build * rd;
-  out.a = a * tail;
-  out.b = b * tail;
-  out.roll = rk * Math.sin(2 * Math.PI * sway * t + p3) * tail;
-  out.pitch = .5 * rk * Math.sin(2 * Math.PI * sway * 1.37 * t + p5) * tail;
-  return out;
-}
-
-export function createTremorPool(n = TREMOR_SLOTS) {
-  const slots = [];
-  for (let i = 0; i < n; i++) slots.push({ on: false, x: 0, y: 0, z: 0, amp: 0, hz: 0, dur: 0, kind: 0, t0: 0, reach: 0, seed: 0 });
-  const tmp = { a: 0, b: 0, roll: 0, pitch: 0 };
-  let serial = 0;
-  function remaining(s, now) { return s.on ? s.amp * Math.max(0, 1 - (now - s.t0) / (s.dur * 1.25)) : -1; }
-  function add(src, now) {
-    if (!src || !(src.amp > 0) || !(src.dur > 0)) return -1;
-    let pick = 0, low = Infinity;
-    for (let i = 0; i < n; i++) {
-      const r = remaining(slots[i], now);
-      if (r < low) { low = r; pick = i; }
-    }
-    const s = slots[pick];
-    s.on = true; s.x = src.x ?? 0; s.y = src.y ?? 0; s.z = src.z ?? 0;
-    s.amp = src.amp; s.hz = src.hz ?? 6; s.dur = src.dur;
-    s.kind = typeof src.kind === 'number' ? src.kind : (TREMOR_KIND[src.kind] ?? 0);
-    s.t0 = now + Math.max(0, src.delay ?? 0);
-    s.reach = src.reach > 0 ? src.reach : 600 + 900 * Math.min(1, s.amp / .03);
-    s.seed = ((src.seed ?? 0) ^ Math.imul(++serial, 0x9e3779b1) ^ Math.imul(Math.round(s.x) | 0, 73856093) ^ Math.imul(Math.round(s.z) | 0, 19349663)) >>> 0;
-    return pick;
-  }
-  function sample(now, fx, fz, out, scale = 1) {
-    out.a = out.b = out.roll = out.pitch = 0;
-    for (let i = 0; i < n; i++) {
-      const s = slots[i];
-      if (!s.on) continue;
-      const t = now - s.t0;
-      if (t >= s.dur * 1.25 || t < -600) { s.on = false; continue; }
-      if (t < 0) continue;
-      const near = Math.exp(-1.2 * Math.hypot(fx - s.x, fz - s.z) / s.reach) * scale;
-      tremorAt(t, s, tmp);
-      out.a += tmp.a * near; out.b += tmp.b * near; out.roll += tmp.roll * near; out.pitch += tmp.pitch * near;
-    }
-    return out;
-  }
-  function clear() { for (const s of slots) s.on = false; }
-  function active() { let k = 0; for (const s of slots) if (s.on) k++; return k; }
-  return { slots, add, sample, clear, active };
-}
-
-function capSum(m, t, cap) {
-  const L = Math.max(Math.abs(m), cap);
-  return Math.max(-L, Math.min(L, m + t));
-}
-
 // Visible heights (m) for the launch shot. It opens on the body near the top
 // of frame instead of a 2.5-4.4 km establishing view, and closes in so the
 // impact and its swept radius fill the screen.
@@ -240,67 +144,6 @@ export function createOptics(ctx, sim) {
   const fireLights = u.uFireLights?.value, fireHeat = u.uFireHeat?.value, flashLight = u.uFlashLight?.value;
   const rank = new Float32Array(LIGHTS + 1);
   let flashEvent = null, airFlash = null;
-  const tremors = createTremorPool(TREMOR_SLOTS);
-  const shk = { a: 0, b: 0, roll: 0, pitch: 0 }, trem = { a: 0, b: 0, roll: 0, pitch: 0 };
-  const extFlash = [];
-  for (let i = 0; i < EXT_FLASH_SLOTS; i++) extFlash.push({ x: 0, y: 0, z: 0, reach: 0, k: 0, r: 1, g: .3, b: .6 });
-  const extCol = { r: 1, g: 1, b: 1, k: 0 };
-  const anomalies = [{ x: 0, z: 0, R: 1, k: 0 }, { x: 0, z: 0, R: 1, k: 0 }];
-  function addTremor(src) { return tremors.add(src, sim.time); }
-  function setAnomaly(slot, a) {
-    const s = anomalies[slot | 0];
-    if (!s) return;
-    if (!a || !(a.k > 0)) { s.k = 0; return; }
-    s.x = a.x ?? 0; s.z = a.z ?? 0; s.R = Math.max(1, a.R ?? 60); s.k = Math.min(1, a.k);
-  }
-  function setExternalFlash(slot, f) {
-    const s = extFlash[slot | 0];
-    if (!s) return;
-    if (!f || !(f.k > 0)) { s.k = 0; return; }
-    s.x = f.x ?? 0; s.y = f.y ?? 0; s.z = f.z ?? 0;
-    s.reach = Math.max(1, f.reach ?? 200);
-    s.k = f.k;
-    const c = f.col;
-    if (c) { s.r = c.r ?? c.x ?? c[0] ?? 1; s.g = c.g ?? c.y ?? c[1] ?? 1; s.b = c.b ?? c.z ?? c[2] ?? 1; }
-  }
-  function mergeExternalFlash() {
-    let best = -1, bk = 0;
-    for (let i = 0; i < EXT_FLASH_SLOTS; i++) {
-      const k = ctx.REDUCED ? Math.min(.35, extFlash[i].k) : extFlash[i].k;
-      if (k > bk) { bk = k; best = i; }
-    }
-    extCol.k = 0;
-    if (best < 0 || !(bk > u.uFlashK.value)) { if (u.uFlashTint) u.uFlashTint.value.w = 0; return; }
-    const s = extFlash[best];
-    flashLight.set(s.x, s.y, s.z, s.reach);
-    u.uFlashK.value = bk;
-    extCol.r = s.r; extCol.g = s.g; extCol.b = s.b; extCol.k = bk;
-    if (u.uFlashTint) u.uFlashTint.value.set(s.r, s.g, s.b, 1);
-  }
-  function applyShake() {
-    const focus = ctx.CAM?.cur;
-    if (focus && tremors.active()) tremors.sample(sim.time, focus.x, focus.z, trem, ctx.REDUCED ? .25 : 1);
-    else trem.a = trem.b = trem.roll = trem.pitch = 0;
-    const a = capSum(shk.a, trem.a, TREMOR_CAP), b = capSum(shk.b, trem.b, TREMOR_CAP);
-    const roll = capSum(shk.roll, trem.roll, TREMOR_ROLL_CAP), pitch = capSum(shk.pitch, trem.pitch, TREMOR_ROLL_CAP);
-    if ((!a && !b && !roll && !pitch) || !focus) return;
-    const cam = ctx.state.cam;
-    if (!cam) return;
-    const v = cam.position;
-    const span = cam.isOrthographicCamera ? (cam.top - cam.bottom) / cam.zoom
-      : 2 * Math.tan(cam.fov * Math.PI / 360) * Math.hypot(v.x - focus.x, v.y - (ctx.getGroundY?.(focus.x, focus.z) ?? 0), v.z - focus.z);
-    right.set(1, 0, 0).applyQuaternion(cam.quaternion);
-    up.set(0, 1, 0).applyQuaternion(cam.quaternion);
-    v.addScaledVector(right, a * span).addScaledVector(up, b * span);
-    // Roll about the view axis, pitch about the camera's own right axis.
-    cam.rotateZ(roll);
-    cam.rotateX(pitch);
-  }
-  function render(alpha) {
-    shk.a = shk.b = shk.roll = shk.pitch = 0;
-    renderMain(alpha);
-    applyShake();
-  }
   const seis = craterUniforms(ctx);
   const entry = u.uEntryPulse?.value;
   const mEntryPos = ctx.cloudU?.uMeteorEntryPos?.value;
@@ -344,7 +187,7 @@ export function createOptics(ctx, sim) {
     born.fill(-Infinity); shocks.fill(null);
     for (const pulse of pulses) pulse.set(0, 0, 0, 0);
   }
-  function renderMain(alpha) {
+  function render(alpha) {
     if (entry) {
       const age = sim.time - entryTime;
       entry.w = !ctx.REDUCED && age < 1.55 ? 343 * age : 0;
@@ -450,7 +293,6 @@ export function createOptics(ctx, sim) {
         flashLight.set(airFlash.x, airFlash.y, airFlash.z, airFlash.reach);
         u.uFlashK.value = ctx.REDUCED ? afPow * .3 : afPow;
       } else { flashEvent = null; if (afAge >= .55) airFlash = null; u.uFlashK.value = 0; }
-      mergeExternalFlash();
     }
     if (u.uOutages) {
       const slots = u.uOutages.value;
@@ -614,15 +456,21 @@ export function createOptics(ctx, sim) {
     const focus = ctx.CAM.cur;
     const dist = Math.hypot(focus.x - x, focus.z - z);
     const { a, b, roll, pitch } = shakeAt(age, dist, primary);
-    // applyCamera has just established the unshaken pose: applyShake adds this
-    // plus the tremor pool to the view only, never to the orbit goal.
-    shk.a = a; shk.b = b; shk.roll = roll; shk.pitch = pitch;
+    if (!a && !b && !roll && !pitch) return;
+    // applyCamera has just established the unshaken pose. Never move the orbit goal.
+    const cam = ctx.state.cam, v = cam.position;
+    const span = cam.isOrthographicCamera ? (cam.top - cam.bottom) / cam.zoom
+      : 2 * Math.tan(cam.fov * Math.PI / 360) * Math.hypot(v.x - focus.x, v.y - (ctx.getGroundY?.(focus.x, focus.z) ?? 0), v.z - focus.z);
+    right.set(1, 0, 0).applyQuaternion(cam.quaternion);
+    up.set(0, 1, 0).applyQuaternion(cam.quaternion);
+    v.addScaledVector(right, a * span).addScaledVector(up, b * span);
+    // Roll about the view axis, pitch about the camera's own right axis.
+    cam.rotateZ(roll);
+    cam.rotateX(pitch);
   }
   function reset() {
     primary = null;
     if (u.uNuclear) u.uNuclear.value = 0;
-    if (u.uRiftCount) u.uRiftCount.value = 0;
-    if (u.uRiftProj) for (const b of u.uRiftProj.value) b.set(0, 0, 0, 0);
     if (u.uNukeDome) u.uNukeDome.value.set(0, 1, 0, 0);
     if (u.uOutages) for (const zone of u.uOutages.value) zone.w = 0;
     entryTime = -Infinity;
@@ -650,19 +498,8 @@ export function createOptics(ctx, sim) {
     flashEvent = null;
     seis.uSeis.value[3] = 0;
     if (fireLights) { for (const l of fireLights) l.w = 0; fireHeat.fill(0); u.uFlashK.value = 0; }
-    tremors.clear();
-    for (const s of extFlash) s.k = 0;
-    for (const a of anomalies) a.k = 0;
-    extCol.k = 0;
-    if (u.uFlashTint) u.uFlashTint.value.w = 0;
-    shk.a = shk.b = shk.roll = shk.pitch = 0;
   }
-  function getExternalFlashColor() { return extCol; }
   function impact(e) {
-    if (e.implode) {
-      // Crimson Rift uses dedicated GRADE uRift lensing + crimson lighting; do not trigger meteor shockwave/fireball flash.
-      return;
-    }
     if (!e.secondary) primary = e;
     const origin = entryOrigins.get(e.id);
     if (origin) entryOrigins.delete(e.id);
@@ -699,5 +536,5 @@ export function createOptics(ctx, sim) {
     }
     if (!flashEvent || !e.secondary || sim.time - flashEvent.time > .3) flashEvent = e;
   }
-  return { airburst, launch, impact, render, reset, addTremor, setExternalFlash, setAnomaly, getExternalFlashColor, tremors };
+  return { airburst, launch, impact, render, reset };
 }

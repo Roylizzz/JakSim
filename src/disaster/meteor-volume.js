@@ -33,20 +33,20 @@ const DEFAULTS = Object.freeze({
     height: 90, excavate: .35, heat: 1.6, fine: 1.4, coarse: 3.2, lobes: 0, lobeHeat: 0, column: 0,
     surge2: false, settleFine: .3, settleCoarse: 3.2, deposit: 2.4, buoyancy: 0, load: 3.2, vorticity: .32,
     cool: 4, life: 24, frontLift: 6, scour: 6.4,
-    curtain: .7, curtainDust: 1.85,
+    curtainDust: 1.85,
   }),
   // besar: Alex's tuning from the ?dev panel (2026-12-16).
   besar: Object.freeze({
     height: 195, excavate: .9, heat: 10.9, fine: 1.75, coarse: 2.2, lobes: 5, lobeHeat: 7.9, column: 7,
     surge2: false, settleFine: .35, settleCoarse: 2.3, deposit: 1.6, buoyancy: 0, load: 4.2, vorticity: .79,
     cool: 16, life: 97, frontLift: 17, scour: 10.9,
-    curtain: .7, curtainDust: 1.85,
+    curtainDust: 1.85,
   }),
   raksasa: Object.freeze({
     height: 420, excavate: 2.6, heat: 5.5, fine: 2.2, coarse: 2.2, lobes: 7, lobeHeat: 3.2, column: 14,
     surge2: true, settleFine: .08, settleCoarse: 1.8, deposit: 1.1, buoyancy: 0, load: 2.2, vorticity: .7,
     cool: 24, life: 80, frontLift: 24, scour: 4.8,
-    curtain: 1.21, curtainDust: 1.85,
+    curtainDust: 1.85,
   }),
 });
 // The live table: a mutable copy of the defaults, edited by the ?dev meteor
@@ -63,11 +63,12 @@ export const characterOf = e => TUNING[e.size] ?? TUNING.besar;
 // dither and steps are the raymarch: per-pixel step jitter (seen as grain:
 // this pass runs after any TAA, and TAA is off by default) and a multiplier
 // on the step count.
-// jet and trail scale the contact vapour jet and entry trail (0 removes each);
-// curtain lives per size in DEFAULTS (.7 kecil/besar, 1.21 raksasa) so each
-// meteor carries its own sharp ballistic cone into uMeteorCurtain.
+// curtain, jet and trail scale the shader-drawn ejecta curtain (the ballistic
+// cone that rises and falls back), the contact vapour jet, and the entry
+// trail. 0 removes each. Alex, 2026-12-16, every size: drawn cone .7, and
+// curtainDust 1.85 puts more of the wall in the fluid.
 export const LOOK_DEFAULTS = Object.freeze({ opacity: .38, bright: 1.6, detail: 1.3, dither: 1, steps: 1,
-  jet: 1, trail: 1 });
+  curtain: .7, jet: 1, trail: 1 });
 export const METEOR_LOOK = { ...LOOK_DEFAULTS };
 
 // One value, checked against the defaults: unknown keys, wrong types and
