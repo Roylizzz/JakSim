@@ -362,7 +362,7 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
     for (const s of [-1, 1]) tower(tu, s * tv, TW, 0.5, 27.5, 60, s * fr.v[1] > 0);
     LMK.put(katStone, ext([rect(fr, uMin, uMin + TW, -tv + TW / 2 - 0.01, tv - TW / 2 + 0.01)], NE, NE + 1.8), fid);
     tower((tr0 + tr1) / 2, 0, 3.6, NR - 2.6, NR + 2.8, 46, false); // Menara tengah Angelus Dei putih
-    kat.h = NE; kat.hs = 3; Object.assign(FT[fid], { top: 66, hTxt: '60 m (Benteng Daud & Menara Gading), 46 m (Angelus Dei)', hSrc: 'Neo-Gotik 1901: batu sandstone madu-oker, atap tembaga patina hijau verdigris ber-dormer, 3 puncak besi tempa kerawang putih gading, Rosa Mistica, Plaza Katedral & Gua Maria.' });
+    kat.h = NE; kat.hs = 3; Object.assign(FT[fid], { top: 66, hTxt: '60 m (Torre de David y Torre de Marfil), 46 m (Angelus Dei)', hSrc: 'Neo-Gotik 1901: batu sandstone madu-oker, atap tembaga patina hijau verdigris ber-dormer, 3 puncak besi tempa kerawang putih gading, Rosa Mistica, Plaza Katedral & Gua Maria.' });
     FT[fid].note = 'Neo-gotik 1901 (Dijkmans). Batu sandstone madu-oker, atap tembaga hijau verdigris ber-dormer segitiga, 3 menara kerawang besi putih 60 m & 46 m, Rosa Mistica, Plaza Katedral, tiang Merah-Putih, & Gua Maria.';
   }
 
@@ -1385,7 +1385,7 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
       const g = word.clone().scale(S, S, S).applyMatrix4(new THREE.Matrix4().makeBasis(X, new THREE.Vector3(0, 1, 0), Z)).translate(x, H - S - 3.2, z); LMK.put(logoM, g, fid); }
     for (const e of edges(top, 2)) { const [x0, z0] = e.fr.P(0, -0.15), [x1, z1] = e.fr.P(e.l, -0.15); // mahkota kisi 7 m di atas parapet
       LATTICE.push(setMeta(tris(quad([x0, H + 0.9, z0], [x1, H + 0.9, z1], [x1, H + 7.5, z1], [x0, H + 7.5, z0])), fid)); LMK.put(spireM, box(e.fr, e.l / 2, -0.15, H + 7.5, e.l + 0.3, 0.45, 0.45), fid); }
-    Object.assign(FT[fid], { top: H + 12, hTxt: '230 m (56 lantai)', hSrc: 'grand-indonesia.com / Wikipedia: 230 m, 56 lantai; mahkota & papan nama: interpretasi' }); }
+    Object.assign(FT[fid], { top: H + 12, hTxt: '230 m (56 plantas)', hSrc: 'grand-indonesia.com / Wikipedia: 230 m, 56 lantai; mahkota & papan nama: interpretasi' }); }
 
   /* ===== GRAND INDONESIA SHOPPING TOWN (RTKL Associates, 2007):
      Kompleks ritel mewah terpadu paling ikonik di jantung Bundaran HI — terdiri atas:
@@ -1716,7 +1716,7 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
         /* 5) West Mall — Fasad Luar Utara menghadap Jl. Kebon Kacang / H.M. Saleh Ishak! */
         { cx: -855.5, cz: 1225.2, tx: 1.0, tz: -0.02, w: 18, h: 9.0, y0: 15.0, sd: 9.3, fid, nm: 'GI-West-North' },
       ];
-      if (fid >= 0) Object.assign(FT[fid], { top: WPARK + 6, hTxt: '56 m (West Mall 13 lt) · 40 m (East Mall 8 lt) · Skybridge 5 lt', hSrc: 'Grand Indonesia Shopping Town (RTKL 2007): West Mall + rotunda lobi + panel surya atap, East Mall + layar sudut L-wrap, Skybridge 5 lantai, & huruf timbul 3D.', note: 'Aset arsitektural penuh Grand Indonesia (East Mall, West Mall, & Skybridge 5 lt) + huruf timbul 3D GRAND INDONESIA.' });
+      if (fid >= 0) Object.assign(FT[fid], { top: WPARK + 6, hTxt: '56 m (West Mall 13 plantas) · 40 m (East Mall 8 plantas) · Skybridge 5 plantas', hSrc: 'Grand Indonesia Shopping Town (RTKL 2007): West Mall + rotunda lobi + panel surya atap, East Mall + layar sudut L-wrap, Skybridge 5 lantai, & huruf timbul 3D.', note: 'Aset arsitektural penuh Grand Indonesia (East Mall, West Mall, & Skybridge 5 lt) + huruf timbul 3D GRAND INDONESIA.' });
     }
   }
 
@@ -2488,7 +2488,7 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
           steel:piSilver, canopy:piSkylight, mark:pi3dWhite, glow:piGlow }, piFid);
 
 
-        if (tpFid >= 0) Object.assign(FT[tpFid], { top: TPT + 10, hTxt: '208 m (46 lantai)', hSrc: 'The Plaza Office Tower: menara kaca biru-baja bergrid aluminium perak 46 lantai, mahkota layar mekanikal + chiller yard + BMU, 3D ThePlaza, & flagship Louis Vuitton Jl. M.H. Thamrin.', note: 'Rekonstruksi penuh 7-tier The Plaza Office Tower + Louis Vuitton Flagship.' });
+        if (tpFid >= 0) Object.assign(FT[tpFid], { top: TPT + 10, hTxt: '208 m (46 plantas)', hSrc: 'The Plaza Office Tower: menara kaca biru-baja bergrid aluminium perak 46 lantai, mahkota layar mekanikal + chiller yard + BMU, 3D ThePlaza, & flagship Louis Vuitton Jl. M.H. Thamrin.', note: 'Rekonstruksi penuh 7-tier The Plaza Office Tower + Louis Vuitton Flagship.' });
       }
 
       /* 5C) KERATON AT THE PLAZA (w120691324: 48 lantai, 226 m — 1:1 `keraton_1.jpg`, `grand_hyatt_1.jpg`, & `z19_keraton_tennis.jpg`!)
@@ -2565,11 +2565,11 @@ const kat = REC.b.find(r => r.n === 'Katedral Jakarta');
         const [krEx, krEz] = fKR.P( KRW * 0.5 + 0.28, 0);
         put3DText(LMK, pi3dGold, 'KERATON', krEx, KRM - 3.6, krEz, 1,  0, 2.75, 0.46, krFid, 0.16, 0.34);
 
-        if (krFid >= 0) Object.assign(FT[krFid], { top: KRT + 10, hTxt: '226 m (48 lantai)', hSrc: 'Keraton at The Plaza: menara residensial & hotel mewah ramping 48 lantai berbatu perunggu-hangat, sayap bahu barat 148 m, pita lampu sudut emas, & mahkota pergola kisi kantilever ikonik + 3D KERATON.', note: 'Rekonstruksi penuh 7-tier Keraton at The Plaza.' });
+        if (krFid >= 0) Object.assign(FT[krFid], { top: KRT + 10, hTxt: '226 m (48 plantas)', hSrc: 'Keraton at The Plaza: menara residensial & hotel mewah ramping 48 lantai berbatu perunggu-hangat, sayap bahu barat 148 m, pita lampu sudut emas, & mahkota pergola kisi kantilever ikonik + 3D KERATON.', note: 'Rekonstruksi penuh 7-tier Keraton at The Plaza.' });
       }
 
       window.__PI_VTRONS = vtronsPI;
-      if (piFid >= 0) Object.assign(FT[piFid], { top: PIH + 10, hTxt: '27.5 m (Mal 6 lt) · Grand Hyatt 125 m · The Plaza 208 m · Keraton 226 m', hSrc: 'Kompleks Plaza Indonesia (Rekonstruksi dari peta dan foto 2025, dimensi perkiraan): pelataran Bundaran HI melengkung, kolam refleksi, valet Saleh Ishak, Club Olympus (kolam laguna organik, 3 paviliun Bali, 2 lapangan tenis berpagar), & 3 menara terintegrasi.', note: 'Rekonstruksi 7-tier penuh Kompleks Plaza Indonesia, Grand Hyatt Jakarta, The Plaza Office Tower, & Keraton at The Plaza.' });
+      if (piFid >= 0) Object.assign(FT[piFid], { top: PIH + 10, hTxt: '27.5 m (Centro comercial 6 plantas) · Grand Hyatt 125 m · The Plaza 208 m · Keraton 226 m', hSrc: 'Kompleks Plaza Indonesia (Rekonstruksi dari peta dan foto 2025, dimensi perkiraan): pelataran Bundaran HI melengkung, kolam refleksi, valet Saleh Ishak, Club Olympus (kolam laguna organik, 3 paviliun Bali, 2 lapangan tenis berpagar), & 3 menara terintegrasi.', note: 'Rekonstruksi 7-tier penuh Kompleks Plaza Indonesia, Grand Hyatt Jakarta, The Plaza Office Tower, & Keraton at The Plaza.' });
     }
   }
 

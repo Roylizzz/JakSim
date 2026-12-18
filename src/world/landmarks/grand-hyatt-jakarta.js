@@ -160,7 +160,7 @@ export function buildHyattTower(ctx, m, fid, left, right) {
   put3DStackedText(LMK, ['GRAND','HYATT'].map(text => ({
     text, mat: m.crown, charH: 2.06, depth: 0.48, track: 0.22,
   })), x, CROWN - 3.2, z, ...core.v, fid, { maxWidth: 12.5, lineGap: 0.82, embed: 0.12 });
-  if (fid >= 0) Object.assign(FT[fid], { top: CROWN + 8, hTxt: '±125 m · 26 lantai',
+  if (fid >= 0) Object.assign(FT[fid], { top: CROWN + 8, hTxt: '±125 m · 26 plantas',
     hSrc: 'Grand Hyatt Jakarta · sayap berundak, Penthouse Glass Terrace, Fountain Lounge, dan taman laguna Club Olympus di atas podium barat.' });
 }
 

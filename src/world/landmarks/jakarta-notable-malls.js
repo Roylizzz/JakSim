@@ -133,7 +133,7 @@ export function initJakartaNotableMalls(ctx) {
         matSlate: mSlate, matDarkGls: mGlassWarm, matLightGr: mWhite, matAlu: mSilver,
         matCoolGrey: mRoofDeck, matCream: mTrav, matWhite: m3dWhite, matIron: mGarVoid, matRed:m3dRed,
       });
-      if (m.fid >= 0) Object.assign(FT[m.fid], { top: 30, hTxt: '28 m (6 lantai)', hSrc: 'Jakarta Design Center · fasad renovasi Hadiprana, 2025; dimensi perkiraan.' });
+      if (m.fid >= 0) Object.assign(FT[m.fid], { top: 30, hTxt: '28 m (6 plantas)', hSrc: 'Jakarta Design Center · fasad renovasi Hadiprana, 2025; dimensi perkiraan.' });
     }
   }
 
@@ -219,7 +219,7 @@ export function initJakartaNotableMalls(ctx) {
         for (const s of [-1, 1]) LMK.put(mSilver, box(fR, 0, s * (hv - 1.4), H, hu * 1.6, 0.5, 0.4), m.fid);
       }
       buildLouveredMepYard(LMK, ctx.LK, frame(672, 4182, -0.2), { u: 0, v: 0, yRoof: H, w: 14, d: 8, h: 3.4, nFans: 3 }, { pad: gg.matConcreteSlab, screen: mSilver, dark: mSlate, pipe: mWhite }, m.fid);
-      if (m.fid >= 0) Object.assign(FT[m.fid], { top: H + 15, hTxt: '14.5 m (+ piramida 27 m)', hSrc: 'Plaza Festival Kuningan (terverifikasi satelit z18): atap piramida baja biru-abu ikonik, lentera puncak, & promenade kuliner.' });
+      if (m.fid >= 0) Object.assign(FT[m.fid], { top: H + 15, hTxt: '14.5 m (+ pirámide 27 m)', hSrc: 'Plaza Festival Kuningan (terverifikasi satelit z18): atap piramida baja biru-abu ikonik, lentera puncak, & promenade kuliner.' });
     }
   }
 
@@ -553,7 +553,7 @@ export function initJakartaNotableMalls(ctx) {
         put3DText(LMK, m3dWhite, 'TRENZ', rx + ((trx - rx) / dtn) * 10.85, 32.0, rz + ((trz - rz) / dtn) * 10.85, (trx - rx) / dtn, (trz - rz) / dtn, 1.25, 0.24, fid, 0.12, 0.16);
       }
 
-      if (fid >= 0) Object.assign(FT[fid], { top: 37, hTxt: '24.5 m (+ tenis 31 m & rotunda 36 m)', hSrc: 'ITC Kuningan (rekonstruksi 1:1 foto aktual): parkir spiral silinder NW, 4 dek parkir terbuka berkolonade, kolam laguna tropis atap, blok lapangan tenis +6,5 m berparapet lengkung, & rotunda kaca hijau zamrud ber-ring atap terbuka.' });
+      if (fid >= 0) Object.assign(FT[fid], { top: 37, hTxt: '24.5 m (+ tenis 31 m & rotonda 36 m)', hSrc: 'ITC Kuningan (rekonstruksi 1:1 foto aktual): parkir spiral silinder NW, 4 dek parkir terbuka berkolonade, kolam laguna tropis atap, blok lapangan tenis +6,5 m berparapet lengkung, & rotunda kaca hijau zamrud ber-ring atap terbuka.' });
     }
 
     // ---- H. APARTEMEN AMBASSADOR II ITC KUNINGAN (p w660496969 — 152 m H-Notched White & Emerald-Green Tower, Photo 1-3!) ----
@@ -627,7 +627,7 @@ export function initJakartaNotableMalls(ctx) {
         LMK.put(mWhite,  cyl(mx, mz, yM0 + mh * 0.45, 1.4, 0.48, 0.48, 8), twFid);
         LMK.put(m3dRed,  new THREE.SphereGeometry(0.32, 8, 6).translate(mx, yM0 + mh + 0.25, mz), twFid);
       }
-      if (twFid >= 0 && FT[twFid]) Object.assign(FT[twFid], { top: H_TW2 + 24, hTxt: '152 m (38 lantai)', hSrc: 'Apartemen Ambassador II ITC Kuningan (1:1 foto aktual): menara putih berbentuk H berpita balkon hijau zamrud & mahkota menara antena.' });
+      if (twFid >= 0 && FT[twFid]) Object.assign(FT[twFid], { top: H_TW2 + 24, hTxt: '152 m (38 plantas)', hSrc: 'Apartemen Ambassador II ITC Kuningan (1:1 foto aktual): menara putih berbentuk H berpita balkon hijau zamrud & mahkota menara antena.' });
     }
 
     // ---- I. ACTUAL OSM ARCHED EMERALD-GREEN ROOF SKYBRIDGE (w660496971, u = 75.7..103.1, v = -93.4..-60.0, Photo 4!) ----
@@ -687,7 +687,7 @@ export function initJakartaNotableMalls(ctx) {
       }
       LMK.put(mItcEmr,   tris(roofPts), brFid);
       LMK.put(mItcTealG, tris(gablePts), brFid);
-      if (brFid >= 0 && FT[brFid]) Object.assign(FT[brFid], { top: 27.5, hTxt: '27 m (skybridge 3 lantai)', hSrc: 'Skybridge ITC Kuningan – Mall Ambasador (1:1 foto aktual): jembatan ritel bertingkat 3 lantai beratap kubah lengkung hijau zamrud.' });
+      if (brFid >= 0 && FT[brFid]) Object.assign(FT[brFid], { top: 27.5, hTxt: '27 m (skybridge 3 plantas)', hSrc: 'Skybridge ITC Kuningan – Mall Ambasador (1:1 foto aktual): jembatan ritel bertingkat 3 lantai beratap kubah lengkung hijau zamrud.' });
     }
 
     // ---- J. ACTUAL OSM L-SHAPED REAR PARKING & SERVICE ANNEX (w660496970, y = -0.2 .. 20.5 m) ----
@@ -711,7 +711,7 @@ export function initJakartaNotableMalls(ctx) {
           LMK.put(mWhite,   box(fE, l * 0.5, oDir * 0.16, yl - 0.25, l - 1.6, 0.28, 0.34), anx.fid);
         }
       }
-      if (anx.fid >= 0) Object.assign(FT[anx.fid], { top: H_ANX + 2, hTxt: '20.5 m (annex parkir 5 lantai)', hSrc: 'Annex Parkir & Servis Utara penghubung ITC Kuningan dan Mall Ambasador.' });
+      if (anx.fid >= 0) Object.assign(FT[anx.fid], { top: H_ANX + 2, hTxt: '20.5 m (anexo de aparcamiento 5 plantas)', hSrc: 'Annex Parkir & Servis Utara penghubung ITC Kuningan dan Mall Ambasador.' });
     }
 
     // ---- K. MALL AMBASADOR (w121158396 — Cream/Teal/Burgundy Satrio Facade + Twin White Vault Skylights + Resort Lap Pool + Chiller Yard!) ----
@@ -754,7 +754,7 @@ export function initJakartaNotableMalls(ctx) {
       // 4-Fan Louvered Chiller & MEP Yard (clean 3 m parapet setback!) + BMU safety track
       buildLouveredMepYard(LMK, ctx.LK, fITC, { u: 71.0, v: -135.0, yRoof: H, w: 11.0, d: 34.0, h: 3.85, nFans: 4 }, { pad: gg.matConcreteSlab, screen: mSilver, dark: mSlate, pipe: mWhite }, fid);
       buildBmuAndRoofSafety(LMK, ctx.LK, amb.ring, H + 0.2, { inset: 2.0, withCrane: false, withBeacons: true, beaconH: 2.8 }, { steel: mSilver, dark: mSlate, beacon: m3dRed }, fid);
-      if (fid >= 0) Object.assign(FT[fid], { top: H + 8, hTxt: '24.5 m (6 lantai)', hSrc: 'Mall Ambasador Kuningan (1:1 foto & satelit): fasad krem-zamrud-marun, 2 skylight barrel-vault putih kembar, kolam renang dek resor atap, & chiller yard.' });
+      if (fid >= 0) Object.assign(FT[fid], { top: H + 8, hTxt: '24.5 m (6 plantas)', hSrc: 'Mall Ambasador Kuningan (1:1 foto & satelit): fasad krem-zamrud-marun, 2 skylight barrel-vault putih kembar, kolam renang dek resor atap, & chiller yard.' });
     }
 
     // ---- L. APARTEMEN AMBASADOR KUNINGAN (p w660496972 — 114 m White & Emerald-Green Tower on East Mall Ambasador, Photo 1 & 3!) ----
@@ -808,7 +808,7 @@ export function initJakartaNotableMalls(ctx) {
         LMK.put(mSilver, cyl(mx, mz, H_TWA + 1.2, mh, 0.12, 0.28, 8), twAFid);
         LMK.put(m3dRed,  new THREE.SphereGeometry(0.28, 8, 6).translate(mx, H_TWA + 1.2 + mh + 0.2, mz), twAFid);
       }
-      if (twAFid >= 0 && FT[twAFid]) Object.assign(FT[twAFid], { top: H_TWA + 16, hTxt: '114 m (30 lantai)', hSrc: 'Apartemen Ambasador Kuningan (1:1 foto aktual): menara hunian precast putih berpita balkon hijau zamrud & penthouse mekanikal.' });
+      if (twAFid >= 0 && FT[twAFid]) Object.assign(FT[twAFid], { top: H_TWA + 16, hTxt: '114 m (30 plantas)', hSrc: 'Apartemen Ambasador Kuningan (1:1 foto aktual): menara hunian precast putih berpita balkon hijau zamrud & penthouse mekanikal.' });
     }
   }
 
@@ -854,7 +854,7 @@ export function initJakartaNotableMalls(ctx) {
           LMK.put(mCushion, cyl(px, pz, 2.50, 0.38, 1.65, 0.14, 10), m.fid);
         }
       }
-      if (m.fid >= 0) Object.assign(FT[m.fid], { top: H + 6, hTxt: '19.5 m (4 lantai)', hSrc: 'Setiabudi One Rasuna Said (terverifikasi satelit z18 + direktori): rangka baja terakota, 4 modul atap, Cinema XXI, Starbucks, Burger King, Pizza Hut, HokBen, Solaria & Subway.' });
+      if (m.fid >= 0) Object.assign(FT[m.fid], { top: H + 6, hTxt: '19.5 m (4 plantas)', hSrc: 'Setiabudi One Rasuna Said (terverifikasi satelit z18 + direktori): rangka baja terakota, 4 modul atap, Cinema XXI, Starbucks, Burger King, Pizza Hut, HokBen, Solaria & Subway.' });
     }
   }
 
@@ -935,7 +935,7 @@ export function initJakartaNotableMalls(ctx) {
       /* South Flank (CityLofts side): Verified ground-level Indomaret */
       mountLogoOnFrame(ctx, frame(m.cx - 26.0, m.z1 + 0.18, 0), 0, 0.18, 4.2, 5.4, 1.55, 0, logoIdmM, { mat: mWhite, depth: 0.22, fid: m.fid, label: 'Indomaret CityLofts Sudirman' });
 
-      if (m.fid >= 0) Object.assign(FT[m.fid], { top: H + 7, hTxt: '30.5 m (6 lantai + helipad)', hSrc: 'CityWalk Sudirman (1:1 SV May 2025/Mar 2026): fasad grid putih & kaca toska, kanopi West Lobby bersirip miring, air mancur marmer gelap, Starbucks, J.CO, Indomaret, Lawson, BCA, mural HALO/CIAO & helipad utara.' });
+      if (m.fid >= 0) Object.assign(FT[m.fid], { top: H + 7, hTxt: '30.5 m (6 plantas + helipad)', hSrc: 'CityWalk Sudirman (1:1 SV May 2025/Mar 2026): fasad grid putih & kaca toska, kanopi West Lobby bersirip miring, air mancur marmer gelap, Starbucks, J.CO, Indomaret, Lawson, BCA, mural HALO/CIAO & helipad utara.' });
     }
   }
 
@@ -952,7 +952,7 @@ export function initJakartaNotableMalls(ctx) {
         buildLouveredMepYard(LMK, ctx.LK, fP, { u:  sb.pw * 0.18, v:  sb.pd * 0.18, yRoof: H, w: 18, d: 12, h: 3.8, nFans: 2 }, { pad: gg.matConcreteSlab, screen: mTan, dark: mSlate, pipe: mSilver }, m.fid);
         buildBmuAndRoofSafety(LMK, ctx.LK, m.ring, H + 0.15, { inset: 2.2, withCrane: true, withBeacons: true, beaconH: 3.2 }, { steel: mSilver, dark: mSlate }, m.fid);
       }
-      if (m.fid >= 0) Object.assign(FT[m.fid], { top: H + 9, hTxt: '42 m (10 lantai)', hSrc: 'City Plaza Gatot Subroto (terverifikasi satelit z18): fasad batu sampanye berlekuk, penthouse chiller kembar, & rel BMU.' });
+      if (m.fid >= 0) Object.assign(FT[m.fid], { top: H + 9, hTxt: '42 m (10 plantas)', hSrc: 'City Plaza Gatot Subroto (terverifikasi satelit z18): fasad batu sampanye berlekuk, penthouse chiller kembar, & rel BMU.' });
     }
   }
 
@@ -968,7 +968,7 @@ export function initJakartaNotableMalls(ctx) {
         buildSpaceframeSkylight(LMK, ctx.LK, { kind: 'pitched', cx: sb.cx, cz: sb.cz, yRoof: H, ang: sb.ang, len: Math.min(34, sb.pw * 0.72), span: 7.5, rise: 1.8, curbH: 0.60, nRibs: 8 }, { curb: mWhite, frame: mSilver, glass: mSkylight }, m.fid);
         buildLouveredMepYard(LMK, ctx.LK, fM, { u: 0, v: sb.pd * 0.28, yRoof: H, w: 12, d: 8, h: 2.6, nFans: 2, withDucts: false }, { pad: gg.matConcreteSlab, screen: mWhite, dark: mSlate, pipe: mSilver }, m.fid);
       }
-      if (m.fid >= 0) Object.assign(FT[m.fid], { top: H + 5, hTxt: '14 m (3 lantai)', hSrc: 'Menteng Huis Cikini (terverifikasi satelit z18): mal modernis arang berbingkai putih dengan pita skylight atrium tengah.' });
+      if (m.fid >= 0) Object.assign(FT[m.fid], { top: H + 5, hTxt: '14 m (3 plantas)', hSrc: 'Menteng Huis Cikini (terverifikasi satelit z18): mal modernis arang berbingkai putih dengan pita skylight atrium tengah.' });
     }
   }
 
@@ -984,7 +984,7 @@ export function initJakartaNotableMalls(ctx) {
         putProfiledHipRoof(LMK, ctx.LK, { roof: mSilver, fascia: mWhite, ridge: mSlate }, fM, -sb.pw * 0.36, sb.pw * 0.36, -sb.pd * 0.22, sb.pd * 0.22, H + 0.3, 3.2, m.fid, { overhang: 0.7, fasciaH: 0.25 });
         buildLouveredMepYard(LMK, ctx.LK, fM, { u: 0, v: sb.pd * 0.28, yRoof: H, w: 11, d: 7, h: 2.5, nFans: 2, withDucts: false }, { pad: gg.matConcreteSlab, screen: mSilver, dark: mSlate, pipe: mWhite }, m.fid);
       }
-      if (m.fid >= 0) Object.assign(FT[m.fid], { top: H + 5, hTxt: '14.5 m (3 lantai)', hSrc: 'Menteng Central (terverifikasi satelit z18): mal butik Menteng berarkade kaca, atap pelana metal, & dek chiller ber-kisi.' });
+      if (m.fid >= 0) Object.assign(FT[m.fid], { top: H + 5, hTxt: '14.5 m (3 plantas)', hSrc: 'Menteng Central (terverifikasi satelit z18): mal butik Menteng berarkade kaca, atap pelana metal, & dek chiller ber-kisi.' });
     }
   }
 
@@ -1005,7 +1005,7 @@ export function initJakartaNotableMalls(ctx) {
           LMK.put(mSlate, cyl(cxC, czC, H + 3.05, 0.25, 1.8, 1.8, 14), m.fid);
         }
       }
-      if (m.fid >= 0) Object.assign(FT[m.fid], { top: H + 7, hTxt: '15.5 m (4 lantai)', hSrc: 'Melawai Plaza Blok M (terverifikasi satelit z18): atap limasan perak lebar & menara pendingin silinder kembar.' });
+      if (m.fid >= 0) Object.assign(FT[m.fid], { top: H + 7, hTxt: '15.5 m (4 plantas)', hSrc: 'Melawai Plaza Blok M (terverifikasi satelit z18): atap limasan perak lebar & menara pendingin silinder kembar.' });
     }
   }
 }

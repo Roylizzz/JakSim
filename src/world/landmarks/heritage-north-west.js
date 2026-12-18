@@ -263,7 +263,7 @@ export function initHeritageNorthWest(ctx) {
               LMK.put(spireM, cyl(hx, hz, 0.26, 2.6, 0.06, 0.05, 6), fid);
               LMK.put(matColCream, cyl(hx, hz, 2.75, 0.42, 1.85, 0.18, 8), fid); // payung kafe tengah courtyard
             }
-            if (fid >= 0) Object.assign(FT[fid], { top: EH + 8, hTxt: '15,2 m (Gedung Filateli 1913)', hSrc: 'Pos Bloc Jakarta / Gedung Filateli (John van Hoytema, 1913): fasad Art Deco–Kolonial berbusur setengah lingkaran, 4 pasang kolom Tuscan, 2 courtyard terbuka, & atap lengkung baja Great Hall.' });
+            if (fid >= 0) Object.assign(FT[fid], { top: EH + 8, hTxt: '15,2 m (Edificio de Filatelia 1913)', hSrc: 'Pos Bloc Jakarta / Gedung Filateli (John van Hoytema, 1913): fasad Art Deco–Kolonial berbusur setengah lingkaran, 4 pasang kolom Tuscan, 2 courtyard terbuka, & atap lengkung baja Great Hall.' });
           }
         }
 
@@ -413,7 +413,7 @@ export function initHeritageNorthWest(ctx) {
               placeFreeSign(txP + sd * fTot.v[0] * 0.40, 3.15, tzP + sd * fTot.v[1] * 0.40, 2.55, 5.4, Math.atan2(sd * fTot.v[0], sd * fTot.v[1]), matPosIndTot);
             }
           }
-          if (fid >= 0) Object.assign(FT[fid], { top: 26, hTxt: '22,5 m (5 lantai oktagonal)', hSrc: 'Gedung Pos Ibukota / Kantor Pos Besar Jakarta 10000: bangunan oktagonal bermahkota fasia perak kantilever, jendela busur segmental, kanopi GEDUNG POS IBUKOTA, pylon POS IND, & Patung Pak Pos bersepeda.' });
+          if (fid >= 0) Object.assign(FT[fid], { top: 26, hTxt: '22,5 m (5 plantas, octogonal)', hSrc: 'Gedung Pos Ibukota / Kantor Pos Besar Jakarta 10000: bangunan oktagonal bermahkota fasia perak kantilever, jendela busur segmental, kanopi GEDUNG POS IBUKOTA, pylon POS IND, & Patung Pak Pos bersepeda.' });
         });
 
         /* 5) PASTORAN & MUSEUM KATEDRAL (w155112795, panel surya persis foto 3!) + KOMPLEKS 7 GEDUNG SANTA URSULA (1:1 foto 3 & ursula_1.jpg!) */
@@ -783,7 +783,7 @@ export function initHeritageNorthWest(ctx) {
               LMK.put(matKhMaroon, box(frame(-545.5, -719.5, 0), 0, 0, -0.2, 1.0, 3.2, 12.6), fid);
               placeFreeSign(-544.92, 1.75, -719.5, 2.8, 2.8, Math.PI / 2, matKemhanSeal);
               placeFreeSign(-544.92, 1.75, -714.2, 7.6, 2.1, Math.PI / 2, matKhBoard);
-              if (fid >= 0) Object.assign(FT[fid], { top: 28, hTxt: '15,5 m (Gedung Jenderal Soedirman)', hSrc: 'Kementerian Pertahanan RI (Jl. Medan Merdeka Barat No. 13–14): Art Deco Nieuwe Bouwen putih, papan KEMENTERIAN PERTAHANAN RI + Garuda, helipad Bela Negara, Patung Bung Karno Berkuda, & emblem merah-emas Kemhan.' });
+              if (fid >= 0) Object.assign(FT[fid], { top: 28, hTxt: '15,5 m (Edificio Jenderal Soedirman)', hSrc: 'Kementerian Pertahanan RI (Jl. Medan Merdeka Barat No. 13–14): Art Deco Nieuwe Bouwen putih, papan KEMENTERIAN PERTAHANAN RI + Garuda, helipad Bela Negara, Patung Bung Karno Berkuda, & emblem merah-emas Kemhan.' });
             }
           }
 

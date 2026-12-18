@@ -212,7 +212,7 @@ export function buildMillennium(ctx,{fid},m){
   // The curb tapers into the return, not across either end of the driveway.
   for(const [v,length] of [[31.6,8.4],[44,4.6],[59.88,8.1]])
     part(m.stone,-15.56,v,grade,.32,.21,length,'kerb');
-  finish(59.45,'±59 m · 15 lantai');
+  finish(59.45,'±59 m · 15 plantas');
 }
 
 // The Boulevard, w497105903: west/east are balcony facades. Projecting
@@ -390,7 +390,7 @@ export function buildBoulevard(ctx,{fid,ring},m){
   }
   // A small open gate between the northwest pair of posts.
   part(m.stone,27.33,-22.82,grade,4.38,.14,2.25,'walk');
-  finish(98.116,'±98 m · 24 lantai termasuk level fasilitas');
+  finish(98.116,'±98 m · 24 plantas incluido el nivel de instalaciones');
 }
 
 // Plaza Simas. The long north return is punctured, not another curtain
@@ -465,6 +465,6 @@ export function buildPlazaSimas(ctx,{fid,ring},m){
   for(const v of [-15.3,-9.5,-3.8,2.9,9.97,16.94])bed(40.22,v,3.12,4.74,'palem',.93);
   part(m.stone,44.25,1.06,grade,2.57,.2,37.06,'walk');
   part(m.bronze,44.25,1.06,grade+.2,.36,.043,36.91,'tactile');
-  finish(40.2,'±40 m · 10 lantai');
+  finish(40.2,'±40 m · 10 plantas');
 }
 

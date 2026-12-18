@@ -145,7 +145,7 @@ export function buildCakrawalaGarage(ctx,{fid,ring},m){
   for(const x of [W+.28,E-.28])for(const j of [N+1.18,S-1.21]){
     b(m.metal,x,j,COVER,.32,.55,.056,'drain');
   }
-  if(ctx.FT?.[fid])Object.assign(ctx.FT[fid],{top:COVER+.37,hTxt:'±30 m · 10 lantai',
+  if(ctx.FT?.[fid])Object.assign(ctx.FT[fid],{top:COVER+.37,hTxt:'±30 m · 10 plantas',
     hSrc:'Menara Cakrawala, belakang Djakarta Theater. Atap tertutup; tinggi, ramp dan sirkulasi internal estimasi.'});
   buildApproach(ctx,fid,m);
 }

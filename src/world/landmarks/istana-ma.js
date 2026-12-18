@@ -110,7 +110,7 @@ export function initIstanaMA(ctx) {
       for (let k = 0; k < 6; k++) LMK.put(monasMarble, box(bf, bDp + 0.3 + k * 0.5, 0, 0, 0.52, PL0 - k * (PL0 / 6), 9.2), fid);
       for (const sd of [-1, 1]) { LMK.put(monasMarble, box(bf, bDp + 1.6, sd * 5.0, 0, 3.2, PL0 + 0.3, 0.65), fid); ORN.urn(...bf.P(bDp + 2.8, sd * 5.0), PL0 + 0.3, 0.5, fid, monasMarble); }
     }
-    ist.h = EAVE; ist.hs = 2; Object.assign(FT[fid], { top: EAVE + 9, hTxt: '±18 m (puncak pediment & monitor)', hSrc: 'Indies Empire / Palladian 1873–1879: 6 kolom Korintia, Garuda 24K, karpet merah seremonial, veranda belakang, monitor atap' });
+    ist.h = EAVE; ist.hs = 2; Object.assign(FT[fid], { top: EAVE + 9, hTxt: '±18 m (cumbre del frontón y lucernario)', hSrc: 'Indies Empire / Palladian 1873–1879: 6 kolom Korintia, Garuda 24K, karpet merah seremonial, veranda belakang, monitor atap' });
     FT[fid].note = 'Istana Merdeka (Drossaers, 1873–1879), menghadap selatan ke Monas. 6 kolom Korintia berkanelur, Garuda Pancasila 24K, tangga marmer berkarpet merah kenegaraan, Veranda Belakang, atap perisai bermonitor & dormer, serta Pelataran Upacara 17 Agustus.';
 
     /* ===== PELATARAN UPACARA 17 AGUSTUS, TIANG BENDERA, AIR MANCUR KOLONIAL & HALAMAN TENGAH KOMPLEKS ISTANA ===== */

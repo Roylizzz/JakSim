@@ -114,7 +114,7 @@ export function buildOneTower(ctx,h,m){
   }
   formwork(ctx,h,m,roof,south);
   if(ctx.FT?.[fid])Object.assign(ctx.FT[fid],{
-    top:H+2, hTxt:H+' m · rencana',
+    top:H+2, hTxt:H+' m · en proyecto',
     hSrc:'OSM · Indonesia One · Davy Sukamta & Partners · CSCODS, 28/10/2026. Tahap pekerjaan dimodelkan pada tinggi rencana.',
     note:'Dua koneksi L3–5 dan L20–21. Tujuh basemen untuk parkir dan utilitas. Akses proyek diperkirakan, bukan parkir umum.',
   });

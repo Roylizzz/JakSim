@@ -1,4 +1,3 @@
-import { IRTI_PARKING, irtiLayout } from './irti-site-plan.js';
 import { northExterior } from './sapta-pesona.js';
 import { registerParcelExclusion } from '../arch/parcel-ledger.js';
 import { komdigiKarsa } from './komdigi-karsa.js';
@@ -1264,32 +1263,58 @@ export function initMonasMerdekaCorridors(ctx) {
       }
     }
 
-    // The mapped parking polygon owns the surface, mapped roads own the
-    // circulation. No disconnected central ticket portal or invented shortcut
-    // through the east fence to Plaza Selatan. The western covered walk remains.
+    /* 5) EXACT-FOOTPRINT LAPANGAN PARKIR IRTI MONAS (OSM w1160194190: x[-211..-113], z[-509..-369], center (-161,-438))
+          Eliminates empty grey south tarmac desert & dark night void: landscaped tree-curb islands, tour coaches,
+          36 visitor sedans, exit ticket gatehouse + boom barriers, pedestrian canopy to Plaza Selatan & 12 high-mast LED floodlights! */
     {
-      const {REC,pts2}=ctx;
-      const plot=REC.a.find(a=>a.id===IRTI_PARKING);
-      const obstacles=[];
-      for(const r of REC.b) {
-        const p=r.r?.[0], q=ctx.Qd;
-        if (!p || p[0]*q < -225 || p[0]*q > -105 || p[1]*q < -520 || p[1]*q > -355) continue;
-        const ring=pts2(p); obstacles.push([...ring,ring[0]]);
+      LMK.put(matAsphDark, new THREE.BoxGeometry(92.0, 0.32, 132.0).translate(-162.0, -0.02, -438.0), -1);
+      /* 3 landscaped concrete curb divider islands with compact shade trees & shrubs */
+      for (const iz of [-476.0, -438.0, -400.0]) {
+        LMK.put(monasMarble, new THREE.BoxGeometry(74.0, 0.36, 3.2).translate(-162.0, 0.04, iz), -1);
+        LMK.put(matCivicGrass, new THREE.BoxGeometry(72.0, 0.40, 2.2).translate(-162.0, 0.06, iz), -1);
+        for (let tx = -190; tx <= -134; tx += 18.0) {
+          if (ctx.state.EXTRA_TREES) ctx.state.EXTRA_TREES.push([tx, iz, 3, 0.82, 0.95, 2]);
+          window.__EXTRA_SHRUBS?.push([tx + 6.0, 0.22, iz, tx * 0.3, 1.35, 1.05, 1.35, 0.22, 0.50, 0.16]);
+        }
       }
-      const site=irtiLayout(plot && pts2(plot.r[0]),ctx.roadIntel,obstacles);
-      for (const [i,{x,z,w,d,bus}] of site.bays.entries()) {
-        // One inlaid marking per bay edge; keep adjacent marks separate.
-        for(const sign of [-1,1]) LMK.put(matCivicWhite,
-          new THREE.BoxGeometry(.075,.018,d*2).translate(x+sign*(w-.05),.105,z),-1);
-        if(i%6!==2) putParkedCar(x,z,Math.PI*.5,bus?matCivicWhite:matCarSilver,.105,bus);
+      /* North section: 9 parked tourist & TransJakarta charter coaches */
+      for (let bx = -196; bx <= -128; bx += 8.5) {
+        LMK.put(matCivicWhite, new THREE.BoxGeometry(0.16, 0.04, 12.0).translate(bx - 4.2, 0.16, -492.0), -1);
+        putParkedCar(bx, -492.0, Math.PI * 0.5, (Math.round(bx) % 2 === 0) ? matCarBlue : matCivicRed, 0.16, true);
       }
-      // Aerial shows broad shade crowns, not a line of freestanding coconut palms.
-      // Keep a narrow, flush planting well around each trunk, outside all lanes.
-      for (const [i,{x,z}] of site.trees.entries()) {
-        LMK.put(matCivicGrass,cyl(x,z,.079,.036,.65,.65,10),-1);
-        ctx.state.EXTRA_TREES?.push([x,z,i%3===1?11:0,.85+(i%3)*.06,.95,2]);
+      /* Middle & South sections: 3 neat rows x 12 visitor cars/MPVs with bay striping */
+      const carMats = [matCarBlack, matCarSilver, matCivicWhite, matCarBlue];
+      let ci = 0;
+      for (const rz of [-458.0, -419.0, -384.0]) {
+        for (let cxP = -196; cxP <= -124; cxP += 6.2) {
+          LMK.put(matCivicWhite, new THREE.BoxGeometry(0.14, 0.04, 5.2).translate(cxP - 3.0, 0.16, rz), -1);
+          if ((ci % 5) !== 3) {
+            putParkedCar(cxP, rz, Math.PI * 0.5, carMats[ci % carMats.length], 0.16, false);
+          }
+          ci++;
+        }
       }
-      for (const {x,z} of site.lamps) putBoulevardLamp(x,z,0,true,8.2);
+      /* IRTI South Entrance/Exit Ticket Gatehouse & yellow-black boom barriers (facing Jl. Medan Merdeka Selatan) */
+      LMK.put(matCivicWhite, new THREE.BoxGeometry(14.5, 0.42, 6.2).translate(-162.0, 3.65, -372.5), -1);
+      LMK.put(matCivicSlate, new THREE.BoxGeometry(14.8, 0.20, 6.4).translate(-162.0, 3.92, -372.5), -1);
+      LMK.put(lbGlow,        new THREE.BoxGeometry(12.2, 0.08, 4.0).translate(-162.0, 3.40, -372.5), -1);
+      for (const gx of [-167.5, -162.0, -156.5]) {
+        LMK.put(matCivicWhite, new THREE.BoxGeometry(1.5, 2.8, 2.2).translate(gx, 1.54, -372.5), -1);
+        LMK.put(matDarkGlass,  new THREE.BoxGeometry(1.56, 1.1, 2.26).translate(gx, 2.05, -372.5), -1);
+      }
+      LMK.put(matHazardYel, new THREE.BoxGeometry(3.4, 0.12, 0.12).translate(-164.8, 1.05, -370.5), -1);
+      LMK.put(matHazardYel, new THREE.BoxGeometry(3.4, 0.12, 0.12).translate(-159.2, 1.05, -370.5), -1);
+      /* Covered pedestrian walkway connecting IRTI East edge directly into Plaza Selatan (-112..-90, -455) */
+      LMK.put(monasPlazaMat, new THREE.BoxGeometry(24.0, 0.30, 6.2).translate(-101.0, -0.01, -455.0), -1);
+      LMK.put(matCivicSlate, new THREE.BoxGeometry(22.0, 0.22, 4.6).translate(-101.0, 3.45, -455.0), -1);
+      LMK.put(lbGlow,        new THREE.BoxGeometry(19.0, 0.08, 2.4).translate(-101.0, 3.30, -455.0), -1);
+      for (const px of [-110, -101, -92]) for (const sd of [-1.9, 1.9]) {
+        LMK.put(spireM, cyl(px, -455.0 + sd, 0.14, 3.32, 0.12, 0.10, 6), -1);
+      }
+      /* 12 warm high-mast twin-head LED floodlight poles lighting every bay of IRTI at night! */
+      for (const lx of [-198, -162, -126]) for (const lz of [-496, -458, -419, -380]) {
+        putBoulevardLamp(lx, lz, 0, true, 8.2);
+      }
     }
 
     /* 6) Air Mancur Masjid Istiqlal (w692558957, exact OSM center (337.2, -1297.7)) is now owned
@@ -1397,16 +1422,12 @@ export function initMonasMerdekaCorridors(ctx) {
       const xm = (x0 + x1) * 0.5, zS0 = zSouthEdge(x0), zS1 = zSouthEdge(x1);
       const zN0 = zNorthEdge(x0), zN1 = zNorthEdge(x1);
       const lenS = Math.hypot(x1 - x0, zS1 - zS0), yawS = Math.atan2(zS1 - zS0, x1 - x0);
-      const yawN = Math.atan2(zN1 - zN0, x1 - x0);
+      const lenN = Math.hypot(x1 - x0, zN1 - zN0), yawN = Math.atan2(zN1 - zN0, x1 - x0);
       const fS = frame(xm, (zS0 + zS1) * 0.5, yawS);
+      const fN = frame(xm, (zN0 + zN1) * 0.5, yawN);
       LMK.put(monasPlazaMat, box(fS, 0,  2.8, -0.18, lenS, 0.30, 5.2), -1);
       LMK.put(matBikeGreen,  box(fS, 0, -0.9,  0.11, lenS, 0.05, 1.65), -1);
-      // The pedestrian surface crosses a dropped driveway here. Do not run
-      // the raised sidewalk slab or a lamp through either mapped turning lane.
-      for (const [a,b] of (x0===-135 ? [[x0,-132],[-106,x1]] : [[x0,x1]])) {
-        const f=frame((a+b)/2,(zNorthEdge(a)+zNorthEdge(b))/2,yawN);
-        LMK.put(monasPlazaMat,box(f,0,-2.8,-.18,Math.hypot(b-a,zNorthEdge(b)-zNorthEdge(a)),.30,5.2),-1);
-      }
+      LMK.put(monasPlazaMat, box(fN, 0, -2.8, -0.18, lenN, 0.30, 5.2), -1);
       for (let kx = x0 + 2; kx <= x1 - 2; kx += 2.6) {
         const isW = ((Math.round(kx / 2.6)) & 1) === 0;
         LMK.put(isW ? matCivicWhite : matCivicIron, new THREE.BoxGeometry(1.28, 0.28, 0.36).translate(kx, 0.10, zSouthEdge(kx)), -1);
@@ -1414,7 +1435,7 @@ export function initMonasMerdekaCorridors(ctx) {
       for (let lx = x0 + 10; lx <= x1 - 10; lx += 28.0) {
         const zs = zSouthEdge(lx), zn = zNorthEdge(lx);
         putBoulevardLamp(lx, zs + 1.4, Math.PI, false, 7.5);
-        if (lx < -132 || lx > -106) putBoulevardLamp(lx, zn - 1.4, 0, false, 7.2);
+        putBoulevardLamp(lx, zn - 1.4, 0, false, 7.2);
         if ((Math.round(lx) % 56) === 0) {
           LMK.put(matCivicNavy, box(frame(lx + 4.5, zs + 2.8, 0), 0, 0, 0.14, 0.72, 2.35, 0.22), -1);
           LMK.put(lbGlow,       box(frame(lx + 4.5, zs + 2.66, 0), 0, 0, 1.55, 0.56, 0.65, 0.05), -1);

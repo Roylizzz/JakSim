@@ -233,7 +233,7 @@ export function initKebonSirihHotels(ctx) {
     const mW = mountLogoFlushOnRing(ctx, rPhMid, cx, cz, -1, 0, SKY - 5.0, 18, 6.8, sMncSide, { minL: 12, off: 0.26, label: 'Park_Hyatt_MNC_W' });
     const mS = mountLogoFlushOnRing(ctx, rPhMid, cx, cz, 0, 1, SKY - 5.0, 18, 6.8, sMncSide, { minL: 12, off: 0.26, label: 'Park_Hyatt_MNC_S' });
     if (mW && mS && Math.hypot(mW.edge.mx - mS.edge.mx, mW.edge.mz - mS.edge.mz) < 2) ctx.scene.remove(mS.mesh);
-    if (fid >= 0) Object.assign(FT[fid], { top: H + 6, hTxt: '155 m (37 lantai — Park Hyatt Jakarta)', hSrc: 'Park Hyatt Jakarta & MNC Media Tower: menara kaca gelap berkilau, sky-terrace hijau Lt. 22, & logo resmi Park Hyatt.' });
+    if (fid >= 0) Object.assign(FT[fid], { top: H + 6, hTxt: '155 m (37 plantas — Park Hyatt Jakarta)', hSrc: 'Park Hyatt Jakarta & MNC Media Tower: menara kaca gelap berkilau, sky-terrace hijau Lt. 22, & logo resmi Park Hyatt.' });
   });
 
   /* MNC Bank Tower (w483595332, 77 m) & MNC News Center (w485254681, 53 m) */
@@ -288,7 +288,7 @@ export function initKebonSirihHotels(ctx) {
     mountLogoFlushOnRing(ctx, scaleR(ring, 0.94), cx, cz, -1, 0, H - 9.5, 9.0, 9.0, sNas, {
       minL: 10, off: 0.24, label: 'NasDem_Tower',
     });
-    if (fid >= 0) Object.assign(FT[fid], { top: H + 4, hTxt: '92 m (23 lantai)', hSrc: 'NasDem Tower Gondangdia: podium putih ACP, badan kaca perak-hitam, mahkota helipad LED biru, & logo resmi NasDem.' });
+    if (fid >= 0) Object.assign(FT[fid], { top: H + 4, hTxt: '92 m (23 plantas)', hSrc: 'NasDem Tower Gondangdia: podium putih ACP, badan kaca perak-hitam, mahkota helipad LED biru, & logo resmi NasDem.' });
   });
 
   /* ============================================================================

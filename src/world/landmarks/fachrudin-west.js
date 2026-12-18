@@ -15,7 +15,7 @@ export function createFachrudinWest(ctx, m) {
   const surface = .19;
 
   function finish(fid,top,h,lv) {
-    if(ctx.FT?.[fid]) Object.assign(ctx.FT[fid],{top,hTxt:'±'+Math.round(h)+' m · '+lv+' lantai'});
+    if(ctx.FT?.[fid]) Object.assign(ctx.FT[fid],{top,hTxt:'±'+Math.round(h)+' m · '+lv+' plantas'});
   }
   function shade(f,rows) {
     for(const [u,v,r] of rows) (ctx.state.EXTRA_TREES ||= []).push([...f.P(u,v),'ketapang_tier',r,.74,2]);

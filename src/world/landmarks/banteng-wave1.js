@@ -157,7 +157,7 @@ const lbWhite = patch(new THREE.MeshStandardMaterial({ color: 0xddd3c0, roughnes
       const rh = 5.4;
       LMK.put(tileM, hip(fAM, -L / 2 - 0.8, L / 2 + 0.8, -W / 2 - 0.8, W / 2 + 0.8, EH + 0.5, EH + 0.5 + rh), fid);
       LMK.put(lbGlow, box(fAM, 0, westSign * (W / 2 + 6.4), EH - 0.1, 33, 0.22, 0.26), fid);
-      if (fid >= 0) Object.assign(FT[fid], { top: EH + rh + 4, hTxt: '19,5 m (Istana Kolonial 1809)', hSrc: 'Gedung A.A. Maramis / Paleis van Weltevreden (Daendels, 1809): istana Empire 8 kolom Korintia menghadap Lapangan Banteng.' });
+      if (fid >= 0) Object.assign(FT[fid], { top: EH + rh + 4, hTxt: '19,5 m (Palacio colonial 1809)', hSrc: 'Gedung A.A. Maramis / Paleis van Weltevreden (Daendels, 1809): istana Empire 8 kolom Korintia menghadap Lapangan Banteng.' });
     }
 
     /* 3) GERBANG PASAR BARU (1820) + JEMBATAN PASAR BARU KALI CILIWUNG (VERIFIED sv_pb_gapura.png Apr 2025! tepat di tapak OSM w1233838806 & jembatan w732726445 [807,-1967]->[799,-1985]!)
