@@ -163,7 +163,7 @@ export function initPodomoroCity(ctx) {
           if (s*e.n[0] > 0.25)
             emitAplIcon(ctx,fid,[x,H+5.74,z],Math.atan2(s*e.n[0],s*e.n[1]),white,spbuRed,2.15);
         }
-        if (ctx.FT?.[fid]) Object.assign(ctx.FT[fid],{top:tip,hTxt:'166.7 m · 41 floors',hSrc:'CTBUH · Central Park Office Tower (architectural height)'});
+        if (ctx.FT?.[fid]) Object.assign(ctx.FT[fid],{top:tip,hTxt:'166.7 m · 41 plantas',hSrc:'CTBUH · Central Park Office Tower (architectural height)'});
         emitAplEntrance(ctx, fid, aplFront(frame), gg);
       });
 

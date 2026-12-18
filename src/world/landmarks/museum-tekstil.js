@@ -114,7 +114,7 @@ export function buildTextileMuseum(ctx,{fid,ring},m) {
   relief(pd,m.white,19.10,0,5.54,.29);
   sign('MUSEUM TEKSTIL',19.42,0,5.69,.64);
   exteriorGarden(ctx,fid,f,m,k);
-  if(ctx.FT?.[fid]) Object.assign(ctx.FT[fid],{top:9.98,hTxt:'±10 m · 1 lantai',hSrc:'Serambi, atap, pilar dan taman depan direkonstruksi dari dokumentasi eksterior April 2026; dimensi detail diperkirakan.'});
+  if(ctx.FT?.[fid]) Object.assign(ctx.FT[fid],{top:9.98,hTxt:'±10 m · 1 planta',hSrc:'Serambi, atap, pilar dan taman depan direkonstruksi dari dokumentasi eksterior April 2026; dimensi detail diperkirakan.'});
 }
 
 function exteriorGarden(ctx,fid,f,m,k) {
@@ -202,5 +202,5 @@ export function buildBatikGallery(ctx,{fid,ring},m) {
   for(const s of [-1,1])for(const u of [-8,-4.9,-1.7,1.45,4.42])arch(u,s*4.0,1.06,1.21,1.99,s);
   part(m.white,9.68,-2.45,.71,.075,.41,2.26);
   sign('GALERI BATIK',9.75,-2.45,.792,.248);
-  if(ctx.FT?.[fid])Object.assign(ctx.FT[fid],{top:6.68,hTxt:'±7 m · 1 lantai',hSrc:'Atap pelana terakota dan bay depan berkrepyak dari foto April 2026; pencocokan tapak dari citra dan denah kawasan.'});
+  if(ctx.FT?.[fid])Object.assign(ctx.FT[fid],{top:6.68,hTxt:'±7 m · 1 planta',hSrc:'Atap pelana terakota dan bay depan berkrepyak dari foto April 2026; pencocokan tapak dari citra dan denah kawasan.'});
 }

@@ -327,6 +327,6 @@ export function buildSarinahTower(ctx,{ring,fid},m) {
       for(let i=-2;i<=2;i++) slab(m.metal,x+dx+i*.51,z+dz,TOWER+1.62,.11,3.23,.07);
     }
   }
-  if(ctx.FT?.[fid]) Object.assign(ctx.FT[fid],{top:TOWER+2.73,hTxt:'74 m · 15 lantai',
+  if(ctx.FT?.[fid]) Object.assign(ctx.FT[fid],{top:TOWER+2.73,hTxt:'74 m · 15 plantas',
     hSrc:'Pola Gondola · Sarinah, 1966. Tata letak utilitas atap diinterpretasi.'});
 }

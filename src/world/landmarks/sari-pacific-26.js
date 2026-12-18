@@ -133,7 +133,7 @@ export function buildSariTower(ctx,{ring,fid},m) {
   put(m.stone,box(f,20.9,-.63,63,12.2,8.69,8.4));
   put(m.roof,box(f,20.9,-.63,71.69,12.29,.31,8.49),'roof');
   for(const u of [-17.1,-13.4,9.8])put(m.metal,box(f,u,-1,65.25,2.79,1.22,2.18),'roof');
-  if(ctx.FT?.[fid])Object.assign(ctx.FT[fid],{top:HOTEL_TOP,hTxt:'±72 m hingga inti atap · 18 lantai',
+  if(ctx.FT?.[fid])Object.assign(ctx.FT[fid],{top:HOTEL_TOP,hTxt:'±72 m hasta el núcleo de cubierta · 18 plantas',
     hSrc:'Atap merah, balkon melengkung dan inti atap mengikuti foto Marriott; elevasi absolut diperkirakan dari OSM.'});
 }
 

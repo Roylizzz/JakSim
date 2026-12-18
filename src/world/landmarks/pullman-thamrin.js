@@ -165,7 +165,7 @@ export function buildPullmanMain(ctx,b,m) {
   arrival(ctx,b,k,m);
   buildPullmanCourtyard(ctx,b,m);
   const ft=ctx.FT[b.fid];
-  if(ft)Object.assign(ft,{top:48.9,hTxt:'44,7 m · 11 lantai',
+  if(ft)Object.assign(ft,{top:48.9,hTxt:'44,7 m · 11 plantas',
     hSrc:'Pullman Jakarta Indonesia, gedung asli (1972). Lobi kaca terhubung ke Wisma Nusantara. Kolam Fit & Spa di dek lantai 2, sisi halaman.'});
 }
 
@@ -295,6 +295,6 @@ export function buildPullmanTower(ctx,b,m) {
   northRooms(ctx,b,k,m);
   buildUna(ctx,b,k,m);
   const ft=ctx.FT[b.fid];
-  if(ft)Object.assign(ft,{top:68.9,hTxt:'68,9 m · 14 lantai · UNA L15',
+  if(ft)Object.assign(ft,{top:68.9,hTxt:'68,9 m · 14 plantas · UNA L15',
     hSrc:'Pullman Tower, sayap utara 2003 (Tange Associates). Hotel menamai teras atap UNA lantai 15. Tata letak dek disesuaikan dengan denah hotel.'});
 }

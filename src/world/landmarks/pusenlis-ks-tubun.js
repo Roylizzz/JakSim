@@ -138,7 +138,7 @@ export function buildPusenlis(ctx,{fid,ring},m) {
   }
   if(FT?.[fid])Object.assign(FT[fid],{
     top:fitted?PUSENLIS_TOP:21.6,
-    hTxt:fitted?'≈25 m · hingga 7 lantai':'≈21 m · profil perkiraan',
+    hTxt:fitted?'≈25 m · hasta 7 plantas':'≈21 m · perfil estimado',
     hSrc:'Profil PUSENLIS dan laporan PLN Enjiniring. Ketinggian, bentuk atap, dan detail muka bangunan diperkirakan dari peta dan foto umum.',
   });
 }
@@ -170,5 +170,5 @@ export function buildTubunOffice(ctx,{fid,ring},m) {
   const lim=i=>[Math.min(...ps.map(p=>p[i]))+.82,Math.max(...ps.map(p=>p[i]))-.82];
   const [a,b]=lim(0),[c,d]=lim(1);
   LMK.put(m.roof,hip(slope,a,b,c,d,10.21,11.8),fid);
-  if(FT?.[fid])Object.assign(FT[fid],{top:11.8,hTxt:'≈12 m · perkiraan'});
+  if(FT?.[fid])Object.assign(FT[fid],{top:11.8,hTxt:'≈12 m · estimado'});
 }

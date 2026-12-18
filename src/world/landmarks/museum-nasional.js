@@ -426,7 +426,7 @@ export function museumNasional(ctx, m) {
     site(m.gold,bx,z,2.84,2.17,.14,.18);
   }
   if (fid>=0 && FT[fid]) Object.assign(FT[fid], {
-    top:28.45, hTxt:'±28 m · kompleks Museum Nasional Indonesia',
+    top:28.45, hTxt:'±28 m · complejo del Museo Nacional de Indonesia',
     hSrc:'Gedung Gajah, Taman Arca, Gedung Arca dan akses Sunken di balik Ku Yakin Sampai Di Sana. Patung Gajah perunggu di kolam depan. Geometri interpretasi foto dan tapak OSM.',
   });
 }

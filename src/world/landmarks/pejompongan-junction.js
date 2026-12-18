@@ -220,7 +220,7 @@ export function buildBni(ctx,{fid},m) {
   for(const x of [-112,-101,-90,-79,-59,-37,-15,8,46,52]){
     drum(m.matAlu,x,-36.63,-.15,1.11,.105,8);
   }
-  if(ctx.FT?.[fid])Object.assign(ctx.FT[fid],{top:120,hTxt:'±120 m · 31 lt',hSrc:'Menara BNI Pejompongan · laporan BNI 2020; tinggi model perkiraan.'});
+  if(ctx.FT?.[fid])Object.assign(ctx.FT[fid],{top:120,hTxt:'±120 m · 31 plantas',hSrc:'Menara BNI Pejompongan · laporan BNI 2020; tinggi model perkiraan.'});
 }
 
 function apartment(ctx,b,m){

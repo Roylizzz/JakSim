@@ -193,7 +193,7 @@ export function initPlazaIndonesiaSurroundings(ctx) {
     LMK.put(matEmerald, cyl(mnX, mnZ, H + 5.84, 0.72, 1.35, 1.35, 8), fid);
     LMK.put(matEmerald, cyl(mnX, mnZ, H + 7.2, 1.65, 0.14, 0.95, 10), fid);
     LMK.put(matGold,    cyl(mnX, mnZ, H + 8.85, 1.05, 0.04, 0.09, 6), fid);
-    if (fid >= 0) Object.assign(FT[fid], { top: H + 10, hTxt: '8,4 m (kubah + menara 18 m)', hSrc: 'Masjid Baitul Huda Kebon Kacang: kubah zamrud bertingkat di atas drum oktagonal, pilaster serambi putih-emas, & menara sudut.' });
+    if (fid >= 0) Object.assign(FT[fid], { top: H + 10, hTxt: '8,4 m (cúpula + torre 18 m)', hSrc: 'Masjid Baitul Huda Kebon Kacang: kubah zamrud bertingkat di atas drum oktagonal, pilaster serambi putih-emas, & menara sudut.' });
   });
 
   /* 1B) Lawson Kebon Kacang (w483368936, x ≈ -755, z ≈ 992 — corner convenience store with royal-blue & white canopy) */
@@ -217,7 +217,7 @@ export function initPlazaIndonesiaSurroundings(ctx) {
     }
     const [lwX, lwZ] = fr.P(0, W * 0.50 + 1.28);
     put3DText(LMK, matCream, 'LAWSON', lwX, 4.02, lwZ, fr.v[0], fr.v[1], 0.52, 0.14, fid, 0.10, 0.08);
-    if (fid >= 0) Object.assign(FT[fid], { top: H + 1.5, hTxt: '7,4 m (2 lantai)', hSrc: 'Lawson Kebon Kacang: ruko sudut minimarket berkanopi biru-putih khas Lawson, vitrin kaca menyala, & papan 3D.' });
+    if (fid >= 0) Object.assign(FT[fid], { top: H + 1.5, hTxt: '7,4 m (2 plantas)', hSrc: 'Lawson Kebon Kacang: ruko sudut minimarket berkanopi biru-putih khas Lawson, vitrin kaca menyala, & papan 3D.' });
   });
 
   /* 1C) Iresidence Guest House Kebon Kacang (w483396809, x ≈ -820, z ≈ 957 — boutique Jakarta guest house/kost) */
@@ -240,7 +240,7 @@ export function initPlazaIndonesiaSurroundings(ctx) {
     }
     LMK.put(matTerra, hip(fr, -L * 0.54, L * 0.54, -W * 0.54, W * 0.54, H - 0.4, H + 2.6), fid);
     LMK.put(matCream, cyl(...fr.P(-L * 0.28, -W * 0.25), H - 0.4, 1.45, 0.65, 0.65, 10), fid);
-    if (fid >= 0) Object.assign(FT[fid], { top: H + 3.0, hTxt: '13,8 m (4 lantai)', hSrc: 'Iresidence Guest House Kebon Kacang: bangunan kost/guest house 4 lantai berlangkan besi gelap, aksen krem-terakota, & atap limasan.' });
+    if (fid >= 0) Object.assign(FT[fid], { top: H + 3.0, hTxt: '13,8 m (4 plantas)', hSrc: 'Iresidence Guest House Kebon Kacang: bangunan kost/guest house 4 lantai berlangkan besi gelap, aksen krem-terakota, & atap limasan.' });
   });
 
   /* 1D) Kebon Kacang 30 Commercial & Boarding Blocks facing Kali Cideng (w483368910 & w483368913) */

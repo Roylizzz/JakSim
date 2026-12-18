@@ -1,13 +1,12 @@
 import * as THREE from 'three';
 import { civicKit } from './civic-kit.js';
-import { PEMUDA, PARTERRE, pemudaJets } from '../pemuda-island-plan.js';
-export { PEMUDA } from '../pemuda-island-plan.js';
+import { flowerKit } from './street-lots.js';
 
 /* Patung Pemuda Membangun.
    VERIFIED (Google Street View May and June 2025, Google satellite): low pedestal and tall figure, lunging north-north-east with both arms straight up under a
    fire dish, cloth trailing behind, ribbed pale skirt under a dark block, statue on the south-west side of the pool, purple hedges around it.
    INFERRED: every dimension, scaled from the published 25 m total height. */
-// Galeri Nasional Indonesia: concrete, steel and terrazzo; registered height 24.9 m.
+export const PEMUDA = { pool: [-3103.5, 5046], statue: [-3110.6, 5055], poolR: 16.85, baseR: 4.95, heading: 25, plinthTop: 6.6, top: 25 };
 
 /* Tube of elliptical rings. Sections are [u, y, v, half width across, half depth]; the ring plane follows the path. */
 export function sweep(sections, seg = 12, sub = 4) {
@@ -38,8 +37,8 @@ export const FIGURE = [
   [[0.5, 13.1, -0.5, 0.75, 0.2], [0.8, 12.7, -1.5, 0.7, 0.14], [0.9, 11.9, -2.5, 0.62, 0.12], [0.85, 11.7, -3.4, 0.5, 0.1], [0.9, 11.2, -4.2, 0.3, 0.08]],
 ];
 
-export function buildPatungPemuda(ctx, fid, { dark, pale, plinth }) {
-  const { LMK, box, cyl } = ctx, {frame,ext} = ctx.LK, {hedgePurple,hedge} = materials(ctx);
+export function buildPatungPemuda(ctx, fid, { dark, pale, foam }) {
+  const { LMK, box, cyl } = ctx, { frame } = ctx.LK, { hedgePurple, hedge } = materials(ctx), { bed } = flowerKit(ctx);
   const [sx, sz] = PEMUDA.statue, [bx, bz] = PEMUDA.pool, h = PEMUDA.heading * Math.PI / 180, put = (m, g) => LMK.put(m, g, fid);
   const place = g => g.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(-Math.cos(h), 0, -Math.sin(h)), new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.sin(h), 0, -Math.cos(h)))).translate(sx, 0, sz);
 
@@ -49,37 +48,34 @@ export function buildPatungPemuda(ctx, fid, { dark, pale, plinth }) {
     const a = k / 36 * Math.PI * 2, f = frame(sx + Math.cos(a) * 4.1, sz + Math.sin(a) * 4.1, a);
     put(pale, box(f, 0, 0, 1, 0.3, 1.3, 0.22)); put(pale, box(f, 0.4, 0, 2.15, 0.62, 1.25, 0.34)); put(pale, box(f, 0.18, 0, 3.4, 0.5, 0.45, 0.28));
   }
-  put(plinth, cyl(sx, sz, 4, 0.4, 3.95, 3.95, 8)); put(plinth, cyl(sx, sz, 4.4, 1.75, 3.6, 3.6, 8)); put(plinth, cyl(sx, sz, 6.15, 0.3, 3.75, 3.75, 8));
+  put(dark, cyl(sx, sz, 4, 0.4, 3.95, 3.95, 8)); put(dark, cyl(sx, sz, 4.4, 1.75, 3.6, 3.6, 8)); put(dark, cyl(sx, sz, 6.15, 0.3, 3.75, 3.75, 8));
   put(dark, new THREE.IcosahedronGeometry(1, 1).scale(2.5, 0.6, 3.1).rotateY(0.5).translate(sx, 6.45, sz));
 
   for (const s of FIGURE) put(dark, place(sweep(s)));
-  // Jaw, projecting brow and swept-back hair: GNI gallery photographs.
-  put(dark,place(sweep([[0,18.32,.42,.28,.31],[0,18.53,.43,.48,.46],[0,18.92,.32,.65,.60],[0,19.31,.16,.67,.63],[0,19.63,-.04,.55,.53],[0,19.78,-.12,.19,.26]],16,3)));
-  put(dark,place(sweep([[0,18.85,.77,.17,.10],[0,19.01,.98,.17,.13],[0,19.29,.76,.13,.1]],9,3)));
-  for(let i=-2;i<=2;i++) {const u=i*.22;
-    put(dark,place(sweep([[u,19.42,.62,.19,.12],[u*.96,19.76-.055*Math.abs(i),.21,.22,.24],[u*1.24,19.69,-.48,.18,.21],[u*1.3,19.39,-.88,.13,.17],[u*1.32,19.03,-1.05,.03,.05]],9,3)));
-  }
+  put(dark, place(new THREE.SphereGeometry(0.7, 14, 12).scale(0.86, 1.15, 1).rotateX(-0.45).translate(0, 19.05, 0.15)));
+  put(dark, place(new THREE.ConeGeometry(0.16, 0.4, 5).rotateX(1.1).translate(0, 19.15, 0.82)));
   for (const s of [-1, 1]) {
     put(dark, place(new THREE.SphereGeometry(0.62, 10, 8).scale(1.1, 0.72, 0.55).translate(s * 0.72, 16.85, 1.2)));
     put(dark, place(new THREE.BoxGeometry(0.5, 0.22, 0.7).rotateX(-0.2).translate(s * 0.85, 21.7, 0.45)));
   }
   put(dark, place(new THREE.TorusGeometry(1.2, 0.26, 7, 20).scale(1, 0.86, 1).rotateX(Math.PI / 2 - 0.15).translate(0, 12.85, 0.35)));
-  // Broad, shallow dish with flame tongues fanning *out*, not a vertical torch.
-  const dish=new THREE.LatheGeometry([[.01,21.63],[.96,21.65],[1.98,21.81],[3.02,22.0],[3.42,22.15],[3.46,22.26],[3.33,22.30],[2.81,22.20],[1.83,22.04],[.01,21.92]].map(([r,y])=>new THREE.Vector2(r,y)),48);
-  put(dark,place(dish.translate(0,0,.45)));
-  for(let k=0;k<15;k++){
-    const a=k*2.39996,c=Math.cos(a),s=Math.sin(a),mid=k===0;
-    const root=mid?.22:.8+(k%3)*.41, tip=mid?1.29:2.27+(k%4)*.22, H=mid?24.9:23.03+(k*7%6)*.226;
-    const sec=(r,y,skew,w,d)=>[r*c-skew*s,y,.45+r*s+skew*c,w,d];
-    put(dark,place(sweep([sec(root,22.0,0,.45,.27),sec(root*.68+.28*tip,22.46,.1,.48,.32),sec(tip*.74,22.58+(H-22.58)*.55,.24,.33,.16),sec(tip,H,.08,.018,.018)],9,3)));
+  put(dark, place(new THREE.CylinderGeometry(1.95, 1.05, 0.5, 26).translate(0, 21.95, 0.45))); put(dark, place(new THREE.TorusGeometry(1.95, 0.15, 7, 26).rotateX(Math.PI / 2).translate(0, 22.2, 0.45)));
+  for (let k = 0; k < 13; k++) {
+    const a = k * 2.4, r = k === 0 ? 0 : 0.55 + (k % 3) * 0.38, tall = k === 0 ? 2.9 : 1.4 + (k * 7 % 5) * 0.27, x = Math.cos(a) * r, z = 0.45 + Math.sin(a) * r;
+    put(dark, place(sweep([[x, 22, z, 0.3, 0.3], [x + Math.cos(a) * 0.22, 22 + tall * 0.4, z + 0.1, 0.34, 0.26], [x - Math.sin(a) * 0.22, 22 + tall * 0.75, z - 0.1, 0.19, 0.16], [x + Math.cos(a) * 0.16, 22 + tall, z, 0.02, 0.02]], 7, 3)));
   }
 
-  // Pump, droplets and landing ripples share the ground renderer's basin ID.
-  for(const {a:[x,z]} of pemudaJets()) put(plinth,cyl(x,z,.72,.25,.10,.075,8));
-  put(hedgePurple,ext([PARTERRE],.63,1.06));
-  // Keep the planting tight to the coping instead of 48 freestanding box rails.
-  const strip=(r)=>Array.from({length:80},(_,i)=>[bx+r*Math.cos(i*Math.PI/40),bz+r*Math.sin(i*Math.PI/40)]);
-  put(hedge,ext([strip(17.98),strip(17.49).reverse()],.62,.95));
+  /* Ring of arching jets in the pool, then the hedges around it */
+  for (let k = 0; k < 22; k++) {
+    const a = k / 22 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), x = bx + 1 + ca * 10.5, z = bz - 1 + sa * 10.5; if (Math.hypot(x - sx, z - sz) < PEMUDA.baseR + 1.6) continue;
+    const pts = []; for (let i = 0; i <= 8; i++) { const t = i / 8; pts.push(new THREE.Vector3(x - ca * t * 5, 0.95 + 4 * t * (1 - t) * 3.2, z - sa * t * 5)); }
+    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.07, 4); put(foam, g.index ? g.toNonIndexed() : g); put(foam, cyl(x - ca * 5, z - sa * 5, 0.99, 0.04, 0.55, 0.55, 10)); put(dark, cyl(x, z, 0.7, 0.4, 0.12, 0.1, 6));
+  }
+  for (let k = 0; k < 48; k++) {
+    const a = k / 48 * Math.PI * 2, f = frame(bx + Math.cos(a) * 18.5, bz + Math.sin(a) * 18.5, a + Math.PI / 2);
+    LMK.put(k % 6 < 4 ? hedgePurple : hedge, box(f, 0, 0, 0.3, 2.5, 0.85 + (k % 3) * 0.08, 1.1), fid);
+  }
+  for (const [x, z, a, l] of [[-3092.5, 5021.5, -0.45, 11], [-3089, 5027.5, 0.15, 7], [-3099, 5025.8, -0.45, 8]]) { const f = frame(x, z, a); bed(f, 0, 0, 0.72, l, 2, Math.abs(Math.round(x)), false); }
 }
 
 const materials = ctx => { const K = civicKit(ctx); return { hedge: K.hedge, hedgePurple: K.solid(0x4d2438, 'pmPurple', 0.9) }; };

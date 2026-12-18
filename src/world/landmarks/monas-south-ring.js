@@ -1986,8 +1986,12 @@ export function initMonasSouthAndRing(ctx) {
     for (let bx = -174; bx <= -36; bx += 8.0) {
       LMK.put(matDanaWhite, cyl(bx, -313.6, 0.14, 0.85, 0.085, 0.085, 6), -1);
     }
-    // The road layer owns the curved public sidewalk and kerbs here. A second
-    // straight strip crossed through the mapped service drives.
+    /* 4) Jl. Kebon Sirih north sidewalk, black-white kanstin curb & flowering shrub planter beds (sv_kebon_sirih_north.png!) */
+    LMK.put(matPedGranite, new THREE.BoxGeometry(225.0, 0.295, 4.2).translate(-135.0, -0.002, -80.5), -1);
+    for (let kx = -244; kx <= -26; kx += 2.4) {
+      const km = ((Math.round(kx / 2.4)) & 1) === 0 ? matDanaWhite : matBlackGran;
+      LMK.put(km, new THREE.BoxGeometry(1.18, 0.24, 0.32).translate(kx, 0.10, -78.4), -1);
+    }
     /* 5) Dense lush tropical canopy grove eliminating all empty voids between BUMN, Telkom, Perpusnas, Masjid Ar-Rayyan & Jl. Kebon Sirih! */
     if (ctx.state?.EXTRA_TREES) {
       const southCoreTrees = [
