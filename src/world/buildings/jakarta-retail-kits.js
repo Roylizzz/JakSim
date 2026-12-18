@@ -3589,7 +3589,7 @@ export function buildJakartaBrandAtlas(renderer, opts = {}) {
 
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(mobileLite ? 4 : 8, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
+  tex.anisotropy = mobileLite ? 1 : Math.min(16, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
 
   // Asynchronous Official Logo Hydration: fetches ONE pre-baked content-addressed WebP sprite sheet
   // (`logos/brand-atlas-sheet.webp` + `logos/brand-atlas-sheet.json`, ~877 KB instead of 83 PNGs / 6.36 MiB!)

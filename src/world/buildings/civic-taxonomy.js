@@ -103,8 +103,8 @@ export const DISTRICT_CODE = Object.freeze(
 );
 
 export const DISTRICT_DISPLAY_NAME = Object.freeze({
-  general_urban: 'Jakarta Perkotaan',
-  cbd_core: 'Koridor CBD (Thamrin · Sudirman · SCBD)',
+  general_urban: 'Jakarta urbana',
+  cbd_core: 'Corredor CBD (Thamrin · Sudirman · SCBD)',
   menteng_elite: 'Menteng · Gondangdia',
   kebayoran_senopati: 'Senopati · Gunawarman · Blok M',
   kebayoran_elite: 'Kebayoran Baru · Pakubuwono',
@@ -144,10 +144,10 @@ export const INFERRED_TYP_NAME = Object.freeze([
 ]);
 
 export const INFERRED_TYP_LABEL = Object.freeze([
-  'Bangunan', 'Rumah kampung', 'Rumah hunian', 'Rumah vila / pekarangan', 'Ruko / rumah toko',
-  'Bangunan komersial', 'Perkantoran', 'Apartemen / hunian bertingkat', 'Hotel',
-  'Institusi / fasilitas umum', 'Stasiun', 'Atap / kanopi',
-  'Struktur / fungsi belum pasti', 'Ditahan untuk pemeriksaan',
+  'Edificio', 'Casa de kampung', 'Casa residencial', 'Casa tipo villa / con jardín', 'Ruko (casa-tienda)',
+  'Edificio comercial', 'Oficinas', 'Apartamentos / vivienda en altura', 'Hotel',
+  'Institución / equipamiento público', 'Estación', 'Techo / marquesina',
+  'Estructura / función aún incierta', 'Retenido para revisión',
 ]);
 
 /** Urban-graph inferred landuse / zoning class enum (packed in JKP5 byte 37). */
@@ -170,10 +170,10 @@ export const INFERRED_LU_NAME = Object.freeze([
 ]);
 
 export const INFERRED_LU_LABEL = Object.freeze([
-  'Kawasan perkotaan', 'Permukiman padat / kampung', 'Kawasan perumahan',
-  'Perumahan elit / taman', 'Koridor niaga / ruko', 'Kawasan bisnis / CBD',
-  'Kawasan sipil / institusi', 'Kawasan campuran', 'Simpul transit / industri',
-  'Ruang terbuka hijau',
+  'Zona urbana', 'Asentamiento denso / kampung', 'Zona residencial',
+  'Vivienda de élite / jardines', 'Corredor comercial / ruko', 'Zona de negocios / CBD',
+  'Zona cívica / institucional', 'Zona mixta', 'Nudo de transporte / industria',
+  'Espacio verde abierto',
 ]);
 
 export const INFER_SOURCE = Object.freeze({
@@ -184,10 +184,10 @@ export const INFER_SOURCE = Object.freeze({
 });
 
 export const INFER_SOURCE_LABEL = Object.freeze([
-  'Data OSM eksplisit',
-  'Konteks nama / landuse OSM',
-  'Inferensi blok & koridor jalan',
-  'Inferensi morfologi tapak',
+  'Datos OSM explícitos',
+  'Contexto del nombre / uso del suelo OSM',
+  'Inferencia de manzana y corredor vial',
+  'Inferencia de la morfología de la parcela',
 ]);
 
 export const RES_TIER_CODE = Object.freeze({
@@ -201,9 +201,9 @@ export const RES_TIER_NAME = Object.freeze(['', 'kampung_gang', 'middle_class', 
 
 export const RES_TIER_LABEL = Object.freeze([
   '',
-  'Permukiman kampung / gang',
-  'Perumahan menengah / klaster',
-  'Perumahan elit / vila',
+  'Asentamiento de kampung / callejones',
+  'Vivienda media / conjunto residencial',
+  'Vivienda de élite / villa',
 ]);
 
 /**

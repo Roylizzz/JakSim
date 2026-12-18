@@ -53,7 +53,7 @@ export function murmur3_32(str, seed = 0x9e3779b1) {
 
 async function fetchGunzip(url) {
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} en ${url}`);
   const buf = await res.arrayBuffer();
   const u8 = new Uint8Array(buf);
   if (u8.length >= 2 && u8[0] === 0x1f && u8[1] === 0x8b) {
@@ -73,7 +73,7 @@ export class ParcelStore {
   constructor(arrayBuffer, countArg = 0, stride = PARCEL_STRIDE) {
     this.dv = new DataView(arrayBuffer);
     if (arrayBuffer.byteLength < PARCEL_HEADER_BYTES) {
-      throw new Error(`Truncated parcels.bin header: ${arrayBuffer.byteLength}`);
+      throw new Error(`Cabecera de parcels.bin truncada: ${arrayBuffer.byteLength}`);
     }
     const magic = this.dv.getUint32(0, true);
     const ver = this.dv.getUint16(4, true);
@@ -82,10 +82,10 @@ export class ParcelStore {
     const roadTableOffset = this.dv.getUint32(12, true);
     const count = countArg > 0 ? countArg : hdrCount;
     if (magic !== PARCEL_MAGIC || ver !== PARCEL_VERSION || hdrStride !== stride || hdrCount !== count) {
-      throw new Error(`Invalid parcels.bin header (magic=0x${magic.toString(16)}, ver=${ver}, stride=${hdrStride}, count=${hdrCount}/${count})`);
+      throw new Error(`Cabecera de parcels.bin no válida (magic=0x${magic.toString(16)}, ver=${ver}, stride=${hdrStride}, count=${hdrCount}/${count})`);
     }
     if (arrayBuffer.byteLength < PARCEL_HEADER_BYTES + count * stride) {
-      throw new Error(`Truncated parcels.bin records: ${arrayBuffer.byteLength}`);
+      throw new Error(`Registros de parcels.bin truncados: ${arrayBuffer.byteLength}`);
     }
     this.count = count;
     this.stride = stride;
@@ -129,11 +129,11 @@ export class ParcelStore {
   /** Attach the JKE1 evidence sidecar (same record order as JKP7). Invalid or mismatched sidecars are rejected. */
   attachEvidence(arrayBuffer) {
     const dv = new DataView(arrayBuffer);
-    if (arrayBuffer.byteLength < EVIDENCE_HEADER_BYTES) throw new Error('Truncated parcels-evidence header');
+    if (arrayBuffer.byteLength < EVIDENCE_HEADER_BYTES) throw new Error('Cabecera de parcels-evidence truncada');
     const magic = dv.getUint32(0, true), ver = dv.getUint16(4, true), stride = dv.getUint16(6, true), count = dv.getUint32(8, true);
     if (magic !== EVIDENCE_MAGIC || ver !== EVIDENCE_VERSION || stride !== EVIDENCE_STRIDE || count !== this.count
       || arrayBuffer.byteLength < EVIDENCE_HEADER_BYTES + count * stride) {
-      throw new Error(`Invalid parcels-evidence (magic=0x${magic.toString(16)}, ver=${ver}, stride=${stride}, count=${count}/${this.count})`);
+      throw new Error(`parcels-evidence no válido (magic=0x${magic.toString(16)}, ver=${ver}, stride=${stride}, count=${count}/${this.count})`);
     }
     this.ev = dv;
     return this;
@@ -285,7 +285,7 @@ export async function loadParcelAssets(baseUrl = './', pool = null, opts = {}) {
         const H = meta.siteTrim.h || meta.siteTrim.size || 512;
         const planeLen = W * H * 4;
         const trimBytes = new Uint8Array(tBuf);
-        if (trimBytes.byteLength !== planeLen * 2) throw new Error(`Invalid site-trim size: ${trimBytes.byteLength}`);
+        if (trimBytes.byteLength !== planeLen * 2) throw new Error(`Tamaño de site-trim no válido: ${trimBytes.byteLength}`);
         return {
           w: W, h: H, cols: meta.siteTrim.cols || 2, rows: meta.siteTrim.rows || 2, size: W,
           albedo: trimBytes.subarray(0, planeLen), pbr: trimBytes.subarray(planeLen, planeLen * 2),

@@ -379,7 +379,7 @@ export async function initOsmBuildings(ctx) {
   const {
     FT, GB, PICK, Qd, RAILPL, REC, ROADS, SX0, SX1, SZ0, SZ1, U, addFeat, areaR, buildingMat, centroid, chunkKey, hj, hoverable, inRing, loaderSet, orient, patch, pts2, rep, scene, setMeta, tick0
   } = ctx;
-loaderSet('Mengekstrusi bangunan OSM…', 0.4); await tick0();
+loaderSet('Extruyendo edificios OSM…', 0.4); await tick0();
 const marble = patch(new THREE.MeshStandardMaterial({ color: 0xd9d4c8, roughness: 0.54 }), /* marmer/plester kolonial PBR dengan urat halus & micro-bump */ 'marble', sh => { hoverable(sh);
   sh.fragmentShader = rep(sh.fragmentShader, '#include <color_fragment>', `#include <color_fragment>
     vec2 mUv = vec2(vWPos.x + vWPos.z, vWPos.y);
@@ -2146,7 +2146,7 @@ const LENGGANG_IDS = new Set(['w1160194171', 'w1160194172', 'w1160194174']);
   const hasGambirHall = REC.b.some(b=>b.id==='w201183532'&&!b._skipOverlap&&b.t==='train_station'&&b.n==='Stasiun Gambir');
   let _bi = 0, _bt0 = performance.now();
   for (const r of REC.b) {
-    if ((++_bi & 1023) === 0 && performance.now() - _bt0 > 24) { loaderSet('Mengekstrusi bangunan OSM…', 0.40 + 0.04 * Math.min(1, _bi / Math.max(1, REC.b.length))); await tick0(); _bt0 = performance.now(); }
+    if ((++_bi & 1023) === 0 && performance.now() - _bt0 > 24) { loaderSet('Extruyendo edificios OSM…', 0.40 + 0.04 * Math.min(1, _bi / Math.max(1, REC.b.length))); await tick0(); _bt0 = performance.now(); }
     if (r._skipOverlap || (hasGambirHall && r.id==='w28702844')) continue;
     const rings = r._rings ? r._rings.slice() : orient(r.r.map(pts2));
     let c = r._c || centroid(rings[0]);

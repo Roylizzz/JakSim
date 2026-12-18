@@ -1,5 +1,3 @@
-import { PEMUDA_POOL, PEMUDA_WATER_Y } from './pemuda-island-plan.js';
-import { IRTI_PARKING } from './landmarks/irti-site-plan.js';
 import { WISMA_LOT } from './streetscape/wisma-mandiri-access.js';
 import { isPaninLot } from './streetscape/panin-plan.js';
 import * as THREE from 'three';
@@ -78,7 +76,7 @@ if (preEnv?.data && preEnv.w > 0 && preEnv.h > 0 && ctx.U?.uEnvSdfTex) {
   envTex.minFilter = _mLite ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
   envTex.magFilter = THREE.LinearFilter;
   envTex.wrapS = envTex.wrapT = THREE.ClampToEdgeWrapping;
-  envTex.anisotropy = Math.min(ctx.CFG?.anisotropy || 4, 4);
+  envTex.anisotropy = _mLite ? 1 : 4;
   envTex.onUpdate = () => { if (envTex.image?.data) envTex.image.data = null; envTex.onUpdate = null; };
   envTex.needsUpdate = true;
   const oldEnv = ctx.U.uEnvSdfTex.value;
@@ -95,7 +93,7 @@ if (preTerrainDem?.data && preTerrainDem.w > 0 && preTerrainDem.h > 0 && ctx.U?.
   demTex.minFilter = _mLite ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
   demTex.magFilter = THREE.LinearFilter;
   demTex.wrapS = demTex.wrapT = THREE.ClampToEdgeWrapping;
-  demTex.anisotropy = Math.min(ctx.CFG?.anisotropy || 4, 4);
+  demTex.anisotropy = _mLite ? 1 : 4;
   demTex.onUpdate = () => { if (demTex.image?.data) demTex.image.data = null; demTex.onUpdate = null; };
   demTex.needsUpdate = true;
   const oldDem = ctx.U.uTerrainDemTex.value;
@@ -495,7 +493,7 @@ const GROUND_FRAG = {
           vec2 bond = vec2(al * 2.5, ac * 5.0);
           bond.x += 0.5 * mod(floor(bond.y), 2.0);
           vec2 edge = abs(fract(bond) - 0.5);
-          float grout = smoothstep(0.42 - fwR * 0.12, 0.5, max(edge.x, edge.y)) * (1.0 - smoothstep(0.04, 0.21, fwR));
+          float grout = smoothstep(0.42,0.5,max(edge.x,edge.y)) * (1.0 - smoothstep(0.04,0.21,fwR));
           c = srgb(mix(vec3(0.38,0.36,0.34),vec3(0.50,0.46,0.41),_rdN)) * (1.0 - 0.20 * grout);
         } else c = srgb(mix(vec3(0.39,0.33,0.25),vec3(0.56,0.48,0.36),_rdN));
       }
@@ -512,7 +510,7 @@ const GROUND_FRAG = {
         // Sudirman: ashlar set to the tangent. Integrate the 30 cm
         // tactile guide into the host ribbon, not a coincident decal.
         vec2 grid = abs(fract(vec2(al,ac)*vec2(1.25,2.0))-0.5);
-        float joint = smoothstep(0.46 - fwR * 0.08, 0.5, max(grid.x, grid.y)) * detR;
+        float joint = smoothstep(0.46,0.5,max(grid.x,grid.y)) * detR;
         float lineDist = abs(ac-wR*0.5);
         float guide = (1.0-smoothstep(0.125,0.15+acFw*0.5,lineDist)) * detW;
         float ribs = cos(83.7758*lineDist) * (1.0-smoothstep(0.012,0.035,acFw));
@@ -597,7 +595,7 @@ const GROUND_FRAG = {
         /* kanstin hitam-putih Jakarta: symmetric band-limited box-filter (zero wrap-cliff shimmer!) */
         if (cls > 2.5 && isBus < 0.5 && noMark < 0.5) {
           float kEnd = mix(smoothstep(2.8, 7.2, al), 1.0, colS) * mix(smoothstep(2.8, 7.2, Lr - al), 1.0, colE) * (1.0 - _inHarmOpen);
-          float kEdge = max((1.0 - smoothstep(0.18, 0.28 + acFw * 0.5, ac)) * (1.0 - muteNeg), (1.0 - smoothstep(0.18, 0.28 + acFw * 0.5, wR - ac)) * (1.0 - mutePos)) * kEnd;
+          float kEdge = max((1.0 - smoothstep(0.18, 0.28, ac)) * (1.0 - muteNeg), (1.0 - smoothstep(0.18, 0.28, wR - ac)) * (1.0 - mutePos)) * kEnd;
           float kGut = max((1.0 - smoothstep(0.24, 0.62, ac)) * (1.0 - muteNeg), (1.0 - smoothstep(0.24, 0.62, wR - ac)) * (1.0 - mutePos)) * (1.0 - kEdge) * kEnd;
           float kFw = dashFw * (9.0 / 1.3);
           float kFade = 1.0 - smoothstep(0.10, 0.36, kFw);
@@ -1059,7 +1057,7 @@ class Buckets { constructor() { this.m = new Map(); } add(k, g) { if (!this.m.ha
    MEMBANGUN DUNIA DARI DATA
    ================================================================ */
 const PICK = [], REFL_HIDE = [], WATER_MESHES = [];
-loaderSet('Menyusun slab…', 0.12); await tick0();
+loaderSet('Montando la losa base…', 0.12); await tick0();
 const slabDepth = 26;
 {
   /* Slab geologis tanpa tutup atas (y=-1.2) agar ruang bawah tanah (Underpass Tomang y=-4.2 m) 100% terbuka bebas tanpa langit-langit palsu! */
@@ -1160,9 +1158,9 @@ const slabDepth = 26;
 }
 
 /* ---------- area (taman, rumput, hutan kota, lapangan, parkir, paving, air) ---------- */
-loaderSet('Area hijau dan air…', 0.18); await tick0();
+loaderSet('Zonas verdes y agua…', 0.18); await tick0();
 const AREA_KIND = { pk: [1, 0.12], gd: [1, 0.12], gr: [1, 0.11], rg: [1, 0.12], fo: [9, 0.13], sc: [9, 0.13], pi: [7, 0.13], pa: [8, 0.1], pv: [3, 0.1], pf: [3, 0.9] };
-const AREA_LBL = { pk: 'Taman', gd: 'Taman', gr: 'Rumput', rg: 'Ruang rekreasi', fo: 'Hutan kota', sc: 'Semak', pi: 'Lapangan olahraga', pa: 'Parkir', pv: 'Area pejalan kaki', pf: 'Peron', wa: 'Badan air' };
+const AREA_LBL = { pk: 'Parque', gd: 'Parque', gr: 'Césped', rg: 'Espacio recreativo', fo: 'Bosque urbano', sc: 'Matorral', pi: 'Campo deportivo', pa: 'Aparcamiento', pv: 'Zona peatonal', pf: 'Andén', wa: 'Masa de agua' };
 const GREEN = [], NON_GREEN = [], WATERP = [];
 ctx.waterSurfaces = [];
 ctx.fountainBasins = [];
@@ -1441,7 +1439,7 @@ const waterMat = patch(_waterRawMat, 'water4', sh => {
     const id = addFeat('a', a.r, a.c, 4);
     /* Kolam Air Mancur Masjid Istiqlal (w692558957): permukaan air +0.06 m di atas ground 0.0 m & -0.22 m di bawah coping +0.28 m
        -> 100% penuh dari bibir ke bibir tanpa lengkung tepi barat kering akibat lereng ukiran terrainDem! */
-    const wy = a.r.id===PEMUDA_POOL ? PEMUDA_WATER_Y : a.r.id === 'w692558957'
+    const wy = a.r.id === 'w692558957'
       ? (terrain.mode === 'flat' ? 0.18 : 0.06)
       : terrain.getWaterY(a.wType, a.layer, false);
     const basin = a.contained ? addFountainBasin(ctx, a.rings, wy, { id: a.r.id, foundation: a.A >= 30 && a.A <= 60000 }) : 0;
@@ -1449,7 +1447,7 @@ const waterMat = patch(_waterRawMat, 'water4', sh => {
     (B.wa ||= new Buckets()).add(gndChunkKey(...a.rings[0][0]), surface);
     if (!basin) ctx.waterSurfaces.push({ rings: a.rings, x0: a.x0, z0: a.z0, x1: a.x1, z1: a.z1, y: wy });
     if (a.r.id === 'w1155592733') a.rings.idSkip = 1;
-    if (a.r.id === 'w692558957' || a.r.id===PEMUDA_POOL) a.rings.customCoping = 1;
+    if (a.r.id === 'w692558957') a.rings.customCoping = 1;
     WATERP.push(a.rings); NON_GREEN.push(a.rings);
   }
   /* Suppress OSM 2nd-floor over-track parking slabs tagged as ground-level 'pa' at Stasiun BNI City (clipped directly across KRL tracks!). */
@@ -1460,7 +1458,7 @@ const waterMat = patch(_waterRawMat, 'water4', sh => {
     let [k] = AREA_KIND[r.t] || [1, 0.08], y = ADEPTH.get(r) ?? 0.08;
     // Gambir has surveyed parcel bounds and individually fitted parking rows.
     // Do not paint the shader's world-aligned phantom stalls across the aisles.
-    if (k===8 && (r.id==='w1160588289' || r.id===IRTI_PARKING || r.id===WISMA_LOT || isPaninLot(r.id))) k=3;
+    if (k===8 && (r.id==='w1160588289' || r.id===WISMA_LOT || isPaninLot(r.id))) k=3;
     /* 'pf' (platform) hanya peron bila dekat rel (≤ 25 m dari garis rel OSM). Di Taman Monas & plaza, tag yang sama dipakai untuk pelataran pejalan
        kaki → dulu jadi pelat beige 0,9 m dengan bayangan tajam di tengah taman. Di luar rel: paving rata tanah (seperti 'pv') */
     if (r.t === 'pf') { const c0 = centroid(rings[0]); let nearRail = false; for (const l of REC.l) { if (l.tn || (l.y || 0) < -0.5) continue; const P = l.p; for (let i = 0; i + 1 < P.length && !nearRail; i += 2) if (Math.hypot(P[i] * Qd - c0[0], P[i + 1] * Qd - c0[1]) < 25 + Math.sqrt(Math.abs(areaR(rings[0]))) / 2) nearRail = true; if (nearRail) break; } if (!nearRail) { k = 3; r.t = 'pv'; } else y = 0.9; }

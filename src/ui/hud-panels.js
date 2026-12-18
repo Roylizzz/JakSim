@@ -21,7 +21,7 @@ export function bindHudPanels(ctx, { collapsed, saveFold, isTyping }) {
     more.inert = next;
 
     fold.setAttribute('aria-expanded', String(!next));
-    fold.setAttribute('aria-label', next ? 'Expand menu' : 'Collapse menu');
+    fold.setAttribute('aria-label', next ? 'Expandir menú' : 'Contraer menú');
   }
   function toggleFold() {
     if (dock.inert) return;
@@ -44,7 +44,7 @@ export function bindHudPanels(ctx, { collapsed, saveFold, isTyping }) {
     dock.inert = mini.inert = hidden;
     render();
     visibility.setAttribute('aria-expanded', String(!hidden));
-    visibility.setAttribute('aria-label', hidden ? 'Show HUD' : 'Hide HUD');
+    visibility.setAttribute('aria-label', hidden ? 'Mostrar HUD' : 'Ocultar HUD');
     ctx.audio?.playUiTick?.('btn');
   }
   setFold(collapsed);
